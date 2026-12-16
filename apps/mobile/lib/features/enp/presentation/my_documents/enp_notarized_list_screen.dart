@@ -14,6 +14,9 @@ import 'package:mobile/features/delivery/presentation/screens/certified_copy_rou
 import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
 import 'package:mobile/features/delivery/presentation/screens/notarized_pdf_viewer_screen.dart';
 import 'package:mobile/features/documents/domain/document_file_name.dart';
+import 'package:mobile/features/documents/domain/document_status.dart';
+import 'package:mobile/features/documents/domain/document_summary.dart';
+import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/enp/presentation/create/enp_system_downloads.dart';
 import 'package:mobile/features/enp/presentation/my_documents/enp_notarized_void_route.dart';
 import 'package:mobile/features/enp/presentation/record_requests/record_page_header.dart';
@@ -22,11 +25,12 @@ import 'package:mobile/features/session/data/ien_signing_client.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
-/// The notary's own notarized documents (spec §4.9): a grey list of the finished
-/// documents with a row sheet of Download / Share, Verify and Request void.
+/// The notary's notarized documents (spec §4.9).
 ///
-/// Reads `GET /signed/documents` through the existing signed-documents provider. Certified
-/// true copy controls stay hidden here, as they do for every ENP surface.
+/// ENP-009 / R-10: rows come from [documentListControllerProvider] notarized
+/// filter (same count as Transactions). Actions (View / Download / Share /
+/// Verify / Request void) use a matching [SignedDocumentRecord] when
+/// `/signed/documents` has one; otherwise View opens via [DocumentListRoute].
 class EnpNotarizedListScreen extends ConsumerStatefulWidget {
   const EnpNotarizedListScreen({super.key});
 
@@ -43,6 +47,8 @@ class _EnpNotarizedListScreenState
   );
   String? _notice;
 
+  DocumentListRoute get _docsRoute => DocumentListRoute(onGetHelp: () {});
+
   @override
   void dispose() {
     _debounce.dispose();
@@ -51,13 +57,25 @@ class _EnpNotarizedListScreenState
 
   Future<void> _refresh() async {
     try {
-      await ref.read(signedDocumentsProvider.notifier).refresh();
+      await Future.wait<void>(<Future<void>>[
+        ref.read(documentListControllerProvider.notifier).refresh(),
+        ref.read(signedDocumentsProvider.notifier).refresh(),
+      ]);
     } on Object {
-      // The provider's error state carries it.
+      // Provider error states carry failures.
     }
   }
 
-  /// Fetches the sealed PDF for [record] and saves via [enpSaveToSystemDownloads].
+  SignedDocumentRecord? _signedFor(DocumentSummary doc) {
+    final List<SignedDocumentRecord>? signed =
+        ref.read(signedDocumentsProvider).value;
+    if (signed == null) return null;
+    for (final SignedDocumentRecord r in signed) {
+      if (r.appointmentId == doc.id) return r;
+    }
+    return null;
+  }
+
   Future<({EnpSavedDownload saved, String? password})> _fetch(
     SignedDocumentRecord record,
   ) async {
@@ -159,7 +177,22 @@ class _EnpNotarizedListScreenState
     await _refresh();
   }
 
-  Future<void> _openActions(SignedDocumentRecord record) async {
+  Future<void> _open(DocumentSummary doc) async {
+    final SignedDocumentRecord? signed = _signedFor(doc);
+    if (signed != null) {
+      await _openActions(doc, signed);
+      return;
+    }
+    // No sealed-document row yet: still open the Transactions path (View).
+    await _docsRoute.openRow(context, ref, doc);
+  }
+
+  Future<void> _openActions(
+    DocumentSummary doc,
+    SignedDocumentRecord signed,
+  ) async {
+    final String sheetTitle =
+        doc.title.isEmpty ? signed.documentTitle : doc.title;
     final String? choice = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
@@ -179,7 +212,7 @@ class _EnpNotarizedListScreenState
                   AppSpacing.xs,
                 ),
                 child: Text(
-                  record.documentTitle,
+                  sheetTitle,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
@@ -188,7 +221,7 @@ class _EnpNotarizedListScreenState
                   ),
                 ),
               ),
-              if (!record.isVoided) ...<Widget>[
+              if (!signed.isVoided) ...<Widget>[
                 _SheetAction(
                   actionKey: 'view',
                   icon: Icons.visibility_outlined,
@@ -210,7 +243,7 @@ class _EnpNotarizedListScreenState
                 icon: Icons.verified_outlined,
                 label: sheetL10n.enpNotarizedVerify,
               ),
-              if (record.allowsVoidRequest)
+              if (signed.allowsVoidRequest)
                 _SheetAction(
                   actionKey: 'void',
                   icon: Icons.report_gmailerrorred_outlined,
@@ -224,24 +257,26 @@ class _EnpNotarizedListScreenState
     if (choice == null || !mounted) return;
     switch (choice) {
       case 'view':
-        await _view(record);
+        await _view(signed);
       case 'download':
-        await _download(record);
+        await _download(signed);
       case 'share':
-        await _share(record);
+        await _share(signed);
       case 'verify':
-        await _verify(record);
+        await _verify(signed);
       case 'void':
-        await _requestVoid(record);
+        await _requestVoid(signed);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final AsyncValue<List<SignedDocumentRecord>> async = ref.watch(
-      signedDocumentsProvider,
+    final AsyncValue<DocumentList> async = ref.watch(
+      documentListControllerProvider,
     );
+    // Keep signed docs warm for actions / void status.
+    ref.watch(signedDocumentsProvider);
     return Scaffold(
       key: const Key('enp-notarized-list'),
       backgroundColor: theme.colorScheme.surface,
@@ -272,41 +307,28 @@ class _EnpNotarizedListScreenState
     );
   }
 
-  List<Widget> _body(
-    BuildContext context,
-    AsyncValue<List<SignedDocumentRecord>> async,
-  ) {
+  List<Widget> _body(BuildContext context, AsyncValue<DocumentList> async) {
     final ThemeData theme = Theme.of(context);
     if (async.isLoading && !async.hasValue) {
       return const <Widget>[QSkeletonRows(count: 5)];
     }
     if (async.hasError && !async.hasValue) {
       return <Widget>[
-        const SizedBox(height: AppSpacing.xl),
-        Center(
-          child: Text(
-            FailureCopy.of(context.l10n, FailureMapper.map(async.error!)).body,
-            key: const Key('notarized-error'),
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: AppSurfaces.formError,
-            ),
-          ),
-        ),
-        Center(
-          child: TextButton(
-            onPressed: () => unawaited(_refresh()),
-            child: Text(context.l10n.commonRefresh),
-          ),
+        QErrorView(
+          failure: FailureMapper.map(async.error!),
+          onRetry: () => unawaited(_refresh()),
         ),
       ];
     }
-    final List<SignedDocumentRecord> all =
-        async.value ?? const <SignedDocumentRecord>[];
-    final List<SignedDocumentRecord> rows = <SignedDocumentRecord>[
-      for (final SignedDocumentRecord r in all)
+    final DocumentList list = async.value ?? const DocumentList.empty();
+    final List<DocumentSummary> notarized = <DocumentSummary>[
+      for (final DocumentSummary d in list.visible)
+        if (d.status == PlainStatus.notarized) d,
+    ];
+    final List<DocumentSummary> rows = <DocumentSummary>[
+      for (final DocumentSummary r in notarized)
         if (_query.isEmpty ||
-            '${r.documentTitle} ${r.registryEntryHint ?? ''} ${r.documentType ?? ''}'
+            '${r.title} ${r.reference ?? ''} ${r.enpName ?? ''}'
                 .toLowerCase()
                 .contains(_query))
           r,
@@ -338,7 +360,7 @@ class _EnpNotarizedListScreenState
           padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
           child: Center(
             child: Text(
-              all.isEmpty
+              notarized.isEmpty
                   ? l10n.enpNotarizedEmpty
                   : l10n.enpNotarizedNoMatch,
               key: const Key('notarized-empty'),
@@ -350,31 +372,52 @@ class _EnpNotarizedListScreenState
           ),
         )
       else
-        for (final SignedDocumentRecord r in rows) ...<Widget>[
-          QEntityRow(
-            key: Key('notarized-${r.id}'),
-            title: r.documentTitle,
-            detail: <String>[
-              if (r.documentType != null && r.documentType!.isNotEmpty)
-                r.documentType!,
-              if (r.registryEntryHint != null &&
-                  r.registryEntryHint!.isNotEmpty)
-                r.registryEntryHint!,
-            ].join(' · '),
-            statusLabel: r.isVoided
-                ? l10n.enpNotarizedStatusVoided
-                : r.voidRequest.stage == VoidStage.pending
-                ? l10n.enpNotarizedStatusVoidRequested
-                : l10n.enpNotarizedStatusNotarized,
-            statusTone: r.isVoided
-                ? QStatusTone.error
-                : r.voidRequest.stage == VoidStage.pending
-                ? QStatusTone.warning
-                : QStatusTone.success,
-            stamp: r.completedAt == null ? null : fmt.format(r.completedAt!),
-            leadingIcon: Icons.verified_outlined,
-            semanticLabel: l10n.enpNotarizedActionsSemantic(r.documentTitle),
-            onTap: () => _openActions(r),
+        for (final DocumentSummary r in rows) ...<Widget>[
+          Builder(
+            builder: (BuildContext _) {
+              final SignedDocumentRecord? signed = _signedFor(r);
+              final String title = r.title.isEmpty
+                  ? (signed?.documentTitle.isNotEmpty == true
+                        ? signed!.documentTitle
+                        : l10n.enpApptsDocument)
+                  : r.title;
+              final bool voided = signed?.isVoided == true;
+              final bool voidPending =
+                  signed?.voidRequest.stage == VoidStage.pending;
+              return QEntityRow(
+                key: Key('notarized-${r.id}'),
+                title: title,
+                detail: <String>[
+                  if (r.reference != null && r.reference!.isNotEmpty)
+                    r.reference!,
+                  if (signed?.documentType != null &&
+                      signed!.documentType!.isNotEmpty)
+                    signed.documentType!,
+                  if (signed?.registryEntryHint != null &&
+                      signed!.registryEntryHint!.isNotEmpty)
+                    signed.registryEntryHint!,
+                  if (r.enpName != null && r.enpName!.isNotEmpty) r.enpName!,
+                ].join(' · '),
+                statusLabel: voided
+                    ? l10n.enpNotarizedStatusVoided
+                    : voidPending
+                    ? l10n.enpNotarizedStatusVoidRequested
+                    : l10n.enpNotarizedStatusNotarized,
+                statusTone: voided
+                    ? QStatusTone.error
+                    : voidPending
+                    ? QStatusTone.warning
+                    : QStatusTone.success,
+                stamp: signed?.completedAt != null
+                    ? fmt.format(signed!.completedAt!)
+                    : r.updatedAt == null
+                    ? null
+                    : fmt.format(r.updatedAt!),
+                leadingIcon: Icons.verified_outlined,
+                semanticLabel: l10n.enpNotarizedActionsSemantic(title),
+                onTap: () => unawaited(_open(r)),
+              );
+            },
           ),
           const SizedBox(height: AppSpacing.xs),
         ],

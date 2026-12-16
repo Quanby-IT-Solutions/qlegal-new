@@ -52,28 +52,46 @@ class TemplateFillScreen extends ConsumerStatefulWidget {
 class _TemplateFillScreenState extends ConsumerState<TemplateFillScreen> {
   AppL10n get l10n => context.l10n;
 
-  late final TemplateFillController _c;
+  /// Built once in [didChangeDependencies] so [AppL10n.of] is not read in
+  /// [initState] (ENP-001 / R-01).
+  TemplateFillController? _c;
+  bool _controllerReady = false;
+  Object? _controllerError;
   final Map<String, FocusNode> _nodes = <String, FocusNode>{};
   final ScrollController _scroll = ScrollController();
   bool _leaving = false;
 
+  TemplateFillController get _ctrl => _c!;
+
   @override
-  void initState() {
-    super.initState();
-    _c =
-        widget.controller ??
-        TemplateFillController(
-          spec: widget.spec,
-          store: ref.read(templateDraftStoreProvider),
-          l10n: AppL10n.of(context),
-          initial: widget.initial,
-          step: widget.step,
-          savedDocumentId: widget.saved?.id,
-          savedDocumentTitle: widget.saved?.title,
-        );
-    _c.addListener(_rebuild);
-    if (widget.restoredDraft) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _showRestored());
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _ensureController();
+  }
+
+  void _ensureController() {
+    if (_controllerReady) return;
+    try {
+      final TemplateFillController built =
+          widget.controller ??
+          TemplateFillController(
+            spec: widget.spec,
+            store: ref.read(templateDraftStoreProvider),
+            l10n: AppL10n.of(context),
+            initial: widget.initial,
+            step: widget.step,
+            savedDocumentId: widget.saved?.id,
+            savedDocumentTitle: widget.saved?.title,
+          );
+      _c = built;
+      _controllerError = null;
+      _controllerReady = true;
+      built.addListener(_rebuild);
+      if (widget.restoredDraft) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _showRestored());
+      }
+    } on Object catch (error) {
+      _controllerError = error;
     }
   }
 
@@ -90,7 +108,7 @@ class _TemplateFillScreenState extends ConsumerState<TemplateFillScreen> {
           content: Text(TemplatesStrings.draftRestored(l10n)),
           action: SnackBarAction(
             label: TemplatesStrings.undo(l10n),
-            onPressed: () => _c.restore(widget.spec.defaults(), 0),
+            onPressed: () => _ctrl.restore(widget.spec.defaults(), 0),
           ),
         ),
       );
@@ -100,11 +118,14 @@ class _TemplateFillScreenState extends ConsumerState<TemplateFillScreen> {
 
   @override
   void dispose() {
-    _c.removeListener(_rebuild);
-    if (widget.controller == null) {
-      unawaited(_c.flush());
+    final TemplateFillController? c = _c;
+    if (c != null) {
+      c.removeListener(_rebuild);
+      if (widget.controller == null) {
+        unawaited(c.flush());
+      }
+      c.dispose();
     }
-    _c.dispose();
     for (final FocusNode n in _nodes.values) {
       n.dispose();
     }
@@ -129,8 +150,8 @@ class _TemplateFillScreenState extends ConsumerState<TemplateFillScreen> {
   }
 
   Future<void> _next() async {
-    if (_c.isLastStep) {
-      final List<String> bad = _c.validateStep(_c.step);
+    if (_ctrl.isLastStep) {
+      final List<String> bad = _ctrl.validateStep(_ctrl.step);
       if (bad.isNotEmpty) {
         _focusKey(bad.first);
         return;
@@ -138,7 +159,7 @@ class _TemplateFillScreenState extends ConsumerState<TemplateFillScreen> {
       await _openPreview();
       return;
     }
-    final List<String> bad = _c.next();
+    final List<String> bad = _ctrl.next();
     if (bad.isNotEmpty) {
       _focusKey(bad.first);
     } else {
@@ -153,20 +174,20 @@ class _TemplateFillScreenState extends ConsumerState<TemplateFillScreen> {
   }
 
   Future<void> _openPreview() async {
-    await _c.flush();
+    await _ctrl.flush();
     if (!mounted) return;
     final String? jump = await Navigator.of(context).push<String>(
       QPage.imperative<String>(
         builder: (BuildContext c) => TemplatePreviewScreen(
           info: widget.info,
-          controller: _c,
+          controller: _ctrl,
           canSave: true,
         ),
       ),
     );
     if (jump != null && mounted) {
-      final int? s = _c.stepOfKey(jump);
-      if (s != null) _c.goTo(s);
+      final int? s = _ctrl.stepOfKey(jump);
+      if (s != null) _ctrl.goTo(s);
       _focusKey(jump);
     }
   }
@@ -177,20 +198,20 @@ class _TemplateFillScreenState extends ConsumerState<TemplateFillScreen> {
       heading: TemplatesStrings.nameDialogTitle(l10n),
       body: TemplatesStrings.nameDialogBody(l10n),
       confirmLabel: TemplatesStrings.saveButton(l10n),
-      initial: _c.savedDocumentTitle ?? widget.info.title,
+      initial: _ctrl.savedDocumentTitle ?? widget.info.title,
     );
     if (title == null || !mounted) return;
-    await saveTemplateAs(context, ref, _c, widget.info, title);
+    await saveTemplateAs(context, ref, _ctrl, widget.info, title);
   }
 
   Future<bool> _saveChanges() async {
-    final String? id = _c.savedDocumentId;
+    final String? id = _ctrl.savedDocumentId;
     if (id == null) return false;
     try {
       await ref
           .read(templatesClientProvider)
-          .updateSaved(id, data: Map<String, dynamic>.from(_c.values));
-      _c.markServerSaved();
+          .updateSaved(id, data: Map<String, dynamic>.from(_ctrl.values));
+      _ctrl.markServerSaved();
       ref.invalidate(savedDocumentsProvider);
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -220,7 +241,7 @@ class _TemplateFillScreenState extends ConsumerState<TemplateFillScreen> {
       confirmLabel: TemplatesStrings.clearConfirm(l10n),
       destructive: true,
     );
-    if (ok) _c.clearAll();
+    if (ok) _ctrl.clearAll();
   }
 
   /// Back: a Saved document with edits asks first; otherwise the draft is simply kept.
@@ -228,7 +249,7 @@ class _TemplateFillScreenState extends ConsumerState<TemplateFillScreen> {
     if (_leaving) return;
     _leaving = true;
     try {
-      if (_c.savedDocumentId != null && _c.hasServerChanges) {
+      if (_ctrl.savedDocumentId != null && _ctrl.hasServerChanges) {
         final _LeaveChoice? choice = await showDialog<_LeaveChoice>(
           context: context,
           useRootNavigator: true,
@@ -265,7 +286,7 @@ class _TemplateFillScreenState extends ConsumerState<TemplateFillScreen> {
         if (!ok) return;
       }
       if (!mounted) return;
-      await _c.flush();
+      await _ctrl.flush();
       if (mounted) Navigator.of(context).pop();
     } finally {
       _leaving = false;
@@ -276,8 +297,49 @@ class _TemplateFillScreenState extends ConsumerState<TemplateFillScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final ThemeData theme = Theme.of(context);
-    final TStep step = _c.current;
-    final int n = _c.errors.length;
+    if (_controllerError != null || _c == null) {
+      return Scaffold(
+        backgroundColor: Colors.white,
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                QBackControl(
+                  label: TemplatesStrings.back(l10n),
+                  onPressed: () => Navigator.of(context).maybePop(),
+                ),
+                const Spacer(),
+                Text(
+                  l10n.enpTplCouldntOpen,
+                  key: const Key('tpl-fill-open-error'),
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleMedium,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Center(
+                  child: FilledButton(
+                    onPressed: () {
+                      setState(() {
+                        _controllerError = null;
+                        _controllerReady = false;
+                        _c = null;
+                        _ensureController();
+                      });
+                    },
+                    child: Text(TemplatesStrings.retry(l10n)),
+                  ),
+                ),
+                const Spacer(),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    final TStep step = _ctrl.current;
+    final int n = _ctrl.errors.length;
     return PopScope<void>(
       canPop: false,
       onPopInvokedWithResult: (bool didPop, void result) {
@@ -351,9 +413,9 @@ class _TemplateFillScreenState extends ConsumerState<TemplateFillScreen> {
                         AppSizing.actionHeight,
                       ),
                     ),
-                    onPressed: _c.step == 0
+                    onPressed: _ctrl.step == 0
                         ? () => unawaited(_leave())
-                        : _c.back,
+                        : _ctrl.back,
                     child: Text(TemplatesStrings.back(l10n)),
                   ),
                   FilledButton(
@@ -365,10 +427,10 @@ class _TemplateFillScreenState extends ConsumerState<TemplateFillScreen> {
                     ),
                     onPressed: () => unawaited(_next()),
                     child: Text(
-                      _c.isLastStep
+                      _ctrl.isLastStep
                           ? TemplatesStrings.previewLabel(l10n)
                           : TemplatesStrings.next(l10n, 
-                              widget.spec.steps[_c.step + 1].title,
+                              widget.spec.steps[_ctrl.step + 1].title,
                             ),
                       textAlign: TextAlign.center,
                     ),
@@ -433,7 +495,7 @@ class _TemplateFillScreenState extends ConsumerState<TemplateFillScreen> {
                   unawaited(_clear());
                 case 'export':
                   unawaited(
-                    showTemplateSaveUseSheet(context, ref, _c, widget.info),
+                    showTemplateSaveUseSheet(context, ref, _ctrl, widget.info),
                   );
               }
             },
@@ -442,7 +504,7 @@ class _TemplateFillScreenState extends ConsumerState<TemplateFillScreen> {
                 value: 'save',
                 child: Text(TemplatesStrings.menuSaveAs(l10n)),
               ),
-              if (_c.savedDocumentId != null)
+              if (_ctrl.savedDocumentId != null)
                 PopupMenuItem<String>(
                   value: 'changes',
                   child: Text(TemplatesStrings.menuSaveChanges(l10n)),
@@ -463,17 +525,17 @@ class _TemplateFillScreenState extends ConsumerState<TemplateFillScreen> {
   }
 
   Widget _progress(ThemeData theme, TStep step) {
-    final String status = _c.savedDocumentId != null
-        ? (_c.hasServerChanges
+    final String status = _ctrl.savedDocumentId != null
+        ? (_ctrl.hasServerChanges
               ? TemplatesStrings.savedDocUnsaved(l10n)
               : TemplatesStrings.savedDocSaved(l10n))
-        : switch (_c.saveState) {
+        : switch (_ctrl.saveState) {
             DraftSaveState.saved => TemplatesStrings.savedOnPhone(l10n),
             DraftSaveState.saving => TemplatesStrings.saving(l10n),
             DraftSaveState.failed => TemplatesStrings.notSaved(l10n),
           };
     final bool failed =
-        _c.saveState == DraftSaveState.failed && _c.savedDocumentId == null;
+        _ctrl.saveState == DraftSaveState.failed && _ctrl.savedDocumentId == null;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.md,
@@ -489,7 +551,7 @@ class _TemplateFillScreenState extends ConsumerState<TemplateFillScreen> {
               Expanded(
                 child: Text(
                   TemplatesStrings.stepLine(l10n, 
-                    _c.step + 1,
+                    _ctrl.step + 1,
                     widget.spec.steps.length,
                     step.title,
                   ),
@@ -522,7 +584,7 @@ class _TemplateFillScreenState extends ConsumerState<TemplateFillScreen> {
           const SizedBox(height: AppSpacing.xs),
           Semantics(
             label: TemplatesStrings.stepLine(l10n, 
-              _c.step + 1,
+              _ctrl.step + 1,
               widget.spec.steps.length,
               step.title,
             ),
@@ -535,7 +597,7 @@ class _TemplateFillScreenState extends ConsumerState<TemplateFillScreen> {
                     child: Container(
                       height: 4,
                       decoration: BoxDecoration(
-                        color: i <= _c.step
+                        color: i <= _ctrl.step
                             ? AppPalette.royalBlue
                             : theme.colorScheme.surfaceContainerHigh,
                         borderRadius: BorderRadius.circular(2),
@@ -566,7 +628,7 @@ class _TemplateFillScreenState extends ConsumerState<TemplateFillScreen> {
     ];
     for (final TItem it in sec.items) {
       if (it is TField) {
-        if (!_c.fieldVisible(it, _c.values)) continue;
+        if (!_ctrl.fieldVisible(it, _ctrl.values)) continue;
         kids
           ..add(const SizedBox(height: AppSpacing.md))
           ..add(_fieldTile(it, it.key));
@@ -584,25 +646,25 @@ class _TemplateFillScreenState extends ConsumerState<TemplateFillScreen> {
 
   Widget _fieldTile(TField f, String key) {
     final String value = f.type == TFieldType.checkbox
-        ? (_c.values[key] == true ? 'true' : 'false')
-        : _c.text(key);
+        ? (_ctrl.values[key] == true ? 'true' : 'false')
+        : _ctrl.text(key);
     return TemplateFieldTile(
       field: f,
       fieldKey: key,
       value: value,
-      error: _c.errors[key],
+      error: _ctrl.errors[key],
       focusNode: _node(key),
       onBlur: () {
-        _c.formatPeso(f);
-        _c.validateKey(key, f);
+        _ctrl.formatPeso(f);
+        _ctrl.validateKey(key, f);
       },
       onChanged: (String v) {
         if (f.type == TFieldType.checkbox) {
-          _c.setBool(key, v == 'true');
+          _ctrl.setBool(key, v == 'true');
         } else {
-          _c.setField(f, v);
+          _ctrl.setField(f, v);
           if (f.type == TFieldType.select || f.type == TFieldType.date) {
-            _c.validateKey(key, f);
+            _ctrl.validateKey(key, f);
           }
         }
       },
@@ -611,7 +673,7 @@ class _TemplateFillScreenState extends ConsumerState<TemplateFillScreen> {
 
   Widget _group(BuildContext context, ThemeData theme, TGroup g) {
     final List<dynamic> list =
-        (_c.values[g.key] as List<dynamic>?) ?? <dynamic>[];
+        (_ctrl.values[g.key] as List<dynamic>?) ?? <dynamic>[];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -655,7 +717,7 @@ class _TemplateFillScreenState extends ConsumerState<TemplateFillScreen> {
             style: OutlinedButton.styleFrom(
               minimumSize: const Size.fromHeight(AppSizing.minTouchTarget),
             ),
-            onPressed: () => _c.addItem(g),
+            onPressed: () => _ctrl.addItem(g),
             icon: const Icon(Icons.add),
             label: Text(TemplatesStrings.addItem(l10n, g.itemLabel)),
           ),
@@ -681,16 +743,16 @@ class _TemplateFillScreenState extends ConsumerState<TemplateFillScreen> {
       field: f,
       fieldKey: key,
       value: value,
-      error: _c.errors[key],
+      error: _ctrl.errors[key],
       focusNode: _node(key),
       labelOverride: g.scalar
           ? TemplatesStrings.itemLabel(l10n, g.itemLabel, i + 1)
           : null,
-      onBlur: () => _c.validateKey(key, f),
+      onBlur: () => _ctrl.validateKey(key, f),
       onChanged: (String v) {
-        _c.setItemField(g, i, f, v);
+        _ctrl.setItemField(g, i, f, v);
         if (f.type == TFieldType.select || f.type == TFieldType.date) {
-          _c.validateKey(key, f);
+          _ctrl.validateKey(key, f);
         }
       },
     );
@@ -704,7 +766,7 @@ class _TemplateFillScreenState extends ConsumerState<TemplateFillScreen> {
       confirmLabel: TemplatesStrings.remove(l10n),
       destructive: true,
     );
-    if (ok) _c.removeItem(g, i);
+    if (ok) _ctrl.removeItem(g, i);
   }
 }
 

@@ -226,8 +226,8 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
     super.dispose();
   }
 
-  /// Slides the sheet back up off the top, then lands on [to]: by default the client
-  /// Home tab, or Documents for a lawyer, who opened it from there.
+  /// Slides the sheet back up off the top, then lands on [to]: by default the
+  /// tab the + was opened from (ENP-007 / R-05), or client Home.
   Future<void> _dismiss({String? to}) async {
     if (_closing) return;
     _closing = true;
@@ -237,8 +237,8 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
     ref.read(serviceSheetDetailsPhaseProvider.notifier).hide();
     ref.read(serviceSheetExitRequestProvider.notifier).clear();
     ref.read(serviceSelectSheetVisibilityProvider.notifier).close();
-    final bool isEnp = ref.read(currentProfileProvider).value?.isEnp == true;
-    context.go(to ?? (isEnp ? AppRoutes.documents : AppRoutes.home));
+    final String stay = to ?? GoRouterState.of(context).uri.path;
+    context.go(stay.isEmpty ? AppRoutes.home : stay);
   }
 
   /// ENP dial, "Upload for client": closes with the dial animation, then opens the page.
@@ -379,14 +379,17 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
     }
   }
 
-  /// VD-29: system Back goes to the previous step. On step 1 it stays put;
-  /// only the X leaves the + flow.
+  /// VD-29 / ENP-003 / R-03: system Back steps back through the + flow. On the
+  /// dial (step 1) it dismisses and stays on the current tab, matching the
+  /// scrim tap.
   void _systemBack() {
     if (_closing) return;
     if (ref.read(serviceSheetDetailsPhaseProvider)) {
       _detailsBack();
     } else if (ref.read(serviceSheetDocumentsPhaseProvider)) {
       ref.read(serviceSheetDocumentsPhaseProvider.notifier).hide();
+    } else {
+      unawaited(_dismiss(to: GoRouterState.of(context).uri.path));
     }
   }
 

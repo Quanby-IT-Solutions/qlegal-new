@@ -25247,6 +25247,30 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Issued {date} · {certNo}'**
   String enpDashCertIssued(String date, String certNo);
+
+  /// ENP Home book notice — pending SC sync scoped to all books (R-08)
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No pending SC sync across all books} =1{1 pending SC sync across all books} other{{count} pending SC sync across all books}}'**
+  String enpDailyPendingScSyncAcrossBooks(num count);
+
+  /// ENP Home / Notarial Book failed SC sync count (R-08)
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No failed SC sync} =1{1 failed SC sync} other{{count} failed SC sync}}'**
+  String enpDailyFailedScSync(num count);
+
+  /// ENP Home book due line (R-08)
+  ///
+  /// In en, this message translates to:
+  /// **'{month} book due {date}'**
+  String enpDailyBookDue(String month, String date);
+
+  /// Template fill error state title (R-01)
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t open this template'**
+  String get enpTplCouldntOpen;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

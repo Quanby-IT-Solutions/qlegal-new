@@ -14639,6 +14639,38 @@ class AppL10nEn extends AppL10n {
   String enpDashCertIssued(String date, String certNo) {
     return 'Issued $date · $certNo';
   }
+
+  @override
+  String enpDailyPendingScSyncAcrossBooks(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count pending SC sync across all books',
+      one: '1 pending SC sync across all books',
+      zero: 'No pending SC sync across all books',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String enpDailyFailedScSync(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count failed SC sync',
+      one: '1 failed SC sync',
+      zero: 'No failed SC sync',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String enpDailyBookDue(String month, String date) {
+    return '$month book due $date';
+  }
+
+  @override
+  String get enpTplCouldntOpen => 'Couldn\'t open this template';
 }
 
 /// The translations for English (`en_XA`).
@@ -29742,4 +29774,36 @@ class AppL10nEnXa extends AppL10nEn {
   String enpDashCertIssued(String date, String certNo) {
     return '«Îššûéð $date · $certNo ng ang»';
   }
+
+  @override
+  String enpDailyPendingScSyncAcrossBooks(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count péñðîñğ ŠÇ šÿñç áçřôšš áļļ bôôķš',
+      one: '1 péñðîñğ ŠÇ šÿñç áçřôšš áļļ bôôķš',
+      zero: 'Ñô péñðîñğ ŠÇ šÿñç áçřôšš áļļ bôôķš',
+    );
+    return '«$_temp0 ng ang mga sa ay at ito para ng ang mga sa ay»';
+  }
+
+  @override
+  String enpDailyFailedScSync(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count fáîļéð ŠÇ šÿñç',
+      one: '1 fáîļéð ŠÇ šÿñç',
+      zero: 'Ñô fáîļéð ŠÇ šÿñç',
+    );
+    return '«$_temp0 ng ang mga sa ay at ito»';
+  }
+
+  @override
+  String enpDailyBookDue(String month, String date) {
+    return '«$month bôôķ ðûé $date ng ang»';
+  }
+
+  @override
+  String get enpTplCouldntOpen => '«Çôûļðñ\'ţ ôpéñ ţĥîš ţémpļáţé ng ang mga»';
 }

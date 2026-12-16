@@ -31,6 +31,7 @@ class NotificationCentreScreen extends StatefulWidget {
     this.initials,
     this.onOpenPreferences,
     this.isLawyer = false,
+    this.onBack,
   }) : assert(
          prePromptMoment == null ||
              (onAllowNotifications != null && onDeclineNotifications != null),
@@ -76,6 +77,10 @@ class NotificationCentreScreen extends StatefulWidget {
   /// A lawyer (ENP) account: the permission card and the empty state speak about
   /// requests and bookings rather than a notary and a document.
   final bool isLawyer;
+
+  /// When set, draws [QBackControl] + the page title instead of brand/avatar
+  /// (ENP-002 / ENP-010 / R-02 / R-18).
+  final VoidCallback? onBack;
 
   @override
   State<NotificationCentreScreen> createState() =>
@@ -177,7 +182,13 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: AppLayout.behindBottomBar(
                 context,
-                AppLayout.pagePadding,
+                EdgeInsets.symmetric(
+                  // R-14: 16 dp only when ENP sets onBack; client keeps pageGutter.
+                  horizontal: widget.onBack != null
+                      ? AppLayout.compactPageGutter
+                      : AppLayout.pageGutter,
+                  vertical: AppSpacing.xl,
+                ),
               ),
               // See `QRefreshable.unboundedCacheExtent` — without it a control below the
               // fold can drop out of the semantics tree (SF-03).
@@ -190,16 +201,22 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      // **The mark comes from one place or the other, never both.**
-                      // `QScreenHeader` draws the lockup itself; keeping the centred one as
-                      // well put two NotarioPH marks on the screen.
-                      //
-                      // The avatar, drawn only where the route supplied somewhere for it to
-                      // go. The bell is omitted deliberately: this *is* the bell's
-                      // destination, and a control that leads back to the screen you are
-                      // already on is noise.
-                      if (widget.onOpenProfile != null ||
+                      if (widget.onBack != null) ...<Widget>[
+                        QBackControl(
+                          label: l10n.commonBack,
+                          onPressed: widget.onBack!,
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                      ] else if (widget.onOpenProfile != null ||
                           widget.onOpenPreferences != null) ...<Widget>[
+                        // **The mark comes from one place or the other, never both.**
+                        // `QScreenHeader` draws the lockup itself; keeping the centred one as
+                        // well put two NotarioPH marks on the screen.
+                        //
+                        // The avatar, drawn only where the route supplied somewhere for it to
+                        // go. The bell is omitted deliberately: this *is* the bell's
+                        // destination, and a control that leads back to the screen you are
+                        // already on is noise.
                         QScreenHeader(
                           onOpenProfile: widget.onOpenProfile,
                           initials: widget.initials,
@@ -216,14 +233,16 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
                             ),
                           ),
                         ),
-                      // Sentence case: the letter-spaced eyebrow belongs to Welcome alone (`NPH-UI-5`).
-                      Text(
-                        l10n.notCentreEyebrow,
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          color: theme.colorScheme.primary,
+                      if (widget.onBack == null) ...<Widget>[
+                        // Sentence case: the letter-spaced eyebrow belongs to Welcome alone (`NPH-UI-5`).
+                        Text(
+                          l10n.notCentreEyebrow,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: theme.colorScheme.primary,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: AppSpacing.xxs),
+                        const SizedBox(height: AppSpacing.xxs),
+                      ],
                       // **The heading and "Mark all as read" share a line**, as the
                       // reference sets them — and wrap onto two once the text is large
                       // enough that they would otherwise squeeze each other (SF-03).
@@ -244,7 +263,9 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
                               child: Text(
                                 l10n.notCentreTitle,
                                 maxLines: 1,
-                                style: enlargedText
+                                style: widget.onBack != null
+                                    ? theme.textTheme.headlineMedium
+                                    : enlargedText
                                     ? theme.textTheme.titleLarge
                                     : theme.textTheme.displaySmall,
                               ),

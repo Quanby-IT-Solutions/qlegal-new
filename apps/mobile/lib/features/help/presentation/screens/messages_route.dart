@@ -982,12 +982,15 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     final List<DmConversation>? rows = _conversations;
     if (rows == null) return QLoadingView.standard(context);
 
+    final bool isEnp =
+        ref.watch(currentProfileProvider).value?.isEnp == true;
     return MessagesScreen(
       conversations: rows,
       selfId: ref.watch(currentProfileProvider).value?.id,
       onOpen: (DmConversation c) => _openThread(c),
       onBack: widget.onBack,
       showBack: widget.showListBack,
+      compactGutters: isEnp,
       onRefresh: _loadList,
       onNewMessage: _startPicking,
     );

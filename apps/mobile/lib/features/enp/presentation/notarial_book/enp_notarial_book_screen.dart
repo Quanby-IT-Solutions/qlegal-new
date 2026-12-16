@@ -376,12 +376,23 @@ class _EnpNotarialBookScreenState extends ConsumerState<EnpNotarialBookScreen> {
       query: _query,
       filter: _filter,
     );
+    // ENP-005 / R-08: same sync source as Home.
+    final EnbSyncCounts? syncCounts = ref
+        .watch(enbSyncCountsProvider)
+        .whenOrNull(data: (EnbSyncCounts c) => c);
+    final ({int pending, int failed}) monthSync =
+        syncCounts?.forBook(_bookKey) ?? (pending: 0, failed: 0);
     final List<EnbAct> pendingMonth = month
         .where((EnbAct a) => a.needsSync)
         .toList();
     final List<EnbAct> pendingAll = all
         .where((EnbAct a) => a.needsSync)
         .toList();
+    // Keep month KPI aligned with shared counts when available.
+    final int pendingSyncKpi = syncCounts == null
+        ? pendingMonth.length
+        : monthSync.pending;
+    final int failedSyncKpi = monthSync.failed;
 
     if (acts.hasValue) _maybeAutoTour();
 
@@ -422,6 +433,8 @@ class _EnpNotarialBookScreenState extends ConsumerState<EnpNotarialBookScreen> {
                   visible,
                   pendingMonth,
                   pendingAll,
+                  pendingSyncKpi: pendingSyncKpi,
+                  failedSyncKpi: failedSyncKpi,
                 ),
               ),
             ),
@@ -438,8 +451,10 @@ class _EnpNotarialBookScreenState extends ConsumerState<EnpNotarialBookScreen> {
     List<EnbAct> month,
     List<EnbAct> visible,
     List<EnbAct> pendingMonth,
-    List<EnbAct> pendingAll,
-  ) {
+    List<EnbAct> pendingAll, {
+    required int pendingSyncKpi,
+    required int failedSyncKpi,
+  }) {
     const EdgeInsets pad = EdgeInsets.fromLTRB(
       AppSpacing.md,
       AppSpacing.xs,
@@ -475,7 +490,13 @@ class _EnpNotarialBookScreenState extends ConsumerState<EnpNotarialBookScreen> {
       );
     }
 
-    final EnbCounts counts = EnbCounts.of(month);
+    final EnbCounts baseCounts = EnbCounts.of(month);
+    final EnbCounts counts = EnbCounts(
+      total: baseCounts.total,
+      pendingSync: pendingSyncKpi,
+      incomplete: baseCounts.incomplete,
+      voided: baseCounts.voided,
+    );
     final int expired = all.where((EnbAct a) => a.storageExpired).length;
     final int expiring = all
         .where((EnbAct a) => a.storageStatus == 'expiring')
@@ -518,6 +539,16 @@ class _EnpNotarialBookScreenState extends ConsumerState<EnpNotarialBookScreen> {
           ),
         ),
         const SizedBox(height: AppSpacing.sm),
+        if (failedSyncKpi > 0) ...<Widget>[
+          Text(
+            context.l10n.enpDailyFailedScSync(failedSyncKpi),
+            key: const Key('nb-failed-sync'),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: AppSurfaces.formError,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+        ],
         _kpiCard(counts, pendingMonth, month, readOnly: readOnly),
         const SizedBox(height: AppSpacing.sm),
         KeyedSubtree(
