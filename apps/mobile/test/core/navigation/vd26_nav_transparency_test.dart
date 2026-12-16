@@ -114,11 +114,13 @@ void main() {
     expect(scaffold.extendBody, isTrue);
   });
 
-  testWidgets('ENP shell is unchanged: the body stops above its bar', (
+  testWidgets('ENP shell: the docked client bar, and the body stops above it', (
     WidgetTester tester,
   ) async {
     await pumpShell(tester, enp: true);
-    expect(find.byType(QNavBar), findsOneWidget);
+    // ENP phase 0: the notary has the docked bar too, not the old QNavBar.
+    expect(find.byType(QNavBar), findsNothing);
+    expect(find.byType(QClientNavBar), findsOneWidget);
     final Scaffold scaffold = tester.widget<Scaffold>(
       find
           .descendant(

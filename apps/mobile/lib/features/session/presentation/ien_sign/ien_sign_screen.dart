@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/shell.dart';
+import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/session/data/enb_signing_client.dart';
 import 'package:mobile/features/session/data/ien_attestation_client.dart';
@@ -121,6 +122,30 @@ class IenSignScreen extends StatelessWidget {
           ],
         ),
       ),
+      bottomNavigationBar: _hasChecks ? _footer(l10n) : null,
+    );
+  }
+
+  /// The check-in page (statement, liveness, location, presence) keeps its one action in a
+  /// sticky footer (ENP spec §4.17 screen 6), white with a hairline on top.
+  bool get _hasChecks =>
+      state.phase == IenSignPhase.checking || state.phase == IenSignPhase.ready;
+
+  Widget _footer(AppL10n l10n) {
+    final bool ready = state.phase == IenSignPhase.ready;
+    final bool preSigned = state.preSigned;
+    return QStickyFooter(
+      children: <Widget>[
+        QButton.primary(
+          key: const Key('ien-sign-continue'),
+          label: preSigned ? l10n.ienSignDone : l10n.ienSignContinue,
+          onPressed: ready ? onContinue : null,
+          disabledReason: ready ? null : l10n.ienSignContinueDisabled,
+          isLoading: state.handingOff,
+          loadingLabel: l10n.ienSignOpening,
+          analyticsAction: 'ien_sign_continue',
+        ),
+      ],
     );
   }
 
@@ -437,9 +462,8 @@ class IenSignScreen extends StatelessWidget {
             ],
             const SizedBox(height: AppSpacing.lg),
             if (ready) ...<Widget>[
-              QCard(
+              QSoftCard(
                 key: const Key('ien-sign-ready'),
-                tone: QCardTone.tinted,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
@@ -487,15 +511,6 @@ class IenSignScreen extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.md),
             ],
-            QButton.primary(
-              key: const Key('ien-sign-continue'),
-              label: preSigned ? l10n.ienSignDone : l10n.ienSignContinue,
-              onPressed: ready ? onContinue : null,
-              disabledReason: ready ? null : l10n.ienSignContinueDisabled,
-              isLoading: state.handingOff,
-              loadingLabel: l10n.ienSignOpening,
-              analyticsAction: 'ien_sign_continue',
-            ),
           ],
         ),
       ),
@@ -836,7 +851,8 @@ class _Notice extends StatelessWidget {
   }
 }
 
-/// One numbered-free step card: a heading, an optional status badge, and its content.
+/// One check of the check-in card: a white tile with its state mark, a heading, an
+/// optional status badge, and its content, on the grey summary surface (ENP spec §1.1).
 class _Step extends StatelessWidget {
   const _Step({
     super.key,
@@ -852,23 +868,51 @@ class _Step extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    return QCard(
-      tone: QCardTone.neutral,
-      child: Column(
+    final bool done = badge != null;
+    return QSoftCard(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          // Stacked, not side by side: at 200% text a title and a badge in one row leave
-          // neither enough width to keep its words whole.
-          Semantics(
-            header: true,
-            child: Text(title, style: theme.textTheme.titleMedium),
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainerLowest,
+              borderRadius: BorderRadius.circular(AppRadius.field),
+            ),
+            alignment: Alignment.center,
+            child: ExcludeSemantics(
+              child: Icon(
+                done
+                    ? Icons.check_circle_outline
+                    : Icons.radio_button_unchecked,
+                size: 22,
+                color: done
+                    ? AppSemanticColors.success
+                    : AppSemanticColors.textSecondary,
+              ),
+            ),
           ),
-          if (badge != null) ...<Widget>[
-            const SizedBox(height: AppSpacing.xs),
-            Align(alignment: Alignment.centerLeft, child: badge),
-          ],
-          const SizedBox(height: AppSpacing.xs),
-          ...children,
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                // Stacked, not side by side: at 200% text a title and a badge in one row
+                // leave neither enough width to keep its words whole.
+                Semantics(
+                  header: true,
+                  child: Text(title, style: theme.textTheme.titleMedium),
+                ),
+                if (badge != null) ...<Widget>[
+                  const SizedBox(height: AppSpacing.xs),
+                  Align(alignment: Alignment.centerLeft, child: badge),
+                ],
+                const SizedBox(height: AppSpacing.xs),
+                ...children,
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -932,9 +976,8 @@ class _Roster extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
-    return QCard(
+    return QSoftCard(
       key: const Key('ien-sign-roster'),
-      tone: QCardTone.neutral,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[

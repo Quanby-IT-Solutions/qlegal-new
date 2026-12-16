@@ -8,9 +8,54 @@ import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/features/enp/data/enp_ien_anchor.dart';
 import 'package:mobile/features/liveness/presentation/daily_liveness_controller.dart';
 import 'package:mobile/features/session/presentation/screens/session_lobby_route.dart';
+import 'package:mobile/features/enp/presentation/ien/ien_widgets.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 enum _Liveness { unknown, checking, done, needed, refused }
+
+/// Lets the stepper's sticky footer drive the anchor step's main action (spec §4.17 screen
+/// 3.4: "Capture my location" lives in the footer, then the footer moves on to "Send sign
+/// links"). The step registers itself here and keeps these fields current; with no
+/// controller the step draws its own capture button, as it always did.
+class IenAnchorController extends ChangeNotifier {
+  VoidCallback? _capture;
+
+  /// Liveness is fine and nothing else is in flight.
+  bool canCapture = false;
+  bool capturing = false;
+  bool captured = false;
+
+  void capture() => _capture?.call();
+
+  void _sync({
+    required VoidCallback capture,
+    required bool canCapture,
+    required bool capturing,
+    required bool captured,
+  }) {
+    _capture = capture;
+    if (this.canCapture == canCapture &&
+        this.capturing == capturing &&
+        this.captured == captured) {
+      return;
+    }
+    this.canCapture = canCapture;
+    this.capturing = capturing;
+    this.captured = captured;
+    // Called while the step builds: tell the footer after the frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_disposed) notifyListeners();
+    });
+  }
+
+  bool _disposed = false;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}
 
 /// The anchor step of the in-person card (IEN-7, PAL-139): today's liveness, then a
 /// location check, then the anchor itself, with when it was set, how accurate it was and
@@ -24,6 +69,7 @@ class EnpIenAnchorStep extends ConsumerStatefulWidget {
     required this.appointmentId,
     required this.onReady,
     this.locked = false,
+    this.controller,
   });
 
   final String appointmentId;
@@ -31,6 +77,10 @@ class EnpIenAnchorStep extends ConsumerStatefulWidget {
 
   /// Another action on the card is in flight.
   final bool locked;
+
+  /// When given, the main capture action is the host's (a sticky footer) and this step only
+  /// draws "Capture again" after a capture.
+  final IenAnchorController? controller;
 
   @override
   ConsumerState<EnpIenAnchorStep> createState() => _EnpIenAnchorStepState();
@@ -203,7 +253,6 @@ class _EnpIenAnchorStepState extends ConsumerState<EnpIenAnchorStep> {
 
   Widget _content(BuildContext context) {
     final l10n = context.l10n;
-    final theme = Theme.of(context);
     final status = _status;
     final radius = status?.radiusMeters ?? 0;
     final canCapture =
@@ -215,6 +264,15 @@ class _EnpIenAnchorStepState extends ConsumerState<EnpIenAnchorStep> {
     final error = _failure != null
         ? _failureText(_failure!)
         : _serverError ?? (_statusFailed ? l10n.enpIenAnchorStatusError : null);
+    final host = widget.controller;
+    if (host != null) {
+      host._sync(
+        capture: _capture,
+        canCapture: canCapture,
+        capturing: _capturing,
+        captured: status?.captured ?? false,
+      );
+    }
 
     final livenessLine = switch (_liveness) {
       _Liveness.done => l10n.enpIenAnchorLivenessDone,
@@ -223,9 +281,14 @@ class _EnpIenAnchorStepState extends ConsumerState<EnpIenAnchorStep> {
       _Liveness.unknown => l10n.enpIenAnchorLivenessUnknown,
       _Liveness.checking => null,
     };
+    final livenessTone = switch (_liveness) {
+      _Liveness.done => IenCalloutTone.success,
+      _Liveness.checking => IenCalloutTone.info,
+      _ => IenCalloutTone.warning,
+    };
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
           radius > 0
@@ -234,7 +297,7 @@ class _EnpIenAnchorStepState extends ConsumerState<EnpIenAnchorStep> {
         ),
         const SizedBox(height: AppSpacing.xs),
         if (livenessLine != null)
-          Semantics(liveRegion: true, child: Text(livenessLine)),
+          IenCallout(text: livenessLine, tone: livenessTone, live: true),
         if (_liveness != _Liveness.done && _liveness != _Liveness.checking) ...[
           const SizedBox(height: AppSpacing.xs),
           if (_liveness == _Liveness.needed || _liveness == _Liveness.refused)
@@ -252,6 +315,7 @@ class _EnpIenAnchorStepState extends ConsumerState<EnpIenAnchorStep> {
                       child: Text(l10n.enpIenAnchorLivenessStart),
                     ),
                   ),
+          const SizedBox(height: AppSpacing.xs),
           SizedBox(
             width: double.infinity,
             child: OutlinedButton(
@@ -262,49 +326,45 @@ class _EnpIenAnchorStepState extends ConsumerState<EnpIenAnchorStep> {
         ],
         if (_livenessMessage != null) ...[
           const SizedBox(height: AppSpacing.xs),
-          Semantics(liveRegion: true, child: Text(_livenessMessage!)),
+          IenCallout(text: _livenessMessage!, live: true),
         ],
         const SizedBox(height: AppSpacing.xs),
-        ..._anchorLines(theme),
+        ..._anchorLines(),
         if (error != null) ...[
           const SizedBox(height: AppSpacing.xs),
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              error,
-              style: TextStyle(color: theme.colorScheme.error),
-            ),
-          ),
+          IenCallout(text: error, tone: IenCalloutTone.error, live: true),
         ],
-        const SizedBox(height: AppSpacing.xs),
-        _capturing
-            ? QButton.primary(
-                label: l10n.enpIenAnchorCapture,
-                onPressed: () {},
-                isLoading: true,
-                loadingLabel: l10n.enpIenAnchorCapturing,
-              )
-            : SizedBox(
-                width: double.infinity,
-                child: (status?.captured ?? false)
-                    ? OutlinedButton(
-                        onPressed: canCapture ? _capture : null,
-                        child: Text(l10n.enpIenAnchorRecapture),
-                      )
-                    : FilledButton(
-                        onPressed: canCapture ? _capture : null,
-                        child: Text(l10n.enpIenAnchorCapture),
-                      ),
-              ),
+        if (host == null || (status?.captured ?? false)) ...[
+          const SizedBox(height: AppSpacing.xs),
+          _capturing
+              ? QButton.primary(
+                  label: l10n.enpIenAnchorCapture,
+                  onPressed: () {},
+                  isLoading: true,
+                  loadingLabel: l10n.enpIenAnchorCapturing,
+                )
+              : SizedBox(
+                  width: double.infinity,
+                  child: (status?.captured ?? false)
+                      ? OutlinedButton(
+                          onPressed: canCapture ? _capture : null,
+                          child: Text(l10n.enpIenAnchorRecapture),
+                        )
+                      : FilledButton(
+                          onPressed: canCapture ? _capture : null,
+                          child: Text(l10n.enpIenAnchorCapture),
+                        ),
+                ),
+        ],
       ],
     );
   }
 
-  List<Widget> _anchorLines(ThemeData theme) {
+  List<Widget> _anchorLines() {
     final l10n = context.l10n;
     final status = _status;
     if (status == null || !status.captured) {
-      return [Text(l10n.enpIenAnchorNone)];
+      return [IenCallout(text: l10n.enpIenAnchorNone)];
     }
     final at = status.capturedAt?.toLocal();
     final time = at == null
@@ -313,17 +373,29 @@ class _EnpIenAnchorStepState extends ConsumerState<EnpIenAnchorStep> {
             context,
           ).formatTimeOfDay(TimeOfDay.fromDateTime(at));
     return [
-      if (time.isNotEmpty) Text(l10n.enpIenAnchorSet(time)),
-      if (_accuracy != null)
-        Text(l10n.enpIenAnchorAccuracy(_accuracy!.round())),
-      Semantics(
-        liveRegion: true,
-        child: status.fresh
-            ? Text(l10n.enpIenAnchorFresh(status.freshnessTtlMinutes))
-            : Text(
-                l10n.enpIenAnchorStale(status.freshnessTtlMinutes),
-                style: TextStyle(color: theme.colorScheme.error),
-              ),
+      IenCallout(
+        text: time.isNotEmpty
+            ? l10n.enpIenAnchorSet(time)
+            : l10n.enpIenAnchorNone,
+        tone: status.fresh ? IenCalloutTone.success : IenCalloutTone.warning,
+        trailing: IenPill(
+          label: status.fresh ? 'Valid' : 'Expired',
+          tone: status.fresh ? IenCalloutTone.success : IenCalloutTone.warning,
+          icon: status.fresh ? Icons.check : Icons.schedule,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (_accuracy != null)
+              Text(l10n.enpIenAnchorAccuracy(_accuracy!.round())),
+            Semantics(
+              liveRegion: true,
+              child: status.fresh
+                  ? Text(l10n.enpIenAnchorFresh(status.freshnessTtlMinutes))
+                  : Text(l10n.enpIenAnchorStale(status.freshnessTtlMinutes)),
+            ),
+          ],
+        ),
       ),
     ];
   }

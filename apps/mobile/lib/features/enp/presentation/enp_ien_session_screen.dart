@@ -5,23 +5,40 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/core/navigation/page_transitions.dart';
+import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
-import 'package:mobile/features/enp/data/enp_ien_links.dart';
+import 'package:mobile/features/enp/data/enp_ien_anchor.dart';
 import 'package:mobile/features/enp/data/enp_ien_session.dart';
-import 'package:mobile/features/enp/presentation/enp_ien_anchor_step.dart';
-import 'package:mobile/features/enp/presentation/enp_ien_link_handoff.dart';
-import 'package:mobile/features/enp/presentation/enp_ien_seal_step.dart';
-import 'package:mobile/features/session/data/qsign_pages.dart';
-import 'package:mobile/features/session/presentation/widgets/enp_plotter_flow.dart';
+import 'package:mobile/features/enp/presentation/ien/ien_document_card.dart';
+import 'package:mobile/features/enp/presentation/ien/ien_progress.dart';
+import 'package:mobile/features/enp/presentation/ien/ien_strings.dart';
+import 'package:mobile/features/enp/presentation/ien/ien_widgets.dart';
+import 'package:mobile/features/liveness/presentation/daily_liveness_controller.dart';
+import 'package:mobile/features/session/data/edst_receipts_client.dart';
+import 'package:mobile/features/session/data/http_session_liveness.dart';
+import 'package:mobile/features/session/presentation/widgets/session_edst_sheet.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
-/// The notary prepares an in-person session on the phone (IEN-6, PAL-138).
+export 'package:mobile/features/enp/presentation/ien/ien_document_card.dart'
+    show IenDocumentCard;
+
+/// What the "Before you start" card knows. Every field is null until it has been read, and
+/// stays null when a read fails: the row then says nothing rather than something false.
+class _Checklist {
+  const _Checklist({this.edst, this.liveness, this.anchorFresh});
+  final EdstDocuments? edst;
+  final bool? liveness;
+  final bool? anchorFresh;
+}
+
+/// The IEN **session hub** (spec §4.17 screen 2): what the notary prepares before the
+/// clients sit down, and one row per document with where it is in the seven steps. Tapping a
+/// row, or the sticky "Continue" button, opens that document's stepper.
 ///
-/// One card per document, in the review's own order, mirroring the web's
-/// `IenReviewDocumentsPanel` and `IenReviewDocumentCard`. Each card walks three steps
-/// (save signers, place signature fields, prepare the session) and **derives its current
-/// step from the server's project**, so a notary who comes back later resumes in place.
+/// Built from the same reads the screen always made: the review (or the QuickSign project it
+/// owns) and each document's project, so a notary who comes back later resumes in place.
 ///
 /// Reached with a review request id (the appointment detail) or with a QuickSign project id
 /// (a row on the In-person sessions tab, which carries no review id; the review is found by
@@ -50,14 +67,17 @@ class EnpIenSessionScreen extends ConsumerStatefulWidget {
 
 class _EnpIenSessionScreenState extends ConsumerState<EnpIenSessionScreen> {
   List<IenDocumentRow> _rows = const [];
+  Map<String, IenProject> _projects = const {};
+  EnpRecord? _review;
+  _Checklist _checklist = const _Checklist();
   bool _loading = true;
   String? _error;
-  int _refresh = 0;
   String? _reviewId;
   bool _needsPrepare = false;
   bool _preparing = false;
   String? _prepareMessage;
   bool _prepareIsInfo = false;
+  bool _startingLiveness = false;
 
   @override
   void initState() {
@@ -109,16 +129,58 @@ class _EnpIenSessionScreenState extends ConsumerState<EnpIenSessionScreen> {
       ]);
       if (!mounted) return;
       setState(() {
+        _review = review;
         _reviewId = review?.id;
         _needsPrepare = projects.any((p) => p.needsPrepare);
         _rows = rows;
-        _refresh++;
+        _projects = {for (final p in projects) p.id: p};
       });
+      unawaited(_loadChecklist(projects));
     } on Object catch (e) {
       if (mounted) setState(() => _error = enpError(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  /// The three "Before you start" reads. Each stands alone: one that fails leaves its row
+  /// unread, never blocks the others, and never blocks the documents.
+  Future<void> _loadChecklist(List<IenProject> projects) async {
+    final reviewId = _reviewId;
+    Future<T?> safe<T>(Future<T> Function() read) async {
+      try {
+        return await read();
+      } on Object {
+        return null;
+      }
+    }
+
+    final String? appointmentId = projects
+        .map((p) => p.appointmentId)
+        .whereType<String>()
+        .where((id) => id.isNotEmpty)
+        .firstOrNull;
+    final results = await Future.wait<Object?>([
+      reviewId == null
+          ? Future<Object?>.value()
+          : safe(
+              () => ref.read(reviewEdstReceiptsClientProvider).list(reviewId),
+            ),
+      safe(() => ref.read(dailyLivenessClientProvider).status()),
+      appointmentId == null
+          ? Future<Object?>.value()
+          : safe(() => ref.read(enpAnchorClientProvider).status(appointmentId)),
+    ]);
+    if (!mounted) return;
+    final liveness = results[1];
+    final anchor = results[2];
+    setState(() {
+      _checklist = _Checklist(
+        edst: results[0] as EdstDocuments?,
+        liveness: liveness is SessionLiveness ? liveness.isVerified : null,
+        anchorFresh: anchor is EnpAnchorStatus ? anchor.ready : null,
+      );
+    });
   }
 
   /// The web's "Initiate Signing Process", above the cards: nothing can be plotted until
@@ -161,64 +223,100 @@ class _EnpIenSessionScreenState extends ConsumerState<EnpIenSessionScreen> {
     }
   }
 
-  Widget _prepareStep() {
-    final l10n = context.l10n;
-    final theme = Theme.of(context);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Semantics(
-              header: true,
-              child: Text(
-                l10n.enpIenPrepareTitle,
-                style: theme.textTheme.titleMedium,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(l10n.enpIenPrepareBody),
-            if (_prepareMessage != null) ...[
-              const SizedBox(height: AppSpacing.xs),
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  _prepareMessage!,
-                  style: _prepareIsInfo
-                      ? null
-                      : TextStyle(color: theme.colorScheme.error),
-                ),
-              ),
-            ],
-            const SizedBox(height: AppSpacing.xs),
-            _preparing
-                ? QButton.primary(
-                    label: l10n.enpIenPrepareButton,
-                    onPressed: _prepare,
-                    isLoading: true,
-                    loadingLabel: l10n.enpIenPreparingDocuments,
-                  )
-                : FilledButton(
-                    onPressed: _prepare,
-                    child: Text(l10n.enpIenPrepareButton),
-                  ),
-          ],
+  Future<void> _startLiveness() async {
+    if (_startingLiveness) return;
+    setState(() => _startingLiveness = true);
+    try {
+      await ref.read(dailyLivenessControllerProvider.notifier).start();
+    } on Object {
+      // The anchor step explains a refused start; here the row simply stays as it was.
+    } finally {
+      if (mounted) setState(() => _startingLiveness = false);
+    }
+  }
+
+  Future<void> _enterReceipts(EdstDocuments edst) async {
+    final reviewId = _reviewId;
+    if (reviewId == null) return;
+    final reviewed = (_review?.text('detailsReviewedAt') ?? '').isNotEmpty;
+    final unsaved = edst.documents.where((d) => !d.isSaved).toList();
+    await SessionEdstSheet.show(
+      context,
+      client: ref.read(reviewEdstReceiptsClientProvider),
+      appointmentId: reviewId,
+      documents: !reviewed || unsaved.isEmpty ? edst.documents : unsaved,
+    );
+    if (mounted) await _load();
+  }
+
+  /// "Client · time" for the document pages.
+  String? get _when {
+    final review = _review;
+    if (review == null) return null;
+    final client = review.clientName;
+    final at = _scheduled(review);
+    final time = at == null
+        ? null
+        : MaterialLocalizations.of(
+            context,
+          ).formatTimeOfDay(TimeOfDay.fromDateTime(at));
+    final parts = [if (client.isNotEmpty) client, ?time];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
+
+  DateTime? _scheduled(EnpRecord review) {
+    for (final key in const [
+      'scheduledStart',
+      'scheduledAt',
+      'startsAt',
+      'startTime',
+    ]) {
+      final at = review.date(key);
+      if (at != null) return at;
+    }
+    return null;
+  }
+
+  Future<void> _open(IenDocumentRow row) async {
+    await Navigator.of(context).push<void>(
+      QPage.imperative<void>(
+        builder: (_) => IenDocumentCard(
+          key: ValueKey(row.projectId),
+          row: row,
+          sessionEnpEmail: widget.sessionEnpEmail,
+          when: _when,
         ),
       ),
     );
+    if (mounted) await _load();
   }
+
+  IenDocProgress? _progressOf(IenDocumentRow row) {
+    final p = _projects[row.projectId];
+    return p == null
+        ? null
+        : ienDocProgress(p, row.slots, widget.sessionEnpEmail);
+  }
+
+  IenDocumentRow? get _firstUnfinished {
+    for (final row in _rows) {
+      final progress = _progressOf(row);
+      if (progress == null || !progress.isDone) return row;
+    }
+    return null;
+  }
+
+  // ---------------------------------------------------------------- build
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final theme = Theme.of(context);
+    final first = _firstUnfinished;
+    final ready = !_loading && _error == null && _rows.isNotEmpty;
     return Scaffold(
       appBar: AppBar(title: Text(l10n.enpIenTitle)),
       body: RefreshIndicator(
         onRefresh: _load,
-        // A column in a scroll view, not a lazy list: a card scrolled out of sight must
-        // keep what the notary has typed and not yet saved.
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(AppSpacing.md),
@@ -226,15 +324,12 @@ class _EnpIenSessionScreenState extends ConsumerState<EnpIenSessionScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (_loading && _rows.isEmpty)
-                  const Center(child: CircularProgressIndicator()),
+                if (_loading && _rows.isEmpty) const QSkeletonRows(count: 4),
                 if (_error != null) ...[
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      _error!,
-                      style: TextStyle(color: theme.colorScheme.error),
-                    ),
+                  IenCallout(
+                    text: _error!,
+                    tone: IenCalloutTone.error,
+                    live: true,
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   OutlinedButton(
@@ -242,702 +337,406 @@ class _EnpIenSessionScreenState extends ConsumerState<EnpIenSessionScreen> {
                     child: Text(l10n.enpIenRetry),
                   ),
                 ],
-                if (_needsPrepare)
-                  // The same gap the document cards keep below them: the card theme has no
-                  // margin, so without it the two cards touch.
+                if (_rows.isNotEmpty) _summary(),
+                if (_needsPrepare) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  _prepareStep(),
+                ],
+                if (_rows.isNotEmpty) ...[
+                  const IenSectionLabel(IenStrings.beforeYouStart),
+                  _checklistCard(),
+                  IenSectionLabel(IenStrings.documentsHeading(_rows.length)),
+                  _documents(),
                   Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                    child: _prepareStep(),
-                  ),
-                if (!_loading && _error == null && _rows.isEmpty)
-                  Text(l10n.enpIenNoDocuments),
-                for (final row in _rows)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                    child: IenDocumentCard(
-                      key: ValueKey(row.projectId),
-                      row: row,
-                      sessionEnpEmail: widget.sessionEnpEmail,
-                      refreshTick: _refresh,
-                      locked: _preparing,
+                    padding: const EdgeInsets.only(
+                      left: AppSpacing.xs,
+                      top: AppSpacing.sm,
+                    ),
+                    child: Text(
+                      IenStrings.hubFootnote,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppSemanticColors.textSecondary,
+                      ),
                     ),
                   ),
+                ],
+                if (!_loading && _error == null && _rows.isEmpty)
+                  Text(l10n.enpIenNoDocuments),
               ],
             ),
           ),
         ),
       ),
-    );
-  }
-}
-
-/// Three text fields for one signer.
-class _SignerFields {
-  _SignerFields(VoidCallback onChanged)
-    : first = TextEditingController(),
-      last = TextEditingController(),
-      email = TextEditingController() {
-    first.addListener(onChanged);
-    last.addListener(onChanged);
-    email.addListener(onChanged);
-  }
-  final TextEditingController first, last, email;
-
-  IenSigner get value =>
-      IenSigner(firstName: first.text, lastName: last.text, email: email.text);
-
-  void set(IenSigner s) {
-    first.text = s.firstName;
-    last.text = s.lastName;
-    email.text = s.email;
-  }
-
-  void dispose() {
-    first.dispose();
-    last.dispose();
-    email.dispose();
-  }
-}
-
-enum _StepState { done, next, waiting }
-
-/// Which action is in flight, so its own button shows the progress.
-enum _Action { saveSigners, plot, finalise, send }
-
-/// One document's card. Public so tests can pump it alone.
-class IenDocumentCard extends ConsumerStatefulWidget {
-  const IenDocumentCard({
-    super.key,
-    required this.row,
-    required this.sessionEnpEmail,
-    this.refreshTick = 0,
-    this.locked = false,
-  });
-  final IenDocumentRow row;
-  final String sessionEnpEmail;
-
-  /// Changes when the list is pulled to refresh; the card reads its project again.
-  final int refreshTick;
-
-  /// The screen is preparing the projects, so this card's actions wait.
-  final bool locked;
-
-  @override
-  ConsumerState<IenDocumentCard> createState() => _IenDocumentCardState();
-}
-
-class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
-  IenProject? _project;
-  bool _loading = true;
-  bool _busy = false;
-  _Action? _active;
-  bool _dirty = false;
-  bool _hydrating = false;
-  bool _editing = false;
-  String? _error;
-
-  /// A calm note under the steps, for an outcome that is not a failure.
-  String? _info;
-
-  /// The anchor step reports captured-and-fresh here (the web's `enpAnchorReady`).
-  bool _anchorReady = false;
-
-  /// Pre-signed: every party has confirmed the statement, or the notary has sealed. Until
-  /// then the card offers the anchor and the QR (IEN-7 on a pre-signed document).
-  bool _preSignedCheckInDone = false;
-
-  /// What the last send answered, which carries the server-built sign links.
-  IenSendResult? _sendResult;
-
-  late final List<_SignerFields> _principals = _fields(
-    widget.row.slots.additionalPrincipals,
-  );
-  late final List<_SignerFields> _enps = _fields(
-    widget.row.slots.additionalEnps,
-  );
-  late final List<_SignerFields> _witnesses = _fields(
-    widget.row.slots.witnesses,
-  );
-
-  List<_SignerFields> _fields(int n) => [
-    for (var i = 0; i < n; i++) _SignerFields(_onField),
-  ];
-
-  void _onField() {
-    if (_hydrating || !mounted) return;
-    setState(() => _dirty = true);
-  }
-
-  EnpIenSessionClient get _client => ref.read(enpIenSessionClientProvider);
-  IenQuoteSlots get _slots => widget.row.slots;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(Future<void>.microtask(_load));
-  }
-
-  @override
-  void didUpdateWidget(IenDocumentCard old) {
-    super.didUpdateWidget(old);
-    if (old.refreshTick != widget.refreshTick) unawaited(_load());
-  }
-
-  @override
-  void dispose() {
-    for (final f in [..._principals, ..._enps, ..._witnesses]) {
-      f.dispose();
-    }
-    super.dispose();
-  }
-
-  Future<void> _load() async {
-    try {
-      final project = await _client.project(widget.row.projectId);
-      if (!mounted) return;
-      setState(() {
-        _project = project;
-        _error = null;
-        _hydrate(project);
-      });
-    } on Object catch (e) {
-      if (mounted) setState(() => _error = _message(e));
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  /// Fills the forms from the saved project, unless the notary is mid-edit.
-  void _hydrate(IenProject p) {
-    if (_dirty) return;
-    _hydrating = true;
-    void fill(List<_SignerFields> forms, List<IenSigner> saved) {
-      for (var i = 0; i < forms.length; i++) {
-        forms[i].set(i < saved.length ? saved[i] : const IenSigner());
-      }
-    }
-
-    fill(_principals, p.savedAdditionalPrincipals());
-    fill(_enps, p.savedAdditionalEnps(widget.sessionEnpEmail));
-    fill(_witnesses, p.savedWitnesses());
-    _hydrating = false;
-  }
-
-  String _message(Object e) => ienErrorCode(e) == 'SIGNER_NOT_REGISTERED'
-      ? context.l10n.enpIenSignerNotRegistered
-      : enpError(e);
-
-  Future<void> _run(Future<void> Function() action, [_Action? which]) async {
-    if (_busy) return;
-    setState(() {
-      _busy = true;
-      _active = which;
-      _error = null;
-      _info = null;
-    });
-    try {
-      await action();
-    } on Object catch (e) {
-      if (mounted) setState(() => _error = _message(e));
-    } finally {
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _active = null;
-        });
-      }
-    }
-  }
-
-  bool get _formComplete => [
-    ..._principals,
-    ..._enps,
-    ..._witnesses,
-  ].every((f) => f.value.isComplete);
-
-  bool get _signersSaved =>
-      _project?.signersSavedFor(_slots, widget.sessionEnpEmail) ?? false;
-
-  Future<void> _saveSigners() => _run(() async {
-    final saved = await _client.setQuoteSigners(
-      widget.row.projectId,
-      additionalPrincipals: [for (final f in _principals) f.value],
-      additionalEnps: [for (final f in _enps) f.value],
-      witnesses: [for (final f in _witnesses) f.value],
-    );
-    if (!mounted) return;
-    final l10n = context.l10n;
-    setState(() {
-      _project = saved;
-      _dirty = false;
-      _editing = false;
-      _hydrate(saved);
-    });
-    ScaffoldMessenger.maybeOf(
-      context,
-    )?.showSnackBar(SnackBar(content: Text(l10n.enpIenSignersSaved)));
-  }, _Action.saveSigners);
-
-  /// Opens the page that places this document's fields.
-  ///
-  /// The page saves and completes the fields itself, so nothing is recorded here; the
-  /// project is re-read whichever way the visit ended. A QSIGN document is placed on the
-  /// web's in-person workspace, before the session is prepared (the web's order: plot,
-  /// then finalize). Another provider's plotter is reachable here only once the session
-  /// has an appointment.
-  Future<void> _plot() => _run(() async {
-    final IenProject? project = _project;
-    final String appointmentId = project?.appointmentId ?? '';
-    final String documentFileId = project?.documentFileId ?? '';
-    final QsignPages pages = ref.read(qsignPagesProvider);
-    final Uri page;
-    if (project?.isQsign ?? false) {
-      page = pages.ienSession(widget.row.projectId);
-    } else if (appointmentId.isNotEmpty && documentFileId.isNotEmpty) {
-      page = pages.plot(
-        appointmentId: appointmentId,
-        documentFileId: documentFileId,
-        documentName: widget.row.title,
-      );
-    } else {
-      setState(() => _info = context.l10n.enpIenPlotOnWeb);
-      return;
-    }
-    await ref.read(plotterRunnerProvider)(context, page);
-    if (!mounted) return;
-    await _load();
-  }, _Action.plot);
-
-  Future<void> _finalise() => _run(() async {
-    final id = widget.row.projectId;
-    try {
-      await _client.finalizePrepare(
-        id,
-        title: widget.row.title,
-        notarizationType: widget.row.notarizationType,
-      );
-    } on Object {
-      // The endpoint can book the appointment and still throw. If the project now
-      // carries one, the session is prepared and a second tap would be wrong (the web
-      // card does the same).
-      final again = await _client.project(id);
-      if (!again.prepared) rethrow;
-    }
-    await _load();
-    if (!mounted) return;
-    final l10n = context.l10n;
-    ScaffoldMessenger.maybeOf(
-      context,
-    )?.showSnackBar(SnackBar(content: Text(l10n.enpIenFinalised)));
-  }, _Action.finalise);
-
-  /// The web's "Send sign links": finalize again without `prepareOnly`.
-  Future<void> _send() => _run(() async {
-    final id = widget.row.projectId;
-    IenSendResult? result;
-    try {
-      result = await _client.sendLinks(
-        id,
-        title: widget.row.title,
-        notarizationType: widget.row.notarizationType,
-      );
-    } on Object {
-      // The endpoint can send the links and still throw. If the project now says they
-      // went out, a second tap would be wrong (the web card does the same).
-      final again = await _client.project(id);
-      if (!again.linksSent) rethrow;
-    }
-    if (mounted) setState(() => _sendResult = result);
-    await _load();
-    if (!mounted) return;
-    final l10n = context.l10n;
-    ScaffoldMessenger.maybeOf(
-      context,
-    )?.showSnackBar(SnackBar(content: Text(l10n.enpIenLinksSent)));
-  }, _Action.send);
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final theme = Theme.of(context);
-    final project = _project;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Semantics(
-              header: true,
-              child: Text(widget.row.title, style: theme.textTheme.titleMedium),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            if (_loading && project == null)
-              const LinearProgressIndicator()
-            else if (project == null)
-              OutlinedButton(
-                onPressed: () {
-                  setState(() => _loading = true);
-                  unawaited(_load());
-                },
-                child: Text(l10n.enpIenRetry),
-              )
-            else
-              ..._steps(project),
-            if (_error != null) ...[
-              const SizedBox(height: AppSpacing.sm),
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  _error!,
-                  style: TextStyle(color: theme.colorScheme.error),
-                ),
-              ),
-            ],
-            if (_info != null) ...[
-              const SizedBox(height: AppSpacing.sm),
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  _info!,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+      bottomNavigationBar: !ready
+          ? null
+          : QStickyFooter(
+              children: [
+                SizedBox(
+                  height: AppSizing.actionHeight,
+                  child: FilledButton(
+                    onPressed: _preparing
+                        ? null
+                        : first == null
+                        ? () => context.go(
+                            '${AppRoutes.enpAppointments}?tab=in-person',
+                          )
+                        : () => _open(first),
+                    child: Text(
+                      first == null
+                          ? l10n.enpIenCompletedDone
+                          : IenStrings.continueWith(first.title),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                    ),
                   ),
                 ),
-              ),
-            ],
-          ],
-        ),
-      ),
+              ],
+            ),
     );
   }
 
-  String _stateWord(_StepState s) => switch (s) {
-    _StepState.done => context.l10n.enpIenStatusDone,
-    _StepState.next => context.l10n.enpIenStatusNext,
-    _StepState.waiting => context.l10n.enpIenStatusWaiting,
-  };
-
-  Widget _heading(String title, _StepState state) => Padding(
-    padding: const EdgeInsets.only(top: AppSpacing.sm, bottom: AppSpacing.xs),
-    child: Semantics(
-      header: true,
-      label: '$title, ${_stateWord(state)}',
-      excludeSemantics: true,
+  Widget _summary() {
+    final theme = Theme.of(context);
+    final review = _review;
+    final at = review == null ? null : _scheduled(review);
+    final witnesses = _rows.fold<int>(
+      0,
+      (n, r) => n > r.slots.witnesses ? n : r.slots.witnesses,
+    );
+    final client = review?.clientName ?? '';
+    return QSoftCard(
       child: Row(
         children: [
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainerLowest,
+              borderRadius: BorderRadius.circular(AppRadius.field),
+            ),
+            alignment: Alignment.center,
+            child: at == null
+                ? const ExcludeSemantics(
+                    child: Icon(
+                      Icons.event_outlined,
+                      color: AppSemanticColors.info,
+                    ),
+                  )
+                : Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Text(
+                      MaterialLocalizations.of(
+                        context,
+                      ).formatTimeOfDay(TimeOfDay.fromDateTime(at)),
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: AppPalette.navy,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
           Expanded(
-            child: Text(title, style: Theme.of(context).textTheme.titleSmall),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (client.isNotEmpty)
+                  Text(
+                    client,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: AppPalette.navy,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                Text(
+                  IenStrings.summaryLine(_rows.length, witnesses),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: AppSemanticColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
           ),
-          Text(
-            _stateWord(state),
-            style: Theme.of(context).textTheme.labelMedium,
-          ),
+          if (review != null && review.status.isNotEmpty) ...[
+            const SizedBox(width: AppSpacing.xs),
+            QStatusBadge.enp(label: review.statusLabel, status: review.status),
+          ],
         ],
       ),
-    ),
-  );
-
-  List<Widget> _steps(IenProject p) {
-    final l10n = context.l10n;
-    final step = p.step(_slots, widget.sessionEnpEmail);
-    final signersState = step == IenStep.signers
-        ? _StepState.next
-        : _StepState.done;
-    final plotState = p.plotDone
-        ? _StepState.done
-        : step == IenStep.plot
-        ? _StepState.next
-        : _StepState.waiting;
-    final finaliseState = p.prepared
-        ? _StepState.done
-        : step == IenStep.finalise
-        ? _StepState.next
-        : _StepState.waiting;
-    final locked = p.signersLocked;
-    final plotLocked = p.prepared && !p.isPreSigned;
-    final signersReady = _signersSaved && !_dirty;
-
-    return [
-      _heading(l10n.enpIenStepSigners, signersState),
-      ..._signersBody(p, locked),
-      _heading(l10n.enpIenStepPlot, plotState),
-      if (!p.plotReady && !p.plotDone)
-        Text(l10n.enpIenPlotNotReady)
-      else if (p.plotDone)
-        Text(l10n.enpIenPlotDone)
-      else if (!signersReady)
-        Text(l10n.enpIenPlotSaveFirst)
-      else
-        Text(p.isQsign ? l10n.enpIenPlotQsignIntro : l10n.enpIenPlotIntro),
-      if (plotLocked)
-        Text(l10n.enpIenPlotLocked)
-      else
-        _action(
-          label: p.plotDone ? l10n.enpIenPlotReopen : l10n.enpIenPlotButton,
-          filled: !p.plotDone,
-          onPressed: _idle && p.plotReady && signersReady ? _plot : null,
-          which: _Action.plot,
-          busyLabel: l10n.enpIenOpeningPlotter,
-        ),
-      _heading(l10n.enpIenStepFinalise, finaliseState),
-      if (p.prepared)
-        Text(l10n.enpIenFinalised)
-      else if (!p.plotDone)
-        Text(l10n.enpIenFinaliseNeedsPlot)
-      else
-        Text(l10n.enpIenFinalisePrompt),
-      if (!p.prepared)
-        _action(
-          label: l10n.enpIenFinaliseButton,
-          filled: true,
-          onPressed: _idle && p.plotDone && signersReady ? _finalise : null,
-          which: _Action.finalise,
-          busyLabel: l10n.enpIenPreparingSession,
-        )
-      else if (p.isPreSigned)
-        ..._preSignedAfterPrepare(p)
-      else
-        ..._liveAfterPrepare(p),
-    ];
-  }
-
-  /// Sign and seal, the pre-signed seal, the notarial book and the completed state
-  /// (IEN-8, PAL-140). The step reads the roster itself and keeps reading while the
-  /// session is open.
-  Widget _sealStep(IenProject p) => EnpIenSealStep(
-    key: ValueKey('seal-${p.id}'),
-    project: p,
-    sessionEnpEmail: widget.sessionEnpEmail,
-    witnessCount: _slots.witnesses,
-    sendResult: _sendResult,
-    enabled: _idle,
-    onChanged: () => unawaited(_load()),
-    // Miguel, 2026-10-14: a finished session needs a way back, to the in-person list
-    // where it now reads completed.
-    onDone: () => context.go('${AppRoutes.enpAppointments}?tab=in-person'),
-    onCheckInDone: p.isPreSigned
-        ? (done) {
-            if (mounted && done != _preSignedCheckInDone) {
-              setState(() => _preSignedCheckInDone = done);
-            }
-          }
-        : null,
-  );
-
-  /// A pre-signed document after prepare: the server counts its links as sent already,
-  /// but every party still checks in against the notary's anchor before the seal. So, as on
-  /// the web, the anchor step and the QR handoff stay up until every party has confirmed
-  /// the statement; without the anchor the server refuses each check-in (`anchor_missing`).
-  List<Widget> _preSignedAfterPrepare(IenProject p) {
-    final l10n = context.l10n;
-    final open = !_preSignedCheckInDone;
-    return [
-      if (open) ...[
-        _heading(
-          l10n.enpIenStepAnchor,
-          _anchorReady ? _StepState.done : _StepState.next,
-        ),
-        EnpIenAnchorStep(
-          appointmentId: p.appointmentId!,
-          locked: !_idle,
-          onReady: (ready) {
-            if (mounted) setState(() => _anchorReady = ready);
-          },
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        IenLinkHandoff(
-          links: ienSignerLinks(
-            p,
-            sessionEnpEmail: widget.sessionEnpEmail,
-            result: _sendResult,
-          ),
-        ),
-      ],
-      _sealStep(p),
-    ];
-  }
-
-  /// Steps four and five of a live document: the location anchor, then sending the links
-  /// and handing each signer their QR (IEN-7, PAL-139). The web rule: links cannot go out
-  /// in live mode until the anchor is captured and fresh.
-  List<Widget> _liveAfterPrepare(IenProject p) {
-    final l10n = context.l10n;
-    final sent = p.linksSent;
-    final anchorState = sent || _anchorReady
-        ? _StepState.done
-        : _StepState.next;
-    final sendState = sent
-        ? _StepState.done
-        : _anchorReady
-        ? _StepState.next
-        : _StepState.waiting;
-    return [
-      _heading(l10n.enpIenStepAnchor, anchorState),
-      if (!sent)
-        EnpIenAnchorStep(
-          appointmentId: p.appointmentId!,
-          locked: !_idle,
-          onReady: (ready) {
-            if (mounted) setState(() => _anchorReady = ready);
-          },
-        ),
-      _heading(l10n.enpIenStepSend, sendState),
-      if (sent) ...[
-        Text(l10n.enpIenLinksSent),
-        const SizedBox(height: AppSpacing.sm),
-        IenLinkHandoff(
-          links: ienSignerLinks(
-            p,
-            sessionEnpEmail: widget.sessionEnpEmail,
-            result: _sendResult,
-          ),
-        ),
-      ] else ...[
-        Text(_anchorReady ? l10n.enpIenSendPrompt : l10n.enpIenSendNeedsAnchor),
-        _action(
-          label: l10n.enpIenSendButton,
-          filled: true,
-          onPressed: _idle && _anchorReady ? _send : null,
-          which: _Action.send,
-          busyLabel: l10n.enpIenSending,
-        ),
-      ],
-      // Nothing to sign until the links are out: the lock reason would only say so.
-      if (sent) _sealStep(p),
-    ];
-  }
-
-  /// True when nothing is in flight here or on the screen above.
-  bool get _idle => !_busy && !widget.locked;
-
-  /// An action button. While [which] is the call in flight it becomes the library's
-  /// loading button (spinner, the busy label, announced to a screen reader); every other
-  /// action stays disabled.
-  Widget _action({
-    required String label,
-    required bool filled,
-    required VoidCallback? onPressed,
-    _Action? which,
-    String? busyLabel,
-  }) {
-    final Widget button;
-    if (which != null && _busy && _active == which && busyLabel != null) {
-      button = filled
-          ? QButton.primary(
-              label: label,
-              onPressed: () {},
-              isLoading: true,
-              loadingLabel: busyLabel,
-            )
-          : QButton.secondary(
-              label: label,
-              onPressed: () {},
-              isLoading: true,
-              loadingLabel: busyLabel,
-            );
-    } else {
-      button = SizedBox(
-        width: double.infinity,
-        child: filled
-            ? FilledButton(onPressed: onPressed, child: Text(label))
-            : OutlinedButton(onPressed: onPressed, child: Text(label)),
-      );
-    }
-    return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.xs),
-      child: button,
     );
   }
 
-  List<Widget> _signersBody(IenProject p, bool locked) {
+  Widget _prepareStep() {
     final l10n = context.l10n;
-    if (_slots.editable == 0) return [Text(l10n.enpIenSignersNone)];
-    final saved = _signersSaved && !_dirty;
-    final showForm = !saved || _editing;
-    final groups = <(String Function(int), List<_SignerFields>)>[
-      (l10n.enpIenGroupClient, _principals),
-      (l10n.enpIenGroupWitness, _witnesses),
-      (l10n.enpIenGroupEnp, _enps),
-    ];
-    String label(String Function(int) f, int i, int firstNumber) =>
-        f(i + firstNumber);
-    if (!showForm || locked) {
-      return [
-        if (locked) Text(l10n.enpIenSignersLocked),
-        for (final g in groups)
-          for (var i = 0; i < g.$2.length; i++)
-            Text(
-              l10n.enpIenSignerSummary(
-                // Clients and notaries count from 2: the first is already on the project.
-                label(g.$1, i, identical(g.$2, _witnesses) ? 1 : 2),
-                g.$2[i].value.displayName,
-              ),
-            ),
-        if (!locked)
-          _action(
-            label: l10n.enpIenEditSigners,
-            filled: false,
-            onPressed: _idle ? () => setState(() => _editing = true) : null,
-          ),
-      ];
-    }
-    return [
-      Text(l10n.enpIenSignersIntro),
-      for (final g in groups)
-        for (var i = 0; i < g.$2.length; i++)
-          _signerForm(
-            label(g.$1, i, identical(g.$2, _witnesses) ? 1 : 2),
-            g.$2[i],
-          ),
-      _action(
-        label: l10n.enpIenSaveSigners,
-        filled: true,
-        which: _Action.saveSigners,
-        busyLabel: l10n.enpIenSavingSigners,
-        onPressed: _idle && _formComplete && (_dirty || !_signersSaved)
-            ? _saveSigners
-            : null,
-      ),
-    ];
-  }
-
-  Widget _signerForm(String title, _SignerFields f) {
-    final l10n = context.l10n;
-    return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.sm),
+    final theme = Theme.of(context);
+    return QSoftCard(
+      key: const Key('enp-ien-prepare-card'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Semantics(
             header: true,
-            child: Text(title, style: Theme.of(context).textTheme.labelLarge),
+            child: Text(
+              l10n.enpIenPrepareTitle,
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: AppPalette.navy,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
           ),
           const SizedBox(height: AppSpacing.xs),
-          TextField(
-            controller: f.first,
-            enabled: _idle,
-            textInputAction: TextInputAction.next,
-            textCapitalization: TextCapitalization.words,
-            decoration: InputDecoration(labelText: l10n.enpIenFirstName),
-          ),
+          Text(l10n.enpIenPrepareBody),
+          if (_prepareMessage != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                _prepareMessage!,
+                style: _prepareIsInfo
+                    ? null
+                    : TextStyle(color: AppSurfaces.formError),
+              ),
+            ),
+          ],
           const SizedBox(height: AppSpacing.xs),
-          TextField(
-            controller: f.last,
-            enabled: _idle,
-            textInputAction: TextInputAction.next,
-            textCapitalization: TextCapitalization.words,
-            decoration: InputDecoration(labelText: l10n.enpIenLastName),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          TextField(
-            controller: f.email,
-            enabled: _idle,
-            keyboardType: TextInputType.emailAddress,
-            textInputAction: TextInputAction.done,
-            decoration: InputDecoration(labelText: l10n.enpIenEmail),
-          ),
+          _preparing
+              ? QButton.primary(
+                  label: l10n.enpIenPrepareButton,
+                  onPressed: _prepare,
+                  isLoading: true,
+                  loadingLabel: l10n.enpIenPreparingDocuments,
+                )
+              : FilledButton(
+                  onPressed: _prepare,
+                  child: Text(l10n.enpIenPrepareButton),
+                ),
         ],
+      ),
+    );
+  }
+
+  // ----------------------------------------------------------- checklist
+
+  Widget _checklistCard() {
+    final edst = _checklist.edst;
+    final edstDocs = edst?.documents ?? const <EdstDocument>[];
+    final reviewed = (_review?.text('detailsReviewedAt') ?? '').isNotEmpty;
+    final edstDone =
+        edst != null &&
+        (edstDocs.isEmpty || (reviewed && edstDocs.every((d) => d.isSaved)));
+    final anyPrepared = _projects.values.any((p) => p.prepared);
+    return QSoftGroup(
+      dividerInset: AppSpacing.md,
+      children: [
+        if (_reviewId != null)
+          _checkRow(
+            icon: edst == null
+                ? Icons.help_outline
+                : edstDone
+                ? Icons.check_circle_outline
+                : Icons.error_outline,
+            ok: edst == null ? null : edstDone,
+            title: edstDone ? IenStrings.edstSaved : IenStrings.edstUnknown,
+            subtitle: edst == null
+                ? null
+                : edstDocs.isEmpty
+                ? IenStrings.edstNone
+                : edstDone
+                ? '${edstDocs.length} receipts · reviewed'
+                : IenStrings.edstPending,
+            action: edst != null && !edstDone && edst.editable
+                ? IenStrings.actionAdd
+                : null,
+            onAction: edst == null ? null : () => _enterReceipts(edst),
+          ),
+        _checkRow(
+          icon: _checklist.liveness == null
+              ? Icons.help_outline
+              : _checklist.liveness!
+              ? Icons.check_circle_outline
+              : Icons.error_outline,
+          ok: _checklist.liveness,
+          title: IenStrings.livenessTitle,
+          subtitle: _checklist.liveness == null
+              ? null
+              : _checklist.liveness!
+              ? IenStrings.livenessDone
+              : IenStrings.livenessPending,
+          action: _checklist.liveness == false ? IenStrings.actionStart : null,
+          onAction: _startingLiveness ? null : _startLiveness,
+        ),
+        _checkRow(
+          icon: _checklist.anchorFresh == true
+              ? Icons.check_circle_outline
+              : Icons.location_off_outlined,
+          ok: anyPrepared ? _checklist.anchorFresh : null,
+          title: IenStrings.locationTitle,
+          subtitle: !anyPrepared
+              ? IenStrings.locationNeedsPrepare
+              : _checklist.anchorFresh == true
+              ? IenStrings.locationSet
+              : IenStrings.locationPending,
+          action: anyPrepared && _checklist.anchorFresh != true
+              ? IenStrings.actionSet
+              : null,
+          onAction: () {
+            final prepared = _rows.firstWhere(
+              (r) => _projects[r.projectId]?.prepared ?? false,
+              orElse: () => _rows.first,
+            );
+            unawaited(_open(prepared));
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _checkRow({
+    required IconData icon,
+    required bool? ok,
+    required String title,
+    required String? subtitle,
+    required String? action,
+    required VoidCallback? onAction,
+  }) {
+    final theme = Theme.of(context);
+    final Color tint = ok == true
+        ? AppSemanticColors.success
+        : ok == false
+        ? const Color(0xFF7A3A06)
+        : AppSemanticColors.textSecondary;
+    return Padding(
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      child: Row(
+        children: [
+          IenIconTile(icon: icon, color: tint),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Semantics(
+              container: true,
+              label: [title, ?subtitle].join(', '),
+              excludeSemantics: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: AppPalette.navy,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (subtitle != null)
+                    Text(
+                      subtitle,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: AppSemanticColors.textSecondary,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          if (action != null)
+            OutlinedButton(
+              onPressed: onAction,
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(64, AppSizing.minTouchTarget),
+              ),
+              child: Text(action),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // ----------------------------------------------------------- documents
+
+  Widget _documents() => QSoftGroup(
+    dividerInset: AppSpacing.md,
+    children: [for (final row in _rows) _documentRow(row)],
+  );
+
+  Widget _documentRow(IenDocumentRow row) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final progress = _progressOf(row);
+    final (String pill, IenCalloutTone tone) = progress == null
+        ? ('', IenCalloutTone.info)
+        : progress.isDone
+        ? (l10n.enpIenStatusDone, IenCalloutTone.success)
+        : progress.waiting
+        ? (l10n.enpIenStatusWaiting, IenCalloutTone.warning)
+        : (l10n.enpIenStatusNext, IenCalloutTone.info);
+    final stepText = progress == null
+        ? null
+        : IenStrings.stepOf(
+            progress.stepNumber,
+            IenDocProgress.total,
+            progress.label,
+          );
+    return Semantics(
+      button: true,
+      container: true,
+      label: [row.title, if (progress != null) '$pill, $stepText'].join(', '),
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: () => _open(row),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            minHeight: AppSizing.minTouchTarget,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.sm),
+            child: Row(
+              children: [
+                const IenIconTile(icon: Icons.description_outlined),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        row.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: AppPalette.navy,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      if (progress != null) ...[
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: AppSpacing.xs,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            IenPill(label: pill, tone: tone),
+                            Text(
+                              stepText!,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: AppSemanticColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        IenSegments(
+                          done: progress.done,
+                          total: IenDocProgress.total,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const Icon(Icons.chevron_right, color: AppPalette.royalBlue),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

@@ -6903,6 +6903,214 @@
   "@opsMaintenanceUrgent": {
     "description": "OPS-1 / FR-GEN-10 — the support card heading, verbatim from the proposed design. The criterion requires support contact details on this screen."
   },
+  "directoryFilterDone": "Done",
+  "@directoryFilterDone": {"description":"Client home redesign: closes the specialization filter sheet."},
+  "enpApptsViewCalendar": "Calendar",
+  "@enpApptsViewCalendar": {
+    "description": "ENP appointments: switches to the calendar view."
+  },
+  "enpApptsViewList": "List",
+  "@enpApptsViewList": {
+    "description": "ENP appointments: switches to the list view."
+  },
+  "enpAvailableDocumentsTitle": "Available documents",
+  "@enpAvailableDocumentsTitle": {
+    "description": "ENP available documents page title."
+  },
+  "enpBillingAccountTitle": "Billing account",
+  "@enpBillingAccountTitle": {
+    "description": "ENP billing account detail page title."
+  },
+  "enpFanUploadForClient": "Upload for client",
+  "@enpFanUploadForClient": {
+    "description": "ENP create fan: upload a document on behalf of a client."
+  },
+  "enpFanUploadForYourself": "Upload for yourself",
+  "@enpFanUploadForYourself": {
+    "description": "ENP create fan: upload the notary's own document."
+  },
+  "enpHeaderQchat": "QChat",
+  "@enpHeaderQchat": {
+    "description": "ENP Home header: tooltip of the QChat button."
+  },
+  "enpHeaderQchatUnread": "{count, plural, =1{QChat, 1 unread} other{QChat, {count} unread}}",
+  "@enpHeaderQchatUnread": {
+    "description": "ENP Home header: what a screen reader says for the QChat button while it has unread conversations.",
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "enpInviteQrTitle": "My client invite QR",
+  "@enpInviteQrTitle": {
+    "description": "ENP invite QR page title."
+  },
+  "enpMoreBilling": "Billing accounts",
+  "@enpMoreBilling": {
+    "description": "ENP More row: client billing accounts."
+  },
+  "enpMoreBillingSub": "Companies, retainers, statements",
+  "@enpMoreBillingSub": {
+    "description": "ENP More row subtitle for billing accounts."
+  },
+  "enpMoreHelp": "Help",
+  "@enpMoreHelp": {
+    "description": "ENP More row: help."
+  },
+  "enpMoreInviteQr": "My client invite QR",
+  "@enpMoreInviteQr": {
+    "description": "ENP More row: the notary's client invite QR code."
+  },
+  "enpMoreNotarialBook": "Notarial Book (ENB)",
+  "@enpMoreNotarialBook": {
+    "description": "ENP More row: the electronic notarial book."
+  },
+  "enpMoreNotarialBookSub": "Entries, SC sync, monthly submission",
+  "@enpMoreNotarialBookSub": {
+    "description": "ENP More row subtitle for the notarial book."
+  },
+  "enpMoreNotarized": "Notarized",
+  "@enpMoreNotarized": {
+    "description": "ENP More row: the notary's own notarized documents."
+  },
+  "enpMoreNotarizedSub": "Your notarized documents",
+  "@enpMoreNotarizedSub": {
+    "description": "ENP More row subtitle for notarized."
+  },
+  "enpMoreNotifications": "Notifications",
+  "@enpMoreNotifications": {
+    "description": "ENP More row: the notification centre."
+  },
+  "enpMorePillCommissionActive": "Commission active",
+  "@enpMorePillCommissionActive": {
+    "description": "ENP More profile card: shown when the notarial commission is active."
+  },
+  "enpMorePillEnp": "ENP",
+  "@enpMorePillEnp": {
+    "description": "ENP More profile card: the account type pill."
+  },
+  "enpMoreQchat": "QChat",
+  "@enpMoreQchat": {
+    "description": "ENP More row: messages."
+  },
+  "enpMoreQredits": "Qredits & vouchers",
+  "@enpMoreQredits": {
+    "description": "ENP More row: Qredit balance and vouchers."
+  },
+  "enpMoreQreditsBalance": "Balance {balance}",
+  "@enpMoreQreditsBalance": {
+    "description": "ENP More row subtitle for Qredits, with the balance.",
+    "placeholders": {
+      "balance": {
+        "type": "String"
+      }
+    }
+  },
+  "enpMoreRecordRequests": "Record requests",
+  "@enpMoreRecordRequests": {
+    "description": "ENP More row: notarial record inspection and reproduction requests."
+  },
+  "enpMoreRecordRequestsSub": "Inspection and reproduction",
+  "@enpMoreRecordRequestsSub": {
+    "description": "ENP More row subtitle for record requests."
+  },
+  "enpMoreRecordings": "Recordings",
+  "@enpMoreRecordings": {
+    "description": "ENP More row: session recordings."
+  },
+  "enpMoreRecordingsSub": "Session videos and access",
+  "@enpMoreRecordingsSub": {
+    "description": "ENP More row subtitle for recordings."
+  },
+  "enpMoreSectionAccountTools": "Account & tools",
+  "@enpMoreSectionAccountTools": {
+    "description": "ENP More screen: group header."
+  },
+  "enpMoreSectionMyDocuments": "My documents",
+  "@enpMoreSectionMyDocuments": {
+    "description": "ENP More screen: group header."
+  },
+  "enpMoreSectionNotaryWork": "Notary work",
+  "@enpMoreSectionNotaryWork": {
+    "description": "ENP More screen: group header."
+  },
+  "enpMoreSectionSupport": "Support",
+  "@enpMoreSectionSupport": {
+    "description": "ENP More screen: group header."
+  },
+  "enpMoreSettings": "Settings",
+  "@enpMoreSettings": {
+    "description": "ENP More row: settings."
+  },
+  "enpMoreSignOut": "Sign out",
+  "@enpMoreSignOut": {
+    "description": "ENP More row: signs the notary out, after a confirmation."
+  },
+  "enpMoreTemplates": "Templates",
+  "@enpMoreTemplates": {
+    "description": "ENP More row: legal document templates."
+  },
+  "enpMoreTemplatesSub": "Legal document templates",
+  "@enpMoreTemplatesSub": {
+    "description": "ENP More row subtitle for templates."
+  },
+  "enpMoreTitle": "More",
+  "@enpMoreTitle": {
+    "description": "ENP More screen: the page title."
+  },
+  "enpMoreTransactions": "Transactions",
+  "@enpMoreTransactions": {
+    "description": "ENP More row: the notary's own notarization requests."
+  },
+  "enpMoreTransactionsSub": "Your own notarization requests",
+  "@enpMoreTransactionsSub": {
+    "description": "ENP More row subtitle for transactions."
+  },
+  "enpMoreVerifier": "Document verifier",
+  "@enpMoreVerifier": {
+    "description": "ENP More row: opens the web document verifier."
+  },
+  "enpMoreVerifierFailed": "Could not open the document verifier.",
+  "@enpMoreVerifierFailed": {
+    "description": "ENP More: shown when the web verifier cannot be opened."
+  },
+  "enpNavDocuments": "Documents",
+  "@enpNavDocuments": {
+    "description": "ENP bottom bar: the Documents tab, which opens the available documents page."
+  },
+  "enpRecordRequestTitle": "Record request",
+  "@enpRecordRequestTitle": {
+    "description": "ENP record request detail page title."
+  },
+  "enpStubComingSoon": "Coming in this release",
+  "@enpStubComingSoon": {
+    "description": "Placeholder body of an ENP page that is being built."
+  },
+  "enpUploadForClientTitle": "Upload for client",
+  "@enpUploadForClientTitle": {
+    "description": "ENP upload-for-client page title."
+  },
+  "qFilterApply": "Apply",
+  "@qFilterApply": {
+    "description": "Shared filter sheet: applies the filters."
+  },
+  "qFilterClearAll": "Clear all",
+  "@qFilterClearAll": {
+    "description": "Shared filter chips: removes every active filter."
+  },
+  "qFilterReset": "Reset",
+  "@qFilterReset": {
+    "description": "Shared filter sheet: clears the filters."
+  },
+  "qFilterTitle": "Filters",
+  "@qFilterTitle": {
+    "description": "Shared filter button label and filter sheet title."
+  },
+  "qFormRequired": "required",
+  "@qFormRequired": {
+    "description": "Shared form field: spoken after the label of a required field."
+  },
   "opsMaintenanceCall": "Call us: {hotline} · {hours}",
   "@opsMaintenanceCall": {
     "description": "OPS-1 / FR-GEN-10 — the hotline and its hours, read from FND-4's SupportContact rather than restated.",
@@ -13272,7 +13480,7 @@
   "@navQchat": {
     "description": "VD-26: the QChat tab in the client bottom bar."
   },
-  "navOthers": "Others",
+  "navOthers": "More",
   "@navOthers": {
     "description": "VD-26: the Others tab in the client bottom bar."
   },
@@ -13611,5 +13819,9 @@
   "clientHomeGreetingAfternoon": "Good afternoon,",
   "@clientHomeGreetingAfternoon": {"description":"Client Home greeting card, first line, from noon to 18:00 (local time). The first name is on the line below."},
   "clientHomeGreetingEvening": "Good evening,",
-  "@clientHomeGreetingEvening": {"description":"Client Home greeting card, first line, from 18:00 (local time). The first name is on the line below."}
+  "@clientHomeGreetingEvening": {"description":"Client Home greeting card, first line, from 18:00 (local time). The first name is on the line below."},
+  "clientHomeBookNow": "Book now ›",
+  "@clientHomeBookNow": {"description":"Client Home Our ENPs carousel: plain text under an ENP's name. The whole card opens the Book sheet."},
+  "clientHomeBookPerson": "Book {name}, {role}",
+  "@clientHomeBookPerson": {"description":"Screen reader label of an Our ENPs card on client Home. role is ENP or Lawyer; online is appended when the person is online.", "placeholders": {"name": {"type": "String"}, "role": {"type": "String"}}}
 }

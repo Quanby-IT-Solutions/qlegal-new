@@ -80,6 +80,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // The badge reads the payment after the list lands; give that request its frames.
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
   }
 
   final badge = find.byKey(const Key('enp-proof-waiting-badge'));

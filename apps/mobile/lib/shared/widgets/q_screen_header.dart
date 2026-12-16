@@ -26,7 +26,16 @@ class QScreenHeader extends StatelessWidget {
     this.onOpenNotificationPreferences,
     this.onOpenProfile,
     this.initials,
+    this.onOpenQchat,
+    this.qchatUnread = 0,
   });
+
+  /// Opens QChat. When set, the header is the ENP Home header: QChat and the bell are
+  /// 48 dp round grey buttons (ENP spec §4.1), and QChat carries an unread count.
+  final QAction? onOpenQchat;
+
+  /// Unread QChat conversations, capped at "9+" on the badge.
+  final int qchatUnread;
 
   /// Opens the notification centre. Null on the centre itself.
   ///
@@ -103,11 +112,49 @@ class QScreenHeader extends StatelessWidget {
             ),
           ),
         ),
+        if (onOpenQchat != null)
+          QSingleTap(
+            action: onOpenQchat,
+            builder: (BuildContext context, VoidCallback? activate) =>
+                Semantics(
+                  container: true,
+                  button: true,
+                  excludeSemantics: true,
+                  label: qchatUnread > 0
+                      ? l10n.enpHeaderQchatUnread(qchatUnread)
+                      : l10n.enpHeaderQchat,
+                  child: Badge(
+                    key: const Key('screen-header-qchat-badge'),
+                    isLabelVisible: qchatUnread > 0,
+                    label: Text(
+                      qchatUnread > 9 ? '9+' : '$qchatUnread',
+                      textScaler: TextScaler.noScaling,
+                    ),
+                    child: Material(
+                      key: const Key('screen-header-qchat'),
+                      color: theme.colorScheme.surfaceContainer,
+                      shape: const CircleBorder(),
+                      child: IconButton(
+                        onPressed: activate,
+                        tooltip: l10n.enpHeaderQchat,
+                        icon: const Icon(Icons.chat_bubble_outline),
+                      ),
+                    ),
+                  ),
+                ),
+          ),
+        if (onOpenQchat != null && onOpenNotifications != null)
+          const SizedBox(width: AppSpacing.xs),
         if (onOpenNotifications != null)
           QTapTarget(
             child: QSingleTap(
               action: onOpenNotifications,
               builder: (BuildContext context, VoidCallback? activate) => IconButton(
+                style: onOpenQchat == null
+                    ? null
+                    : IconButton.styleFrom(
+                        backgroundColor: theme.colorScheme.surfaceContainer,
+                      ),
                 onPressed: activate,
                 tooltip: l10n.navNotifications,
                 icon: Stack(

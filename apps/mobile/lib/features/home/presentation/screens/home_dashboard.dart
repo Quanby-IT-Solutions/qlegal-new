@@ -131,7 +131,8 @@ class HomeDashboard extends StatelessWidget {
                   firstName: summary.firstName,
                   at: now ?? DateTime.now(),
                 ),
-                const SizedBox(height: AppSpacing.lg),
+                // Vencent: about 16 between the greeting card and "Our ENPs".
+                const SizedBox(height: AppSpacing.md),
                 if (onConfirmEmail != null) ...<Widget>[
                   _ConfirmEmailCard(onConfirm: onConfirmEmail!),
                   const SizedBox(height: AppSpacing.md),
@@ -309,7 +310,6 @@ class _TransactionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
     final String status = document.labelOf(l10n);
     final String? detail = document.detailOf(l10n);
@@ -319,8 +319,14 @@ class _TransactionRow extends StatelessWidget {
         : withTime
         ? PhFormats.dateTime(when)
         : PhFormats.date(when);
-    return QCard(
-      padding: const EdgeInsets.all(12),
+    // The row is the shared `QEntityRow`, also used by the ENP lists.
+    return QEntityRow(
+      title: document.title,
+      detail: detail,
+      statusLabel: status,
+      statusTone: document.tone,
+      statusIcon: document.badgeIcon,
+      stamp: stamp,
       onTap: onTap,
       semanticLabel: QSemantics.spoken(<String>[
         document.title,
@@ -328,71 +334,6 @@ class _TransactionRow extends StatelessWidget {
         ?detail,
         ?stamp,
       ]),
-      child: Row(
-        children: <Widget>[
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: AppPalette.lightBlue,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Icon(
-              Icons.description_outlined,
-              color: AppPalette.royalBlue,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Text(
-                  document.title,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: AppPalette.navy,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                if (detail != null)
-                  Text(
-                    detail,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: AppSemanticColors.textSecondary,
-                    ),
-                  ),
-                const SizedBox(height: 2),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: <Widget>[
-                    QStatusBadge(
-                      label: status,
-                      tone: document.tone,
-                      icon: document.badgeIcon,
-                      wordSafe: true,
-                    ),
-                    if (stamp != null)
-                      Text(
-                        stamp,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: AppSemanticColors.textSecondary,
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const Icon(
-            Icons.chevron_right,
-            size: AppSizing.iconSm,
-            color: AppPalette.royalBlue,
-          ),
-        ],
-      ),
     );
   }
 }
@@ -647,9 +588,11 @@ class _RecentRow extends StatelessWidget {
   }
 }
 
-/// The greeting card under the top bar (Option A5): a blue gradient card, about 96px
-/// tall, with "Good afternoon," small on top, the first name large and bold below, and a
-/// faint document-with-seal outline on the right. With no name, only the greeting line.
+/// The greeting card under the top bar (Option A5, restyled to Vencent's reference): a
+/// blue gradient card with radius 28 and a soft blue glow, a waving-hand emoji on its own
+/// line, "Good afternoon," in regular white, the first name large and bold below, and a
+/// frosted document with a seal badge and sparkles on the right. With no name, only the
+/// emoji and the greeting line.
 class _GreetingCard extends StatelessWidget {
   const _GreetingCard({required this.firstName, required this.at});
 
@@ -659,7 +602,16 @@ class _GreetingCard extends StatelessWidget {
   /// from 12:00, evening from 18:00.
   final DateTime at;
 
-  static const double height = 96;
+  static const double height = 112;
+  static const double radius = 28;
+
+  /// Below this card width the illustration is hidden so it never crowds the text. The
+  /// right side stays reserved for it at every text scale, so the text stays on the
+  /// darker left of the gradient and keeps its contrast.
+  static const double illustrationMinWidth = 300;
+
+  /// Width kept free on the right for the illustration.
+  static const double illustrationReserve = 124;
 
   static String greetingOf(AppL10n l10n, DateTime at) {
     final int hour = at.toLocal().hour;
@@ -673,129 +625,305 @@ class _GreetingCard extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final String? name = firstName?.trim();
     final bool hasName = name != null && name.isNotEmpty;
-    return Container(
-      key: const Key('home-greeting'),
-      // At least 96 tall; taller when large text needs it.
-      constraints: const BoxConstraints(minHeight: height),
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          // The lighter end stays dark enough for white text at 4.5:1 or better.
-          colors: <Color>[kClientHomeBrandBlue, Color(0xFF2F6BE0)],
-        ),
-      ),
-      child: Stack(
-        children: <Widget>[
-          Positioned(
-            right: 18,
-            top: 0,
-            bottom: 0,
-            child: Center(
-              child: CustomPaint(
-                key: const Key('home-greeting-icon'),
-                size: const Size(52, 60),
-                painter: _SealDocumentPainter(
-                  AppPalette.white.withValues(alpha: 0.28),
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints box) {
+        final bool showArt = box.maxWidth >= illustrationMinWidth;
+        return DecoratedBox(
+          key: const Key('home-greeting'),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(radius),
+            boxShadow: <BoxShadow>[
+              // Soft blue glow under the card.
+              BoxShadow(
+                color: const Color(0xFF2F6BE0).withValues(alpha: 0.32),
+                blurRadius: 28,
+                offset: const Offset(0, 12),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(radius),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: height),
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                  colors: <Color>[
+                    kClientHomeBrandBlue,
+                    Color(0xFF2F6BE0),
+                    Color(0xFF4A86F0),
+                  ],
+                  // The text column ends near 64% of the card; it stays at #2F6BE0 or
+                  // darker (white contrast 4.9:1 or better), and only the illustration
+                  // side lightens to the reference blue.
+                  stops: <double>[0, 0.66, 1],
                 ),
               ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(right: 84),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
+              child: Stack(
                 children: <Widget>[
-                  _ScaleDownText(
-                    greetingOf(context.l10n, at),
-                    key: const Key('home-greeting-line'),
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: AppPalette.white,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  if (hasName) ...<Widget>[
-                    const SizedBox(height: 2),
-                    _ScaleDownText(
-                      name,
-                      key: const Key('home-greeting-name'),
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        color: AppPalette.white,
-                        fontWeight: FontWeight.w800,
+                  const Positioned.fill(
+                    child: ExcludeSemantics(
+                      child: CustomPaint(
+                        key: Key('home-greeting-blobs'),
+                        painter: _GreetingBlobsPainter(),
                       ),
                     ),
-                  ],
+                  ),
+                  if (showArt)
+                    const Positioned(
+                      right: 10,
+                      top: 0,
+                      bottom: 0,
+                      width: 112,
+                      child: ExcludeSemantics(
+                        child: Center(
+                          child: CustomPaint(
+                            key: Key('home-greeting-icon'),
+                            size: Size(112, 104),
+                            painter: _GreetingIllustrationPainter(),
+                          ),
+                        ),
+                      ),
+                    ),
+                  Padding(
+                    padding: EdgeInsets.only(
+                      right: showArt ? illustrationReserve : 20,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(22, 14, 0, 16),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          const ExcludeSemantics(
+                            child: Text(
+                              '\u{1F44B}',
+                              key: Key('home-greeting-wave'),
+                              style: TextStyle(fontSize: 22, height: 1.1),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          _ScaleDownText(
+                            greetingOf(context.l10n, at),
+                            key: const Key('home-greeting-line'),
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: AppPalette.white,
+                              fontWeight: FontWeight.w400,
+                            ),
+                          ),
+                          if (hasName) ...<Widget>[
+                            const SizedBox(height: 2),
+                            _ScaleDownText(
+                              name,
+                              key: const Key('home-greeting-name'),
+                              style: theme.textTheme.headlineSmall?.copyWith(
+                                color: AppPalette.white,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
 
-/// A faint outline of a document with a ribbon seal, drawn in [colour].
-class _SealDocumentPainter extends CustomPainter {
-  const _SealDocumentPainter(this.colour);
-
-  final Color colour;
+/// Soft, faint, lighter-blue blob and wave shapes on the right half of the greeting card.
+class _GreetingBlobsPainter extends CustomPainter {
+  const _GreetingBlobsPainter();
 
   @override
   void paint(Canvas canvas, Size size) {
-    final Paint line = Paint()
-      ..color = colour
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2
-      ..strokeJoin = StrokeJoin.round
-      ..strokeCap = StrokeCap.round;
     final double w = size.width;
     final double h = size.height;
-    // The page, with a folded top-right corner.
-    final double fold = w * 0.26;
-    final Path page = Path()
-      ..moveTo(w * 0.08, h * 0.04)
-      ..lineTo(w - fold, h * 0.04)
-      ..lineTo(w * 0.96, h * 0.04 + fold)
-      ..lineTo(w * 0.96, h * 0.96)
-      ..lineTo(w * 0.08, h * 0.96)
+    final Paint soft = Paint()
+      ..color = const Color(0xFF8FB6FF).withValues(alpha: 0.16);
+    canvas.drawCircle(Offset(w * 0.86, h * 0.18), h * 0.62, soft);
+    canvas.drawCircle(
+      Offset(w * 0.64, h * 1.02),
+      h * 0.55,
+      Paint()..color = const Color(0xFFA9C6FF).withValues(alpha: 0.16),
+    );
+    // A gentle wave sweeping from the lower middle to the right edge.
+    final Path wave = Path()
+      ..moveTo(w * 0.48, h)
+      ..cubicTo(w * 0.62, h * 0.62, w * 0.78, h * 0.78, w, h * 0.42)
+      ..lineTo(w, h)
       ..close();
-    canvas.drawPath(page, line);
     canvas.drawPath(
-      Path()
-        ..moveTo(w - fold, h * 0.04)
-        ..lineTo(w - fold, h * 0.04 + fold)
-        ..lineTo(w * 0.96, h * 0.04 + fold),
-      line,
+      wave,
+      Paint()..color = const Color(0xFF9DBEFF).withValues(alpha: 0.14),
     );
-    // Text lines.
-    for (final double y in <double>[0.3, 0.42]) {
-      canvas.drawLine(Offset(w * 0.22, h * y), Offset(w * 0.62, h * y), line);
-    }
-    // The seal with two ribbon tails.
-    final Offset seal = Offset(w * 0.62, h * 0.66);
-    final double r = w * 0.15;
-    canvas.drawPath(
-      Path()
-        ..moveTo(seal.dx - r * 0.7, seal.dy + r * 0.4)
-        ..lineTo(seal.dx - r * 1.1, seal.dy + r * 2.0)
-        ..lineTo(seal.dx - r * 0.2, seal.dy + r * 1.5)
-        ..moveTo(seal.dx + r * 0.7, seal.dy + r * 0.4)
-        ..lineTo(seal.dx + r * 1.1, seal.dy + r * 2.0)
-        ..lineTo(seal.dx + r * 0.2, seal.dy + r * 1.5),
-      line,
-    );
-    canvas.drawCircle(seal, r, line);
   }
 
   @override
-  bool shouldRepaint(_SealDocumentPainter oldDelegate) =>
-      oldDelegate.colour != colour;
+  bool shouldRepaint(_GreetingBlobsPainter oldDelegate) => false;
+}
+
+/// The greeting illustration: a frosted tilted document with faint text lines, a blue
+/// seal badge with a white check and a ribbon tail, and small amber sparkles.
+class _GreetingIllustrationPainter extends CustomPainter {
+  const _GreetingIllustrationPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double w = size.width;
+    final double h = size.height;
+
+    // Document, tilted slightly clockwise.
+    canvas.save();
+    canvas.translate(w * 0.50, h * 0.52);
+    canvas.rotate(0.14);
+    final double dw = w * 0.56;
+    final double dh = h * 0.74;
+    final Rect doc = Rect.fromCenter(
+      center: Offset.zero,
+      width: dw,
+      height: dh,
+    );
+    final double fold = dw * 0.28;
+    final double rr = 8;
+    final Path page = Path()
+      ..moveTo(doc.left + rr, doc.top)
+      ..lineTo(doc.right - fold, doc.top)
+      ..lineTo(doc.right, doc.top + fold)
+      ..lineTo(doc.right, doc.bottom - rr)
+      ..quadraticBezierTo(doc.right, doc.bottom, doc.right - rr, doc.bottom)
+      ..lineTo(doc.left + rr, doc.bottom)
+      ..quadraticBezierTo(doc.left, doc.bottom, doc.left, doc.bottom - rr)
+      ..lineTo(doc.left, doc.top + rr)
+      ..quadraticBezierTo(doc.left, doc.top, doc.left + rr, doc.top)
+      ..close();
+    // Soft shadow under the frosted page.
+    canvas.drawPath(
+      page.shift(const Offset(0, 4)),
+      Paint()
+        ..color = const Color(0xFF0E3A9E).withValues(alpha: 0.18)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+    );
+    canvas.drawPath(
+      page,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[
+            Colors.white.withValues(alpha: 0.92),
+            Colors.white.withValues(alpha: 0.62),
+          ],
+        ).createShader(doc),
+    );
+    canvas.drawPath(
+      page,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.7)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1,
+    );
+    // Folded top-right corner.
+    canvas.drawPath(
+      Path()
+        ..moveTo(doc.right - fold, doc.top)
+        ..lineTo(doc.right - fold, doc.top + fold)
+        ..lineTo(doc.right, doc.top + fold)
+        ..close(),
+      Paint()..color = const Color(0xFFD6E4FF).withValues(alpha: 0.95),
+    );
+    // Faint light-blue text lines.
+    final Paint textLine = Paint()
+      ..color = const Color(0xFF6E9BF2).withValues(alpha: 0.55)
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round;
+    final List<double> widths = <double>[0.62, 0.7, 0.5, 0.36];
+    for (int i = 0; i < widths.length; i++) {
+      final double y = doc.top + dh * (0.36 + i * 0.14);
+      canvas.drawLine(
+        Offset(doc.left + dw * 0.16, y),
+        Offset(doc.left + dw * (0.16 + widths[i]), y),
+        textLine,
+      );
+    }
+    canvas.restore();
+
+    // Seal badge overlapping the document's bottom-right.
+    final Offset seal = Offset(w * 0.74, h * 0.74);
+    final double r = w * 0.17;
+    final Paint ribbon = Paint()..color = const Color(0xFF1B4FC4);
+    canvas.drawPath(
+      Path()
+        ..moveTo(seal.dx - r * 0.55, seal.dy + r * 0.5)
+        ..lineTo(seal.dx - r * 0.8, seal.dy + r * 1.75)
+        ..lineTo(seal.dx - r * 0.1, seal.dy + r * 1.35)
+        ..lineTo(seal.dx + r * 0.25, seal.dy + r * 1.8)
+        ..lineTo(seal.dx + r * 0.45, seal.dy + r * 0.55)
+        ..close(),
+      ribbon,
+    );
+    canvas.drawCircle(
+      seal.translate(0, 2),
+      r,
+      Paint()
+        ..color = const Color(0xFF0E3A9E).withValues(alpha: 0.25)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+    );
+    canvas.drawCircle(
+      seal,
+      r,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[Color(0xFF4A86F0), Color(0xFF1E5BD8)],
+        ).createShader(Rect.fromCircle(center: seal, radius: r)),
+    );
+    canvas.drawCircle(
+      seal,
+      r * 0.78,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.55)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1,
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(seal.dx - r * 0.42, seal.dy + r * 0.02)
+        ..lineTo(seal.dx - r * 0.1, seal.dy + r * 0.34)
+        ..lineTo(seal.dx + r * 0.46, seal.dy - r * 0.3),
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.6
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+
+    // Amber sparkles above-left of the document.
+    final Paint sparkle = Paint()
+      ..color = const Color(0xFFFFC247)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round;
+    void star(Offset c, double s) {
+      canvas.drawLine(c.translate(0, -s), c.translate(0, s), sparkle);
+      canvas.drawLine(c.translate(-s, 0), c.translate(s, 0), sparkle);
+    }
+
+    star(Offset(w * 0.17, h * 0.20), 6);
+    star(Offset(w * 0.30, h * 0.08), 4);
+    star(Offset(w * 0.08, h * 0.38), 3.5);
+  }
+
+  @override
+  bool shouldRepaint(_GreetingIllustrationPainter oldDelegate) => false;
 }
 
 /// One line of the greeting card that scales down, rather than ellipsising, when large

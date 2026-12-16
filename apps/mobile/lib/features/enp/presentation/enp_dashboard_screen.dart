@@ -14,6 +14,9 @@ import 'package:mobile/core/theme/enp_theme.dart';
 import 'package:mobile/features/delivery/presentation/screens/notarized_pdf_viewer_screen.dart';
 import 'package:mobile/features/enp/data/enp_dashboard.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
+import 'package:mobile/features/help/presentation/screens/messages_route.dart';
+import 'package:mobile/features/notifications/domain/app_notification.dart';
+import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'enp_dashboard_charts.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
@@ -21,6 +24,15 @@ import 'package:mobile/core/theme/app_typography.dart';
 import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/shared/widgets/q_screen_header.dart';
 import 'package:mobile/core/navigation/page_transitions.dart';
+import 'package:mobile/shared/widgets/q_kpi_card.dart';
+import 'package:mobile/shared/widgets/q_skeleton.dart';
+import 'package:mobile/shared/widgets/q_status_badge.dart';
+import 'package:mobile/features/enp/presentation/deck_turn_countdown.dart';
+import 'package:mobile/features/enp/presentation/enp_appointments_screen.dart'
+    show EnpRecordDetailScreen;
+import 'package:mobile/features/enp/presentation/daily/available_documents_data.dart';
+import 'package:mobile/features/enp/presentation/daily/daily_strings.dart';
+import 'package:mobile/features/enp/presentation/daily/daily_widgets.dart';
 
 class EnpDashboardScreen extends StatelessWidget {
   const EnpDashboardScreen({super.key, required this.profile});
@@ -181,20 +193,17 @@ class _DashboardState extends ConsumerState<_Dashboard>
   }) => Padding(
     padding: const EdgeInsets.only(bottom: AppSpacing.md),
     child: Material(
-      color: tint ?? AppPalette.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        side: const BorderSide(color: EnpTheme.border),
-      ),
+      color: tint ?? Theme.of(context).colorScheme.surfaceContainer,
+      borderRadius: AppRadius.cardAll,
+      clipBehavior: Clip.antiAlias,
       child: Semantics(
         container: true,
         button: onTap != null,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(AppRadius.card),
           child: Container(
             constraints: BoxConstraints(minHeight: minHeight),
-            padding: const EdgeInsets.all(AppSpacing.xl),
+            padding: const EdgeInsets.all(AppSpacing.lg),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -216,8 +225,10 @@ class _DashboardState extends ConsumerState<_Dashboard>
                     Container(
                       padding: const EdgeInsets.all(AppSpacing.xs),
                       decoration: BoxDecoration(
-                        color: EnpTheme.primary.withValues(alpha: .1),
-                        borderRadius: BorderRadius.circular(AppRadius.control),
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.surfaceContainerLowest,
+                        borderRadius: BorderRadius.circular(12),
                       ),
                       child: Icon(icon, size: 18, color: EnpTheme.primary),
                     ),
@@ -283,31 +294,32 @@ class _DashboardState extends ConsumerState<_Dashboard>
     String subtitle,
     IconData icon,
     VoidCallback action,
-  ) => Container(
-    margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-    decoration: BoxDecoration(
-      border: Border.all(color: EnpTheme.border),
-      borderRadius: BorderRadius.circular(AppRadius.control),
-    ),
-    child: ListTile(
-      contentPadding: const EdgeInsets.all(AppSpacing.sm),
-      leading: Icon(icon, color: EnpTheme.primary),
-      title: Text(
-        title,
-        style: TextStyle(
-          fontSize: AppTypeScale.caption.fontSize,
-          fontWeight: FontWeight.w600,
+  ) => Padding(
+    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+    child: Material(
+      color: Theme.of(context).colorScheme.surfaceContainerLowest,
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        contentPadding: const EdgeInsets.all(AppSpacing.sm),
+        leading: Icon(icon, color: EnpTheme.primary),
+        title: Text(
+          title,
+          style: TextStyle(
+            fontSize: AppTypeScale.caption.fontSize,
+            fontWeight: FontWeight.w600,
+          ),
         ),
-      ),
-      subtitle: Text(
-        subtitle,
-        style: const TextStyle(
-          fontSize: AppTypeScale.sizeCompact,
-          color: EnpTheme.muted,
+        subtitle: Text(
+          subtitle,
+          style: const TextStyle(
+            fontSize: AppTypeScale.sizeCompact,
+            color: EnpTheme.muted,
+          ),
         ),
+        trailing: const Icon(Icons.chevron_right, size: 18),
+        onTap: action,
       ),
-      trailing: const Icon(Icons.chevron_right, size: 18),
-      onTap: action,
     ),
   );
   void _guide() => showModalBottomSheet<void>(
@@ -353,6 +365,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
         bottom: false,
         child: RefreshIndicator(
           onRefresh: () async {
+            ref.invalidate(enpAvailableDocumentsProvider);
             try {
               await _refresh();
             } catch (_) {}
@@ -364,14 +377,25 @@ class _DashboardState extends ConsumerState<_Dashboard>
               AppLayout.pageGutter,
               AppLayout.pagePadding.top,
               AppLayout.pageGutter,
-              AppSpacing.md,
+              AppSpacing.xxl,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 // The same header as the client tabs, built once in `QScreenHeader`: logo
-                // left, the account's initials right, opening account settings.
+                // left, QChat with its unread count and the bell right (spec §4.1).
                 QScreenHeader(
+                  onOpenQchat: () => context.push(AppRoutes.messages),
+                  qchatUnread:
+                      ref.watch(unreadConversationsProvider).value ?? 0,
+                  onOpenNotifications: () =>
+                      context.go(AppRoutes.notifications),
+                  unread: ref.watch(
+                    notificationCentreProvider.select(
+                      (AsyncValue<NotificationInbox> inbox) =>
+                          inbox.value?.unreadCount ?? 0,
+                    ),
+                  ),
                   onOpenProfile: () => context.push(AppRoutes.settings),
                   initials: QScreenHeader.initialsFrom(
                     '${profile?['name'] ?? widget.profile.name}',
@@ -379,25 +403,32 @@ class _DashboardState extends ConsumerState<_Dashboard>
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 Text(
-                  name.isEmpty
-                      ? context.l10n.enpDashWelcomeBack
-                      : context.l10n.enpDashWelcomeBackAttyName(name),
-                  style: Theme.of(context).textTheme.headlineMedium,
+                  DateFormat('EEEE, d MMM').format(_now),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: EnpTheme.muted),
                 ),
-                const SizedBox(height: AppSpacing.xs),
-                _copy(context.l10n.enpDashCertificationKycSupremeCourt),
-                const SizedBox(height: AppSpacing.sm),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: OutlinedButton.icon(
-                    onPressed: _guide,
-                    icon: const Icon(Icons.help_outline, size: 16),
-                    label: Text(context.l10n.enpDashPortalGuide),
+                Semantics(
+                  header: true,
+                  child: Text(
+                    name.isEmpty
+                        ? context.l10n.enpDashWelcomeBack
+                        : DailyStrings.greeting(_now, name),
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      color: AppPalette.navy,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-                const SizedBox(height: AppSpacing.xxl),
-                if (state.isLoading) const LinearProgressIndicator(),
-                if (state.hasError)
+                const SizedBox(height: AppSpacing.md),
+                if (state.value == null && state.isLoading) ...[
+                  const QSkeletonRows(count: 1),
+                  const SizedBox(height: AppSpacing.sm),
+                  const QSkeletonKpi(),
+                  const SizedBox(height: AppSpacing.sm),
+                  const QSkeletonRows(),
+                ],
+                if (state.hasError && state.value == null)
                   _error(context.l10n.enpDashDashboard, enpError(state.error!)),
                 if (state.value != null) ..._content(state.value!),
               ],
@@ -405,6 +436,486 @@ class _DashboardState extends ConsumerState<_Dashboard>
           ),
         ),
       ),
+    );
+  }
+
+  String _documentTypeLabelOf(EnpRecord a) => a.text('notarizationType').isEmpty
+      ? ''
+      : _documentTypeLabel(a.text('notarizationType'));
+
+  List<EnpRecord> _allUpcoming(DashboardData d) => d.appointments
+      .where(
+        (a) =>
+            !['cancelled', 'declined', 'ended'].contains(a.status) &&
+            a.date('scheduledAt') != null &&
+            a
+                .date('scheduledAt')!
+                .isAfter(_now.subtract(const Duration(hours: 1))),
+      )
+      .toList();
+
+  Future<void> _openDetail(EnpRecord a) => Navigator.of(context).push<void>(
+    QPage.imperative<void>(
+      builder: (_) => EnpRecordDetailScreen(id: a.id, review: false),
+    ),
+  );
+
+  /// The one-row practice status (spec §4.1 item 3): ready, or the single unlocking action.
+  Widget _practiceStatus(DashboardData d) {
+    final p = d.profile;
+    final verified = p['identityStatus'] == 'verified';
+    final certified = p['certificateStatus'] == 'active';
+    final validation = Map<String, dynamic>.from(
+      p['commissionValidation'] as Map? ?? {},
+    );
+    final blocked = validation['blocked'] == true;
+    final missing = d.missingCredentials;
+    final l10n = context.l10n;
+    final (
+      String title,
+      String detail,
+      VoidCallback action,
+      bool ready,
+    ) = !verified
+        ? (
+            l10n.enpDashKycStatus,
+            l10n.enpDashCompleteKycVerification,
+            () => _web('/profile?focus=kyc'),
+            false,
+          )
+        : blocked
+        ? (
+            l10n.enpDashScCommission,
+            '${validation['blockReason'] ?? l10n.enpDashCommissionNotActive}',
+            () => context.push(AppRoutes.settings),
+            false,
+          )
+        : missing.isNotEmpty
+        ? (
+            l10n.enpDashCompleteYourEnpProfile,
+            l10n.enpDashCompleteTheseFieldsFor,
+            () => _web('/profile?focus=notarial'),
+            false,
+          )
+        : !certified
+        ? (
+            l10n.enpDashCertification,
+            l10n.enpDashCompleteCertification,
+            () => context.push(AppRoutes.settings),
+            false,
+          )
+        : (
+            DailyStrings.practiceReady,
+            DailyStrings.practiceReadyDetail,
+            () => context.push(AppRoutes.settings),
+            true,
+          );
+    return DailyNotice(
+      icon: ready ? Icons.verified_user_outlined : Icons.warning_amber_rounded,
+      iconColor: ready ? AppSemanticColors.success : AppSemanticColors.warning,
+      onTap: action,
+      semanticLabel: '$title. $detail',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+              color: AppPalette.navy,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          Text(detail, style: Theme.of(context).textTheme.bodySmall),
+        ],
+      ),
+    );
+  }
+
+  /// The royal "Next session" hero (spec §4.1 item 4); hidden when nothing is scheduled.
+  Widget? _hero(DashboardData d) {
+    final next = d
+        .upcoming(_now)
+        .where((a) => ['confirmed', 'in_session'].contains(a.status))
+        .firstOrNull;
+    if (next == null) return null;
+    final when = next.date('scheduledAt')!;
+    final minutes = when.difference(_now).inMinutes;
+    final live = next.status == 'in_session' || minutes <= 0;
+    final remote = ['remote', 'hybrid'].contains(next.text('sessionMode'));
+    final blocked = enpCommissionBlocks(widget.profile, next);
+    final rejoin = next.status == 'in_session' || next.flag('canRejoin');
+    final theme = Theme.of(context);
+    final title = next.text('title').isEmpty ? next.clientName : next.title;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: Semantics(
+        container: true,
+        label: '${DailyStrings.nextSession}: $title',
+        child: Container(
+          key: const Key('enp-home-hero'),
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          decoration: BoxDecoration(
+            color: AppPalette.royalBlue,
+            borderRadius: BorderRadius.circular(24),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '${DailyStrings.nextSession.toUpperCase()} · ${live ? DailyStrings.nextSessionNow.toUpperCase() : DailyStrings.inMinutes(minutes).toUpperCase()}',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: AppPalette.white,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: .8,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  color: AppPalette.white,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              Text(
+                [
+                  if (next.clientName.isNotEmpty) next.clientName,
+                  DateFormat('h:mm a').format(when),
+                  if (next.number('durationMinutes') > 0)
+                    '${next.number('durationMinutes')} min',
+                ].join(' · '),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: AppPalette.white,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Row(
+                children: [
+                  if (remote)
+                    Expanded(
+                      child: FilledButton(
+                        key: const Key('enp-home-open-lobby'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppPalette.white,
+                          foregroundColor: AppPalette.royalBlue,
+                        ),
+                        onPressed: blocked
+                            ? null
+                            : () => context.push(
+                                AppRoutes.sessionLobbyFor(next.id),
+                              ),
+                        child: Text(
+                          rejoin ? DailyStrings.rejoin : DailyStrings.openLobby,
+                        ),
+                      ),
+                    ),
+                  if (remote) const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: FilledButton(
+                      key: const Key('enp-home-hero-details'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppPalette.white.withValues(
+                          alpha: .18,
+                        ),
+                        foregroundColor: AppPalette.white,
+                      ),
+                      onPressed: () => _openDetail(next),
+                      child: Text(DailyStrings.details),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _kpi(DashboardData d) {
+    final tokensFailed = d.errors.containsKey('tokens');
+    final balance = (d.map('tokens')['availableTokens'] ?? 0).toString();
+    final quoted = d.monthly(_now).last.amount;
+    return QKpiCard(
+      key: const Key('enp-home-kpi'),
+      cells: [
+        QKpiCell(
+          label: DailyStrings.kpiAwaiting,
+          value: '${d.counts['pending'] ?? 0}',
+          onTap: _appointments,
+        ),
+        QKpiCell(
+          label: DailyStrings.kpiUpcoming,
+          value: '${_allUpcoming(d).length}',
+          onTap: _appointments,
+        ),
+        QKpiCell(
+          label: DailyStrings.kpiQredits,
+          value: tokensFailed ? '—' : balance,
+          onTap: () => context.push(AppRoutes.enpQredits),
+        ),
+        QKpiCell(
+          label:
+              '${DailyStrings.kpiQuoted} (${DateFormat('MMM').format(_now)})',
+          value: '₱${NumberFormat('#,##0').format(quoted)}',
+        ),
+      ],
+    );
+  }
+
+  /// Qredit debt, paid-and-waiting and cancellation notes, then the purchase action
+  /// (the line under the KPI card, spec §4.1 item 5).
+  Widget _qreditNotes(DashboardData d) {
+    final p = d.profile;
+    final tokens = d.map('tokens');
+    final debt = (tokens['tokenDebt'] as num? ?? 0) > 0;
+    final grant = p['tokenGrantFromSubOrg'] == true;
+    final enabled = p['tokenPurchaseModuleEnabled'] == true;
+    final note = debt
+        ? context.l10n.enpDashOutstandingDebtQreditsClear(tokens['tokenDebt'])
+        // **Paid for, and not spendable yet** (`WN-289`): `availableTokens` excludes
+        // Qredits whose AltPayNet approval has not come back, so the balance did not move.
+        : (tokens['pendingApprovalTokens'] as num? ?? 0) > 0
+        ? context.l10n.enpDashQreditsPaidAndWaiting(
+            tokens['pendingApprovalTokens'],
+          )
+        : (tokens['fromCancellationTokens'] as num? ?? 0) > 0
+        ? context.l10n.enpDashFromCancelledBookings(
+            tokens['fromCancellationTokens'],
+          )
+        : null;
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      child: Row(
+        children: [
+          Expanded(
+            child: note == null
+                ? (!enabled && !grant
+                      ? _copy(context.l10n.enpDashQreditsComingSoon)
+                      : const SizedBox.shrink())
+                : _copy(note),
+          ),
+          if (grant || enabled)
+            TextButton(
+              onPressed: () => _web('/profile?focus=tokens'),
+              child: Text(
+                grant
+                    ? context.l10n.enpDashRequestQredits
+                    : context.l10n.enpDashPurchaseQredits,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _availableSection() {
+    final docs = ref.watch(enpAvailableDocumentsProvider);
+    final rows = docs.value == null
+        ? <EnpRecord>[]
+        : availableDocumentRows(docs.value!, widget.profile, now: _now);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DailySectionHeader(
+          title: DailyStrings.availableDocuments,
+          action: DailyStrings.viewAll,
+          onAction: () => context.go(AppRoutes.enpAvailable),
+        ),
+        if (docs.hasError && docs.value == null)
+          _error(
+            DailyStrings.availableDocuments,
+            DailyStrings.sectionUnavailable,
+          )
+        else if (docs.value == null)
+          const QSkeletonRows(count: 2)
+        else if (rows.isEmpty)
+          DailyNotice(
+            icon: Icons.inbox_outlined,
+            child: Text(DailyStrings.noAvailable),
+          )
+        else
+          DailyGroup(
+            children: [
+              for (final r in rows.take(2))
+                DailyRow(
+                  key: Key('enp-home-available-${r.id}'),
+                  semanticLabel: '${availableDocumentName(r)}, ${r.clientName}',
+                  onTap: () => context.go(AppRoutes.enpAvailable),
+                  leading: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.surfaceContainerLowest,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.description_outlined,
+                      color: AppPalette.royalBlue,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        availableDocumentName(r),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          color: AppPalette.navy,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Wrap(
+                        spacing: AppSpacing.xs,
+                        runSpacing: AppSpacing.xxs,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          if (r.deckTurnActive() &&
+                              r.deckOfferExpiresAt != null)
+                            DeckTurnCountdown(expiresAt: r.deckOfferExpiresAt!)
+                          else
+                            QStatusBadge(
+                              label: DailyStrings.openForQuotes,
+                              tone: QStatusTone.inProgress,
+                              wordSafe: true,
+                            ),
+                          if (r.date('createdAt') != null)
+                            Text(
+                              DateFormat('h:mm a').format(r.date('createdAt')!),
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  Widget _upcomingSection(DashboardData d) {
+    final upcoming = d.upcoming(_now).take(3).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DailySectionHeader(
+          title: DailyStrings.upcomingSessions,
+          action: DailyStrings.viewAll,
+          onAction: _appointments,
+        ),
+        if (d.errors['appointments'] != null)
+          _error(DailyStrings.upcomingSessions, d.errors['appointments']!)
+        else if (upcoming.isEmpty)
+          DailyNotice(
+            icon: Icons.event_available_outlined,
+            child: Text(context.l10n.enpDashNoUpcomingSessions),
+          )
+        else
+          DailyGroup(
+            children: [
+              for (final a in upcoming)
+                DailyRow(
+                  key: Key('enp-home-upcoming-${a.id}'),
+                  semanticLabel:
+                      '${a.text('title').isEmpty ? a.clientName : a.title}, ${a.statusLabel}, ${DateFormat('MMM d, h:mm a').format(a.date('scheduledAt')!)}',
+                  onTap: () => _openDetail(a),
+                  leading: DailyDateBlock(
+                    top: DateFormat('d').format(a.date('scheduledAt')!),
+                    bottom: DateFormat(
+                      'MMM',
+                    ).format(a.date('scheduledAt')!).toUpperCase(),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        a.text('title').isEmpty ? a.clientName : a.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          color: AppPalette.navy,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      // The same label mapping as the Document type overview
+                      // ("Acknowledgment"), not the raw key.
+                      if (_documentTypeLabelOf(a).isNotEmpty)
+                        Text(
+                          _documentTypeLabelOf(a),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      const SizedBox(height: 2),
+                      Wrap(
+                        spacing: AppSpacing.xs,
+                        runSpacing: AppSpacing.xxs,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          QStatusBadge.enp(
+                            label: a.statusLabel,
+                            status: a.status,
+                          ),
+                          Text(
+                            DateFormat('h:mm a').format(a.date('scheduledAt')!),
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  /// The monthly book reminder (spec §4.1 item 8). There is no SC-sync count on the
+  /// phone yet, so the row says what is due and opens the native Notarial Book.
+  Widget _bookSection() {
+    final due = DateTime(_now.year, _now.month, 10);
+    final month = DateFormat(
+      'MMMM',
+    ).format(DateTime(_now.year, _now.month - 1));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DailySectionHeader(
+          title: DailyStrings.notarialBook,
+          action: DailyStrings.open,
+          onAction: () => context.push(AppRoutes.enpNotarialBook),
+        ),
+        DailyNotice(
+          key: const Key('enp-home-book'),
+          icon: Icons.menu_book_outlined,
+          iconColor: AppSemanticColors.warning,
+          onTap: () => context.push(AppRoutes.enpNotarialBook),
+          semanticLabel: DailyStrings.notarialBook,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                DailyStrings.notarialBookRow,
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  color: AppPalette.navy,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              Text(
+                '$month book due ${DateFormat('d MMM yyyy').format(due)}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -477,11 +988,22 @@ class _DashboardState extends ConsumerState<_Dashboard>
             _copy('${notice['message']}'),
           ],
         ),
-      if (!d.errors.containsKey('tokens')) ...[
-        _balance(d),
-        const SizedBox(height: AppSpacing.md),
-      ],
+      Padding(
+        padding: const EdgeInsets.only(bottom: AppSpacing.md),
+        child: _practiceStatus(d),
+      ),
       ..._hearing(d),
+      if (_hero(d) case final Widget hero) hero,
+      _kpi(d),
+      if (!d.errors.containsKey('tokens')) _qreditNotes(d),
+      _availableSection(),
+      _upcomingSection(d),
+      _bookSection(),
+      DailySectionHeader(
+        title: DailyStrings.practiceSection,
+        action: context.l10n.enpDashPortalGuide,
+        onAction: _guide,
+      ),
       _heading(context.l10n.enpDashActivityStatistics, Icons.approval_outlined),
       if (d.errors['appointments'] != null)
         _error(
@@ -536,61 +1058,6 @@ class _DashboardState extends ConsumerState<_Dashboard>
         _tile(context.l10n.enpDashMonthlyEarnings, Icons.calendar_today, [
           DashboardBars(values: d.monthly(_now)),
         ], minHeight: 360),
-        _tile(
-          context.l10n.enpDashUpcomingSessions,
-          Icons.event_outlined,
-          [
-            if (upcoming.isEmpty)
-              ChartEmpty(context.l10n.enpDashNoUpcomingSessions)
-            else
-              for (final (i, a) in upcoming.indexed) ...[
-                if (i > 0) const Divider(height: 24),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            a.clientName,
-                            style: TextStyle(
-                              fontSize: AppTypeScale.caption.fontSize,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          // The same label mapping as the Document type overview
-                          // ("Acknowledgment"), not the raw key.
-                          _copy(
-                            a.text('notarizationType').isEmpty
-                                ? ''
-                                : _documentTypeLabel(
-                                    a.text('notarizationType'),
-                                  ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    Flexible(
-                      child: Text(
-                        DateFormat(
-                          'MMM d, h:mm a',
-                        ).format(a.date('scheduledAt')!),
-                        style: const TextStyle(
-                          fontSize: AppTypeScale.sizeCompact,
-                          color: EnpTheme.muted,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-          ],
-          // Sized to its rows (at most four, see `DashboardData.upcoming`), not to a
-          // fixed 360: one session used to sit above a large empty area.
-          onTap: _appointments,
-        ),
       ],
       const SizedBox(height: AppSpacing.md),
       _heading(
@@ -852,33 +1319,28 @@ class _DashboardState extends ConsumerState<_Dashboard>
         minHeight: 360,
         onTap: () => _web('/profile?focus=kyc'),
       ),
-      _tile(
-        context.l10n.enpDashNotarizationServices,
-        Icons.approval_outlined,
-        [
-          _service(
-            context.l10n.enpDashManageAppointments,
-            (counts['pending'] as num? ?? 0) == 0
-                ? context.l10n.enpDashNoPendingRequests
-                : context.l10n.enpDashPendingRequests(counts['pending']),
-            Icons.event,
-            _appointments,
-          ),
-          _service(
-            context.l10n.enpDashIenSession,
-            context.l10n.enpDashResumeInPersonElectronic,
-            Icons.draw_outlined,
-            () => _appointments(true),
-          ),
-          _service(
-            context.l10n.enpDashDocumentVerifier,
-            context.l10n.enpDashConfirmANotarizedPdf,
-            Icons.verified_user_outlined,
-            () => _web('/verify/document'),
-          ),
-        ],
-        minHeight: 360,
-      ),
+      _tile(context.l10n.enpDashNotarizationServices, Icons.approval_outlined, [
+        _service(
+          context.l10n.enpDashManageAppointments,
+          (counts['pending'] as num? ?? 0) == 0
+              ? context.l10n.enpDashNoPendingRequests
+              : context.l10n.enpDashPendingRequests(counts['pending']),
+          Icons.event,
+          _appointments,
+        ),
+        _service(
+          context.l10n.enpDashIenSession,
+          context.l10n.enpDashResumeInPersonElectronic,
+          Icons.draw_outlined,
+          () => _appointments(true),
+        ),
+        _service(
+          context.l10n.enpDashDocumentVerifier,
+          context.l10n.enpDashConfirmANotarizedPdf,
+          Icons.verified_user_outlined,
+          () => _web('/verify/document'),
+        ),
+      ], minHeight: 360),
     ];
   }
 
@@ -894,139 +1356,6 @@ class _DashboardState extends ConsumerState<_Dashboard>
       'consultation' => l10n.enpDetailConsultation,
       _ => key.replaceAll('_', ' '),
     };
-  }
-
-  Widget _balance(DashboardData d) {
-    final p = d.profile;
-    final tokens = d.map('tokens');
-    final debt = (tokens['tokenDebt'] as num? ?? 0) > 0;
-    final grant = p['tokenGrantFromSubOrg'] == true;
-    final enabled = p['tokenPurchaseModuleEnabled'] == true;
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      margin: const EdgeInsets.only(bottom: AppSpacing.md),
-      decoration: BoxDecoration(
-        color: debt ? AppSemanticColors.warningContainer : AppPalette.white,
-        border: Border.all(
-          color: debt
-              ? AppSemanticColors.warning.withValues(alpha: 0.4)
-              : EnpTheme.border,
-        ),
-        borderRadius: BorderRadius.circular(AppRadius.card),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: AppSpacing.huge,
-                height: 48,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: EnpTheme.primary.withValues(alpha: .08),
-                  border: Border.all(
-                    color: EnpTheme.primary.withValues(alpha: .25),
-                    width: 2,
-                  ),
-                ),
-                child: Text(
-                  context.l10n.enpDashQreditSymbol,
-                  // The symbol is the badge's icon, not reading text: scaled with the
-                  // reader's text size it outgrew its 48 dp circle and was clipped
-                  // (MQA-10, iOS 11/3 at 200%). Icons keep their size the same way.
-                  textScaler: TextScaler.noScaling,
-                  style: TextStyle(
-                    fontSize: AppTypeScale.headingLarge.fontSize,
-                    fontWeight: FontWeight.bold,
-                    color: EnpTheme.primary,
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      context.l10n.enpDashAvailableQredits,
-                      style: const TextStyle(
-                        fontSize: AppTypeScale.sizeCompact,
-                        color: EnpTheme.muted,
-                        letterSpacing: .5,
-                      ),
-                    ),
-                    Text(
-                      (tokens['availableTokens'] ?? 0).toString(),
-                      style: TextStyle(
-                        fontSize: AppTypeScale.headingLarge.fontSize,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    if (debt)
-                      _copy(
-                        context.l10n.enpDashOutstandingDebtQreditsClear(
-                          tokens['tokenDebt'],
-                        ),
-                      )
-                    // **Paid for, and not spendable yet** (`WN-289`). The wallet's
-                    // `availableTokens` deliberately excludes Qredits whose AltPayNet
-                    // approval has not come back — `storedPendingApprovalTokens` is
-                    // exactly that gap — so an ENP who has just paid sees a balance that
-                    // did not move and no reason for it. Said here rather than left to
-                    // be discovered as a failed payment.
-                    else if ((tokens['pendingApprovalTokens'] as num? ?? 0) > 0)
-                      _copy(
-                        context.l10n.enpDashQreditsPaidAndWaiting(
-                          tokens['pendingApprovalTokens'],
-                        ),
-                      )
-                    else if ((tokens['fromCancellationTokens'] as num? ?? 0) >
-                        0)
-                      _copy(
-                        context.l10n.enpDashFromCancelledBookings(
-                          tokens['fromCancellationTokens'],
-                        ),
-                      ),
-                    if (!enabled && !grant)
-                      Text(
-                        context.l10n.enpDashQreditsComingSoon,
-                        style: const TextStyle(
-                          fontSize: AppTypeScale.sizeCompact,
-                          color: EnpTheme.muted,
-                          height: 1.5,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-          FilledButton(
-            onPressed: grant || enabled
-                ? () => _web('/profile?focus=tokens')
-                : null,
-            style: !enabled && !grant
-                ? FilledButton.styleFrom(
-                    disabledBackgroundColor: EnpTheme.accent.withValues(
-                      alpha: .6,
-                    ),
-                    disabledForegroundColor: AppPalette.white,
-                  )
-                : null,
-            child: Text(
-              grant
-                  ? context.l10n.enpDashRequestQredits
-                  : enabled
-                  ? context.l10n.enpDashPurchaseQredits
-                  : context.l10n.enpDashAvailableSoon,
-            ),
-          ),
-        ],
-      ),
-    );
   }
 
   String _localCertificate(Map<String, dynamic> p) {

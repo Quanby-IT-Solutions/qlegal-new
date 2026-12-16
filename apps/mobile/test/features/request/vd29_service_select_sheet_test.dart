@@ -115,6 +115,17 @@ void main() {
     return vis.isNotEmpty && vis.every((Visibility v) => !v.visible);
   }
 
+  /// Vencent: the + rotates an eighth of a turn into the X while the dial is open.
+  double createTurns(WidgetTester tester) => tester
+      .widget<RotationTransition>(
+        find.descendant(
+          of: find.byKey(QClientNavBar.createKey),
+          matching: find.byKey(const Key('client-nav-create-turn')),
+        ),
+      )
+      .turns
+      .value;
+
   testWidgets('+ opens the sheet, nothing selected, no Continue button', (
     WidgetTester tester,
   ) async {
@@ -278,10 +289,8 @@ void main() {
     await pumpShell(tester);
     await openFromPlus(tester);
     final Finder create = find.byKey(QClientNavBar.createKey);
-    expect(
-      find.descendant(of: create, matching: find.byIcon(Icons.close)),
-      findsOneWidget,
-    );
+    // The + itself, rotated into an X.
+    expect(createTurns(tester), closeTo(0.125, 0.001));
     await tester.tap(create);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('service-fan-scrim')), findsNothing);
@@ -373,13 +382,7 @@ void main() {
     expect(path.contains(capsule.center), isTrue, reason: 'capsule blurred');
     expect(path.contains(const Offset(10, 10)), isTrue);
     // The X is the nav bar's own button, still an X, and still closes.
-    expect(
-      find.descendant(
-        of: find.byKey(QClientNavBar.createKey),
-        matching: find.byIcon(Icons.close),
-      ),
-      findsOneWidget,
-    );
+    expect(createTurns(tester), closeTo(0.125, 0.001));
   });
 
   testWidgets('speed dial: options fade and slide up in a stagger', (
@@ -465,5 +468,175 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  // Vencent: speed dial animation.
+  BackdropFilter scrimBlur(WidgetTester tester) =>
+      tester.widget<BackdropFilter>(
+        find.descendant(
+          of: find.byKey(const Key('service-fan-scrim')),
+          matching: find.byType(BackdropFilter),
+        ),
+      );
+
+  double scrimSigma(WidgetTester tester) =>
+      scrimBlur(tester).filter.toString().contains('blur')
+      ? double.parse(
+          RegExp(
+            r'blur\(([0-9.]+)',
+          ).firstMatch(scrimBlur(tester).filter.toString())!.group(1)!,
+        )
+      : -1;
+
+  double scrimDim(WidgetTester tester) => tester
+      .widget<ColoredBox>(
+        find.descendant(
+          of: find.byKey(const Key('service-fan-scrim')),
+          matching: find.byType(ColoredBox),
+        ),
+      )
+      .color
+      .a;
+
+  double optionOpacity(WidgetTester tester, String name) => tester
+      .widgetList<Opacity>(
+        find.ancestor(
+          of: find.byKey(Key('service-fan-$name')),
+          matching: find.byType(Opacity),
+        ),
+      )
+      .first
+      .opacity;
+
+  double optionDy(WidgetTester tester, String name) => tester
+      .widgetList<Transform>(
+        find.ancestor(
+          of: find.byKey(Key('service-fan-$name')),
+          matching: find.byType(Transform),
+        ),
+      )
+      .first
+      .transform
+      .getTranslation()
+      .y;
+
+  testWidgets('animation: mid-open blur, dim and + rotation are partial, and '
+      'settled values are 10, 28% and an eighth turn', (
+    WidgetTester tester,
+  ) async {
+    await pumpShell(tester);
+    await tester.tap(find.byKey(QClientNavBar.createKey));
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    final double sigma = scrimSigma(tester);
+    final double dim = scrimDim(tester);
+    final double turns = createTurns(tester);
+    expect(sigma, greaterThan(0));
+    expect(sigma, lessThan(10));
+    expect(dim, greaterThan(0));
+    expect(dim, lessThan(0.28));
+    expect(turns, greaterThan(0));
+    expect(turns, lessThan(0.125));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(scrimSigma(tester), closeTo(10, 0.01));
+    expect(scrimDim(tester), closeTo(0.28, 0.005));
+    expect(createTurns(tester), closeTo(0.125, 0.001));
+  });
+
+  testWidgets('animation: options rise about 32 and stagger bottom first', (
+    WidgetTester tester,
+  ) async {
+    await pumpShell(tester);
+    await tester.tap(find.byKey(QClientNavBar.createKey));
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    double op(String n) => optionOpacity(tester, n);
+    // Bottom option leads, top lags.
+    expect(op('notarial-request'), greaterThan(op('consultation')));
+    expect(op('consultation'), greaterThan(op('notarize')));
+    // Still rising: offset below its resting place, at most 32.
+    final double dy = optionDy(tester, 'notarial-request');
+    expect(dy, greaterThan(0));
+    expect(dy, lessThanOrEqualTo(ClientServiceSpeedDial.rise));
+    await tester.pumpAndSettle();
+    expect(optionDy(tester, 'notarize'), closeTo(0, 0.01));
+    expect(op('notarize'), 1);
+  });
+
+  Future<void> expectReverseClose(
+    WidgetTester tester,
+    Future<void> Function() close,
+  ) async {
+    await close();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    double op(String n) => optionOpacity(tester, n);
+    // Top option leaves first.
+    expect(op('notarize'), lessThan(op('notarial-request')));
+    expect(scrimSigma(tester), lessThan(10));
+    expect(createTurns(tester), lessThan(0.125));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(scrimSigma(tester), lessThan(10));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('service-fan-scrim')), findsNothing);
+    expect(find.byIcon(Icons.add), findsWidgets);
+    expect(tester.binding.transientCallbackCount, 0);
+  }
+
+  testWidgets('animation: closing by the scrim reverses', (
+    WidgetTester tester,
+  ) async {
+    await pumpShell(tester);
+    await openFromPlus(tester);
+    await expectReverseClose(
+      tester,
+      () => tester.tapAt(const Offset(195, 120)),
+    );
+  });
+
+  testWidgets('animation: closing by the X reverses', (
+    WidgetTester tester,
+  ) async {
+    await pumpShell(tester);
+    await openFromPlus(tester);
+    await expectReverseClose(
+      tester,
+      () => tester.tap(find.byKey(QClientNavBar.createKey)),
+    );
+  });
+
+  testWidgets('animation: an option closes the dial first, then acts', (
+    WidgetTester tester,
+  ) async {
+    final GoRouter router = await pumpShell(tester);
+    await openFromPlus(tester);
+    await tester.tap(find.byKey(const Key('service-fan-consultation')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    // Still on the tab, dial closing.
+    expect(location(router), '/documents');
+    expect(find.byKey(const Key('service-fan-scrim')), findsOneWidget);
+    expect(scrimSigma(tester), lessThan(10));
+    await tester.pumpAndSettle();
+    expect(location(router), AppRoutes.requestWizard);
+    expect(tester.binding.transientCallbackCount, 0);
+  });
+
+  testWidgets('animation: Notarization closes the dial, and cancelling the '
+      'mode sheet opens it again', (WidgetTester tester) async {
+    await pumpShell(tester);
+    await openFromPlus(tester);
+    await tester.tap(find.byKey(const Key('service-fan-notarize')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('session-mode-sheet')), findsOneWidget);
+    // Dismiss the mode sheet without choosing.
+    await tester.tapAt(const Offset(195, 40));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('session-mode-sheet')), findsNothing);
+    expect(find.byKey(const Key('service-fan-scrim')), findsOneWidget);
+    expect(scrimSigma(tester), closeTo(10, 0.01));
+    expect(createTurns(tester), closeTo(0.125, 0.001));
   });
 }

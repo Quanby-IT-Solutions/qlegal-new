@@ -9,6 +9,9 @@ import 'package:mobile/features/enp/data/enp_ien_links.dart';
 import 'package:mobile/features/enp/data/enp_ien_seal.dart';
 import 'package:mobile/features/enp/data/enp_ien_session.dart';
 import 'package:mobile/features/enp/presentation/enp_ien_link_handoff.dart';
+import 'package:mobile/features/enp/presentation/ien/ien_strings.dart';
+import 'package:mobile/features/enp/presentation/ien/ien_widgets.dart';
+import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/features/session/data/enb_signing_client.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
 import 'package:mobile/features/session/data/qsign_pages.dart';
@@ -43,6 +46,38 @@ final ienSealViewerRunnerProvider =
 
 enum _Act { apply, startBook }
 
+/// Which part of the end of the card a [EnpIenSealStep] draws. The document stepper
+/// (spec §4.17) shows "Sign and seal" and "Notarial book" as two steps; everything else
+/// (and the tests) draws both in one column.
+enum IenSealPart { both, seal, book }
+
+/// What the step has read, for the stepper to place its current marker.
+class IenSealProgress {
+  const IenSealProgress({
+    required this.enpSigned,
+    required this.documentComplete,
+    required this.bookComplete,
+    required this.ended,
+  });
+
+  final bool enpSigned;
+  final bool documentComplete;
+  final bool bookComplete;
+  final bool ended;
+
+  @override
+  bool operator ==(Object other) =>
+      other is IenSealProgress &&
+      other.enpSigned == enpSigned &&
+      other.documentComplete == documentComplete &&
+      other.bookComplete == bookComplete &&
+      other.ended == ended;
+
+  @override
+  int get hashCode =>
+      Object.hash(enpSigned, documentComplete, bookComplete, ended);
+}
+
 /// The end of an in-person card (IEN-8, PAL-140): sign and seal, the pre-signed seal, the
 /// notarial book, and the completed state.
 ///
@@ -61,6 +96,9 @@ class EnpIenSealStep extends ConsumerStatefulWidget {
     this.onChanged,
     this.onCheckInDone,
     this.onDone,
+    this.part = IenSealPart.both,
+    this.onProgress,
+    this.documentTitle,
   });
 
   final IenProject project;
@@ -86,6 +124,14 @@ class EnpIenSealStep extends ConsumerStatefulWidget {
   /// The notary is finished with a completed session: back to their appointments.
   final VoidCallback? onDone;
 
+  final IenSealPart part;
+
+  /// Told after each read what the step now knows.
+  final ValueChanged<IenSealProgress>? onProgress;
+
+  /// The document's title, for the book handoff's signer card.
+  final String? documentTitle;
+
   @override
   ConsumerState<EnpIenSealStep> createState() => _EnpIenSealStepState();
 }
@@ -101,6 +147,10 @@ class _EnpIenSealStepState extends ConsumerState<EnpIenSealStep> {
   Timer? _timer;
   _Act? _busy;
   String? _error;
+  IenSealProgress? _reported;
+
+  /// Reading the seal state again after the signing page closed.
+  bool _checkingAfterSign = false;
 
   EnpIenSealClient get _client => ref.read(enpIenSealClientProvider);
   String get _appointmentId => widget.project.appointmentId ?? '';
@@ -147,6 +197,25 @@ class _EnpIenSealStepState extends ConsumerState<EnpIenSealStep> {
     }
   }
 
+  void _report() {
+    final onProgress = widget.onProgress;
+    if (onProgress == null || !mounted) return;
+    final seal = _seal;
+    final next = IenSealProgress(
+      enpSigned: seal.enpSigned,
+      documentComplete: seal.documentComplete,
+      bookComplete:
+          _book?.usesProviderSignature == true ||
+          _book?.phase == EnbPhase.completed,
+      ended: _ended,
+    );
+    if (next == _reported) return;
+    _reported = next;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) onProgress(next);
+    });
+  }
+
   Future<void> _refresh() async {
     if (_reading || !mounted || _appointmentId.isEmpty || _ended) return;
     _reading = true;
@@ -165,6 +234,7 @@ class _EnpIenSealStepState extends ConsumerState<EnpIenSealStep> {
         _roster = roster ?? _roster;
         _parties = parties ?? _parties;
       });
+      _report();
       if (widget.project.isPreSigned && (_parties != null || _ended)) {
         widget.onCheckInDone?.call(
           _ended || _parties?.complete == true || _seal.enpSigned,
@@ -185,6 +255,7 @@ class _EnpIenSealStepState extends ConsumerState<EnpIenSealStep> {
           _bookRead = _bookRead || book != null;
           _participants = people ?? _participants;
         });
+        _report();
       }
     } finally {
       _reading = false;
@@ -201,7 +272,12 @@ class _EnpIenSealStepState extends ConsumerState<EnpIenSealStep> {
       role: ienSigningRoleNotary,
     );
     if (!mounted) return;
-    await _refresh();
+    setState(() => _checkingAfterSign = true);
+    try {
+      await _refresh();
+    } finally {
+      if (mounted) setState(() => _checkingAfterSign = false);
+    }
     widget.onChanged?.call();
   }
 
@@ -249,6 +325,7 @@ class _EnpIenSealStepState extends ConsumerState<EnpIenSealStep> {
         _bookRead = true;
         _participants = people ?? _participants;
       });
+      _report();
     } on Object catch (e) {
       if (mounted) setState(() => _error = enpError(e));
     } finally {
@@ -321,48 +398,143 @@ class _EnpIenSealStepState extends ConsumerState<EnpIenSealStep> {
   Widget build(BuildContext context) =>
       QReadableWidth(child: _content(context));
 
+  /// Each party at the table, Signed or Waiting, from the server's roster.
+  Widget _rosterCallout() {
+    final signers = _roster?.signers ?? const <DocumentSigner>[];
+    if (signers.isEmpty) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainerLowest,
+          borderRadius: BorderRadius.circular(AppRadius.field),
+          border: Border.all(color: theme.colorScheme.outlineVariant),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.sm),
+          child: Column(
+            children: [
+              for (final s in signers)
+                if (!s.isViewer || s.role != 'notary')
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            s.displayName.isNotEmpty ? s.displayName : s.email,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: AppPalette.navy,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        IenPill(
+                          label:
+                              s.turn == SignerTurn.signed ||
+                                  (s.signedAt ?? '').isNotEmpty
+                              ? IenStrings.handoffSignedPill
+                              : IenStrings.handoffWaiting,
+                          tone:
+                              s.turn == SignerTurn.signed ||
+                                  (s.signedAt ?? '').isNotEmpty
+                              ? IenCalloutTone.success
+                              : IenCalloutTone.warning,
+                          icon:
+                              s.turn == SignerTurn.signed ||
+                                  (s.signedAt ?? '').isNotEmpty
+                              ? Icons.check
+                              : Icons.hourglass_empty,
+                        ),
+                      ],
+                    ),
+                  ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _content(BuildContext context) {
     final l10n = context.l10n;
-    final theme = Theme.of(context);
     if (_ended) return _completed(context);
 
     final seal = _seal;
     final idle = widget.enabled && _busy == null;
     final open = seal.canSign && idle;
+    final showSeal = widget.part != IenSealPart.book;
+    final showBook = widget.part != IenSealPart.seal;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _heading(l10n.enpIenStepSeal),
-        if (seal.enpSigned)
-          Text(l10n.enpIenSealSigned)
-        else ...[
-          Semantics(liveRegion: true, child: Text(_lockText(seal))),
-          _action(
-            label: l10n.enpIenSealButton,
-            filled: true,
-            onPressed: open ? _sign : null,
-          ),
-          if (seal.preSigned)
-            _action(
-              label: l10n.enpIenApplySealButton,
-              filled: false,
-              which: _Act.apply,
-              busyLabel: l10n.enpIenApplyingSeal,
-              onPressed: open ? _applySeal : null,
+        if (showSeal) ...[
+          if (widget.part == IenSealPart.both) _heading(l10n.enpIenStepSeal),
+          if (seal.enpSigned)
+            IenCallout(
+              text: l10n.enpIenSealSigned,
+              tone: IenCalloutTone.success,
+            )
+          else ...[
+            _rosterCallout(),
+            if (_checkingAfterSign)
+              const IenCallout(text: IenStrings.sealChecking, live: true),
+            IenCallout(
+              text: _lockText(seal),
+              tone: seal.canSign ? IenCalloutTone.success : IenCalloutTone.info,
+              live: true,
             ),
+            _action(
+              label: l10n.enpIenSealButton,
+              filled: true,
+              onPressed: open ? _sign : null,
+            ),
+            if (seal.preSigned)
+              _action(
+                label: l10n.enpIenApplySealButton,
+                filled: false,
+                which: _Act.apply,
+                busyLabel: l10n.enpIenApplyingSeal,
+                onPressed: open ? _applySeal : null,
+              ),
+          ],
         ],
-        ..._bookSection(seal, idle),
+        if (showBook) ..._bookSection(seal, idle),
         if (_error != null) ...[
           const SizedBox(height: AppSpacing.sm),
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              _error!,
-              style: TextStyle(color: theme.colorScheme.error),
-            ),
-          ),
+          IenCallout(text: _error!, tone: IenCalloutTone.error, live: true),
         ],
       ],
+    );
+  }
+
+  Future<void> _showBookQr() async {
+    final origin = ienLinkOrigin(widget.sendResult);
+    final l10n = context.l10n;
+    final links = ienBookLinks(
+      _participants,
+      origin: origin,
+      appointmentId: _appointmentId,
+    );
+    await Navigator.of(context).push<void>(
+      QPage.imperative<void>(
+        builder: (_) => IenLinkHandoffScreen(
+          links: links,
+          title: l10n.enpIenBookHandoffTitle,
+          qrLabel: l10n.enpIenBookQrLabel,
+          lockedText: l10n.enpIenBookHandoffLocked,
+          subtitle: widget.documentTitle,
+          loadLinks: () async {
+            final people = await _client.bookParticipants(_appointmentId);
+            return ienBookLinks(
+              people,
+              origin: origin,
+              appointmentId: _appointmentId,
+            );
+          },
+        ),
+      ),
     );
   }
 
@@ -416,9 +588,23 @@ class _EnpIenSealStepState extends ConsumerState<EnpIenSealStep> {
               book.assignedCount < 1 ? 1 : book.assignedCount,
             ),
           ),
+          const SizedBox(height: AppSpacing.xs),
+          LinearProgressIndicator(
+            value:
+                book.signedCount /
+                (book.assignedCount < 1 ? 1 : book.assignedCount),
+            minHeight: 6,
+            borderRadius: BorderRadius.circular(3),
+          ),
           const SizedBox(height: AppSpacing.sm),
           if (links.isEmpty)
             Text(l10n.enpIenBookNone)
+          else if (widget.part == IenSealPart.book)
+            _action(
+              label: IenStrings.handoffBookOpen,
+              filled: true,
+              onPressed: idle ? _showBookQr : null,
+            )
           else
             IenLinkHandoff(
               links: links,
@@ -432,12 +618,24 @@ class _EnpIenSealStepState extends ConsumerState<EnpIenSealStep> {
 
   Widget _completed(BuildContext context) {
     final l10n = context.l10n;
+    final theme = Theme.of(context);
     return Column(
       key: const Key('enp-ien-completed'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        const Center(
+          child: IenIconTile(
+            icon: Icons.verified_outlined,
+            color: AppSemanticColors.success,
+          ),
+        ),
         _heading(l10n.enpIenCompletedTitle),
-        Text(l10n.enpIenCompletedBody),
+        Text(
+          l10n.enpIenCompletedBody,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: AppSemanticColors.textBody,
+          ),
+        ),
         if (widget.onDone case final VoidCallback done)
           _action(
             label: l10n.enpIenCompletedDone,

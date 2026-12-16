@@ -47,6 +47,7 @@ void main() {
             for (final String path in <String>[
               for (final NavDestination d in NavDestination.values) d.route,
               AppRoutes.enpAppointments,
+              AppRoutes.enpAvailable,
             ])
               GoRoute(
                 path: path,
@@ -71,6 +72,11 @@ void main() {
                     ),
               ),
           ],
+        ),
+        GoRoute(
+          path: AppRoutes.enpUploadForClient,
+          builder: (BuildContext context, GoRouterState state) =>
+              const Scaffold(body: Text('UPLOAD FOR CLIENT PAGE')),
         ),
       ],
     );
@@ -97,7 +103,7 @@ void main() {
   String location(GoRouter r) => r.routerDelegate.currentConfiguration.uri.path;
 
   int selectedTab(WidgetTester tester) =>
-      tester.widget<QNavBar>(find.byType(QNavBar)).selectedIndex;
+      tester.widget<QClientNavBar>(find.byType(QClientNavBar)).selectedIndex;
 
   Finder sheet() => find.byKey(const Key('service-fan-scrim'));
 
@@ -114,6 +120,33 @@ void main() {
 
     expect(sheet(), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the ENP fan offers Upload for client and Upload for yourself', (
+    WidgetTester tester,
+  ) async {
+    await pumpShell(tester);
+    await openSheet(tester);
+
+    expect(find.byKey(const Key('service-fan-upload-client')), findsOneWidget);
+    expect(find.byKey(const Key('service-fan-notarize')), findsOneWidget);
+    expect(find.text('Upload for client'), findsOneWidget);
+    expect(find.text('Upload for yourself'), findsOneWidget);
+    // No client service rows on the notary's fan.
+    expect(find.byKey(const Key('service-fan-consultation')), findsNothing);
+  });
+
+  testWidgets('Upload for client leaves the fan for its own page', (
+    WidgetTester tester,
+  ) async {
+    final GoRouter router = await pumpShell(tester);
+    await openSheet(tester);
+    await tester.tap(find.byKey(const Key('service-fan-upload-client')));
+    await tester.pumpAndSettle();
+
+    expect(sheet(), findsNothing);
+    expect(find.text('UPLOAD FOR CLIENT PAGE'), findsOneWidget);
+    expect(router.canPop(), isTrue);
   });
 
   testWidgets('Notarization continues to the documents step', (
@@ -156,7 +189,7 @@ void main() {
     // tab cannot be tapped from it; the X closes the sheet and stays on Documents.
     final Iterable<Visibility> vis = tester.widgetList<Visibility>(
       find.ancestor(
-        of: find.byType(QNavBar, skipOffstage: false),
+        of: find.byType(QClientNavBar, skipOffstage: false),
         matching: find.byType(Visibility, skipOffstage: false),
       ),
     );
@@ -181,6 +214,14 @@ void main() {
       expect(selectedTab(tester), -1);
     });
   }
+
+  testWidgets('Documents tab is marked on available documents', (
+    WidgetTester tester,
+  ) async {
+    await pumpShell(tester, at: AppRoutes.enpAvailable);
+
+    expect(selectedTab(tester), 2);
+  });
 
   testWidgets('the Dashboard is still marked on the Dashboard', (
     WidgetTester tester,

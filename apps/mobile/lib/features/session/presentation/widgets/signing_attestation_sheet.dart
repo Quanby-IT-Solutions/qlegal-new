@@ -62,7 +62,7 @@ class _SigningAttestationSheetState extends State<SigningAttestationSheet> {
       // covers the notarial session it happens inside.
       surfaceId: 'notarial_session',
       child: ColoredBox(
-        color: theme.colorScheme.surface,
+        color: theme.colorScheme.surfaceContainerLowest,
         child: SafeArea(
           child: Column(
             children: <Widget>[
@@ -134,10 +134,7 @@ class _SigningAttestationSheetState extends State<SigningAttestationSheet> {
 
           // The statement, verbatim and in full. Not truncated behind a "read more":
           // this is the thing the signer is confirming they have read.
-          QCard(
-            tone: QCardTone.neutral,
-            child: Text(text, style: theme.textTheme.bodyMedium),
-          ),
+          QSoftCard(child: Text(text, style: theme.textTheme.bodyMedium)),
           const SizedBox(height: AppSpacing.md),
 
           _AcknowledgeControl(

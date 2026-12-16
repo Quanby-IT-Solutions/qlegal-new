@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:intl/intl.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
@@ -267,7 +268,8 @@ void main() {
       expect(find.byKey(const Key('directory-role-enp')), findsOneWidget);
       expect(find.text('ENP'), findsOneWidget);
       expect(find.text('Maria Santos'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('directory-book')));
+      // The whole card is the tap target (carousel redesign).
+      await tester.tap(find.byKey(const Key('directory-book-now')));
       await tester.pump();
       expect(booked, 1);
     });
@@ -1230,6 +1232,351 @@ void main() {
     });
   });
 
+  group('Our ENPs carousel', () {
+    Future<void> pumpCard(
+      WidgetTester tester,
+      NotaryOption person, {
+      FutureOr<void> Function()? onBook,
+      double textScale = 1,
+    }) async {
+      _phone(tester);
+      await tester.pumpWidget(
+        _app(
+          MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(textScale)),
+            child: Scaffold(
+              body: Center(
+                child: IntrinsicHeight(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      HomeEnpCard(
+                        person: person,
+                        onBook: onBook ?? () {},
+                        width: HomeEnpCard.widthForScreen(390),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    Rect image(WidgetTester tester) =>
+        tester.getRect(find.byKey(const Key('home-enp-image')));
+
+    testWidgets('the image is landscape, about 4:3, with radius 16', (
+      WidgetTester tester,
+    ) async {
+      await pumpCard(tester, _maria);
+      final Rect r = image(tester);
+      expect(r.width / r.height, closeTo(4 / 3, 0.01));
+      expect(r.width, greaterThan(r.height));
+      final ClipRRect clip = tester.widget<ClipRRect>(
+        find.byKey(const Key('home-enp-image')),
+      );
+      expect(clip.borderRadius, BorderRadius.circular(16));
+    });
+
+    testWidgets(
+      'no photo: a blank-profile placeholder in a landscape rounded rect, no initial',
+      (WidgetTester tester) async {
+        await pumpCard(tester, _jose);
+        final Finder tile = find.byKey(const Key('home-enp-image'));
+        final ClipRRect clip = tester.widget<ClipRRect>(tile);
+        expect(clip.clipper, isNull);
+        expect(clip.borderRadius, BorderRadius.circular(16));
+        final Finder placeholder = find.byKey(
+          const Key('home-enp-placeholder'),
+        );
+        expect(placeholder, findsOneWidget);
+        final CustomPaint paint = tester.widget<CustomPaint>(placeholder);
+        expect(paint.painter, isA<BlankProfilePainter>());
+        expect(BlankProfilePainter.background, const Color(0xFFDCE6FA));
+        expect(BlankProfilePainter.figure, const Color(0xFFF7F9FD));
+        expect(find.byKey(const Key('home-enp-initial')), findsNothing);
+        expect(
+          find.descendant(of: tile, matching: find.byType(Text)),
+          findsNothing,
+        );
+        expect(
+          find.descendant(of: tile, matching: find.byType(CircleAvatar)),
+          findsNothing,
+        );
+        // Decorative only: excluded from semantics.
+        expect(
+          find.ancestor(
+            of: placeholder,
+            matching: find.byType(ExcludeSemantics),
+          ),
+          findsWidgets,
+        );
+        final Rect r = image(tester);
+        expect(r.width, greaterThan(r.height));
+        expect(tester.getRect(placeholder), r);
+        // The badge and the dot stay on top (Jose is offline: badge only).
+        expect(find.byKey(const Key('directory-role-enp')), findsOneWidget);
+      },
+    );
+
+    testWidgets('no photo and online: placeholder, badge and dot all shown', (
+      WidgetTester tester,
+    ) async {
+      await pumpCard(
+        tester,
+        const NotaryOption(
+          id: 'enp-8',
+          firstName: 'Liza',
+          lastName: 'Garcia',
+          city: 'Makati',
+          province: 'Metro Manila',
+          baseFeePhp: 500,
+          kind: 'enp',
+          isOnline: true,
+        ),
+      );
+      expect(find.byKey(const Key('home-enp-placeholder')), findsOneWidget);
+      expect(find.byKey(const Key('directory-role-enp')), findsOneWidget);
+      expect(find.byKey(const Key('directory-online-dot')), findsOneWidget);
+    });
+
+    testWidgets('the role badge overlaps the image bottom-left, ENP green', (
+      WidgetTester tester,
+    ) async {
+      await pumpCard(tester, _maria);
+      final Rect r = image(tester);
+      final Rect badge = tester.getRect(
+        find.byKey(const Key('directory-role-enp')),
+      );
+      expect(badge.center.dy, closeTo(r.bottom, 1.5));
+      expect(badge.top, lessThan(r.bottom));
+      expect(badge.bottom, greaterThan(r.bottom));
+      expect(badge.left, greaterThanOrEqualTo(r.left));
+      expect(badge.center.dx, lessThan(r.center.dx));
+      final Container box = tester.widget<Container>(
+        find.byKey(const Key('directory-role-enp')),
+      );
+      final BoxDecoration d = box.decoration! as BoxDecoration;
+      expect(d.color, AppSemanticColors.successContainer);
+      expect((d.border! as Border).top.color, AppPalette.white);
+      expect(
+        tester.widget<Text>(find.text('ENP')).style?.color,
+        AppSemanticColors.success,
+      );
+    });
+
+    testWidgets('a lawyer badge is orange', (WidgetTester tester) async {
+      await pumpCard(tester, _ana);
+      final Container box = tester.widget<Container>(
+        find.byKey(const Key('directory-role-lawyer')),
+      );
+      final BoxDecoration d = box.decoration! as BoxDecoration;
+      expect(d.color, AppSemanticColors.warningContainer);
+      expect((d.border! as Border).top.color, AppPalette.white);
+      expect(
+        tester.widget<Text>(find.text('Lawyer')).style?.color,
+        AppSemanticColors.warning,
+      );
+    });
+
+    testWidgets('the online dot is top-right inside the image, only online', (
+      WidgetTester tester,
+    ) async {
+      await pumpCard(tester, _maria);
+      final Rect r = image(tester);
+      final Rect dot = tester.getRect(
+        find.byKey(const Key('directory-online-dot')),
+      );
+      expect(dot.top, greaterThan(r.top));
+      expect(dot.right, lessThan(r.right));
+      expect(dot.center.dx, greaterThan(r.center.dx));
+      expect(dot.center.dy, lessThan(r.center.dy));
+      await pumpCard(tester, _jose);
+      expect(find.byKey(const Key('directory-online-dot')), findsNothing);
+    });
+
+    testWidgets('the name and a plain "Book now" line sit under the image', (
+      WidgetTester tester,
+    ) async {
+      await pumpCard(tester, _maria);
+      final Rect r = image(tester);
+      final Rect name = tester.getRect(find.byKey(const Key('directory-name')));
+      final Rect book = tester.getRect(
+        find.byKey(const Key('directory-book-now')),
+      );
+      expect(name.top, greaterThan(r.bottom));
+      expect(book.top, greaterThanOrEqualTo(name.bottom));
+      expect(find.text('Book now ›'), findsOneWidget);
+      expect(
+        find.ancestor(
+          of: find.byKey(const Key('directory-book-now')),
+          matching: find.byType(ButtonStyleButton),
+        ),
+        findsNothing,
+      );
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('directory-book-now')))
+            .style
+            ?.color,
+        kClientHomeBrandBlue,
+      );
+    });
+
+    testWidgets('the whole card is one button with a merged label', (
+      WidgetTester tester,
+    ) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      await pumpCard(tester, _maria);
+      expect(
+        tester.getSemantics(find.byType(HomeEnpCard)),
+        matchesSemantics(
+          label: 'Book Maria Santos, ENP, Online now',
+          isButton: true,
+          hasTapAction: true,
+        ),
+      );
+      await pumpCard(tester, _ana);
+      expect(
+        tester.getSemantics(find.byType(HomeEnpCard)),
+        matchesSemantics(
+          label: 'Book Ana Cruz, Lawyer',
+          isButton: true,
+          hasTapAction: true,
+        ),
+      );
+      handle.dispose();
+    });
+
+    testWidgets('tapping the image, name or Book now line books the ENP', (
+      WidgetTester tester,
+    ) async {
+      int booked = 0;
+      await pumpCard(tester, _maria, onBook: () => booked++);
+      await tester.tap(find.byKey(const Key('home-enp-image')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('directory-name')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('directory-book-now')));
+      await tester.pump();
+      expect(booked, 3);
+    });
+
+    testWidgets('pressing the card scales it to about 0.97', (
+      WidgetTester tester,
+    ) async {
+      await pumpCard(tester, _maria);
+      final TestGesture g = await tester.startGesture(
+        tester.getCenter(find.byType(HomeEnpCard)),
+      );
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(
+        tester.widget<AnimatedScale>(find.byType(AnimatedScale)).scale,
+        0.97,
+      );
+      await g.up();
+      await tester.pumpAndSettle();
+      expect(tester.widget<AnimatedScale>(find.byType(AnimatedScale)).scale, 1);
+    });
+
+    testWidgets('large text: no overflow and the name ellipsises', (
+      WidgetTester tester,
+    ) async {
+      await pumpCard(
+        tester,
+        const NotaryOption(
+          id: 'enp-9',
+          firstName: 'Maria Christina',
+          lastName: 'Santos Dela Cruz Villanueva',
+          city: 'Makati',
+          province: 'Metro Manila',
+          baseFeePhp: 500,
+          kind: 'enp',
+          isOnline: true,
+        ),
+        textScale: 2,
+      );
+      expect(tester.takeException(), isNull);
+      final Text name = tester.widget<Text>(
+        find.byKey(const Key('directory-name')),
+      );
+      expect(name.maxLines, 1);
+      expect(name.overflow, TextOverflow.ellipsis);
+    });
+
+    testWidgets('at 390dp about 2.5 cards are visible', (
+      WidgetTester tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _app(
+          Scaffold(
+            body: HomeDashboard(
+              summary: const HomeSummary(firstName: 'Maria', isVerified: true),
+              enps: const AsyncValue<List<NotaryOption>>.data(<NotaryOption>[
+                _maria,
+                _jose,
+                _ana,
+              ]),
+              onSeeAllDocuments: () {},
+              onOpenDocument: (HomeDocument _) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final Rect first = tester.getRect(
+        find.byKey(const Key('home-enp-enp-1')),
+      );
+      final Rect third = tester.getRect(
+        find.byKey(const Key('home-enp-law-1')),
+      );
+      final double visible =
+          (390 - first.left + HomeEnpCard.gap) /
+          (first.width + HomeEnpCard.gap);
+      expect(visible, closeTo(2.5, 0.2));
+      expect(third.left, lessThan(390));
+      expect(third.right, greaterThan(390));
+    });
+
+    testWidgets('spacing: greeting to Our ENPs 16, title row to cards 8', (
+      WidgetTester tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _app(
+          Scaffold(
+            body: HomeDashboard(
+              summary: const HomeSummary(firstName: 'Maria', isVerified: true),
+              enps: const AsyncValue<List<NotaryOption>>.data(<NotaryOption>[
+                _maria,
+              ]),
+              onSeeAllDocuments: () {},
+              onOpenDocument: (HomeDocument _) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final Rect greeting = tester.getRect(
+        find.byKey(const Key('home-greeting')),
+      );
+      final Rect header = tester.getRect(
+        find.byKey(const Key('home-enps-header')),
+      );
+      final Rect card = tester.getRect(find.byKey(const Key('home-enp-enp-1')));
+      expect(header.top - greeting.bottom, closeTo(16, 0.5));
+      expect(card.top - header.bottom, closeTo(8, 0.5));
+    });
+  });
+
   group('Our ENPs peek', () {
     for (final double width in <double>[393, 360, 320]) {
       testWidgets('at ${width.toInt()}dp the next card peeks in', (
@@ -1264,8 +1611,13 @@ void main() {
         final Rect second = tester.getRect(
           find.byKey(const Key('home-enp-enp-2')),
         );
-        expect(second.left, lessThan(width));
-        expect(second.right, greaterThan(width));
+        // Carousel redesign: about 2.5 cards show, so the third card peeks in.
+        final Rect third = tester.getRect(
+          find.byKey(const Key('home-enp-law-1')),
+        );
+        expect(second.right, lessThan(width));
+        expect(third.left, lessThan(width));
+        expect(third.right, greaterThan(width));
         expect(second.left - first.right, HomeEnpCard.gap);
       });
     }

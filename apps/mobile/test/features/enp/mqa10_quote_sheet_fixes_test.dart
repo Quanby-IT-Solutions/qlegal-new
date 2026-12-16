@@ -49,26 +49,25 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  test(
-    'F1: a disabled filled button on the lawyer theme reads as disabled',
-    () {
-      final ButtonStyle style = EnpTheme.from(
-        ThemeData(fontFamily: 'Montserrat'),
-      ).filledButtonTheme.style!;
-      const Set<WidgetState> disabled = <WidgetState>{WidgetState.disabled};
+  test('F1: a disabled filled button on the lawyer theme reads as disabled', () {
+    // ENP phase 0 retired the compact ENP theme: the lawyer's pages use the app theme,
+    // whose filled button carries the same disabled treatment.
+    final ButtonStyle style = EnpTheme.from(
+      AppTheme.light(),
+    ).filledButtonTheme.style!;
+    const Set<WidgetState> disabled = <WidgetState>{WidgetState.disabled};
 
-      expect(
-        style.backgroundColor!.resolve(disabled),
-        AppSemanticColors.disabledSurface,
-      );
-      expect(
-        style.foregroundColor!.resolve(disabled),
-        AppSemanticColors.disabledForeground,
-      );
-      expect(style.backgroundColor!.resolve(<WidgetState>{}), EnpTheme.primary);
-      expect(style.foregroundColor!.resolve(<WidgetState>{}), Colors.white);
-    },
-  );
+    expect(
+      style.backgroundColor!.resolve(disabled),
+      AppSemanticColors.disabledSurface,
+    );
+    expect(
+      style.foregroundColor!.resolve(disabled),
+      AppSemanticColors.disabledForeground,
+    );
+    expect(style.backgroundColor!.resolve(<WidgetState>{}), EnpTheme.primary);
+    expect(style.foregroundColor!.resolve(<WidgetState>{}), Colors.white);
+  });
 
   testWidgets('F2: the confirmation ticks are set in the form body size', (
     WidgetTester tester,

@@ -32,6 +32,7 @@ class QClientNavBar extends StatelessWidget {
     required this.onCreate,
     required this.createSemanticLabel,
     this.createIsClose = false,
+    this.createTurn,
   }) : assert(destinations.length == 4, 'Home, Requests, QChat and Others.');
 
   final List<QNavDestination> destinations;
@@ -42,6 +43,10 @@ class QClientNavBar extends StatelessWidget {
 
   /// VD-29 mockup v3: while the + fan is open the + button shows an X.
   final bool createIsClose;
+
+  /// Vencent's speed dial: when given, the + rotates into the X (an eighth of a turn)
+  /// as this runs 0 to 1, and back as it runs to 0, instead of the switcher.
+  final Animation<double>? createTurn;
 
   /// The capsule's full height, which is also the + circle's diameter.
   static const double capsuleHeight = 64;
@@ -126,27 +131,42 @@ class QClientNavBar extends StatelessWidget {
                       child: SizedBox.square(
                         dimension: capsuleHeight,
                         child: Center(
-                          child: AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 200),
-                            transitionBuilder:
-                                (Widget child, Animation<double> a) =>
-                                    RotationTransition(
-                                      turns: Tween<double>(
-                                        begin: 0.75,
-                                        end: 1,
-                                      ).animate(a),
-                                      child: FadeTransition(
-                                        opacity: a,
-                                        child: child,
-                                      ),
-                                    ),
-                            child: Icon(
-                              createIsClose ? Icons.close : Icons.add,
-                              key: ValueKey<bool>(createIsClose),
-                              color: _brandBlue,
-                              size: 28,
-                            ),
-                          ),
+                          child: createTurn != null
+                              ? RotationTransition(
+                                  key: const Key('client-nav-create-turn'),
+                                  turns: createTurn!.drive(
+                                    Tween<double>(
+                                      begin: 0,
+                                      end: 0.125,
+                                    ).chain(CurveTween(curve: Curves.easeOut)),
+                                  ),
+                                  child: const Icon(
+                                    Icons.add,
+                                    color: _brandBlue,
+                                    size: 28,
+                                  ),
+                                )
+                              : AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 200),
+                                  transitionBuilder:
+                                      (Widget child, Animation<double> a) =>
+                                          RotationTransition(
+                                            turns: Tween<double>(
+                                              begin: 0.75,
+                                              end: 1,
+                                            ).animate(a),
+                                            child: FadeTransition(
+                                              opacity: a,
+                                              child: child,
+                                            ),
+                                          ),
+                                  child: Icon(
+                                    createIsClose ? Icons.close : Icons.add,
+                                    key: ValueKey<bool>(createIsClose),
+                                    color: _brandBlue,
+                                    size: 28,
+                                  ),
+                                ),
                         ),
                       ),
                     ),
@@ -200,7 +220,9 @@ class _Frosted extends StatelessWidget {
                       .withValues(alpha: QClientNavBar.glassFill),
               borderRadius: shape,
               border: Border.all(
-                color: AppPalette.white.withValues(alpha: QClientNavBar.glassBorder),
+                color: AppPalette.white.withValues(
+                  alpha: QClientNavBar.glassBorder,
+                ),
               ),
             ),
             child: child,
