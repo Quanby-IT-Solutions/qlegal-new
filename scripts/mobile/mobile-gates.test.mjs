@@ -423,6 +423,65 @@ describe("TC-REL-1-11 — source control and artifact scanning", () => {
 		checkArtifact(report, ["classes.dex", "AndroidManifest.xml"], "/tmp/app.apk")
 		assert.deepEqual(report.failures, [])
 	})
+
+	describe("a signed IPA (TS-08)", () => {
+		const CERT = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
+		const KEY = "-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----\n"
+		const scan = (entries, readEntry = null) => {
+			const report = new GateReport()
+			checkArtifact(report, entries, "/tmp/app.ipa", readEntry)
+			return report
+		}
+
+		it("allows Apple's embedded.mobileprovision in the app and in an extension, and says so", () => {
+			const report = scan([
+				"Payload/Runner.app/embedded.mobileprovision",
+				"Payload/Runner.app/PlugIns/Share.appex/embedded.mobileprovision",
+			])
+			assert.deepEqual(report.failures, [])
+			assert.equal(report.notes.filter(note => /^Allowed .*embedded\.mobileprovision/.test(note)).length, 2)
+		})
+
+		it("fails a provisioning profile anywhere else", () => {
+			for (const entry of [
+				"Payload/Runner.app/Assets/x.mobileprovision",
+				"Payload/Runner.app/Frameworks/embedded.mobileprovision",
+				"embedded.mobileprovision",
+				"Payload/Runner.app/embedded.mobileprovision/../x.mobileprovision",
+			]) {
+				assert.equal(scan([entry]).failures.length, 1, entry)
+			}
+		})
+
+		it("allows a .pem that holds only CERTIFICATE blocks, and says so", () => {
+			const entry = "Payload/Runner.app/HyperKYCResources.bundle/masterList.pem"
+			const report = scan([entry], () => Buffer.from(CERT + CERT))
+			assert.deepEqual(report.failures, [])
+			assert.ok(report.notes.some(note => note.startsWith(`Allowed ${entry}`)))
+		})
+
+		it("fails a .pem or .cer that holds a private key, or that cannot be read", () => {
+			const entry = "Payload/Runner.app/HyperKYCResources.bundle/masterList.pem"
+			assert.equal(scan([entry], () => Buffer.from(CERT + KEY)).failures.length, 1)
+			assert.equal(scan([entry], () => Buffer.from(KEY)).failures.length, 1)
+			assert.equal(scan([entry], () => Buffer.from("-----BEGIN RSA PRIVATE KEY-----\n")).failures.length, 1)
+			assert.equal(scan([entry], () => Buffer.from("no pem here")).failures.length, 1)
+			assert.equal(scan([entry]).failures.length, 1) // no reader: cannot prove it public
+			assert.equal(scan(["Payload/Runner.app/ca.cer"], () => Buffer.from(KEY)).failures.length, 1)
+		})
+
+		it("still fails .p12, .p8, .jks, .pfx and .keystore, whatever they hold", () => {
+			for (const name of ["a.p12", "AuthKey.p8", "release.jks", "a.pfx", "release.keystore"]) {
+				const report = scan([`Payload/Runner.app/${name}`], () => Buffer.from(CERT))
+				assert.equal(report.failures.length, 1, name)
+			}
+		})
+
+		it("a certificate file whose name is credential-bearing for another reason still fails", () => {
+			const report = scan(["Payload/Runner.app/secrets.pem", "Payload/Runner.app/.env.pem"], () => Buffer.from(CERT))
+			assert.equal(report.failures.length, 2)
+		})
+	})
 })
 
 describe("TC-REL-1-12 — per-environment configuration (TS-08)", () => {

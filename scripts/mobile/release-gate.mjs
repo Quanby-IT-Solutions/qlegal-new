@@ -147,16 +147,57 @@ export function checkEnvironmentsPresent(report, availableEnvironments) {
 	}
 }
 
-/** TS-08 again, at the artifact level: prove the shipped archive carries no config file. */
-export function checkArtifact(report, entries, artifactPath) {
+/**
+ * Two kinds of file in a SIGNED iOS archive match the credential patterns and are not credentials.
+ * They are allowed in the archive only; the repo-level checks above still reject the same names.
+ *
+ *  - `embedded.mobileprovision`: Apple requires the provisioning profile inside every signed app
+ *    (and app extension). It names the team and devices; it holds no private key. Allowed only at
+ *    exactly `Payload/<name>.app/` or `Payload/<name>.app/PlugIns/<ext>.appex/`, so a profile
+ *    anywhere else (an asset, say) still fails.
+ *  - `.pem` / `.cer`: SDKs ship public trust anchors (hyperkyc_flutter's `masterList.pem`). Allowed
+ *    only when the entry is read from the archive and holds nothing but CERTIFICATE blocks.
+ */
+const EMBEDDED_PROVISION = /^Payload\/[^/]+\.app\/(PlugIns\/[^/]+\.appex\/)?embedded\.mobileprovision$/
+const CERTIFICATE_FILE = /\.(pem|cer)$/i
+
+/** True when [contents] has at least one CERTIFICATE block and no other PEM block of any kind. */
+export function holdsOnlyPublicCertificates(contents) {
+	const text = Buffer.isBuffer(contents) ? contents.toString("latin1") : String(contents ?? "")
+	const labels = [...text.matchAll(/-----BEGIN ([A-Z0-9 ]+)-----/g)].map(match => match[1])
+	return (
+		labels.length > 0 &&
+		labels.every(label => label === "CERTIFICATE") &&
+		!/PRIVATE KEY/i.test(text)
+	)
+}
+
+/**
+ * TS-08 again, at the artifact level: prove the shipped archive carries no config file.
+ * [readEntry] returns an entry's bytes; without it, no `.pem` / `.cer` can be shown to be public.
+ */
+export function checkArtifact(report, entries, artifactPath, readEntry = null) {
+	const archive = relative(REPO_ROOT, artifactPath)
+	// A name that matches a credential pattern for any reason besides its extension stays a failure.
+	const otherPatterns = [...CREDENTIAL_PATTERNS.slice(1), ...DOTENV_PATTERNS]
 	for (const entry of entries) {
+		let allowed = false
+		if (!otherPatterns.some(pattern => pattern.test(entry))) {
+			if (EMBEDDED_PROVISION.test(entry)) {
+				report.note(`Allowed ${entry}: Apple's embedded provisioning profile (no private key)`)
+				allowed = true
+			} else if (CERTIFICATE_FILE.test(entry) && readEntry && holdsOnlyPublicCertificates(readEntry(entry))) {
+				report.note(`Allowed ${entry}: holds only CERTIFICATE blocks, no private key`)
+				allowed = true
+			}
+		}
 		report.assert(
-			!SECRET_BEARING_PATTERNS.some(pattern => pattern.test(entry)),
-			`TS-08: ${relative(REPO_ROOT, artifactPath)} contains "${entry}"`,
+			allowed || !SECRET_BEARING_PATTERNS.some(pattern => pattern.test(entry)),
+			`TS-08: ${archive} contains "${entry}"`,
 			"The shipped archive must not carry credential-bearing files."
 		)
 	}
-	report.note(`Scanned ${entries.length} entries in ${relative(REPO_ROOT, artifactPath)}`)
+	report.note(`Scanned ${entries.length} entries in ${archive}`)
 }
 
 /**
@@ -353,7 +394,9 @@ function main() {
 		const entries = execFileSync("unzip", ["-Z1", artifactPath], { encoding: "utf8" })
 			.split("\n")
 			.filter(Boolean)
-		checkArtifact(report, entries, artifactPath)
+		checkArtifact(report, entries, artifactPath, entry =>
+			execFileSync("unzip", ["-p", artifactPath, entry], { maxBuffer: 16 * 1024 * 1024 })
+		)
 		if (environment !== null) {
 			const binaries = entries
 				.filter(entry => COMPILED_DART.test(entry))
