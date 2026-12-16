@@ -31,8 +31,10 @@ import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/navigation/page_transitions.dart';
 import 'package:mobile/features/enp/presentation/calendar/enp_appointments_calendar_view.dart';
 import 'package:mobile/features/enp/presentation/enp_proof_waiting_badge.dart';
+import 'package:mobile/features/documents/data/device_downloads.dart';
 import 'package:mobile/features/enp/presentation/daily/daily_strings.dart';
 import 'package:mobile/features/enp/presentation/daily/daily_widgets.dart';
+import 'package:mobile/features/enp/presentation/daily/enp_system_downloads.dart';
 
 /// The row's booked document, for the notary's signing link. Null lets the sign page use the
 /// appointment's first booked document (IEN-8).
@@ -492,12 +494,26 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     });
   }
 
-  Future<void> _file(Map<String, dynamic> file, {bool download = false}) =>
-      _act('file:${file['fileObjectId']}', () async {
+  Future<void> _file(
+    Map<String, dynamic> file, {
+    bool download = false,
+    bool share = false,
+  }) => _act('file:${file['fileObjectId']}', () async {
         final bytes = await _api.file(file['fileObjectId'] as String);
         if (!mounted) return;
         final name = file['displayName'] as String? ?? 'document.pdf';
         if (download) {
+          // Android: system Downloads via DeviceDownloads MethodChannel.
+          // iOS: app Documents (Files). Snackbar names where it landed.
+          final EnpSavedDownload saved = await enpSaveToSystemDownloads(
+            bytes: bytes,
+            fileName: name,
+            deviceDownloads: ref.read(deviceDownloadsProvider),
+          );
+          _say((_) => saved.message);
+          return;
+        }
+        if (share) {
           final box = context.findRenderObject() as RenderBox?;
           await SharePlus.instance.share(
             ShareParams(
@@ -505,6 +521,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                 XFile.fromData(
                   bytes,
                   mimeType: file['mimeType'] as String? ?? 'application/pdf',
+                  name: name.replaceAll(RegExp(r'[/\\]'), '_'),
                 ),
               ],
               fileNameOverrides: [name.replaceAll(RegExp(r'[/\\]'), '_')],
@@ -1211,11 +1228,18 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
               ),
             ),
             IconButton(
-              tooltip: context.l10n.enpApptsDownloadShare,
+              tooltip: DailyStrings.download,
               onPressed: _busy.contains('file:${f['fileObjectId']}')
                   ? null
                   : () => _file(f, download: true),
               icon: const Icon(Icons.download_outlined),
+            ),
+            IconButton(
+              tooltip: DailyStrings.share,
+              onPressed: _busy.contains('file:${f['fileObjectId']}')
+                  ? null
+                  : () => _file(f, share: true),
+              icon: const Icon(Icons.ios_share_outlined),
             ),
           ],
         ),
