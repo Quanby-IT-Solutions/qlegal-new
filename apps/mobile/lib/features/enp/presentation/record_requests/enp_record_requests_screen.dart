@@ -208,6 +208,7 @@ class _EnpRecordRequestsScreenState
         activeFilters: _active,
         filterKey: const Key('q-filter-button'),
         searchKey: const Key('q-search-field'),
+        filterTrailing: true,
       ),
       if (_active > 0) ...<Widget>[
         const SizedBox(height: AppSpacing.xs),

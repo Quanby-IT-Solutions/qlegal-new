@@ -293,6 +293,7 @@ class _EnpRecordingsScreenState extends ConsumerState<EnpRecordingsScreen> {
           activeFilters: _access == null ? 0 : 1,
           filterKey: const Key('q-filter-button'),
           searchKey: const Key('q-search-field'),
+          filterTrailing: true,
         ),
         if (_access != null) ...<Widget>[
           const SizedBox(height: AppSpacing.xs),

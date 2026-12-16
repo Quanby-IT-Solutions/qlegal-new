@@ -260,6 +260,7 @@ class _EnpTemplatesScreenState extends ConsumerState<EnpTemplatesScreen> {
           filterTooltip: TemplatesStrings.filterTitle(l10n),
           filterKey: const Key('q-filter-button'),
           searchKey: const Key('q-search-field'),
+          filterTrailing: true,
         ),
         const SizedBox(height: AppSpacing.sm),
         SingleChildScrollView(

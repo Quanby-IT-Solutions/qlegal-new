@@ -669,130 +669,148 @@ class _UploadSheetState extends ConsumerState<_UploadSheet> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final ThemeData theme = Theme.of(context);
-    // ENP-012 / R-13: scroll fields; QStickyFooter already pads for the keyboard.
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.md,
-              0,
-              AppSpacing.md,
-              AppSpacing.md,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Semantics(
-                  header: true,
-                  child: Text(
-                    TemplatesStrings.uploadTitle(l10n),
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      color: AppPalette.navy,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+    final double keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final double maxBody =
+        MediaQuery.sizeOf(context).height * 0.9 - keyboard;
+    // ENP-012 / N-10: pad the sheet for the keyboard, scroll fields, keep Upload
+    // sticky above the IME (do not double-count viewInsets in QStickyFooter).
+    return Padding(
+      padding: EdgeInsets.only(bottom: keyboard),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxBody.clamp(240, 900)),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  0,
+                  AppSpacing.md,
+                  AppSpacing.md,
                 ),
-                const SizedBox(height: AppSpacing.md),
-                QFormField(
-                  label: TemplatesStrings.fileLabel(l10n),
-                  required: true,
-                  error: _fileError,
-                  child: OutlinedButton.icon(
-                    key: const Key('tpl-pick-docx'),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(
-                        AppSizing.minTouchTarget,
-                      ),
-                    ),
-                    onPressed: _busy ? null : () => unawaited(_pick()),
-                    icon: const Icon(Icons.attach_file),
-                    label: Text(
-                      _file?.name ?? TemplatesStrings.chooseDocx(l10n),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                QFormField(
-                  label: TemplatesStrings.titleLabel(l10n),
-                  required: true,
-                  error: _titleError,
-                  child: TextField(
-                    key: const Key('tpl-upload-title'),
-                    controller: _title,
-                    maxLength: savedTitleMax,
-                    textInputAction: TextInputAction.next,
-                    onChanged: (_) {
-                      if (_titleError != null) {
-                        setState(() => _titleError = null);
-                      }
-                    },
-                    decoration: QFormField.decoration(
-                      context,
-                      hasError: _titleError != null,
-                    ).copyWith(counterText: ''),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                QFormField(
-                  label:
-                      '${TemplatesStrings.descriptionLabel(l10n)} (${TemplatesStrings.optional(l10n)})',
-                  child: TextField(
-                    key: const Key('tpl-upload-desc'),
-                    controller: _desc,
-                    minLines: 3,
-                    maxLines: 5,
-                    maxLength: personalDescriptionMax,
-                    textInputAction: TextInputAction.done,
-                    onEditingComplete: () =>
-                        FocusManager.instance.primaryFocus?.unfocus(),
-                    decoration: QFormField.decoration(context),
-                  ),
-                ),
-                if (_serverError != null) ...<Widget>[
-                  const SizedBox(height: AppSpacing.sm),
-                  Row(
-                    children: <Widget>[
-                      const Icon(
-                        Icons.error_outline,
-                        size: 16,
-                        color: AppSurfaces.formError,
-                      ),
-                      const SizedBox(width: AppSpacing.xxs),
-                      Expanded(
-                        child: Text(
-                          _serverError!,
-                          key: const Key('tpl-upload-error'),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: AppSurfaces.formError,
-                          ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        TemplatesStrings.uploadTitle(l10n),
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          color: AppPalette.navy,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    QFormField(
+                      label: TemplatesStrings.fileLabel(l10n),
+                      required: true,
+                      error: _fileError,
+                      child: OutlinedButton.icon(
+                        key: const Key('tpl-pick-docx'),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(
+                            AppSizing.minTouchTarget,
+                          ),
+                        ),
+                        onPressed: _busy ? null : () => unawaited(_pick()),
+                        icon: const Icon(Icons.attach_file),
+                        label: Text(
+                          _file?.name ?? TemplatesStrings.chooseDocx(l10n),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    QFormField(
+                      label: TemplatesStrings.titleLabel(l10n),
+                      required: true,
+                      error: _titleError,
+                      child: TextField(
+                        key: const Key('tpl-upload-title'),
+                        controller: _title,
+                        maxLength: savedTitleMax,
+                        textInputAction: TextInputAction.next,
+                        onChanged: (_) {
+                          if (_titleError != null) {
+                            setState(() => _titleError = null);
+                          }
+                        },
+                        decoration: QFormField.decoration(
+                          context,
+                          hasError: _titleError != null,
+                        ).copyWith(counterText: ''),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    QFormField(
+                      label:
+                          '${TemplatesStrings.descriptionLabel(l10n)} (${TemplatesStrings.optional(l10n)})',
+                      child: TextField(
+                        key: const Key('tpl-upload-desc'),
+                        controller: _desc,
+                        minLines: 3,
+                        maxLines: 5,
+                        maxLength: personalDescriptionMax,
+                        textInputAction: TextInputAction.done,
+                        onEditingComplete: () =>
+                            FocusManager.instance.primaryFocus?.unfocus(),
+                        decoration: QFormField.decoration(context),
+                      ),
+                    ),
+                    if (_serverError != null) ...<Widget>[
+                      const SizedBox(height: AppSpacing.sm),
+                      Row(
+                        children: <Widget>[
+                          const Icon(
+                            Icons.error_outline,
+                            size: 16,
+                            color: AppSurfaces.formError,
+                          ),
+                          const SizedBox(width: AppSpacing.xxs),
+                          Expanded(
+                            child: Text(
+                              _serverError!,
+                              key: const Key('tpl-upload-error'),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: AppSurfaces.formError,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
+                  ],
+                ),
+              ),
+            ),
+            // Keyboard already applied on the outer Padding — zero the footer's
+            // viewInsets so Upload stays fully visible above the IME.
+            MediaQuery.removeViewInsets(
+              context: context,
+              removeBottom: true,
+              child: QStickyFooter(
+                children: <Widget>[
+                  FilledButton(
+                    key: const Key('tpl-upload-submit'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(AppSizing.actionHeight),
+                    ),
+                    onPressed: _busy ? null : () => unawaited(_submit()),
+                    child: Text(
+                      _busy
+                          ? TemplatesStrings.uploading(l10n)
+                          : TemplatesStrings.uploadButton(l10n),
+                    ),
                   ),
                 ],
-              ],
-            ),
-          ),
-        QStickyFooter(
-          children: <Widget>[
-            FilledButton(
-              key: const Key('tpl-upload-submit'),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(AppSizing.actionHeight),
-              ),
-              onPressed: _busy ? null : () => unawaited(_submit()),
-              child: Text(
-                _busy
-                    ? TemplatesStrings.uploading(l10n)
-                    : TemplatesStrings.uploadButton(l10n),
               ),
             ),
           ],
         ),
-      ],
+      ),
     );
   }
 }
