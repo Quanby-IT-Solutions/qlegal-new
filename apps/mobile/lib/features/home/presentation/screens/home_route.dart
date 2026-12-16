@@ -23,10 +23,6 @@ import 'package:mobile/features/notifications/presentation/screens/notification_
 import 'package:mobile/features/request/domain/fee_breakdown.dart';
 import 'package:mobile/core/navigation/page_transitions.dart';
 import 'package:mobile/features/auth/presentation/providers/auth_provider.dart';
-import 'package:mobile/features/session/data/pending_ien_signing_client.dart';
-import 'package:mobile/features/session/domain/pending_ien_signing.dart';
-import 'package:mobile/features/session/presentation/open_appointment_signing.dart';
-import 'package:mobile/features/session/presentation/widgets/refresh_signings_on_resume.dart';
 import 'package:mobile/features/home/presentation/widgets/verification_required_sheet.dart';
 import 'package:mobile/features/onboarding/domain/deferred_verification.dart';
 import 'package:mobile/features/onboarding/domain/invitation_context.dart';
@@ -117,71 +113,53 @@ class HomeRoute extends ConsumerWidget {
               ref.watch(cachedGreetingProvider).value?.first,
         );
 
-    final List<PendingIenSigning> pending =
-        ref.watch(pendingIenSigningsProvider).value ??
-        const <PendingIenSigning>[];
-
-    return RefreshSigningsOnResume(
-      child: HomeDashboard(
-        summary: data,
-        now: clock?.call(),
-        readyToSign: pending,
-        // **Returned, not `unawaited`.** This row opens the signing screen, and
-        // `QSingleTap` can only hold a control while it has a `Future` to wait on —
-        // `unawaited` answers void, so three taps pushed three signing screens.
-        onSignPending: (PendingIenSigning item) => openAppointmentSigning(
-          context,
-          ref,
-          item.appointmentId,
-          documentFileId: item.documentFileId,
-          role: item.role.wireName,
+    return HomeDashboard(
+      summary: data,
+      now: clock?.call(),
+      // The refetch the tabs used to get by accident (`WN-183`). The profile decides the
+      // greeting and whether the notarisation card lets the user through, so a stale one is
+      // the difference between being admitted and being sent to verify again.
+      onRefresh: () async {
+        ref.invalidate(currentProfileProvider);
+        ref.invalidate(homeDirectoryProvider);
+      },
+      onSeeAllDocuments: () => context.go(AppRoutes.documents),
+      enps: ref.watch(homeDirectoryProvider),
+      onViewAllEnps: () => openDirectoryViewAll(context),
+      onBook: (NotaryOption person) => showBookSheet(context, person),
+      onRetryEnps: () => ref.invalidate(homeDirectoryProvider),
+      // The same door Others opens (`others_route.dart`).
+      onOpenNotifications: () => context.go(AppRoutes.notifications),
+      unreadNotifications: ref.watch(
+        notificationCentreProvider.select(
+          (AsyncValue<NotificationInbox> inbox) =>
+              inbox.value?.unreadCount ?? 0,
         ),
-        // The refetch the tabs used to get by accident (`WN-183`). The profile decides the
-        // greeting and whether the notarisation card lets the user through, so a stale one is
-        // the difference between being admitted and being sent to verify again.
-        onRefresh: () async {
-          ref.invalidate(currentProfileProvider);
-          ref.invalidate(pendingIenSigningsProvider);
-          ref.invalidate(homeDirectoryProvider);
-        },
-        onSeeAllDocuments: () => context.go(AppRoutes.documents),
-        enps: ref.watch(homeDirectoryProvider),
-        onViewAllEnps: () => openDirectoryViewAll(context),
-        onBook: (NotaryOption person) => showBookSheet(context, person),
-        onRetryEnps: () => ref.invalidate(homeDirectoryProvider),
-        // The same door Others opens (`others_route.dart`).
-        onOpenNotifications: () => context.go(AppRoutes.notifications),
-        unreadNotifications: ref.watch(
-          notificationCentreProvider.select(
-            (AsyncValue<NotificationInbox> inbox) =>
-                inbox.value?.unreadCount ?? 0,
-          ),
-        ),
-        // Pushed, not `go`: a scan is somewhere the user comes back from, and the camera
-        // is not a tab.
-        onScanQr: () => context.push(AppRoutes.scan),
-        // **The card opens its own request** (2026-11-02), through the Requests tab's
-        // row routing, so a "Join now" card reaches the lobby and a quote card the quote.
-        // It used to switch to that tab and show whatever it last had open. A card whose
-        // request is not in the list (still loading) falls back to the tab.
-        onOpenDocument: (HomeDocument tapped) async {
-          DocumentSummary? row;
-          for (final DocumentSummary d
-              in list?.documents ?? const <DocumentSummary>[]) {
-            if (d.id == tapped.id) {
-              row = d;
-              break;
-            }
-          }
-          if (row == null) {
-            context.go(AppRoutes.documents);
-            return;
-          }
-          await DocumentListRoute(
-            onGetHelp: () => context.go(AppRoutes.help),
-          ).openRow(context, ref, row);
-        },
       ),
+      // Pushed, not `go`: a scan is somewhere the user comes back from, and the camera
+      // is not a tab.
+      onScanQr: () => context.push(AppRoutes.scan),
+      // **The card opens its own request** (2026-11-02), through the Requests tab's
+      // row routing, so a "Join now" card reaches the lobby and a quote card the quote.
+      // It used to switch to that tab and show whatever it last had open. A card whose
+      // request is not in the list (still loading) falls back to the tab.
+      onOpenDocument: (HomeDocument tapped) async {
+        DocumentSummary? row;
+        for (final DocumentSummary d
+            in list?.documents ?? const <DocumentSummary>[]) {
+          if (d.id == tapped.id) {
+            row = d;
+            break;
+          }
+        }
+        if (row == null) {
+          context.go(AppRoutes.documents);
+          return;
+        }
+        await DocumentListRoute(
+          onGetHelp: () => context.go(AppRoutes.help),
+        ).openRow(context, ref, row);
+      },
     );
   }
 
