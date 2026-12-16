@@ -13,6 +13,8 @@ import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/features/enp/presentation/record_requests/enp_record_requests_api.dart';
 import 'package:mobile/features/enp/presentation/record_requests/record_page_header.dart';
 import 'package:mobile/features/enp/presentation/record_requests/record_request_models.dart';
+import 'package:mobile/features/home/presentation/widgets/client_filter_sheet.dart';
+import 'package:mobile/features/home/presentation/widgets/client_search_filter_bar.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// Record requests (spec §4.7, web `/notarial-record-requests`): inspection and
@@ -56,79 +58,54 @@ class _EnpRecordRequestsScreenState
 
   Future<void> _openFilters() async {
     final AppL10n l10n = context.l10n;
-    String kind = _kind;
-    String status = _status;
-    int gen = 0;
-    StateSetter? setSheet;
-    final bool? applied = await showQFilterSheet(
-      context: context,
-      title: l10n.enpRrFilterTitle,
-      onReset: () {
-        kind = 'all';
-        status = 'all';
-        gen++;
-        setSheet?.call(() {});
+    final ClientFilterSelection? applied = await showClientFilterSheet(
+      context,
+      key: const Key('record-filter-sheet'),
+      initial: <String, Set<Object>>{
+        if (_kind != 'all') 'kind': <Object>{_kind},
+        if (_status != 'all') 'status': <Object>{_status},
       },
-      builder: (BuildContext _) => StatefulBuilder(
-        builder: (BuildContext context, StateSetter set) {
-          setSheet = set;
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              QFormField(
-                label: l10n.enpRrFilterType,
-                child: DropdownButtonFormField<String>(
-                  key: ValueKey<String>('record-filter-kind-$gen'),
-                  initialValue: kind,
-                  decoration: QFormField.decoration(context),
-                  items: <DropdownMenuItem<String>>[
-                    DropdownMenuItem<String>(
-                      value: 'all',
-                      child: Text(l10n.enpRrAllTypes),
-                    ),
-                    for (final MapEntry<String, String> k
-                        in recordKindLabels(l10n).entries)
-                      DropdownMenuItem<String>(
-                        value: k.key,
-                        child: Text(k.value),
-                      ),
-                  ],
-                  onChanged: (String? v) => set(() => kind = v ?? 'all'),
-                ),
+      sections: <ClientFilterSection>[
+        ClientFilterSection(
+          id: 'kind',
+          title: l10n.enpRrFilterType,
+          exclusive: true,
+          options: <ClientFilterOption>[
+            for (final MapEntry<String, String> k
+                in recordKindLabels(l10n).entries)
+              ClientFilterOption(
+                key: Key('record-filter-kind-${k.key}'),
+                value: k.key,
+                label: k.value,
               ),
-              const SizedBox(height: AppSpacing.md),
-              QFormField(
-                label: l10n.enpRrFilterStatus,
-                child: DropdownButtonFormField<String>(
-                  key: ValueKey<String>('record-filter-status-$gen'),
-                  initialValue: status,
-                  decoration: QFormField.decoration(context),
-                  items: <DropdownMenuItem<String>>[
-                    DropdownMenuItem<String>(
-                      value: 'all',
-                      child: Text(l10n.enpRrAllStatuses),
-                    ),
-                    for (final MapEntry<String, String> s
-                        in recordStatusLabels(l10n).entries)
-                      DropdownMenuItem<String>(
-                        value: s.key,
-                        child: Text(s.value),
-                      ),
-                  ],
-                  onChanged: (String? v) => set(() => status = v ?? 'all'),
-                ),
+          ],
+        ),
+        ClientFilterSection(
+          id: 'status',
+          title: l10n.enpRrFilterStatus,
+          exclusive: true,
+          options: <ClientFilterOption>[
+            for (final MapEntry<String, String> s
+                in recordStatusLabels(l10n).entries)
+              ClientFilterOption(
+                key: Key('record-filter-status-${s.key}'),
+                value: s.key,
+                label: s.value,
               ),
-            ],
-          );
-        },
-      ),
-      onApply: () {},
+          ],
+        ),
+      ],
     );
-    if (applied != true || !mounted) return;
+    if (applied == null || !mounted) return;
+    final Set<Object>? kindPicked = applied['kind'];
+    final Set<Object>? statusPicked = applied['status'];
     setState(() {
-      _kind = kind;
-      _status = status;
+      _kind = kindPicked == null || kindPicked.isEmpty
+          ? 'all'
+          : kindPicked.first as String;
+      _status = statusPicked == null || statusPicked.isEmpty
+          ? 'all'
+          : statusPicked.first as String;
     });
   }
 
@@ -229,11 +206,13 @@ class _EnpRecordRequestsScreenState
         columns: 3,
       ),
       const SizedBox(height: AppSpacing.md),
-      QSearchFilterBar(
+      ClientSearchFilterBar(
         hint: l10n.enpRrSearchHint,
         onChanged: _debounce.call,
         onFilter: _openFilters,
         activeFilters: _active,
+        filterKey: const Key('q-filter-button'),
+        searchKey: const Key('q-search-field'),
       ),
       if (_active > 0) ...<Widget>[
         const SizedBox(height: AppSpacing.xs),

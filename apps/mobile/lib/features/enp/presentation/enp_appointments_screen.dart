@@ -35,6 +35,8 @@ import 'package:mobile/features/documents/data/device_downloads.dart';
 import 'package:mobile/features/enp/presentation/daily/daily_strings.dart';
 import 'package:mobile/features/enp/presentation/daily/daily_widgets.dart';
 import 'package:mobile/features/enp/presentation/daily/enp_system_downloads.dart';
+import 'package:mobile/features/home/presentation/widgets/client_filter_sheet.dart';
+import 'package:mobile/features/home/presentation/widgets/client_search_filter_bar.dart';
 
 /// The row's booked document, for the notary's signing link. Null lets the sign page use the
 /// appointment's first booked document (IEN-8).
@@ -734,7 +736,9 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
   Future<void> _details(EnpRecord row) async {
     final tab = _tab;
     if (tab != 2 || row.text('appointmentId').isNotEmpty) {
-      await Navigator.of(context).push<void>(
+      // Root navigator: cover the shell bar, same as the client's request detail
+      // (document_list_route), so the sticky footer is not under the floating pill.
+      await Navigator.of(context, rootNavigator: true).push<void>(
         QPage.imperative<void>(
           builder: (_) => Theme(
             data: EnpTheme.from(Theme.of(context)),
@@ -753,7 +757,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
       if (mounted) await _load();
       return;
     }
-    await Navigator.of(context).push<void>(
+    await Navigator.of(context, rootNavigator: true).push<void>(
       QPage.imperative<void>(
         builder: (ctx) => Scaffold(
           appBar: AppBar(title: Text(ctx.l10n.enpApptsDetailsTitle)),
@@ -916,87 +920,59 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     Map<String, String> statuses,
     Map<String, int> counts,
   ) async {
-    var status = _status;
-    var period = _period;
-    final applied = await showQFilterSheet(
-      context: context,
-      title: _tab == 1
-          ? context.l10n.enpApptsFilterUploads
-          : context.l10n.enpApptsFilterSessions,
-      onApply: () {},
-      builder: (sheet) => StatefulBuilder(
-        builder: (sheet, update) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              DailyStrings.statusSection(l10n),
-              style: Theme.of(sheet).textTheme.titleSmall?.copyWith(
-                color: AppPalette.navy,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            for (final entry in statuses.entries)
-              Semantics(
-                selected: status == entry.key,
-                inMutuallyExclusiveGroup: true,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(AppRadius.control),
-                  onTap: () => update(() => status = entry.key),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      minHeight: AppSizing.minTouchTarget,
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          status == entry.key
-                              ? Icons.radio_button_checked
-                              : Icons.radio_button_unchecked,
-                          color: status == entry.key
-                              ? AppPalette.royalBlue
-                              : AppPalette.navy,
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(child: Text(entry.value)),
-                        if (counts.containsKey(entry.key))
-                          _badge('${counts[entry.key]}'),
-                      ],
-                    ),
-                  ),
+    final ClientFilterSelection initial = <String, Set<Object>>{
+      if (_status != 'all') 'status': <Object>{_status},
+      if (_tab == 1 && _period != UploadPeriod.all)
+        'period': <Object>{_period},
+    };
+    final ClientFilterSelection? applied = await showClientFilterSheet(
+      context,
+      key: const Key('enp-appts-filter-sheet'),
+      initial: initial,
+      sections: <ClientFilterSection>[
+        ClientFilterSection(
+          id: 'status',
+          title: DailyStrings.statusSection(l10n),
+          exclusive: true,
+          options: <ClientFilterOption>[
+            for (final MapEntry<String, String> entry in statuses.entries)
+              if (entry.key != 'all')
+                ClientFilterOption(
+                  key: Key('enp-appts-filter-status-${entry.key}'),
+                  value: entry.key,
+                  label: counts.containsKey(entry.key)
+                      ? '${entry.value} (${counts[entry.key]})'
+                      : entry.value,
                 ),
-              ),
-            if (_tab == 1) ...[
-              const SizedBox(height: AppSpacing.lg),
-              Text(
-                context.l10n.enpApptsUploaded,
-                style: Theme.of(sheet).textTheme.titleSmall?.copyWith(
-                  color: AppPalette.navy,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Wrap(
-                spacing: AppSpacing.xs,
-                runSpacing: AppSpacing.xs,
-                children: [
-                  for (final p in UploadPeriod.values)
-                    ChoiceChip(
-                      label: Text(_periodLabel(p)),
-                      selected: period == p,
-                      onSelected: (_) => update(() => period = p),
-                    ),
-                ],
-              ),
-            ],
           ],
         ),
-      ),
+        if (_tab == 1)
+          ClientFilterSection(
+            id: 'period',
+            title: context.l10n.enpApptsUploaded,
+            exclusive: true,
+            options: <ClientFilterOption>[
+              for (final UploadPeriod p in UploadPeriod.values)
+                if (p != UploadPeriod.all)
+                  ClientFilterOption(
+                    key: Key('enp-appts-filter-period-${p.name}'),
+                    value: p,
+                    label: _periodLabel(p),
+                  ),
+            ],
+          ),
+      ],
     );
-    if (!mounted || applied != true) return;
+    if (!mounted || applied == null) return;
+    final Set<Object>? statusPicked = applied['status'];
+    final Set<Object>? periodPicked = applied['period'];
     setState(() {
-      _status = status;
-      _period = period;
+      _status = statusPicked == null || statusPicked.isEmpty
+          ? 'all'
+          : statusPicked.first as String;
+      _period = periodPicked == null || periodPicked.isEmpty
+          ? UploadPeriod.all
+          : periodPicked.first as UploadPeriod;
       _page = 1;
       _more = [];
       if (_tab == 0) _rows = [];
@@ -1004,7 +980,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     if (_tab == 0) unawaited(_load());
   }
 
-  /// Search pill + filter button + removable chips (spec §4).
+  /// Client search pill + filter button + removable chips (spec §4).
   Widget _searchBar(Map<String, String> statuses, Map<String, int> counts) {
     final chips = <String>[
       if (_status != 'all')
@@ -1014,12 +990,14 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        QSearchFilterBar(
+        ClientSearchFilterBar(
           hint: DailyStrings.searchHint(l10n),
           controller: _search,
           onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
           onFilter: _tab == 2 ? null : () => _showFilters(statuses, counts),
           activeFilters: _activeFilters,
+          filterKey: const Key('enp-appts-filter-button'),
+          searchKey: const Key('q-search-field'),
         ),
         if (chips.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.sm),
@@ -2005,11 +1983,14 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                   // Top as every other tab (`AppLayout.pagePadding`): at 16 pt the header,
                   // and the profile button in it, sat 8 pt higher than on Notifications
                   // and Help and jumped when switching tabs (MQA-13 I).
-                  padding: EdgeInsets.fromLTRB(
-                    AppLayout.pageGutter,
-                    AppLayout.pagePadding.top,
-                    AppLayout.pageGutter,
-                    AppSpacing.xxl,
+                  padding: AppLayout.behindBottomBar(
+                    context,
+                    EdgeInsets.fromLTRB(
+                      AppLayout.pageGutter,
+                      AppLayout.pagePadding.top,
+                      AppLayout.pageGutter,
+                      AppSpacing.xxl,
+                    ),
                   ),
                   physics: const AlwaysScrollableScrollPhysics(),
                   children: [

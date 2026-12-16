@@ -9,6 +9,8 @@ import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/features/enp/presentation/tools/enp_tools_client.dart';
 import 'package:mobile/features/enp/presentation/tools/enp_tools_strings.dart';
 import 'package:mobile/features/enp/presentation/tools/enp_tools_widgets.dart';
+import 'package:mobile/features/home/presentation/widgets/client_filter_sheet.dart';
+import 'package:mobile/features/home/presentation/widgets/client_search_filter_bar.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 enum _Sort { name, unbilled }
@@ -72,99 +74,78 @@ class _EnpBillingAccountsScreenState
       ref.watch(enpBillingModeProvider).asData?.value.useFirmApi ?? false;
 
   Future<void> _openFilter() async {
-    String? status = _status;
-    _RetainerFilter retainer = _retainer;
-    _Sort sort = _sort;
-    final bool? applied = await showQFilterSheet(
-      context: context,
-      title: EnpToolsStrings.billFilterTitle(l10n),
-      onReset: () {
-        status = null;
-        retainer = _RetainerFilter.any;
-        sort = _Sort.name;
+    final ClientFilterSelection? applied = await showClientFilterSheet(
+      context,
+      key: const Key('enp-bill-filter-sheet'),
+      initial: <String, Set<Object>>{
+        if (_status != null) 'status': <Object>{_status!},
+        if (_retainer != _RetainerFilter.any) 'retainer': <Object>{_retainer},
+        if (_sort != _Sort.name) 'sort': <Object>{_sort},
       },
-      onApply: () {},
-      builder: (BuildContext sheet) => StatefulBuilder(
-        builder: (BuildContext context, StateSetter set) => Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            EnpToolsHeading(EnpToolsStrings.billStatus(l10n)),
-            Wrap(
-              spacing: AppSpacing.xs,
-              children: <Widget>[
-                ChoiceChip(
-                  label: Text(EnpToolsStrings.all(l10n)),
-                  selected: status == null,
-                  onSelected: (_) => set(() => status = null),
-                ),
-                for (final String s in <String>[
-                  'active',
-                  'suspended',
-                  'closed',
-                ])
-                  ChoiceChip(
-                    key: Key('enp-bill-status-$s'),
-                    label: Text(EnpToolsStrings.billStatusLabel(l10n, s)),
-                    selected: status == s,
-                    onSelected: (_) => set(() => status = s),
-                  ),
-              ],
-            ),
-            EnpToolsHeading(EnpToolsStrings.billRetainer(l10n)),
-            Wrap(
-              spacing: AppSpacing.xs,
-              children: <Widget>[
-                ChoiceChip(
-                  label: Text(EnpToolsStrings.all(l10n)),
-                  selected: retainer == _RetainerFilter.any,
-                  onSelected: (_) => set(() => retainer = _RetainerFilter.any),
-                ),
-                ChoiceChip(
-                  key: const Key('enp-bill-ret-with'),
-                  label: Text(EnpToolsStrings.billRetWith(l10n)),
-                  selected: retainer == _RetainerFilter.with_,
-                  onSelected: (_) =>
-                      set(() => retainer = _RetainerFilter.with_),
-                ),
-                ChoiceChip(
-                  key: const Key('enp-bill-ret-without'),
-                  label: Text(EnpToolsStrings.billRetWithout(l10n)),
-                  selected: retainer == _RetainerFilter.without,
-                  onSelected: (_) =>
-                      set(() => retainer = _RetainerFilter.without),
-                ),
-              ],
-            ),
-            EnpToolsHeading(EnpToolsStrings.billSort(l10n)),
-            Wrap(
-              spacing: AppSpacing.xs,
-              children: <Widget>[
-                ChoiceChip(
-                  label: Text(EnpToolsStrings.billSortName(l10n)),
-                  selected: sort == _Sort.name,
-                  onSelected: (_) => set(() => sort = _Sort.name),
-                ),
-                ChoiceChip(
-                  key: const Key('enp-bill-sort-unbilled'),
-                  label: Text(EnpToolsStrings.billSortUnbilled(l10n)),
-                  selected: sort == _Sort.unbilled,
-                  onSelected: (_) => set(() => sort = _Sort.unbilled),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.sm),
+      sections: <ClientFilterSection>[
+        ClientFilterSection(
+          id: 'status',
+          title: EnpToolsStrings.billStatus(l10n),
+          exclusive: true,
+          options: <ClientFilterOption>[
+            for (final String s in <String>['active', 'suspended', 'closed'])
+              ClientFilterOption(
+                key: Key('enp-bill-status-$s'),
+                value: s,
+                label: EnpToolsStrings.billStatusLabel(l10n, s),
+              ),
           ],
         ),
-      ),
+        ClientFilterSection(
+          id: 'retainer',
+          title: EnpToolsStrings.billRetainer(l10n),
+          exclusive: true,
+          options: <ClientFilterOption>[
+            ClientFilterOption(
+              key: const Key('enp-bill-ret-with'),
+              value: _RetainerFilter.with_,
+              label: EnpToolsStrings.billRetWith(l10n),
+            ),
+            ClientFilterOption(
+              key: const Key('enp-bill-ret-without'),
+              value: _RetainerFilter.without,
+              label: EnpToolsStrings.billRetWithout(l10n),
+            ),
+          ],
+        ),
+        ClientFilterSection(
+          id: 'sort',
+          title: EnpToolsStrings.billSort(l10n),
+          exclusive: true,
+          options: <ClientFilterOption>[
+            ClientFilterOption(
+              value: _Sort.name,
+              label: EnpToolsStrings.billSortName(l10n),
+            ),
+            ClientFilterOption(
+              key: const Key('enp-bill-sort-unbilled'),
+              value: _Sort.unbilled,
+              label: EnpToolsStrings.billSortUnbilled(l10n),
+            ),
+          ],
+        ),
+      ],
     );
-    if (applied == true && mounted) {
-      setState(() {
-        _status = status;
-        _retainer = retainer;
-        _sort = sort;
-      });
-    }
+    if (applied == null || !mounted) return;
+    final Set<Object>? statusPicked = applied['status'];
+    final Set<Object>? retainerPicked = applied['retainer'];
+    final Set<Object>? sortPicked = applied['sort'];
+    setState(() {
+      _status = statusPicked == null || statusPicked.isEmpty
+          ? null
+          : statusPicked.first as String;
+      _retainer = retainerPicked == null || retainerPicked.isEmpty
+          ? _RetainerFilter.any
+          : retainerPicked.first as _RetainerFilter;
+      _sort = sortPicked == null || sortPicked.isEmpty
+          ? _Sort.name
+          : sortPicked.first as _Sort;
+    });
   }
 
   Future<void> _grant() async {
@@ -255,11 +236,13 @@ class _EnpBillingAccountsScreenState
           ),
           const SizedBox(height: AppSpacing.sm),
         ],
-        QSearchFilterBar(
+        ClientSearchFilterBar(
           hint: EnpToolsStrings.billSearchHint(l10n),
           onChanged: (String v) => setState(() => _query = v),
           onFilter: _openFilter,
           activeFilters: _active,
+          filterKey: const Key('q-filter-button'),
+          searchKey: const Key('q-search-field'),
         ),
         const SizedBox(height: AppSpacing.sm),
         if (all.isEmpty)
