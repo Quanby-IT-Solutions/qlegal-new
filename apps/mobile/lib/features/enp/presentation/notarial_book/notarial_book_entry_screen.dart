@@ -27,9 +27,16 @@ import 'package:mobile/shared/widgets/widgets.dart';
 /// the verification trail, the ENB signatures and the access requests. The sticky footer
 /// carries Sync, Copy verification code and Mark as void.
 class NotarialBookEntryScreen extends ConsumerStatefulWidget {
-  const NotarialBookEntryScreen({super.key, required this.actId});
+  const NotarialBookEntryScreen({
+    super.key,
+    required this.actId,
+    this.readOnly = false,
+  });
 
   final String actId;
+
+  /// Secretary / view-only mode: hide void, sync, upgrade and access decisions.
+  final bool readOnly;
 
   @override
   ConsumerState<NotarialBookEntryScreen> createState() =>
@@ -64,6 +71,7 @@ class _NotarialBookEntryScreenState
   }
 
   Future<void> _sync(EnbAct act) async {
+    if (widget.readOnly) return;
     setState(() => _syncing = true);
     try {
       await _client.bulkSync(<String>[act.id]);
@@ -114,6 +122,7 @@ class _NotarialBookEntryScreenState
   }
 
   Future<void> _void(EnbAct act) async {
+    if (widget.readOnly) return;
     final bool? done = await showVoidSheet(context, client: _client, act: act);
     if (done == true) {
       if (mounted) _snack(NbStrings.voidDone);
@@ -122,6 +131,7 @@ class _NotarialBookEntryScreenState
   }
 
   Future<void> _upgrade(EnbAct act) async {
+    if (widget.readOnly) return;
     final bool ok = await QConfirmationDialog.show(
       context,
       title: NbStrings.detailUpgradeTitle,
@@ -224,6 +234,7 @@ class _NotarialBookEntryScreenState
   }
 
   Future<void> _decide(EnbAccessRequest r) async {
+    if (widget.readOnly) return;
     String? signature;
     try {
       signature = (await ref.read(enbLedgerSignatureProvider.future)).resolved;
@@ -286,7 +297,11 @@ class _NotarialBookEntryScreenState
       );
     }
 
-    final bool showSync = act.needsSync || act.sync == EnbSync.failed;
+    final bool readOnly = widget.readOnly;
+    final bool showSync =
+        !readOnly && (act.needsSync || act.sync == EnbSync.failed);
+    final bool showVoid = !readOnly && act.canMarkVoid;
+    final bool showMenu = showVoid || _codeOf(act) != null;
     return Scaffold(
       backgroundColor: theme.colorScheme.surface,
       body: SafeArea(
@@ -296,7 +311,7 @@ class _NotarialBookEntryScreenState
           children: <Widget>[
             _DetailHeader(
               title: '${NbStrings.detailTitle} ${act.docNo.padLeft(4, '0')}',
-              menu: act.canMarkVoid || _codeOf(act) != null
+              menu: showMenu
                   ? PopupMenuButton<_EntryMenu>(
                       key: const Key('nb-entry-menu'),
                       tooltip: NbStrings.detailMore,
@@ -318,7 +333,7 @@ class _NotarialBookEntryScreenState
                       ),
                       itemBuilder: (BuildContext _) =>
                           <PopupMenuEntry<_EntryMenu>>[
-                            if (act.canMarkVoid)
+                            if (showVoid)
                               PopupMenuItem<_EntryMenu>(
                                 value: _EntryMenu.markVoid,
                                 child: Text(
@@ -644,7 +659,7 @@ class _NotarialBookEntryScreenState
             spacing: AppSpacing.xs,
             runSpacing: AppSpacing.xs,
             children: <Widget>[
-              if (act.canOpenPdf && act.storageExpired)
+              if (act.canOpenPdf && act.storageExpired && !widget.readOnly)
                 QButton.secondary(
                   key: const Key('nb-entry-upgrade'),
                   label: NbStrings.detailUpgrade,
@@ -762,6 +777,13 @@ class _NotarialBookEntryScreenState
               child: r.certifiedTrueCopy
                   ? Text(
                       NbStrings.decideCtc,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: AppSemanticColors.textSecondary,
+                      ),
+                    )
+                  : widget.readOnly
+                  ? Text(
+                      NbStrings.viewOnlyTitle,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: AppSemanticColors.textSecondary,
                       ),

@@ -4,12 +4,26 @@ abstract final class NbStrings {
   static const String title = 'Notarial Book';
   static const String menuTooltip = 'More actions';
   static const String menuExportCsv = 'Export CSV';
+  static const String menuExportPdf = 'Export PDF';
   static const String menuSignature = 'ENB signature';
   static const String menuIncomplete = 'Record incomplete act';
   static const String menuBulkSync = 'Bulk SC sync';
   static const String menuSubmit = 'Submit book';
   static const String menuTour = 'Tour';
   static const String back = 'Back';
+
+  static const String viewOnlyTitle = 'View only.';
+  static const String viewOnlyBody =
+      "You can view, search and export this notary's notarial book and open its "
+      'documents. Only the notary can submit, sync, record, void or change entries.';
+
+  static const String tourSkip = 'Skip';
+  static const String tourBack = 'Back';
+  static const String tourNext = 'Next';
+  static const String tourDone = 'Done';
+  static const String tourClose = 'Close tour';
+  static const String noSignatureSnack =
+      'No ENP signature on file — add one with ENB signature.';
 
   static const String kpiTotal = 'Total acts';
   static const String kpiPending = 'Pending SC sync';
@@ -147,12 +161,9 @@ abstract final class NbStrings {
 
   // Export.
   static const String exportDone = 'Book exported.';
+  static const String exportPdfDone = 'Printable register ready to share.';
   static const String exportEmpty = 'There are no entries to export.';
   static const String exportFailed = 'Could not export the book.';
-  static const String exportPdfNote =
-      'The monthly book PDF is built on the server when you submit the book.';
-  static const String tourNote =
-      'The guided tour is available on the web portal.';
 
   // Entry detail.
   static const String detailTitle = 'Entry';
