@@ -14,6 +14,9 @@ import 'package:mobile/core/theme/enp_theme.dart';
 import 'package:mobile/features/delivery/presentation/screens/notarized_pdf_viewer_screen.dart';
 import 'package:mobile/features/enp/data/enp_dashboard.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
+import 'package:mobile/features/help/presentation/screens/messages_route.dart';
+import 'package:mobile/features/notifications/domain/app_notification.dart';
+import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'enp_dashboard_charts.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
@@ -372,6 +375,18 @@ class _DashboardState extends ConsumerState<_Dashboard>
                 // The same header as the client tabs, built once in `QScreenHeader`: logo
                 // left, the account's initials right, opening account settings.
                 QScreenHeader(
+                  // ENP Home header (spec §4.1): QChat with its unread count, and the bell.
+                  onOpenQchat: () => context.push(AppRoutes.messages),
+                  qchatUnread:
+                      ref.watch(unreadConversationsProvider).value ?? 0,
+                  onOpenNotifications: () =>
+                      context.go(AppRoutes.notifications),
+                  unread: ref.watch(
+                    notificationCentreProvider.select(
+                      (AsyncValue<NotificationInbox> inbox) =>
+                          inbox.value?.unreadCount ?? 0,
+                    ),
+                  ),
                   onOpenProfile: () => context.push(AppRoutes.settings),
                   initials: QScreenHeader.initialsFrom(
                     '${profile?['name'] ?? widget.profile.name}',
@@ -852,33 +867,28 @@ class _DashboardState extends ConsumerState<_Dashboard>
         minHeight: 360,
         onTap: () => _web('/profile?focus=kyc'),
       ),
-      _tile(
-        context.l10n.enpDashNotarizationServices,
-        Icons.approval_outlined,
-        [
-          _service(
-            context.l10n.enpDashManageAppointments,
-            (counts['pending'] as num? ?? 0) == 0
-                ? context.l10n.enpDashNoPendingRequests
-                : context.l10n.enpDashPendingRequests(counts['pending']),
-            Icons.event,
-            _appointments,
-          ),
-          _service(
-            context.l10n.enpDashIenSession,
-            context.l10n.enpDashResumeInPersonElectronic,
-            Icons.draw_outlined,
-            () => _appointments(true),
-          ),
-          _service(
-            context.l10n.enpDashDocumentVerifier,
-            context.l10n.enpDashConfirmANotarizedPdf,
-            Icons.verified_user_outlined,
-            () => _web('/verify/document'),
-          ),
-        ],
-        minHeight: 360,
-      ),
+      _tile(context.l10n.enpDashNotarizationServices, Icons.approval_outlined, [
+        _service(
+          context.l10n.enpDashManageAppointments,
+          (counts['pending'] as num? ?? 0) == 0
+              ? context.l10n.enpDashNoPendingRequests
+              : context.l10n.enpDashPendingRequests(counts['pending']),
+          Icons.event,
+          _appointments,
+        ),
+        _service(
+          context.l10n.enpDashIenSession,
+          context.l10n.enpDashResumeInPersonElectronic,
+          Icons.draw_outlined,
+          () => _appointments(true),
+        ),
+        _service(
+          context.l10n.enpDashDocumentVerifier,
+          context.l10n.enpDashConfirmANotarizedPdf,
+          Icons.verified_user_outlined,
+          () => _web('/verify/document'),
+        ),
+      ], minHeight: 360),
     ];
   }
 

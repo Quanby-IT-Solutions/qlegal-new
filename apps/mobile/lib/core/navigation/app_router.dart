@@ -35,6 +35,19 @@ import 'package:mobile/features/auth/presentation/screens/otp_route.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/home/presentation/screens/home_route.dart';
 import 'package:mobile/features/enp/presentation/enp_appointments_screen.dart';
+import 'package:mobile/features/enp/presentation/create/enp_upload_for_client_screen.dart';
+import 'package:mobile/features/enp/presentation/documents/enp_available_documents_screen.dart';
+import 'package:mobile/features/enp/presentation/my_documents/enp_notarized_list_screen.dart';
+import 'package:mobile/features/enp/presentation/notarial_book/enp_notarial_book_screen.dart';
+import 'package:mobile/features/enp/presentation/record_requests/enp_record_request_detail_screen.dart';
+import 'package:mobile/features/enp/presentation/record_requests/enp_record_requests_screen.dart';
+import 'package:mobile/features/enp/presentation/templates/enp_templates_screen.dart';
+import 'package:mobile/features/enp/presentation/tools/enp_billing_account_detail_screen.dart';
+import 'package:mobile/features/enp/presentation/tools/enp_billing_accounts_screen.dart';
+import 'package:mobile/features/enp/presentation/tools/enp_invite_qr_screen.dart';
+import 'package:mobile/features/enp/presentation/tools/enp_qredits_screen.dart';
+import 'package:mobile/features/enp/presentation/tools/enp_recordings_screen.dart';
+import 'package:mobile/features/enp/presentation/more/enp_more_screen.dart';
 import 'package:mobile/features/session/presentation/ien_sign/ien_sign_route.dart';
 import 'package:mobile/features/auth/presentation/screens/recovery_route.dart';
 import 'package:mobile/features/invitation/presentation/screens/invitation_route.dart';
@@ -336,6 +349,48 @@ class AppRoutes {
 
   /// VD-26 — the Others tab: account, preferences, notifications, help and sign-out.
   static const others = '/others';
+
+  // ---------------------------------------------------------------- ENP native pages
+  //
+  // Registered up front by ENP phase 0 so the later phases never edit the router. Each
+  // points at the page's screen file; a page that is still a stub keeps the same route
+  // and parameters when it is built out.
+
+  /// The ENP Documents tab: uploads open for quotes (the available documents page).
+  static const enpAvailable = '/enp-available';
+
+  /// Upload for client, opened from the + fan.
+  static const enpUploadForClient = '/enp-upload-for-client';
+
+  /// The native Notarial Book (ENB).
+  static const enpNotarialBook = '/enp-notarial-book';
+
+  /// Notarial record requests (inspection and reproduction): list and detail.
+  static const enpRecordRequests = '/enp-record-requests';
+  static const enpRecordRequestDetail = '/enp-record-requests/:requestId';
+  static String enpRecordRequestDetailFor(String requestId) =>
+      '/enp-record-requests/${Uri.encodeComponent(requestId)}';
+
+  /// The notary's own notarized documents.
+  static const enpNotarized = '/enp-notarized';
+
+  /// Legal document templates.
+  static const enpTemplates = '/enp-templates';
+
+  /// Session recordings.
+  static const enpRecordings = '/enp-recordings';
+
+  /// Billing accounts: list and detail.
+  static const enpBillingAccounts = '/enp-billing-accounts';
+  static const enpBillingAccountDetail = '/enp-billing-accounts/:accountId';
+  static String enpBillingAccountDetailFor(String accountId) =>
+      '/enp-billing-accounts/${Uri.encodeComponent(accountId)}';
+
+  /// Qredits and vouchers.
+  static const enpQredits = '/enp-qredits';
+
+  /// The notary's client invite QR.
+  static const enpInviteQr = '/enp-invite-qr';
 }
 
 /// Settings and Profile's "Verify my identity" (PAL-111): the address is confirmed first.
@@ -1220,6 +1275,107 @@ GoRouter appRouter(Ref ref) {
           ),
         ),
       ),
+      // ENP phase 0: every native ENP page has its route here, ahead of the phases.
+      GoRoute(
+        path: AppRoutes.enpUploadForClient,
+        name: AppRoutes.enpUploadForClient,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: const EnpUploadForClientScreen(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.enpNotarialBook,
+        name: AppRoutes.enpNotarialBook,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: const EnpNotarialBookScreen(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.enpRecordRequests,
+        name: AppRoutes.enpRecordRequests,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: const EnpRecordRequestsScreen(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.enpRecordRequestDetail,
+        name: AppRoutes.enpRecordRequestDetail,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: EnpRecordRequestDetailScreen(
+            requestId: state.pathParameters['requestId'] ?? '',
+          ),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.enpNotarized,
+        name: AppRoutes.enpNotarized,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: const EnpNotarizedListScreen(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.enpTemplates,
+        name: AppRoutes.enpTemplates,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: const EnpTemplatesScreen(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.enpRecordings,
+        name: AppRoutes.enpRecordings,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: const EnpRecordingsScreen(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.enpBillingAccounts,
+        name: AppRoutes.enpBillingAccounts,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: const EnpBillingAccountsScreen(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.enpBillingAccountDetail,
+        name: AppRoutes.enpBillingAccountDetail,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: EnpBillingAccountDetailScreen(
+            accountId: state.pathParameters['accountId'] ?? '',
+          ),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.enpQredits,
+        name: AppRoutes.enpQredits,
+        pageBuilder: (context, state) =>
+            QPage.hierarchical(context, state, child: const EnpQreditsScreen()),
+      ),
+      GoRoute(
+        path: AppRoutes.enpInviteQr,
+        name: AppRoutes.enpInviteQr,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: const EnpInviteQrScreen(),
+        ),
+      ),
       // NAV-1 — the tabbed app. The bar and FND-4's support affordance are inherited by
       // construction (FR-NAV-03): a screen added inside this branch cannot forget them,
       // which is the difference between a rule and a convention.
@@ -1258,6 +1414,16 @@ GoRouter appRouter(Ref ref) {
                 pageBuilder: (context, state) =>
                     QPage.branch(context, state, child: const HomeRoute()),
                 routes: [
+                  // The ENP Documents tab. Nested under Home's branch like the
+                  // appointments tab, so the shell keeps drawing the bar.
+                  GoRoute(
+                    path: 'enp-available',
+                    pageBuilder: (context, state) => QPage.hierarchical(
+                      context,
+                      state,
+                      child: const EnpAvailableDocumentsScreen(),
+                    ),
+                  ),
                   GoRoute(
                     path: 'enp-appointments',
                     pageBuilder: (context, state) => QPage.hierarchical(
@@ -1359,8 +1525,16 @@ GoRouter appRouter(Ref ref) {
               GoRoute(
                 path: AppRoutes.others,
                 name: AppRoutes.others,
-                pageBuilder: (context, state) =>
-                    QPage.branch(context, state, child: const OthersRoute()),
+                pageBuilder: (context, state) => QPage.branch(
+                  context,
+                  state,
+                  child: Consumer(
+                    builder: (context, ref, _) =>
+                        ref.watch(currentProfileProvider).value?.isEnp == true
+                        ? const EnpMoreScreen()
+                        : const OthersRoute(),
+                  ),
+                ),
               ),
             ],
           ),

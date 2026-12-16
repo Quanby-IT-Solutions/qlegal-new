@@ -34,8 +34,8 @@ void main() {
         ('documents-list-final.png', 1, 'Requests'),
         ('documents-list-offline-final.png', 1, 'Requests'),
         // VD-26: Notifications and Help are reached from Others, which stays marked.
-        ('notifications-centre-final.png', 3, 'Others'),
-        ('help-centre-final.png', 3, 'Others'),
+        ('notifications-centre-final.png', 3, 'More'),
+        ('help-centre-final.png', 3, 'More'),
       ];
 
       for (final (String file, int index, String label) in cases) {
@@ -47,7 +47,7 @@ void main() {
         expect(bar.destinations[index].label, label, reason: file);
         expect(
           bar.destinations.map((QNavDestination item) => item.label),
-          <String>['Home', 'Requests', 'QChat', 'Others'],
+          <String>['Home', 'Requests', 'QChat', 'More'],
           reason: file,
         );
       }

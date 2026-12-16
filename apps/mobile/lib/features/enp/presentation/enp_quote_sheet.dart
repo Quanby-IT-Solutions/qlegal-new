@@ -64,7 +64,7 @@ class EnpQuoteSheet extends StatelessWidget {
   final Future<List<Map<String, dynamic>>> Function()? loadBillingCompanies;
   @override
   Widget build(BuildContext context) {
-    final theme = EnpTheme.from(Theme.of(context));
+    final theme = EnpTheme.compact(Theme.of(context));
     final touchStyle = ButtonStyle(
       minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
       padding: const WidgetStatePropertyAll(

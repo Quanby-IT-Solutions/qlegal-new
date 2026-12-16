@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mobile/shared/widgets/q_client_nav_bar.dart';
 import 'package:mobile/shared/widgets/q_nav_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,7 +12,7 @@ import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 
 void main() {
-  testWidgets('ENP has exactly four bottom tabs and no sidebar', (
+  testWidgets('ENP has the docked bar: four tabs, a centre + and no sidebar', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(320, 700);
@@ -21,10 +22,10 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     const pages = [
-      (label: 'Dashboard', route: AppRoutes.home),
+      (label: 'Home', route: AppRoutes.home),
       (label: 'Appointments', route: AppRoutes.enpAppointments),
-      (label: 'Notifications', route: AppRoutes.notifications),
-      (label: 'Help', route: AppRoutes.help),
+      (label: 'Documents', route: AppRoutes.enpAvailable),
+      (label: 'More', route: AppRoutes.others),
     ];
     final router = GoRouter(
       routes: [
@@ -63,16 +64,21 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // The old ENP bar and its drawer are gone: it is the client's docked bar.
+    expect(find.byType(QNavBar), findsNothing);
+    expect(find.byType(QClientNavBar), findsOneWidget);
+    expect(find.byType(Drawer), findsNothing);
+    expect(find.byKey(QClientNavBar.createKey), findsOneWidget);
     expect(
-      find.descendant(
-        of: find.byType(QNavBar),
-        matching: find.byType(Scrollable),
-      ),
-      findsNothing,
+      tester
+          .widget<QClientNavBar>(find.byType(QClientNavBar))
+          .destinations
+          .map((QNavDestination d) => d.label),
+      <String>['Home', 'Appointments', 'Documents', 'More'],
     );
-    expect(find.text('More'), findsNothing);
-    expect(find.text('QChat'), findsNothing);
-    expect(find.byIcon(Icons.menu), findsNothing);
+    expect(find.text('Dashboard'), findsNothing);
+    expect(find.text('Notifications'), findsNothing);
+    expect(find.text('Help'), findsNothing);
     for (final page in pages) {
       expect(find.text(page.label), findsOneWidget);
       await tester.tap(find.text(page.label));
@@ -81,8 +87,8 @@ void main() {
       expect(router.routeInformationProvider.value.uri.path, page.route);
       expect(tester.takeException(), isNull);
     }
-    await tester.tap(find.text('Dashboard'));
+    await tester.tap(find.text('Home'));
     await tester.pumpAndSettle();
-    expect(find.text('Page Dashboard'), findsOneWidget);
+    expect(find.text('Page Home'), findsOneWidget);
   });
 }
