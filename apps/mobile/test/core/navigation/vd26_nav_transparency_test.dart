@@ -154,21 +154,24 @@ void main() {
       ]) {
         _expectPage(px(p.dx.toInt(), p.dy.toInt()), '$name at $p');
       }
-      // Inside the capsule, away from its tabs, the red page is still there but
-      // softened by the frosted near-white fill: not the page, not opaque white.
+      // Inside the capsule, away from its tabs and above the active pill (which has
+      // its own fill), the red page clearly shows through
+      // the clear glass: mostly red (green low), softened a little by the faint white
+      // fill (green above 0) and blurred, never the milky near-white of before.
       final Color inside = px(
         ((capsule.left + tester.getRect(find.text('Home')).left) / 2).toInt(),
-        capsule.center.dy.toInt(),
+        (capsule.top + 2).toInt(),
       );
       expect(inside.r, greaterThan(0.9), reason: name);
-      expect(inside.g, greaterThan(0.5), reason: name);
-      expect(inside.g, lessThan(0.97), reason: name);
+      expect(inside.g, greaterThan(0.05), reason: name);
+      expect(inside.g, lessThan(0.45), reason: name);
       // The + is a blue icon on the frosted circle, not a solid blue circle.
       final Color circle = px(
         button.center.dx.toInt(),
         (button.top + 5).toInt(),
       );
-      expect(circle.g, greaterThan(0.5), reason: name);
+      expect(circle.g, greaterThan(0.05), reason: name);
+      expect(circle.g, lessThan(0.45), reason: name);
     });
   }
 

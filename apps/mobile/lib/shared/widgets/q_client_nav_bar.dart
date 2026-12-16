@@ -11,15 +11,15 @@ const Color _brandBlue = Color(0xFF1E5BD8);
 /// Light grey of the active pill (#F1F3F7).
 const Color _lightGrey = Color(0xFFF1F3F7);
 
-/// The client bottom bar as a floating pill (client redesign, style D): a white
-/// frosted capsule holding Home, Requests, QChat and Others, and a separate white
-/// frosted circle with a blue + to its right.
+/// The client bottom bar as a floating pill (client redesign, style D): a clear-glass
+/// capsule holding Home, Requests, QChat and Others, and a separate clear-glass circle
+/// with a blue + to its right.
 ///
-/// The capsule and the circle are the same material: a background blur, a near-white
-/// fill at about 75% opacity, a thin light border and a soft shadow. Page content
-/// scrolls behind them and shows through softly. The active tab sits on a light grey
-/// pill, which slides between tabs; its icon and label are brand blue, the others dark
-/// grey.
+/// The capsule and the circle are the same material: a background blur, a white fill at
+/// about 25% opacity, a thin white border at about 40% and a soft shadow. Page colours
+/// scroll behind them and show through, blurred, with no milky white. The active tab sits
+/// on a semi-transparent light grey pill, which slides between tabs; its icon and label
+/// are brand blue, the others dark grey.
 ///
 /// [destinations] holds the four labelled items in order (Home, Requests, QChat,
 /// Others). [selectedIndex] addresses that list, or is negative when none is selected.
@@ -60,6 +60,15 @@ class QClientNavBar extends StatelessWidget {
 
   /// Background blur of the frosted material.
   static const double blurSigma = 24;
+
+  /// White fill of the glass, at 25% opacity.
+  static const double glassFill = 0.25;
+
+  /// White border of the glass, at 40% opacity.
+  static const double glassBorder = 0.4;
+
+  /// Opacity of the light grey active pill.
+  static const double activePillOpacity = 0.65;
 
   static const double _iconSize = 22;
   static const double _labelSize = 11;
@@ -152,7 +161,7 @@ class QClientNavBar extends StatelessWidget {
   }
 }
 
-/// The frosted material: blur of what is behind, a near-white fill, a thin light
+/// The glass material: blur of what is behind, a faint white fill, a thin white
 /// border and a soft shadow.
 class _Frosted extends StatelessWidget {
   const _Frosted({super.key, required this.radius, required this.child});
@@ -188,10 +197,10 @@ class _Frosted extends StatelessWidget {
                   (dark
                           ? Theme.of(context).colorScheme.surfaceContainerLowest
                           : AppPalette.white)
-                      .withValues(alpha: 0.75),
+                      .withValues(alpha: QClientNavBar.glassFill),
               borderRadius: shape,
               border: Border.all(
-                color: AppPalette.white.withValues(alpha: 0.7),
+                color: AppPalette.white.withValues(alpha: QClientNavBar.glassBorder),
               ),
             ),
             child: child,
@@ -231,7 +240,9 @@ class _Tabs extends StatelessWidget {
               width: cell,
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: _lightGrey,
+                  color: _lightGrey.withValues(
+                    alpha: QClientNavBar.activePillOpacity,
+                  ),
                   borderRadius: BorderRadius.circular(
                     (QClientNavBar.capsuleHeight - inset * 2) / 2,
                   ),

@@ -9,6 +9,7 @@ import 'package:mobile/features/documents/domain/document_status.dart';
 import 'package:mobile/features/documents/domain/document_summary.dart';
 import 'package:mobile/features/documents/presentation/screens/client_requests_screen.dart';
 import 'package:mobile/features/home/presentation/widgets/client_filter_sheet.dart';
+import 'package:mobile/features/home/presentation/widgets/client_top_bar.dart';
 import 'package:mobile/features/home/presentation/widgets/directory_cards.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/fee_breakdown.dart';
@@ -114,38 +115,45 @@ Finder _card(String id) => find.byKey(Key('requests-card-$id'));
 
 void main() {
   group('Requests page', () {
-    testWidgets('the home top bar, title, filter and search; no old header', (
-      WidgetTester tester,
-    ) async {
-      await _pump(tester, unread: 2);
-      expect(find.byKey(const Key('home-logo')), findsOneWidget);
-      expect(find.byKey(const Key('home-scan-action')), findsOneWidget);
-      expect(find.byKey(const Key('home-notifications')), findsOneWidget);
-      expect(find.byKey(const Key('home-notifications-dot')), findsOneWidget);
-      expect(find.byType(QScreenHeader), findsNothing);
-      expect(find.text('Upload a document'), findsNothing);
-      expect(find.text('Anywhere in the Philippines'), findsNothing);
-      expect(find.textContaining('Manage your notarizations'), findsNothing);
+    testWidgets(
+      'the shared top bar titled Requests, filter and search; no old header',
+      (WidgetTester tester) async {
+        await _pump(tester, unread: 2);
+        // The page name replaces the logo; the QR and bell stay.
+        expect(find.byKey(const Key('home-logo')), findsNothing);
+        final Text title = tester.widget<Text>(
+          find.byKey(const Key('client-top-bar-title')),
+        );
+        expect(title.data, 'Requests');
+        expect(title.style?.fontWeight, FontWeight.w800);
+        expect(find.byKey(const Key('requests-title')), findsNothing);
+        expect(find.text('Requests'), findsOneWidget);
+        expect(find.byKey(const Key('home-scan-action')), findsOneWidget);
+        expect(find.byKey(const Key('home-notifications')), findsOneWidget);
+        expect(find.byKey(const Key('home-notifications-dot')), findsOneWidget);
+        expect(find.byType(QScreenHeader), findsNothing);
+        expect(find.text('Upload a document'), findsNothing);
+        expect(find.text('Anywhere in the Philippines'), findsNothing);
+        expect(find.textContaining('Manage your notarizations'), findsNothing);
 
-      final Text title = tester.widget<Text>(
-        find.byKey(const Key('requests-title')),
-      );
-      expect(title.data, 'Requests');
-      expect(title.style?.fontWeight, FontWeight.w800);
-
-      final Rect filter = tester.getRect(
-        find.byKey(const Key('requests-filter-button')),
-      );
-      final Rect search = tester.getRect(
-        find.byKey(const Key('requests-search')),
-      );
-      expect(filter.right, lessThan(search.left));
-      expect(find.text('Search requests'), findsOneWidget);
-      // The tab sits directly under the search, full width.
-      final Rect tabs = tester.getRect(find.byKey(const Key('requests-tabs')));
-      expect(tabs.top, greaterThan(search.bottom));
-      expect(tabs.width, closeTo(393 - 40, 0.5));
-    });
+        final Rect filter = tester.getRect(
+          find.byKey(const Key('requests-filter-button')),
+        );
+        final Rect search = tester.getRect(
+          find.byKey(const Key('requests-search')),
+        );
+        expect(filter.right, lessThan(search.left));
+        final Rect bar = tester.getRect(find.byType(ClientTopBar));
+        expect(search.top - bar.bottom, lessThan(24));
+        expect(find.text('Search requests'), findsOneWidget);
+        // The tab sits directly under the search, full width.
+        final Rect tabs = tester.getRect(
+          find.byKey(const Key('requests-tabs')),
+        );
+        expect(tabs.top, greaterThan(search.bottom));
+        expect(tabs.width, closeTo(393 - 40, 0.5));
+      },
+    );
 
     testWidgets('the tab filters by request type, selected in solid blue', (
       WidgetTester tester,
@@ -293,72 +301,259 @@ void main() {
       expect(find.byKey(const Key('requests-no-matches')), findsOneWidget);
     });
 
-    testWidgets('the filter sheet: Status, Date and Session mode, live count', (
+    testWidgets(
+      'the filter sheet: grouped Status, Date and Session mode, Search',
+      (WidgetTester tester) async {
+        await _pump(tester);
+        expect(find.byKey(const Key('requests-filter-badge')), findsNothing);
+        await tester.tap(find.byKey(const Key('requests-filter-button')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('requests-filter-sheet')), findsOneWidget);
+        for (final String section in <String>[
+          'Status',
+          'Date',
+          'Session mode',
+        ]) {
+          expect(find.text(section), findsOneWidget);
+        }
+        // Notarization: every group but Booked, all shown, no See more.
+        for (final RequestStatusGroup g in RequestStatusGroup.values) {
+          expect(
+            find.byKey(Key('requests-filter-status-${g.name}')),
+            g == RequestStatusGroup.booked ? findsNothing : findsOneWidget,
+          );
+        }
+        expect(find.text('See more'), findsNothing);
+        expect(find.text('See less'), findsNothing);
+        // Date: Today and This week only.
+        expect(
+          find.byKey(const Key('requests-filter-date-today')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('requests-filter-date-thisWeek')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('requests-filter-date-upcoming')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('requests-filter-date-past')),
+          findsNothing,
+        );
+        expect(find.text('Upcoming'), findsNothing);
+        expect(find.text('Past'), findsNothing);
+
+        // The apply button is a full pill that just says "Search".
+        final Finder apply = find.byKey(ClientFilterSheet.applyKey);
+        expect(
+          find.descendant(of: apply, matching: find.text('Search')),
+          findsOneWidget,
+        );
+        expect(find.textContaining('results'), findsNothing);
+        expect(find.textContaining('result'), findsNothing);
+        expect(
+          tester
+              .widget<FilledButton>(apply)
+              .style!
+              .shape!
+              .resolve(<WidgetState>{}),
+          isA<StadiumBorder>(),
+        );
+
+        await tester.ensureVisible(
+          find.byKey(const Key('requests-filter-mode-inPerson')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('requests-filter-mode-inPerson')),
+        );
+        await tester.pump();
+        await tester.ensureVisible(
+          find.byKey(const Key('requests-filter-date-today')),
+        );
+        await tester.tap(find.byKey(const Key('requests-filter-date-today')));
+        await tester.pump();
+        expect(
+          find.descendant(of: apply, matching: find.text('Search')),
+          findsOneWidget,
+        );
+        await tester.tap(find.byKey(ClientFilterSheet.clearKey));
+        await tester.pump();
+
+        await tester.ensureVisible(
+          find.byKey(const Key('requests-filter-status-cancelled')),
+        );
+        await tester.tap(
+          find.byKey(const Key('requests-filter-status-cancelled')),
+        );
+        await tester.pump();
+        await tester.tap(apply);
+        await tester.pumpAndSettle();
+        expect(_card('a3'), findsOneWidget);
+        expect(_card('a1'), findsNothing);
+        // One active filter: the badge shows 1.
+        final Finder badge = find.byKey(const Key('requests-filter-badge'));
+        expect(badge, findsOneWidget);
+        expect(
+          find.descendant(of: badge, matching: find.text('1')),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets('grouped status chips match every status in the group', (
+      WidgetTester tester,
+    ) async {
+      final List<DocumentSummary> rows = <DocumentSummary>[
+        for (final (int i, PlainStatus s) in <PlainStatus>[
+          PlainStatus.waitingForNotary,
+          PlainStatus.beingChecked,
+          PlainStatus.needsAnotherCopy,
+          PlainStatus.quoteReady,
+          PlainStatus.offersReady,
+          PlainStatus.sessionLive,
+          PlainStatus.readyToSign,
+          PlainStatus.notarized,
+          PlainStatus.sessionEndedUnnotarized,
+          PlainStatus.sessionEnded,
+          PlainStatus.expired,
+          PlainStatus.cancelled,
+        ].indexed)
+          DocumentSummary(
+            id: 's$i',
+            title: 'Doc $i',
+            status: s,
+            kind: DocumentRowKind.appointment,
+          ),
+      ];
+      await _pump(tester, rows: rows);
+      Future<void> pick(RequestStatusGroup g) async {
+        await tester.tap(find.byKey(const Key('requests-filter-button')));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(
+          find.byKey(Key('requests-filter-status-${g.name}')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(Key('requests-filter-status-${g.name}')));
+        await tester.pump();
+        await tester.tap(find.byKey(ClientFilterSheet.applyKey));
+        await tester.pumpAndSettle();
+      }
+
+      Set<String> shown() => <String>{
+        for (int i = 0; i < rows.length; i++)
+          if (_card('s$i').evaluate().isNotEmpty) 's$i',
+      };
+      await pick(RequestStatusGroup.waiting);
+      expect(shown(), <String>{'s0', 's1', 's2'});
+      await pick(RequestStatusGroup.waiting);
+      await pick(RequestStatusGroup.quote);
+      expect(shown(), <String>{'s3', 's4'});
+      await pick(RequestStatusGroup.quote);
+      await pick(RequestStatusGroup.ready);
+      expect(shown(), <String>{'s5', 's6'});
+      await pick(RequestStatusGroup.ready);
+      await pick(RequestStatusGroup.completed);
+      expect(shown(), <String>{'s7'});
+      await pick(RequestStatusGroup.completed);
+      await pick(RequestStatusGroup.ended);
+      expect(shown(), <String>{'s8', 's9', 's10'});
+      await pick(RequestStatusGroup.ended);
+      await pick(RequestStatusGroup.cancelled);
+      expect(shown(), <String>{'s11'});
+    });
+
+    testWidgets('the badge counts active filters across sections', (
       WidgetTester tester,
     ) async {
       await _pump(tester);
       await tester.tap(find.byKey(const Key('requests-filter-button')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('requests-filter-sheet')), findsOneWidget);
-      for (final String section in <String>['Status', 'Date', 'Session mode']) {
-        expect(find.text(section), findsOneWidget);
+      for (final String k in <String>[
+        'requests-filter-status-waiting',
+        'requests-filter-date-today',
+        'requests-filter-date-thisWeek',
+      ]) {
+        await tester.ensureVisible(find.byKey(Key(k)));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(Key(k)));
+        await tester.pump();
       }
-      // Ten statuses, then See more for the rest.
-      for (final PlainStatus s in requestStatusFilters.take(10)) {
+      // Picking in the sheet does not change the page until Search.
+      expect(find.byKey(const Key('requests-filter-badge')), findsNothing);
+      await tester.tap(find.byKey(ClientFilterSheet.applyKey));
+      await tester.pumpAndSettle();
+      final Finder badge = find.byKey(const Key('requests-filter-badge'));
+      expect(badge, findsOneWidget);
+      expect(
+        find.descendant(of: badge, matching: find.text('3')),
+        findsOneWidget,
+      );
+      final Text count = tester.widget<Text>(
+        find.descendant(of: badge, matching: find.text('3')),
+      );
+      expect(count.style?.color, AppPalette.white);
+
+      // Clear, apply: no badge.
+      await tester.tap(find.byKey(const Key('requests-filter-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ClientFilterSheet.clearKey));
+      await tester.tap(find.byKey(ClientFilterSheet.applyKey));
+      await tester.pumpAndSettle();
+      expect(badge, findsNothing);
+    });
+
+    testWidgets('the Consultation tab adds the Booked group', (
+      WidgetTester tester,
+    ) async {
+      await _pump(tester);
+      await tester.tap(find.byKey(const Key('requests-tab-consultation')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('requests-filter-button')));
+      await tester.pumpAndSettle();
+      for (final RequestStatusGroup g in RequestStatusGroup.values) {
         expect(
-          find.byKey(Key('requests-filter-status-${s.name}')),
+          find.byKey(Key('requests-filter-status-${g.name}')),
           findsOneWidget,
         );
       }
-      expect(
-        find.byKey(
-          Key('requests-filter-status-${requestStatusFilters.last.name}'),
-        ),
-        findsNothing,
-      );
-      final Finder more = find.byKey(ClientFilterSheet.moreKey('status'));
-      await tester.tap(more);
+      await tester.tap(find.byKey(const Key('requests-filter-status-booked')));
+      await tester.pump();
+      await tester.tap(find.byKey(ClientFilterSheet.applyKey));
       await tester.pumpAndSettle();
+      expect(_card('c1'), findsOneWidget);
       expect(
-        find.byKey(
-          Key('requests-filter-status-${requestStatusFilters.last.name}'),
+        find.descendant(
+          of: find.byKey(const Key('requests-filter-badge')),
+          matching: find.text('1'),
         ),
         findsOneWidget,
       );
-
-      // Three notarizations on the open tab.
-      expect(find.text('See 3 results'), findsOneWidget);
-      await tester.ensureVisible(
-        find.byKey(const Key('requests-filter-mode-inPerson')),
-      );
+      // Back on Notarization, Booked is not offered, so it is dropped.
+      await tester.tap(find.byKey(const Key('requests-tab-notarization')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('requests-filter-mode-inPerson')));
-      await tester.pump();
-      // Deed of Sale (in person) and the hybrid SPA the client attends in person.
-      expect(find.text('See 2 results'), findsOneWidget);
-      await tester.ensureVisible(
-        find.byKey(const Key('requests-filter-date-today')),
-      );
-      await tester.tap(find.byKey(const Key('requests-filter-date-today')));
-      await tester.pump();
-      expect(find.text('See 1 result'), findsOneWidget);
-      await tester.tap(find.byKey(ClientFilterSheet.clearKey));
-      await tester.pump();
-      expect(find.text('See 3 results'), findsOneWidget);
+      expect(find.byKey(const Key('requests-filter-badge')), findsNothing);
+      expect(_card('a1'), findsOneWidget);
+    });
 
-      await tester.ensureVisible(
-        find.byKey(const Key('requests-filter-status-cancelled')),
+    test('status groups cover every status', () {
+      final Set<PlainStatus> covered = <PlainStatus>{
+        for (final RequestStatusGroup g in RequestStatusGroup.values)
+          ...g.statuses,
+      };
+      for (final PlainStatus s in PlainStatus.values) {
+        expect(covered, contains(s.filterGroup), reason: s.name);
+      }
+      expect(
+        requestStatusGroupsFor(AppointmentPurpose.notarization),
+        isNot(contains(RequestStatusGroup.booked)),
       );
-      await tester.tap(
-        find.byKey(const Key('requests-filter-status-cancelled')),
+      expect(
+        requestStatusGroupsFor(AppointmentPurpose.consultation),
+        RequestStatusGroup.values,
       );
-      await tester.pump();
-      expect(find.text('See 1 result'), findsOneWidget);
-      await tester.tap(find.byKey(ClientFilterSheet.applyKey));
-      await tester.pumpAndSettle();
-      expect(_card('a3'), findsOneWidget);
-      expect(_card('a1'), findsNothing);
-      expect(find.byKey(const Key('requests-filter-dot')), findsOneWidget);
     });
 
     testWidgets('filters that match nothing say so', (
@@ -368,10 +563,9 @@ void main() {
       await tester.tap(find.byKey(const Key('requests-filter-button')));
       await tester.pumpAndSettle();
       await tester.tap(
-        find.byKey(const Key('requests-filter-status-notarized')),
+        find.byKey(const Key('requests-filter-status-completed')),
       );
       await tester.pump();
-      expect(find.text('See 0 results'), findsOneWidget);
       await tester.tap(find.byKey(ClientFilterSheet.applyKey));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('requests-no-matches')), findsOneWidget);
@@ -404,7 +598,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byKey(const Key('requests-loading')), findsOneWidget);
-      expect(find.byKey(const Key('requests-title')), findsOneWidget);
+      expect(find.byKey(const Key('client-top-bar-title')), findsOneWidget);
 
       await _pump(tester, rows: const <DocumentSummary>[]);
       expect(find.byKey(const Key('requests-empty')), findsOneWidget);
@@ -424,10 +618,8 @@ void main() {
     test('dates read in Philippine time', () {
       expect(on(today, RequestDateFilter.today), isTrue);
       expect(on(friday, RequestDateFilter.today), isFalse);
-      expect(on(friday, RequestDateFilter.upcoming), isTrue);
       expect(on(friday, RequestDateFilter.thisWeek), isTrue);
       expect(on(past, RequestDateFilter.thisWeek), isFalse);
-      expect(on(past, RequestDateFilter.past), isTrue);
       expect(on(_rows[3], RequestDateFilter.thisWeek), isTrue);
     });
 

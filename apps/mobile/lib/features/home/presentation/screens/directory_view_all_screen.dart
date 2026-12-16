@@ -6,6 +6,7 @@ import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/features/home/data/client_directory.dart';
 import 'package:mobile/features/home/presentation/widgets/book_sheet.dart';
 import 'package:mobile/features/home/presentation/widgets/client_filter_sheet.dart';
+import 'package:mobile/features/home/presentation/widgets/client_top_bar.dart';
 import 'package:mobile/features/home/presentation/widgets/directory_cards.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/fee_breakdown.dart';
@@ -118,18 +119,13 @@ class _DirectoryViewAllScreenState
     onlineOnly: selection['availability']?.contains(_online) ?? false,
   );
 
-  /// The shared filter sheet: Role, Availability and Specializations, with the live
-  /// count of people the selection leaves in the open tab.
+  /// The shared filter sheet: Role, Availability and Specializations.
   Future<void> _openFilter() async {
     final AppL10n l10n = context.l10n;
-    final List<NotaryOption> people =
-        ref.read(directoryListingProvider(_purpose)).value ??
-        const <NotaryOption>[];
     final ClientFilterSelection? applied = await showClientFilterSheet(
       context,
       key: const Key('directory-filter-sheet'),
       initial: _selection,
-      countFor: (ClientFilterSelection s) => _matching(people, s).length,
       sections: <ClientFilterSection>[
         ClientFilterSection(
           id: 'role',
@@ -161,7 +157,6 @@ class _DirectoryViewAllScreenState
         ClientFilterSection(
           id: 'specializations',
           title: l10n.directoryFilterTitle,
-          collapsedCount: 4,
           options: <ClientFilterOption>[
             for (final LegalField field in LegalField.values)
               ClientFilterOption(
@@ -206,6 +201,7 @@ class _DirectoryViewAllScreenState
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
+    final int filterCount = filterSelectionCount(_selection);
     final AsyncValue<List<NotaryOption>> listing = ref.watch(
       directoryListingProvider(_purpose),
     );
@@ -246,18 +242,33 @@ class _DirectoryViewAllScreenState
                 const SizedBox(height: 12),
                 Row(
                   children: <Widget>[
-                    Material(
-                      color: AppPalette.lightBlue,
-                      shape: const CircleBorder(),
-                      child: IconButton(
-                        key: const Key('directory-filter-button'),
-                        tooltip: l10n.directoryFilter,
-                        onPressed: _openFilter,
-                        icon: const Icon(
-                          Icons.tune,
-                          color: AppPalette.royalBlue,
+                    Stack(
+                      clipBehavior: Clip.none,
+                      children: <Widget>[
+                        Material(
+                          color: AppPalette.lightBlue,
+                          shape: const CircleBorder(),
+                          child: IconButton(
+                            key: const Key('directory-filter-button'),
+                            tooltip: l10n.directoryFilter,
+                            onPressed: _openFilter,
+                            icon: const Icon(
+                              Icons.tune,
+                              color: AppPalette.royalBlue,
+                            ),
+                          ),
                         ),
-                      ),
+                        // How many chips are picked across every section.
+                        if (filterCount > 0)
+                          Positioned(
+                            top: -2,
+                            right: -2,
+                            child: ClientCountBadge(
+                              key: Key('directory-filter-badge'),
+                              count: filterCount,
+                            ),
+                          ),
+                      ],
                     ),
                     const SizedBox(width: 10),
                     Expanded(

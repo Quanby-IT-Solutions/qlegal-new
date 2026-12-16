@@ -10759,23 +10759,6 @@ class AppL10nEn extends AppL10n {
   String get clientFilterClear => 'Clear';
 
   @override
-  String clientFilterSeeResults(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: 'See $count results',
-      one: 'See 1 result',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String get clientFilterSeeMore => 'See more';
-
-  @override
-  String get clientFilterSeeLess => 'See less';
-
-  @override
   String get directoryFilterRole => 'Role';
 
   @override
@@ -10794,16 +10777,10 @@ class AppL10nEn extends AppL10n {
   String get requestsFilterDate => 'Date';
 
   @override
-  String get requestsDateUpcoming => 'Upcoming';
-
-  @override
   String get requestsDateToday => 'Today';
 
   @override
   String get requestsDateThisWeek => 'This week';
-
-  @override
-  String get requestsDatePast => 'Past';
 
   @override
   String get requestsFilterSessionMode => 'Session mode';
@@ -10819,6 +10796,30 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get requestsNotAssigned => 'Not assigned yet';
+
+  @override
+  String get clientFilterSearch => 'Search';
+
+  @override
+  String get requestsStatusGroupWaiting => 'Waiting';
+
+  @override
+  String get requestsStatusGroupQuote => 'Quote';
+
+  @override
+  String get requestsStatusGroupBooked => 'Booked';
+
+  @override
+  String get requestsStatusGroupReady => 'Ready';
+
+  @override
+  String get requestsStatusGroupCompleted => 'Completed';
+
+  @override
+  String get requestsStatusGroupEnded => 'Ended';
+
+  @override
+  String get requestsStatusGroupCancelled => 'Cancelled';
 }
 
 /// The translations for English (`en_XA`).
@@ -21929,23 +21930,6 @@ class AppL10nEnXa extends AppL10nEn {
   String get clientFilterClear => '«Cléár ng»';
 
   @override
-  String clientFilterSeeResults(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: 'Šéé $count réšûlţš',
-      one: 'Šéé 1 réšûlţ',
-    );
-    return '«$_temp0 ng ang»';
-  }
-
-  @override
-  String get clientFilterSeeMore => '«Séé môré ng»';
-
-  @override
-  String get clientFilterSeeLess => '«Séé léss ng»';
-
-  @override
   String get directoryFilterRole => '«Rôlé ng»';
 
   @override
@@ -21964,16 +21948,10 @@ class AppL10nEnXa extends AppL10nEn {
   String get requestsFilterDate => '«Dáté ng»';
 
   @override
-  String get requestsDateUpcoming => '«Upcômîng ng»';
-
-  @override
   String get requestsDateToday => '«Tôdáy ng»';
 
   @override
   String get requestsDateThisWeek => '«Thîs wéék ng»';
-
-  @override
-  String get requestsDatePast => '«Pást ng»';
 
   @override
   String get requestsFilterSessionMode => '«Séssîôn môdé ng»';
@@ -21989,4 +21967,28 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get requestsNotAssigned => '«Nôt ássîgnéd yét ng»';
+
+  @override
+  String get clientFilterSearch => '«Séárch ng»';
+
+  @override
+  String get requestsStatusGroupWaiting => '«Wáîtîng ng»';
+
+  @override
+  String get requestsStatusGroupQuote => '«Qûôté ng»';
+
+  @override
+  String get requestsStatusGroupBooked => '«Bôôkéd ng»';
+
+  @override
+  String get requestsStatusGroupReady => '«Réády ng»';
+
+  @override
+  String get requestsStatusGroupCompleted => '«Cômplétéd ng»';
+
+  @override
+  String get requestsStatusGroupEnded => '«Éndéd ng»';
+
+  @override
+  String get requestsStatusGroupCancelled => '«Cáncélléd ng»';
 }
