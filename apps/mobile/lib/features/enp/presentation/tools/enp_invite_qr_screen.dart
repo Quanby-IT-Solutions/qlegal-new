@@ -13,9 +13,8 @@ import 'package:mobile/features/enp/presentation/tools/enp_tools_strings.dart';
 import 'package:mobile/features/enp/presentation/tools/enp_tools_widgets.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
-/// Platform channel for screen brightness. Needs a native handler in MainActivity /
-/// AppDelegate (`ph.notario/screen_brightness` raise/restore) — none exists yet, so this
-/// stays a no-op until that shared native change lands. Wakelock still keeps the screen on.
+/// Platform channel for screen brightness while the invite QR is shown.
+/// Handled natively in MainActivity / AppDelegate (`raise` / `restore`).
 const MethodChannel enpBrightnessChannel = MethodChannel(
   'ph.notario/screen_brightness',
 );

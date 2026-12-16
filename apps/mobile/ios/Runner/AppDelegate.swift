@@ -4,6 +4,9 @@ import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  /// Brightness before the invite QR raised it; restored when the QR leaves.
+  private var savedScreenBrightness: CGFloat?
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -31,5 +34,38 @@ import UserNotifications
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+
+    // Invite QR (spec §4.13): Dart `ph.notario/screen_brightness` raise / restore.
+    let channel = FlutterMethodChannel(
+      name: "ph.notario/screen_brightness",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self = self else {
+        result(nil)
+        return
+      }
+      switch call.method {
+      case "raise":
+        DispatchQueue.main.async {
+          let screen = UIScreen.main
+          if self.savedScreenBrightness == nil {
+            self.savedScreenBrightness = screen.brightness
+          }
+          screen.brightness = 1.0
+        }
+        result(nil)
+      case "restore":
+        DispatchQueue.main.async {
+          if let saved = self.savedScreenBrightness {
+            UIScreen.main.brightness = saved
+            self.savedScreenBrightness = nil
+          }
+        }
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
   }
 }
