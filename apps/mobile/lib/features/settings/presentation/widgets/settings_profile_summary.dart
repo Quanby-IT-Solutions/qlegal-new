@@ -5,6 +5,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/shared/widgets/q_word_safe_text.dart';
+import 'package:mobile/features/settings/presentation/widgets/settings_group.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 class SettingsProfileSummary extends StatelessWidget {
@@ -64,7 +65,7 @@ class SettingsProfileSummary extends StatelessWidget {
         : l10n.setProfileUnverified;
     final String initials = _initials;
 
-    return QCard(
+    return GuardedSoftCard(
       padding: const EdgeInsets.all(AppSpacing.md),
       onTap: onOpen,
       // The hint rides with the summary so the row announces what it *does*, not only

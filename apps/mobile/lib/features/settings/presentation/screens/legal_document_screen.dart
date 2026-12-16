@@ -4,6 +4,7 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/settings/domain/legal_document.dart';
+import 'package:mobile/features/settings/presentation/widgets/settings_group.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// One legal document, in the Client's own words (SET-1, FR-SET-05).
@@ -127,7 +128,7 @@ class _LegalDocumentScreenState extends State<LegalDocumentScreen> {
                     ),
                   ),
                   const SizedBox(height: AppSpacing.xs),
-                  QCard(
+                  GuardedSoftCard(
                     padding: EdgeInsets.zero,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,

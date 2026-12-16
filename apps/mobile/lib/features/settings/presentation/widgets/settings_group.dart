@@ -21,19 +21,81 @@ class SettingsSectionHeading extends StatelessWidget {
   );
 }
 
+/// The grey grouping surface of the settings family (spec §1.1, §4.16): `surfaceContainer`,
+/// radius 22, no border and no shadow. A tappable one keeps the app's tap guard
+/// ([QSingleTap]) and the 48 dp target, as [QCard] does. [tinted] swaps the fill for the
+/// active-row blue (an unread notification). Never around editable fields (§1.2).
+class GuardedSoftCard extends StatelessWidget {
+  const GuardedSoftCard({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(AppSpacing.md),
+    this.onTap,
+    this.semanticLabel,
+    this.tinted = false,
+  }) : assert(
+         onTap == null || semanticLabel != null,
+         'SF-30: a tappable card is a control and must carry a label.',
+       );
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final QAction? onTap;
+  final String? semanticLabel;
+  final bool tinted;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme scheme = Theme.of(context).colorScheme;
+    final Color fill = tinted
+        ? scheme.primaryContainer
+        : scheme.surfaceContainer;
+    final Widget content = Padding(padding: padding, child: child);
+    if (onTap == null) {
+      return Material(
+        color: fill,
+        borderRadius: AppRadius.cardAll,
+        clipBehavior: Clip.antiAlias,
+        child: content,
+      );
+    }
+    return Semantics(
+      button: true,
+      label: semanticLabel,
+      excludeSemantics: true,
+      child: QTapTarget(
+        child: Material(
+          color: fill,
+          borderRadius: AppRadius.cardAll,
+          clipBehavior: Clip.antiAlias,
+          child: QSingleTap(
+            action: onTap,
+            builder: (BuildContext context, VoidCallback? activate) =>
+                InkWell(onTap: activate, child: content),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class SettingsGroup extends StatelessWidget {
   const SettingsGroup({super.key, required this.children});
 
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => QCard(
+  Widget build(BuildContext context) => GuardedSoftCard(
     padding: EdgeInsets.zero,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         for (int index = 0; index < children.length; index++) ...<Widget>[
-          if (index > 0) const Divider(height: AppSpacing.xs),
+          if (index > 0)
+            Divider(
+              height: AppSpacing.xs,
+              color: Theme.of(context).colorScheme.outlineVariant,
+            ),
           children[index],
         ],
       ],
