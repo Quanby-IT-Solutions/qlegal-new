@@ -266,6 +266,54 @@ String enpFriendlyDocumentLabel(
   return '$fallback · $short';
 }
 
+/// Last 6 of a UUID/hex id with hyphens stripped (ENP-004 short label).
+String enpDocumentIdShort(String token) {
+  final String id = token
+      .replaceAll(RegExp(r'\.(pdf|docx?)$', caseSensitive: false), '')
+      .replaceAll(RegExp(r'[\s\-_]'), '');
+  if (id.isEmpty) return '';
+  return id.length <= 6 ? id : id.substring(id.length - 6);
+}
+
+/// Full UUID (8-4-4-4-12) plus any glued suffix (-file, _x, .pdf, more hex).
+/// `\b` after the 12th hex fails when more hex is attached, so the suffix is
+/// consumed explicitly and [uuid] alone drives the short label.
+final RegExp _enpUuidToken = RegExp(
+  r'\b([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-'
+  r'[0-9a-fA-F]{4}-[0-9a-fA-F]{12})[A-Za-z0-9._-]*',
+  caseSensitive: false,
+);
+
+/// Long bare hex id (not part of a path segment after `/`).
+final RegExp _enpBareHexToken = RegExp(
+  r'(?<![0-9a-fA-F/])([0-9a-fA-F]{20,})(?:\.(?:pdf|docx?))?',
+  caseSensitive: false,
+);
+
+/// Redact raw file/object ids inside free text (QChat list previews).
+///
+/// Surrounding copy stays; UUID/hex tokens become `Document · last6`. Does not
+/// rewrite URL path tokens (negative lookbehind on `/` for bare hex).
+String enpRedactRawIdsInText(
+  String text, {
+  String attachmentLabel = 'Document',
+}) {
+  String labelFor(String idCore) {
+    final String short = enpDocumentIdShort(idCore);
+    if (short.isEmpty) return attachmentLabel;
+    return '$attachmentLabel · $short';
+  }
+
+  String cleaned = text.replaceAllMapped(_enpUuidToken, (Match m) {
+    // Group 1 = UUID only — ignore glued suffix when computing last6.
+    return labelFor(m.group(1)!);
+  });
+  cleaned = cleaned.replaceAllMapped(_enpBareHexToken, (Match m) {
+    return labelFor(m.group(1)!);
+  });
+  return cleaned;
+}
+
 /// The web's `CTC_STAGE_LABELS`.
 const _ctcStageLabels = <String, String>{
   'received': 'Received',

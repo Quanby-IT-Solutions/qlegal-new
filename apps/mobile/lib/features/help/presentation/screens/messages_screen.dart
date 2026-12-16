@@ -4,6 +4,7 @@ import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/features/messages/data/qchat.dart';
 import 'package:mobile/features/messages/presentation/qchat_strings.dart';
 import 'package:mobile/shared/widgets/q_word_safe_text.dart';
@@ -279,37 +280,14 @@ String _friendlyChatPreview(
 }) {
   final String preview = raw?.trim() ?? '';
   if (preview.isEmpty) return fallback;
-
-  String shortLabel(String token) {
-    final String id = token
-        .replaceAll(RegExp(r'\.(pdf|docx?)$', caseSensitive: false), '')
-        .replaceAll(RegExp(r'[\s\-_]'), '');
-    if (id.isEmpty) return attachmentLabel;
-    final String short = id.length <= 6 ? id : id.substring(id.length - 6);
-    return '$attachmentLabel · $short';
-  }
-
-  // ENP-004: redact UUID / long-hex tokens *inside* a longer QChat preview
-  // (e.g. "Notarized document ready <uuid> Notarization mode: …").
-  String cleaned = preview.replaceAllMapped(
-    RegExp(
-      r'\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-'
-      r'[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?:\.(?:pdf|docx?))?\b',
-      caseSensitive: false,
-    ),
-    (Match m) => shortLabel(m.group(0)!),
+  // ENP-004: replace the *whole* UUID(+suffix) / bare-hex token, not a tail segment.
+  final String cleaned = enpRedactRawIdsInText(
+    preview,
+    attachmentLabel: attachmentLabel,
   );
-  cleaned = cleaned.replaceAllMapped(
-    RegExp(r'\b[0-9a-fA-F]{20,}(?:\.(?:pdf|docx?))?\b', caseSensitive: false),
-    (Match m) => shortLabel(m.group(0)!),
-  );
-
-  final String stripped = cleaned
-      .replaceAll(RegExp(r'\.(pdf|docx?)$', caseSensitive: false), '')
-      .trim();
-  final String hex = stripped.replaceAll(RegExp(r'[\s\-_]'), '');
-  if (hex.length >= 20 && RegExp(r'^[0-9a-fA-F]+$').hasMatch(hex)) {
-    return shortLabel(cleaned);
+  // Whole preview is still a lone raw id (no surrounding copy).
+  if (enpLooksLikeRawFileId(cleaned)) {
+    return enpFriendlyDocumentLabel(cleaned, fallback: attachmentLabel);
   }
   return cleaned;
 }
