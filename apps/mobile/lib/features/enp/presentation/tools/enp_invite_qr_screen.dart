@@ -13,9 +13,9 @@ import 'package:mobile/features/enp/presentation/tools/enp_tools_strings.dart';
 import 'package:mobile/features/enp/presentation/tools/enp_tools_widgets.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
-/// The platform channel a host app may answer to raise and restore the screen brightness.
-/// Absent on a host that does not implement it: the call is then a no-op and the QR
-/// (black on white, large) still scans.
+/// Platform channel for screen brightness. Needs a native handler in MainActivity /
+/// AppDelegate (`ph.notario/screen_brightness` raise/restore) — none exists yet, so this
+/// stays a no-op until that shared native change lands. Wakelock still keeps the screen on.
 const MethodChannel enpBrightnessChannel = MethodChannel(
   'ph.notario/screen_brightness',
 );

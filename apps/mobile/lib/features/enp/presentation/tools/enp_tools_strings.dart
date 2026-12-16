@@ -86,6 +86,10 @@ class EnpToolsStrings {
   static const String billEmpty = 'No billing accounts yet';
   static const String billEmptyHint =
       'Grant a company so its fees can be billed on a monthly retainer.';
+  static const String billFirmReadonly =
+      'View firm billing companies and remaining retainer. Your firm admin sets retainers; you can use them when quoting.';
+  static const String billFirmEmptyHint =
+      'Your firm admin grants billing companies. You can select them when quoting.';
   static const String billUnbilled = 'Unbilled fees';
   static const String billFilterTitle = 'Filter accounts';
   static const String billStatus = 'Status';

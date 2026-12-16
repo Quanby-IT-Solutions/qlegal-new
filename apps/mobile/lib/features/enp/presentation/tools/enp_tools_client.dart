@@ -26,15 +26,25 @@ final enpRecordingExtensionsProvider =
       (ref) => ref.watch(enpToolsClientProvider).recordingExtensions(),
     );
 
+/// Firm vs solo billing mode (matches web): firm admin/secretary → firm endpoints;
+/// firm ENP (`firmBranding`) → solo list read-only; otherwise solo with grant.
+final enpBillingModeProvider = FutureProvider.autoDispose<EnpBillingMode>(
+  (ref) => ref.watch(enpToolsClientProvider).billingMode(),
+);
+
 final enpBillingAccountsProvider =
-    FutureProvider.autoDispose<List<EnpBillingAccount>>(
-      (ref) => ref.watch(enpToolsClientProvider).billingAccounts(),
-    );
+    FutureProvider.autoDispose<List<EnpBillingAccount>>((ref) async {
+      final EnpBillingMode mode = await ref.watch(enpBillingModeProvider.future);
+      return ref.watch(enpToolsClientProvider).billingAccounts(firm: mode.useFirmApi);
+    });
 
 final enpBillingAccountProvider = FutureProvider.autoDispose
-    .family<EnpBillingAccountDetail, String>(
-      (ref, id) => ref.watch(enpToolsClientProvider).billingAccount(id),
-    );
+    .family<EnpBillingAccountDetail, String>((ref, id) async {
+      final EnpBillingMode mode = await ref.watch(enpBillingModeProvider.future);
+      return ref
+          .watch(enpToolsClientProvider)
+          .billingAccount(id, firm: mode.useFirmApi);
+    });
 
 final enpQreditBalanceProvider = FutureProvider.autoDispose<EnpQreditBalance>(
   (ref) => ref.watch(enpToolsClientProvider).qreditBalance(),
@@ -170,24 +180,47 @@ class EnpToolsClient {
 
   // ── Billing accounts (spec §4.11) ─────────────────────────────────────────
 
-  Future<List<EnpBillingAccount>> billingAccounts() async => _list(
-    _map(await _get('/client-billing/accounts'))['items'],
-  ).map(EnpBillingAccount.fromJson).toList();
+  /// Detects firm vs solo the way web does: `role` for firm admin/secretary endpoints,
+  /// `firmBranding` for firm-ENP read-only on the solo list.
+  Future<EnpBillingMode> billingMode() async {
+    final Map<String, dynamic> profile = _map(await _get('/profile/me'));
+    final String role = _str(profile['role']);
+    final bool useFirmApi = role == 'sub_org_admin' || role == 'secretary';
+    final Object? branding = profile['firmBranding'];
+    final bool hasFirm =
+        branding is Map && branding.isNotEmpty && branding['subOrgId'] != null;
+    return EnpBillingMode(
+      useFirmApi: useFirmApi,
+      // Web `BillingAccountsContent`: readOnly = Boolean(firmBranding) on ENP shell.
+      readOnly: !useFirmApi && hasFirm,
+    );
+  }
 
-  Future<EnpBillingAccountDetail> billingAccount(String accountId) async =>
-      EnpBillingAccountDetail.fromJson(
-        _map(
-          await _get(
-            '/client-billing/accounts/${Uri.encodeComponent(accountId)}',
-          ),
-        ),
-      );
+  String _billingBase({required bool firm}) =>
+      firm ? '/client-billing/firm/accounts' : '/client-billing/accounts';
+
+  Future<List<EnpBillingAccount>> billingAccounts({bool firm = false}) async =>
+      _list(
+        _map(await _get(_billingBase(firm: firm)))['items'],
+      ).map(EnpBillingAccount.fromJson).toList();
+
+  Future<EnpBillingAccountDetail> billingAccount(
+    String accountId, {
+    bool firm = false,
+  }) async => EnpBillingAccountDetail.fromJson(
+    _map(
+      await _get(
+        '${_billingBase(firm: firm)}/${Uri.encodeComponent(accountId)}',
+      ),
+    ),
+  );
 
   Future<void> grantBillingAccount({
     required String companyName,
     String? notes,
+    bool firm = false,
   }) async {
-    await _send('POST', '/client-billing/accounts', <String, Object?>{
+    await _send('POST', _billingBase(firm: firm), <String, Object?>{
       'companyName': companyName.trim(),
       'termsDays': 30,
       if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
@@ -199,10 +232,11 @@ class EnpToolsClient {
     required int monthlyAmountPhp,
     required String coverage,
     required String startsOn,
+    bool firm = false,
   }) async {
     await _send(
       'POST',
-      '/client-billing/accounts/${Uri.encodeComponent(accountId)}/retainer',
+      '${_billingBase(firm: firm)}/${Uri.encodeComponent(accountId)}/retainer',
       <String, Object?>{
         'monthlyAmountPhp': monthlyAmountPhp,
         'coverage': coverage.trim(),
@@ -211,18 +245,22 @@ class EnpToolsClient {
     );
   }
 
-  Future<void> updateRetainerCoverage(String accountId, String coverage) async {
+  Future<void> updateRetainerCoverage(
+    String accountId,
+    String coverage, {
+    bool firm = false,
+  }) async {
     await _send(
       'PATCH',
-      '/client-billing/accounts/${Uri.encodeComponent(accountId)}/retainer/coverage',
+      '${_billingBase(firm: firm)}/${Uri.encodeComponent(accountId)}/retainer/coverage',
       <String, Object?>{'coverage': coverage.trim()},
     );
   }
 
-  Future<void> endRetainer(String accountId) async {
+  Future<void> endRetainer(String accountId, {bool firm = false}) async {
     await _send(
       'POST',
-      '/client-billing/accounts/${Uri.encodeComponent(accountId)}/retainer/end',
+      '${_billingBase(firm: firm)}/${Uri.encodeComponent(accountId)}/retainer/end',
       <String, Object?>{},
     );
   }
@@ -252,6 +290,17 @@ String _str(Object? v) => v is String ? v : '';
 String? _strOrNull(Object? v) => v is String && v.isNotEmpty ? v : null;
 DateTime? _date(Object? v) =>
     v is String ? DateTime.tryParse(v)?.toLocal() : null;
+
+/// Which billing API family to call and whether Grant / retainer edits are allowed.
+class EnpBillingMode {
+  const EnpBillingMode({required this.useFirmApi, required this.readOnly});
+
+  /// `sub_org_admin` / `secretary` → `/client-billing/firm/accounts…`.
+  final bool useFirmApi;
+
+  /// Firm ENP on the ENP shell: view only (web `firmBranding` → readOnly).
+  final bool readOnly;
+}
 
 /// Days of access left that count as "expiring soon" (web `RECORDING_EXPIRING_WITHIN_DAYS`).
 const int enpRecordingExpiringWithinDays = 14;
