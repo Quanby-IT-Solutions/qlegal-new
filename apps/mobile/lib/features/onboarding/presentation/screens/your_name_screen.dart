@@ -47,6 +47,8 @@ class YourNameScreen extends StatefulWidget {
     this.onChanged,
     this.onUseGoogle,
     this.isGoogleBusy = false,
+    this.onUseApple,
+    this.isAppleBusy = false,
   });
 
   /// Called with the validated names.
@@ -88,6 +90,13 @@ class YourNameScreen extends StatefulWidget {
 
   /// Whether the Google exchange is in flight.
   final bool isGoogleBusy;
+
+  /// Takes the Sign in with Apple shortcut. Null where Apple sign-in is not offered
+  /// (anything but iOS with Google configured), and then nothing is drawn.
+  final VoidCallback? onUseApple;
+
+  /// Whether the Apple exchange is in flight.
+  final bool isAppleBusy;
 
   /// The first screen of the create-your-account phase. See [QStepDots] on why the header
   /// counts four while the funnel counts ten.
@@ -358,6 +367,19 @@ class _YourNameScreenState extends State<YourNameScreen> {
                                 loadingLabel: l10n.shellLoadingLabel,
                               ),
                             ),
+                            if (widget.onUseApple != null) ...<Widget>[
+                              const SizedBox(height: AppSpacing.xs),
+                              Center(
+                                child: AppleSignInButton(
+                                  onPressed: widget.isAppleBusy
+                                      ? null
+                                      : widget.onUseApple,
+                                  isLoading: widget.isAppleBusy,
+                                  label: l10n.signInWithApple,
+                                  loadingLabel: l10n.shellLoadingLabel,
+                                ),
+                              ),
+                            ],
                             const SizedBox(height: AppSpacing.xs),
                             // SF-19: say what will be taken and what is gained, before
                             // they commit.

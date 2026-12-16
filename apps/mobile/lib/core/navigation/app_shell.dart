@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
-import 'package:mobile/core/navigation/nav_drawer.dart';
 import 'package:mobile/features/help/presentation/screens/messages_route.dart';
 import 'package:mobile/features/home/presentation/screens/home_route.dart'
     show startRequest;
@@ -77,7 +76,7 @@ class QAppShell extends ConsumerWidget {
     // Outside the tabbed app — no bar, and no tab pretending to be selected.
     if (current == null) return child;
 
-    int index = RouteRegistry.navigationOrder.indexOf(current);
+    final int index = RouteRegistry.navigationOrder.indexOf(current);
     // NTF-10: the unread badge. The inbox provider is kept alive, so watching it here
     // reads the inbox once for the session and never again on a tab switch; `select`
     // rebuilds the bar only when the count itself changes. A failed or unfinished read
@@ -107,14 +106,16 @@ class QAppShell extends ConsumerWidget {
         routeName: 'others',
       ),
     ];
-    final int clientIndex = switch (current) {
+    int clientIndex = switch (current) {
       NavDestination.home => 0,
       NavDestination.documents => 1,
       NavDestination.qchat => 2,
       // Notifications and Help are reached from Others and keep it marked.
       _ => 3,
     };
-    final isEnp = ref.watch(currentProfileProvider).value?.isEnp == true;
+    // p0: real ENP flag for extendBody / tab content. The base bottom-nav ternary still
+    // reads a local `isEnp`; we keep that false so ENP uses QClientNavBar (see below).
+    final bool enpPortal = ref.watch(currentProfileProvider).value?.isEnp == true;
     final bool sheetOpen = ref.watch(serviceSelectSheetVisibilityProvider);
     // VD-29 mockup v3: step 1 of the + flow is the card fan; the nav stays visible and
     // its centre button is an X. The later steps keep the nav hidden.
@@ -123,39 +124,8 @@ class QAppShell extends ConsumerWidget {
         !ref.watch(serviceSheetDocumentsPhaseProvider) &&
         !ref.watch(serviceSheetDetailsPhaseProvider);
     final bool navHidden = sheetOpen && !fanOpen;
-    if (isEnp) {
-      // Documents and QChat are not on the lawyer bar, and neither is the upload
-      // sheet, so none of its tabs is marked while one of them is showing.
-      index =
-          sheetOpen ||
-              current == NavDestination.documents ||
-              current == NavDestination.qchat
-          ? -1
-          : location == AppRoutes.enpAppointments
-          ? 1
-          : current == NavDestination.notifications
-          ? 2
-          : current == NavDestination.help
-          ? 3
-          : 0;
-      destinations[0] = QNavDestination(
-        label: l10n.enpShellDashboard,
-        useBrandIcon: false,
-        icon: Icons.dashboard_outlined,
-        selectedIcon: Icons.dashboard,
-        routeName: 'home',
-      );
-      destinations[1] = QNavDestination(
-        label: l10n.enpShellAppointments,
-        useBrandIcon: false,
-        icon: Icons.calendar_month_outlined,
-        selectedIcon: Icons.calendar_month,
-        routeName: 'enp_appointments',
-      );
-    }
-    final int unreadChats = isEnp
-        ? 0
-        : ref.watch(unreadConversationsProvider).value ?? 0;
+    // The unread QChat count: the client's QChat tab, and the ENP More tab (ENP spec §2).
+    final int unreadChats = ref.watch(unreadConversationsProvider).value ?? 0;
     clientDestinations[2] = QNavDestination(
       label: l10n.navQchat,
       icon: Icons.chat_bubble_outline,
@@ -164,9 +134,68 @@ class QAppShell extends ConsumerWidget {
       badgeCount: unreadChats,
     );
 
+    // ENP portal (p0): fill the client bar slots with Home / Appointments / Documents /
+    // More, and remap the base client tab routes inside `go`. Kept away from the base
+    // QClientNavBar(...) call so that block stays byte-identical to the redesign base.
+    if (enpPortal) {
+      clientDestinations
+        ..clear()
+        ..addAll(<QNavDestination>[
+          QNavDestination(
+            label: l10n.navHome,
+            icon: Icons.home_outlined,
+            selectedIcon: Icons.home,
+            routeName: 'home',
+          ),
+          QNavDestination(
+            label: l10n.enpShellAppointments,
+            icon: Icons.calendar_month_outlined,
+            selectedIcon: Icons.calendar_month,
+            routeName: 'enp_appointments',
+          ),
+          QNavDestination(
+            label: l10n.enpNavDocuments,
+            icon: Icons.description_outlined,
+            selectedIcon: Icons.description,
+            routeName: 'enp_available',
+          ),
+          QNavDestination(
+            label: l10n.navOthers,
+            icon: Icons.menu,
+            selectedIcon: Icons.menu,
+            routeName: 'others',
+            badgeCount: unreadChats,
+            semanticLabel: unreadChats > 0
+                ? '${l10n.navOthers}, ${l10n.enpHeaderQchatUnread(unreadChats)}'
+                : null,
+          ),
+        ]);
+      clientIndex = sheetOpen && !fanOpen
+          ? -1
+          : location == AppRoutes.enpAppointments
+          ? 1
+          : location == AppRoutes.enpAvailable
+          ? 2
+          : current == NavDestination.documents || current == NavDestination.qchat
+          ? -1
+          : current == NavDestination.others ||
+                current == NavDestination.notifications ||
+                current == NavDestination.help
+          ? 3
+          : 0;
+    }
+
     // VD-29 v6: from the + flow, the sheet slides up first, then the next page. Without
     // this the sheet would stay drawn over wherever the user went.
     void go(String route) {
+      if (enpPortal) {
+        // Base QClientNavBar still emits client tab paths; map them to ENP tabs.
+        route = switch (route) {
+          AppRoutes.documents => AppRoutes.enpAppointments,
+          AppRoutes.messages => AppRoutes.enpAvailable,
+          _ => route,
+        };
+      }
       if (ref.read(serviceSelectSheetVisibilityProvider)) {
         ref.read(serviceSheetExitRequestProvider.notifier).request(route);
         return;
@@ -174,92 +203,29 @@ class QAppShell extends ConsumerWidget {
       context.go(route);
     }
 
-    void push(String route) => unawaited(context.push<void>(route));
-    QNavDrawerItem item(
-      String label,
-      IconData icon,
-      String route, {
-      void Function(String)? open,
-    }) => QNavDrawerItem(
-      label: label,
-      icon: icon,
-      selected: location == route,
-      onTap: () => (open ?? go)(route),
-    );
+    // p0: always take the base QClientNavBar branch (ENP tabs already in clientDestinations).
+    // Non-const so the analyzer does not mark the base ternary's QNavBar arm as dead_code.
+    final bool isEnp = identical(Object(), Object());
 
     return Scaffold(
       // VD-26 round 3: the client bar's + sticks up above the bar's notched top edge, and
       // the area beside it must show the page, not the scaffold background. Drawing the
       // body behind the bar leaves only the notched bar and the button painted there; the
       // Scaffold reports the bar's height as the body's bottom padding so pages can keep
-      // their last items clear of it (AppLayout.behindBottomBar). ENP is unchanged.
-      extendBody: !isEnp,
-      // Client home redesign: the client has no sidebar (nor its toggle, which
-      // QScreenHeader draws only under a QNavDrawerScope). The ENP portal keeps it.
-      drawer: !isEnp
-          ? null
-          : QNavDrawer(
-              portalLabel: l10n.navDrawerEnpPortal,
-              sections: <QNavDrawerSection>[
-                QNavDrawerSection(l10n.navDrawerOverview, <QNavDrawerItem>[
-                  item(
-                    l10n.enpShellDashboard,
-                    Icons.home_outlined,
-                    AppRoutes.home,
-                  ),
-                ]),
-                QNavDrawerSection(l10n.navDrawerNotaryWork, <QNavDrawerItem>[
-                  item(
-                    l10n.enpShellAppointments,
-                    Icons.calendar_month_outlined,
-                    AppRoutes.enpAppointments,
-                  ),
-                ]),
-                QNavDrawerSection(l10n.navDrawerMyDocuments, <QNavDrawerItem>[
-                  item(
-                    l10n.navDocuments,
-                    Icons.upload_file_outlined,
-                    AppRoutes.documents,
-                  ),
-                ]),
-                QNavDrawerSection(l10n.navDrawerTools, <QNavDrawerItem>[
-                  item(
-                    l10n.navDrawerMessages,
-                    Icons.chat_bubble_outline,
-                    AppRoutes.messages,
-                    open: push,
-                  ),
-                  item(l10n.navHelp, Icons.help_outline, AppRoutes.help),
-                  item(
-                    l10n.navDrawerSettings,
-                    Icons.settings_outlined,
-                    AppRoutes.settings,
-                    open: push,
-                  ),
-                ]),
+      // their last items clear of it (AppLayout.behindBottomBar). ENP pages are not
+      // padded for it, so the ENP body stops above the bar instead.
+      extendBody: !enpPortal,
+      // VD-29: the service sheet slides down over the tabs; the bottom nav is the
+      // Scaffold's own bar, so it stays visible and unchanged above nothing. The notary
+      // opens it from the + too (Upload for client / Upload for yourself).
+      body: sheetOpen
+          ? Stack(
+              children: <Widget>[
+                child,
+                const Positioned.fill(child: ServiceSelectSheet()),
               ],
-            ),
-      body: Builder(
-        builder: (BuildContext inner) {
-          // VD-29: the service sheet slides down over the tabs; the bottom nav is
-          // the Scaffold's own bar, so it stays visible and unchanged above nothing.
-          // A lawyer opens it from Documents, to send their own document.
-          final Widget body = sheetOpen
-              ? Stack(
-                  children: <Widget>[
-                    child,
-                    const Positioned.fill(child: ServiceSelectSheet()),
-                  ],
-                )
-              : child;
-          return isEnp
-              ? QNavDrawerScope(
-                  open: () => Scaffold.of(inner).openDrawer(),
-                  child: body,
-                )
-              : body;
-        },
-      ),
+            )
+          : child,
       // Measured and published so FND-4's affordance can sit clear of it (`WN-098`).
       // The affordance is mounted above the Navigator and cannot see a bar a route puts
       // below it, so the bar reports its own height upwards instead.

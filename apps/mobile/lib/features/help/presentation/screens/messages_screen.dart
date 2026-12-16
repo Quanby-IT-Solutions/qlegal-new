@@ -5,6 +5,7 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/messages/data/qchat.dart';
+import 'package:mobile/features/messages/presentation/qchat_strings.dart';
 import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 import 'package:mobile/features/messages/presentation/widgets/peer_profile_sheet.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -21,7 +22,7 @@ import 'package:mobile/shared/widgets/widgets.dart';
 /// The list only. Opening one is the caller's, and the thread it opens is
 /// `SupportChatScreen` — the same widget Help already uses, because two chat surfaces
 /// would be two places for a message to look different.
-class MessagesScreen extends StatelessWidget {
+class MessagesScreen extends StatefulWidget {
   const MessagesScreen({
     super.key,
     required this.conversations,
@@ -52,9 +53,37 @@ class MessagesScreen extends StatelessWidget {
   final VoidCallback? onNewMessage;
 
   @override
+  State<MessagesScreen> createState() => _MessagesScreenState();
+}
+
+class _MessagesScreenState extends State<MessagesScreen> {
+  String _query = '';
+
+  /// False = All (non-archived); true = Archived. Matches web's All / Archived segment.
+  bool _archivedOnly = false;
+
+  List<DmConversation> get _visible {
+    final String q = _query.trim().toLowerCase();
+    return widget.conversations.where((DmConversation c) {
+      // Web: All hides archived for Superadmin; Archived shows only archived threads.
+      if (_archivedOnly ? !c.isArchived : c.isArchived) return false;
+      if (q.isEmpty) return true;
+      final String peer = (c.peerNameFor(widget.selfId) ?? '').toLowerCase();
+      return peer.contains(q) ||
+          (c.safePreview ?? '').toLowerCase().contains(q);
+    }).toList();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
+    final List<DmConversation> visible = _visible;
+    final List<DmConversation> all = widget.conversations;
+    final VoidCallback onBack = widget.onBack;
+    final VoidCallback? onNewMessage = widget.onNewMessage;
+    final String? selfId = widget.selfId;
+    final bool showBack = widget.showBack;
 
     return QAnalyticsStep(
       flow: 'messages',
@@ -66,13 +95,16 @@ class MessagesScreen extends StatelessWidget {
         child: SafeArea(
           bottom: false,
           child: QRefreshable(
-            onRefresh: onRefresh ?? () async {},
+            onRefresh: widget.onRefresh ?? () async {},
             // A `ListView`, never a `SingleChildScrollView` — see `QRefreshable`'s doc
             // comment for why (the iOS refresh-jitter fix).
             child: ListView(
               // Always scrollable, or a short list cannot be pulled.
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: AppLayout.behindBottomBar(context, AppLayout.pagePadding),
+              padding: AppLayout.behindBottomBar(
+                context,
+                AppLayout.pagePadding,
+              ),
               // See `QRefreshable.unboundedCacheExtent` — without it a control below the
               // fold can drop out of the semantics tree (SF-03).
               scrollCacheExtent: QRefreshable.unboundedCacheExtent,
@@ -106,13 +138,53 @@ class MessagesScreen extends StatelessWidget {
                         const SizedBox(height: AppSpacing.md),
                       ],
 
-                      if (conversations.isEmpty)
+                      if (all.isNotEmpty) ...<Widget>[
+                        QSearchFilterBar(
+                          hint: QChatStrings.searchHint,
+                          onChanged: (String v) => setState(() => _query = v),
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        SegmentedButton<bool>(
+                          key: const Key('qchat-segments'),
+                          showSelectedIcon: false,
+                          segments: const <ButtonSegment<bool>>[
+                            ButtonSegment<bool>(
+                              value: false,
+                              label: Text(QChatStrings.segmentAll),
+                            ),
+                            ButtonSegment<bool>(
+                              value: true,
+                              label: Text(QChatStrings.segmentArchived),
+                            ),
+                          ],
+                          selected: <bool>{_archivedOnly},
+                          onSelectionChanged: (Set<bool> s) =>
+                              setState(() => _archivedOnly = s.first),
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                      ],
+
+                      if (all.isEmpty)
                         QGuidanceSlot(
                           title: l10n.msgEmptyTitle,
                           message: l10n.msgEmptyBody,
                         )
+                      else if (visible.isEmpty)
+                        QGuidanceSlot(
+                          key: const Key('qchat-no-match'),
+                          message: _archivedOnly && _query.trim().isEmpty
+                              ? QChatStrings.noArchived
+                              : QChatStrings.noMatch,
+                          action: QButton.secondary(
+                            label: QChatStrings.clearFilters,
+                            onPressed: () async => setState(() {
+                              _query = '';
+                              _archivedOnly = false;
+                            }),
+                          ),
+                        )
                       else
-                        for (final DmConversation conversation in conversations)
+                        for (final DmConversation conversation in visible)
                           Padding(
                             padding: const EdgeInsets.only(
                               bottom: AppSpacing.xs,
@@ -120,7 +192,7 @@ class MessagesScreen extends StatelessWidget {
                             child: _ConversationRow(
                               conversation: conversation,
                               selfId: selfId,
-                              onOpen: () => onOpen(conversation),
+                              onOpen: () => widget.onOpen(conversation),
                             ),
                           ),
                       const SizedBox(height: AppSpacing.xl),
@@ -186,8 +258,7 @@ class _ConversationRow extends StatelessWidget {
           )
         : null;
 
-    return QCard(
-      tone: unread ? QCardTone.tinted : QCardTone.surface,
+    return QSoftCard(
       onTap: onOpen,
       semanticLabel: announcement,
       child: Row(
@@ -199,12 +270,34 @@ class _ConversationRow extends StatelessWidget {
               height: AppSizing.minTouchTarget,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: theme.colorScheme.primaryContainer,
+                color: theme.colorScheme.surfaceContainerLowest,
                 borderRadius: AppRadius.mdAll,
               ),
-              child: Icon(
-                Icons.chat_bubble_outline,
-                color: theme.colorScheme.primary,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: <Widget>[
+                  Icon(
+                    Icons.chat_bubble_outline,
+                    color: theme.colorScheme.primary,
+                  ),
+                  if (unread)
+                    Positioned(
+                      key: const Key('qchat-unread-dot'),
+                      right: -2,
+                      top: -2,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.primary,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: theme.colorScheme.surfaceContainerLowest,
+                            width: 1.5,
+                          ),
+                        ),
+                        child: const SizedBox.square(dimension: 10),
+                      ),
+                    ),
+                ],
               ),
             ),
           ),

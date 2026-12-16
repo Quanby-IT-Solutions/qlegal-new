@@ -32,6 +32,11 @@ class ApiConstants {
 
   /// Native social sign-in (WIR-26). Takes a platform-minted id token, not a redirect.
   static String get signInSocial => '$versionedUrl/auth/sign-in/social';
+
+  /// Hands the server Apple's one-time authorization code so it can keep the refresh token
+  /// that account deletion must revoke (Guideline 5.1.1(v)). Authenticated; answers 204.
+  static String get appleAuthorization =>
+      '$versionedUrl/auth-apple/authorization';
   static String get getSession => '$versionedUrl/auth/get-session';
 
   // Todo endpoints (NestJS - oRPC)

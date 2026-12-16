@@ -62,7 +62,7 @@ class _SigningAttestationSheetState extends State<SigningAttestationSheet> {
       // covers the notarial session it happens inside.
       surfaceId: 'notarial_session',
       child: ColoredBox(
-        color: theme.colorScheme.surface,
+        color: theme.colorScheme.surfaceContainerLowest,
         child: SafeArea(
           child: Column(
             children: <Widget>[
@@ -121,51 +121,41 @@ class _SigningAttestationSheetState extends State<SigningAttestationSheet> {
       );
     }
 
-    return SingleChildScrollView(
-      padding: AppLayout.pagePadding,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          if (_roleLabel(l10n, attestation.role)
-              case final String label) ...<Widget>[
-            Text(label, style: theme.textTheme.labelLarge),
-            const SizedBox(height: AppSpacing.sm),
-          ],
-
-          // The statement, verbatim and in full. Not truncated behind a "read more":
-          // this is the thing the signer is confirming they have read.
-          QCard(
-            tone: QCardTone.neutral,
-            child: Text(text, style: theme.textTheme.bodyMedium),
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          _AcknowledgeControl(
-            value: _acknowledged,
-            label: l10n.enbAcknowledge,
-            onChanged: widget.isBusy
-                ? null
-                : (bool? next) => setState(() => _acknowledged = next ?? false),
-          ),
-
-          if (widget.failure != null) ...<Widget>[
-            const SizedBox(height: AppSpacing.md),
-            QStatusBadge(label: widget.failure!, tone: QStatusTone.error),
-          ],
-
-          const SizedBox(height: AppSpacing.lg),
-          QButton.primary(
-            // **The label holds still and the reason does the talking.** Swapping the
-            // label to `vidSignAcknowledging` *and* using it as the reason printed the
-            // same sentence twice, one above the other. That string was written as "why
-            // the acknowledge button is briefly unavailable" — a reason, not a label.
-            label: l10n.vidSignAcknowledgeConfirm,
-            onPressed: blocked != null ? null : widget.onConfirm,
-            disabledReason: blocked,
-            analyticsAction: 'signing_attestation_confirm',
-          ),
-        ],
+    return QFormLayout(
+      primaryAction: QButton.primary(
+        // **The label holds still and the reason does the talking.** Swapping the
+        // label to `vidSignAcknowledging` *and* using it as the reason printed the
+        // same sentence twice, one above the other. That string was written as "why
+        // the acknowledge button is briefly unavailable" — a reason, not a label.
+        label: l10n.vidSignAcknowledgeConfirm,
+        onPressed: blocked != null ? null : widget.onConfirm,
+        disabledReason: blocked,
+        analyticsAction: 'signing_attestation_confirm',
       ),
+      children: <Widget>[
+        if (_roleLabel(l10n, attestation.role) case final String label) ...<Widget>[
+          Text(label, style: theme.textTheme.labelLarge),
+          const SizedBox(height: AppSpacing.sm),
+        ],
+
+        // The statement, verbatim and in full. Not truncated behind a "read more":
+        // this is the thing the signer is confirming they have read.
+        QSoftCard(child: Text(text, style: theme.textTheme.bodyMedium)),
+        const SizedBox(height: AppSpacing.md),
+
+        _AcknowledgeControl(
+          value: _acknowledged,
+          label: l10n.enbAcknowledge,
+          onChanged: widget.isBusy
+              ? null
+              : (bool? next) => setState(() => _acknowledged = next ?? false),
+        ),
+
+        if (widget.failure != null) ...<Widget>[
+          const SizedBox(height: AppSpacing.md),
+          QStatusBadge(label: widget.failure!, tone: QStatusTone.error),
+        ],
+      ],
     );
   }
 

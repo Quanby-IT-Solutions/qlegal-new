@@ -43,7 +43,7 @@ const String mfaRequiredCode = 'mfa_required';
 /// `bearer()` plugin was registered, returns the session token in the **`set-auth-token`**
 /// response header and accepts it back as `Authorization: Bearer`. Before that, none of this
 /// could work from a phone at all — `R-01`.
-class HttpAuthClient implements AuthClient {
+class HttpAuthClient implements AuthClient, AppleTokenExchange {
   const HttpAuthClient(this._dio);
 
   final Dio _dio;
@@ -196,6 +196,42 @@ class HttpAuthClient implements AuthClient {
     // written from the shape of `refresh`, which reads a real session, rather than from the
     // shape of its two siblings, which read a freshly issued token.
     return _sessionForCredential(_credentialFrom(response));
+  }
+
+  @override
+  Future<Session> exchangeAppleIdToken(
+    String idToken, {
+    required String nonce,
+  }) async {
+    final Response<Object?> response = await _dio.post<Object?>(
+      ApiConstants.signInSocial,
+      data: <String, Object?>{
+        'provider': 'apple',
+        // Nested, as for Google: a bare string starts the browser redirect flow. The raw
+        // nonce rides with the token; Better Auth hashes it and compares it with the claim.
+        'idToken': <String, String>{'token': idToken, 'nonce': nonce},
+      },
+    );
+    // Answers `{redirect, token, user}` with a `set-auth-token` header, exactly like the
+    // Google exchange (`WN-168`), so it is read the same way.
+    return _sessionForCredential(_credentialFrom(response));
+  }
+
+  @override
+  Future<void> sendAppleAuthorizationCode(
+    Session session,
+    String authorizationCode,
+  ) async {
+    await _dio.post<Object?>(
+      ApiConstants.appleAuthorization,
+      data: <String, Object?>{'authorizationCode': authorizationCode},
+      options: Options(
+        headers: _IssuedCredential(
+          token: session.accessToken,
+          cookie: session.sessionCookie,
+        ).headers,
+      ),
+    );
   }
 
   /// Builds a [Session] from a response, or throws a typed failure.

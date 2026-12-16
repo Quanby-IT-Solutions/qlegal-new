@@ -17,8 +17,11 @@ void main() {
       expect(theme.colorScheme.onPrimary, AppPalette.white);
       expect(theme.colorScheme.primaryContainer, AppPalette.lightBlue);
       expect(theme.colorScheme.onPrimaryContainer, AppPalette.navy);
+      // ENP spec §1.1: the canvas is white; grey is for the cards on it.
       expect(theme.colorScheme.surface, const Color(0xFFFAFBFC));
-      expect(theme.scaffoldBackgroundColor, const Color(0xFFFAFBFC));
+      expect(theme.scaffoldBackgroundColor, AppPalette.white);
+      expect(theme.colorScheme.surfaceContainer, AppSurfaces.softCard);
+      expect(theme.colorScheme.outlineVariant, AppSurfaces.hairline);
       expect(theme.colorScheme.surfaceContainerLowest, AppPalette.white);
       expect(theme.colorScheme.onSurface, AppPalette.darkGray);
       expect(
@@ -66,7 +69,7 @@ void main() {
             theme.cardTheme.shape! as RoundedRectangleBorder;
         final RoundedRectangleBorder dialogShape =
             theme.dialogTheme.shape! as RoundedRectangleBorder;
-        expect(theme.cardTheme.color, AppPalette.white);
+        expect(theme.cardTheme.color, AppSurfaces.softCard);
         expect(theme.cardTheme.elevation, AppElevation.card);
         expect(cardShape.borderRadius, AppRadius.cardAll);
         expect(theme.dialogTheme.backgroundColor, AppPalette.white);
@@ -88,11 +91,12 @@ void main() {
       );
       expect(
         (input.errorBorder! as OutlineInputBorder).borderSide,
-        const BorderSide(color: AppSemanticColors.error, width: 2),
+        const BorderSide(color: AppSurfaces.formError, width: 2),
       );
       expect(
         (input.border! as OutlineInputBorder).borderRadius,
-        AppRadius.controlAll,
+        // FORM RULE (ENP spec §1.2): radius 12.
+        AppRadius.fieldAll,
       );
     });
 

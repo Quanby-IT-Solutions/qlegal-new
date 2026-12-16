@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:mobile/core/auth/apple_sign_in.dart';
+import 'package:mobile/core/auth/auth_provider.dart';
 import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
@@ -41,6 +43,7 @@ class YourNameRoute extends ConsumerStatefulWidget {
 class _YourNameRouteState extends ConsumerState<YourNameRoute> {
   Map<String, String>? _draft;
   bool _googleBusy = false;
+  bool _appleBusy = false;
 
   /// Takes the Google shortcut past screens 4, 5 and 6.
   ///
@@ -71,6 +74,27 @@ class _YourNameRouteState extends ConsumerState<YourNameRoute> {
       case ShortcutFailed():
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(context.l10n.signInWithGoogleUnavailable)),
+        );
+    }
+  }
+
+  /// Takes the Sign in with Apple shortcut; what follows is identical to Google's.
+  Future<void> _useApple() async {
+    setState(() => _appleBusy = true);
+    final AppleSignInOutcome outcome = await ref
+        .read(appleSignInProvider)
+        .run();
+    if (!mounted) return;
+    setState(() => _appleBusy = false);
+
+    switch (outcome) {
+      case AppleSignedIn():
+        await _goAfterShortcut();
+      case AppleSignInCancelled():
+        break;
+      case AppleSignInFailed():
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.signInWithAppleUnavailable)),
         );
     }
   }
@@ -146,6 +170,8 @@ class _YourNameRouteState extends ConsumerState<YourNameRoute> {
       },
       onUseGoogle: AppConfig.isGoogleSignInConfigured ? _useGoogle : null,
       isGoogleBusy: _googleBusy,
+      onUseApple: AppConfig.isAppleSignInOffered ? _useApple : null,
+      isAppleBusy: _appleBusy,
       onContinue: (String first, String middle, String last, String suffix) =>
           context.push(AppRoutes.yourEmail),
       onSignIn: () => context.go(AppRoutes.login),

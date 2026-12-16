@@ -16,7 +16,13 @@ class ServiceFanOverlay extends StatelessWidget {
     required this.onDismiss,
     required this.onNotarize,
     required this.onConsultation,
+    this.onUploadForClient,
   });
+
+  /// ENP fan (ENP spec §2): when set, the fan shows "Upload for client" and "Upload for
+  /// yourself" instead of the client's three service rows. [onNotarize] is then the
+  /// existing upload-for-yourself flow.
+  final VoidCallback? onUploadForClient;
 
   final Animation<double> progress;
   final VoidCallback onDismiss;
@@ -43,37 +49,61 @@ class ServiceFanOverlay extends StatelessWidget {
           size.height - cardHeight + 8,
         );
         const double step = cardHeight + gap;
-        final double top = (size.height - (3 * cardHeight + 2 * gap)) / 2;
-        final List<_FanCard> cards = <_FanCard>[
-          _FanCard(
-            keyName: 'service-fan-notarize',
-            label: l10n.serviceFanNotarize,
-            icon: Icons.approval_outlined,
-            target: Offset(sideMargin, top),
-            origin: origin,
-            delay: 0.0,
-            onTap: onNotarize,
-          ),
-          _FanCard(
-            keyName: 'service-fan-consultation',
-            label: l10n.reqPurposeConsultation,
-            icon: Icons.balance_outlined,
-            target: Offset(sideMargin, top + step),
-            origin: origin,
-            delay: 0.08,
-            onTap: onConsultation,
-          ),
-          _FanCard(
-            keyName: 'service-fan-notarial-request',
-            label: l10n.serviceFanNotarialRequest,
-            icon: Icons.task_outlined,
-            target: Offset(sideMargin, top + 2 * step),
-            origin: origin,
-            delay: 0.16,
-            disabled: true,
-            caption: l10n.serviceFanComingSoon,
-          ),
-        ];
+        final bool enp = onUploadForClient != null;
+        final double top =
+            (size.height - ((enp ? 2 : 3) * cardHeight + (enp ? 1 : 2) * gap)) /
+            2;
+        final List<_FanCard> cards = enp
+            ? <_FanCard>[
+                _FanCard(
+                  keyName: 'service-fan-upload-client',
+                  label: l10n.enpFanUploadForClient,
+                  icon: Icons.person_add_alt_1_outlined,
+                  target: Offset(sideMargin, top),
+                  origin: origin,
+                  delay: 0.0,
+                  onTap: onUploadForClient,
+                ),
+                _FanCard(
+                  keyName: 'service-fan-notarize',
+                  label: l10n.enpFanUploadForYourself,
+                  icon: Icons.upload_file_outlined,
+                  target: Offset(sideMargin, top + step),
+                  origin: origin,
+                  delay: 0.08,
+                  onTap: onNotarize,
+                ),
+              ]
+            : <_FanCard>[
+                _FanCard(
+                  keyName: 'service-fan-notarize',
+                  label: l10n.serviceFanNotarize,
+                  icon: Icons.approval_outlined,
+                  target: Offset(sideMargin, top),
+                  origin: origin,
+                  delay: 0.0,
+                  onTap: onNotarize,
+                ),
+                _FanCard(
+                  keyName: 'service-fan-consultation',
+                  label: l10n.reqPurposeConsultation,
+                  icon: Icons.balance_outlined,
+                  target: Offset(sideMargin, top + step),
+                  origin: origin,
+                  delay: 0.08,
+                  onTap: onConsultation,
+                ),
+                _FanCard(
+                  keyName: 'service-fan-notarial-request',
+                  label: l10n.serviceFanNotarialRequest,
+                  icon: Icons.task_outlined,
+                  target: Offset(sideMargin, top + 2 * step),
+                  origin: origin,
+                  delay: 0.16,
+                  disabled: true,
+                  caption: l10n.serviceFanComingSoon,
+                ),
+              ];
         return AnimatedBuilder(
           animation: progress,
           builder: (BuildContext context, Widget? _) {

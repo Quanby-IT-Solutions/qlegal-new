@@ -180,21 +180,27 @@ void main() {
   ) async {
     final calls = <RequestOptions>[];
     await mount(tester, backend(calls));
+    // Filters live in one sheet behind the search bar's filter button (p1 spec 4.2).
     expect(find.byType(ChoiceChip), findsNothing);
-    await tester.tap(find.text('Filter: All'));
+    await tester.tap(find.byKey(const Key('q-filter-button')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Approved').last);
+    await tester.tap(find.byKey(const Key('q-filter-apply')));
     await tester.pumpAndSettle();
     expect(find.text('No document reviews found'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('q-filter-button')));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Yesterday').last);
     await tester.tap(find.text('Yesterday').last);
+    await tester.tap(find.byKey(const Key('q-filter-apply')));
     await tester.pumpAndSettle();
     expect(find.text('Yesterday'), findsOneWidget);
     await tester.tap(find.text('Sessions'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Filter: All'));
+    await tester.tap(find.byKey(const Key('q-filter-button')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Confirmed').last);
+    await tester.tap(find.byKey(const Key('q-filter-apply')));
     await tester.pumpAndSettle();
     expect(calls.last.queryParameters['status'], 'confirmed');
     expect(tester.takeException(), isNull);
@@ -344,86 +350,99 @@ void main() {
     },
   );
 
-  testWidgets(
-    'session confirmation and cancellation reach the API and refresh',
-    (tester) async {
-      final calls = <RequestOptions>[];
-      var status = 'pending';
-      final dio = Dio();
-      dio.interceptors.add(
-        InterceptorsWrapper(
-          onRequest: (o, h) {
-            calls.add(o);
-            Object body = <Object>[];
-            if (o.path.endsWith('/status')) {
-              status = 'confirmed';
-              body = {'id': 'session-1', 'status': status};
-            } else if (o.path.endsWith('/cancel')) {
-              status = 'cancelled';
-              body = {'id': 'session-1', 'status': status};
-            } else if (o.path.endsWith('/appointments')) {
-              body = {
-                'items': [
-                  {
-                    'id': 'session-1',
-                    'title': 'Consultation session',
-                    'status': status,
-                    'appointmentPurpose': 'consultation',
-                    'sessionMode': 'remote',
-                    'clientName': 'Client',
-                    'scheduledAt': '2026-10-02T02:00:00Z',
-                    'durationMinutes': 30,
-                    'documentsCount': 0,
-                  },
-                ],
-                'meta': {'totalPages': 1},
-                'statusCounts': {'all': 1},
-              };
-            }
-            h.resolve(Response(requestOptions: o, data: body, statusCode: 200));
-          },
-        ),
-      );
-      await mount(
-        tester,
-        dio,
-        profile: UserProfile.fromJson({
-          'id': 'enp-1',
-          'name': 'ENP',
-          'role': 'enp',
-          'identityStatus': 'verified',
-          'appointmentsModuleEnabled': true,
-        })!,
-      );
-      expect(find.byTooltip('Notifications'), findsNothing);
-      await tester.tap(find.text('Sessions'));
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Confirm'), 120);
-      await tester.tap(find.text('Confirm'));
-      await tester.pumpAndSettle();
-      expect(calls.where((o) => o.method == 'PUT'), isEmpty);
-      await tester.tap(find.widgetWithText(FilledButton, 'Confirm').last);
-      await tester.pumpAndSettle();
-      expect(calls.singleWhere((o) => o.path.endsWith('/status')).data, {
-        'status': 'confirmed',
-      });
-      expect(find.text('Confirmed'), findsOneWidget);
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byType(DropdownButtonFormField<String>));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Schedule conflict').last);
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Cancel appointment'));
-      await tester.pumpAndSettle();
-      expect(calls.singleWhere((o) => o.path.endsWith('/cancel')).data, {
-        'reason': 'Schedule conflict',
-        'reasonCode': 'schedule_conflict',
-      });
-      expect(find.text('Cancelled'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    },
-  );
+  testWidgets('session confirmation and cancellation reach the API and refresh', (
+    tester,
+  ) async {
+    final calls = <RequestOptions>[];
+    var status = 'pending';
+    final dio = Dio();
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (o, h) {
+          calls.add(o);
+          Object body = <Object>[];
+          if (o.path.endsWith('/status')) {
+            status = 'confirmed';
+            body = {'id': 'session-1', 'status': status};
+          } else if (o.path.endsWith('/cancel')) {
+            status = 'cancelled';
+            body = {'id': 'session-1', 'status': status};
+          } else if (o.path.endsWith('/appointments')) {
+            body = {
+              'items': [
+                {
+                  'id': 'session-1',
+                  'title': 'Consultation session',
+                  'status': status,
+                  'appointmentPurpose': 'consultation',
+                  'sessionMode': 'remote',
+                  'clientName': 'Client',
+                  'scheduledAt': '2026-10-02T02:00:00Z',
+                  'durationMinutes': 30,
+                  'documentsCount': 0,
+                },
+              ],
+              'meta': {'totalPages': 1},
+              'statusCounts': {'all': 1},
+            };
+          }
+          h.resolve(Response(requestOptions: o, data: body, statusCode: 200));
+        },
+      ),
+    );
+    await mount(
+      tester,
+      dio,
+      profile: UserProfile.fromJson({
+        'id': 'enp-1',
+        'name': 'ENP',
+        'role': 'enp',
+        'identityStatus': 'verified',
+        'appointmentsModuleEnabled': true,
+      })!,
+    );
+    expect(find.byTooltip('Notifications'), findsNothing);
+    await tester.tap(find.text('Sessions'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Confirm'),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
+    // The rows are taller now the compact ENP density is gone: bring it on screen.
+    await tester.ensureVisible(find.text('Confirm'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirm'));
+    await tester.pumpAndSettle();
+    expect(calls.where((o) => o.method == 'PUT'), isEmpty);
+    await tester.tap(find.widgetWithText(FilledButton, 'Confirm').last);
+    await tester.pumpAndSettle();
+    expect(calls.singleWhere((o) => o.path.endsWith('/status')).data, {
+      'status': 'confirmed',
+    });
+    expect(find.text('Confirmed'), findsOneWidget);
+    // The confirmation snack bar sits over the lower rows; let it go before tapping.
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    // Cancel now sits in the row's ⋯ menu.
+    await tester.ensureVisible(find.byKey(const Key('enp-row-more-session-1')));
+    await tester.tap(find.byKey(const Key('enp-row-more-session-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Schedule conflict').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Cancel appointment'));
+    await tester.pumpAndSettle();
+    expect(calls.singleWhere((o) => o.path.endsWith('/cancel')).data, {
+      'reason': 'Schedule conflict',
+      'reasonCode': 'schedule_conflict',
+    });
+    expect(find.text('Cancelled'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'new client uploads appear on server events and polling without manual refresh',
@@ -488,11 +507,25 @@ void main() {
       await tester.pump(const Duration(seconds: 20));
       await tester.pumpAndSettle();
       expect(reads, greaterThan(beforePoll));
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      // The search field's EditableText listens to the lifecycle and asserts legal
+      // transitions, so go through inactive / hidden as the OS does.
+      for (final state in const [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
       final beforePause = reads;
       await tester.pump(const Duration(seconds: 40));
       expect(reads, beforePause);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      for (final state in const [
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
       await tester.pumpAndSettle();
       expect(reads, greaterThan(beforePause));
       await tester.pumpWidget(const SizedBox.shrink());

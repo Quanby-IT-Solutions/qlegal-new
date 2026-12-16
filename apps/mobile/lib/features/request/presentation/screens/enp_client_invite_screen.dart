@@ -127,7 +127,7 @@ class EnpClientInviteScreen extends StatelessWidget {
       // Dashed, because the thing this screen is about is not there.
       Semantics(
         liveRegion: true,
-        label: '@@{l10n.enpInviteDeadBody} @@{l10n.enpInviteAskNotary}',
+        label: '${l10n.enpInviteDeadBody} ${l10n.enpInviteAskNotary}',
         excludeSemantics: true,
         child: KeyedSubtree(
           key: const Key('enp-invite-state'),

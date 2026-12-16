@@ -56,6 +56,7 @@ class DmConversation {
     this.participantNames = const <String>[],
     this.participantIds = const <String>[],
     this.participantVerified = const <bool>[],
+    this.superAdminArchivedAt,
   });
 
   final String id;
@@ -70,7 +71,13 @@ class DmConversation {
   /// Parallel to [participantIds]: whether each has a verified identity (QC-7).
   final List<bool> participantVerified;
 
+  /// When a Superadmin archived the thread (web `superAdminArchivedAt`). Null otherwise.
+  final DateTime? superAdminArchivedAt;
+
   bool get hasUnread => unreadCount > 0;
+
+  /// Whether this conversation is in the Archived segment (spec §4.10 / web filter).
+  bool get isArchived => superAdminArchivedAt != null;
 
   /// The other party's name (`WN-259`).
   ///
@@ -167,6 +174,9 @@ class DmConversation {
                 const <Object?>[])
           v == true,
       ],
+      superAdminArchivedAt: DateTime.tryParse(
+        json['superAdminArchivedAt'] as String? ?? '',
+      ),
     );
   }
 }

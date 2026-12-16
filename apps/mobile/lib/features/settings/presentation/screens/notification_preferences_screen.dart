@@ -8,6 +8,7 @@ import 'package:mobile/features/notifications/domain/notification_category.dart'
 import 'package:mobile/features/notifications/presentation/widgets/notification_pre_prompt.dart';
 import 'package:mobile/features/notifications/presentation/widgets/notifications_blocked_notice.dart';
 import 'package:mobile/features/settings/presentation/widgets/compact_settings_switch.dart';
+import 'package:mobile/features/settings/presentation/widgets/settings_group.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 import 'package:mobile/core/a11y/semantics_defaults.dart';
@@ -56,7 +57,7 @@ class NotificationPreferencesScreen extends StatelessWidget {
     final AppL10n l10n = context.l10n;
     final QuietHours? quiet = preferences.quietHours;
     final bool stacked = MediaQuery.textScalerOf(context).scale(1) > 1.3;
-    final Widget categoryGroup = QCard(
+    final Widget categoryGroup = GuardedSoftCard(
       key: const Key('notification-category-group'),
       padding: EdgeInsets.zero,
       child: Column(
@@ -155,7 +156,7 @@ class NotificationPreferencesScreen extends StatelessWidget {
                   // No "Quiet hours" divider here (`NPH-UI-4`): the switch just below
                   // carries the same words, so the screen said it twice in a row.
                   const SizedBox(height: AppSpacing.md),
-                  QCard(
+                  GuardedSoftCard(
                     key: const Key('notification-quiet-hours-group'),
                     // Stacked (large text), the switch has no inset of its own and the
                     // title ran flush to the card's edge (MQA-9, 10/29); the categories
@@ -198,7 +199,7 @@ class NotificationPreferencesScreen extends StatelessWidget {
                     // No "Continue" cue above the override (`NPH-UI-4`): it read like a
                     // button and did nothing when tapped.
                     const SizedBox(height: AppSpacing.md),
-                    QCard(
+                    GuardedSoftCard(
                       key: const Key('notification-quiet-hours-override-group'),
                       padding: stacked ? _stackedInset : EdgeInsets.zero,
                       child: Material(
@@ -289,7 +290,7 @@ class _QuietHoursTimesState extends State<_QuietHoursTimes> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        QCard(
+        GuardedSoftCard(
           padding: EdgeInsets.zero,
           child: Material(
             type: MaterialType.transparency,

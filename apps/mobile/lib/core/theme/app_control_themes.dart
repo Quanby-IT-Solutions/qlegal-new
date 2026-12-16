@@ -88,48 +88,50 @@ InputDecorationTheme _inputDecorationTheme(
 ) => InputDecorationTheme(
   filled: true,
   fillColor: scheme.surfaceContainerLowest,
+  // FORM RULE (ENP spec §1.2): outlined, radius 12. 16 dp of vertical padding around a
+  // text line already makes a field taller than the 48 dp floor.
   contentPadding: const EdgeInsets.symmetric(
     horizontal: AppSpacing.md,
     vertical: AppSpacing.md,
   ),
   border: OutlineInputBorder(
-    borderRadius: AppRadius.controlAll,
+    borderRadius: AppRadius.fieldAll,
     borderSide: BorderSide(color: semantic.borderStrong),
   ),
   enabledBorder: OutlineInputBorder(
-    borderRadius: AppRadius.controlAll,
+    borderRadius: AppRadius.fieldAll,
     borderSide: BorderSide(color: scheme.outline),
   ),
   focusedBorder: OutlineInputBorder(
-    borderRadius: AppRadius.controlAll,
+    borderRadius: AppRadius.fieldAll,
     borderSide: BorderSide(
       color: semantic.focusRing,
       width: AppSizing.borderWidthSelected,
     ),
   ),
   errorBorder: OutlineInputBorder(
-    borderRadius: AppRadius.controlAll,
+    borderRadius: AppRadius.fieldAll,
     borderSide: BorderSide(
-      color: scheme.error,
+      color: AppSurfaces.formError,
       width: AppSizing.borderWidthSelected,
     ),
   ),
   focusedErrorBorder: OutlineInputBorder(
-    borderRadius: AppRadius.controlAll,
+    borderRadius: AppRadius.fieldAll,
     borderSide: BorderSide(
-      color: scheme.error,
+      color: AppSurfaces.formError,
       width: AppSizing.borderWidthSelected,
     ),
   ),
   disabledBorder: OutlineInputBorder(
-    borderRadius: AppRadius.controlAll,
+    borderRadius: AppRadius.fieldAll,
     borderSide: BorderSide(color: semantic.disabledForeground),
   ),
   labelStyle: text.labelMedium?.copyWith(color: inkMuted),
   floatingLabelStyle: text.labelMedium?.copyWith(color: scheme.primary),
   hintStyle: text.bodyMedium?.copyWith(color: inkMuted),
   helperStyle: text.bodySmall?.copyWith(color: inkMuted),
-  errorStyle: text.bodySmall?.copyWith(color: scheme.error),
+  errorStyle: text.bodySmall?.copyWith(color: AppSurfaces.formError),
   errorMaxLines: 4,
   helperMaxLines: 4,
   hintMaxLines: 4,

@@ -292,12 +292,14 @@ void main() {
 
     test('every destination has exactly one route that selects it', () {
       for (final NavDestination destination in NavDestination.values) {
-        // `enp_appointments` borrows Home so the shell draws the bar for the notary's
-        // second tab (c6c00498f); it is not a client tab's landing route.
+        // `enp_appointments` and `enp_available` borrow Home so the shell draws the bar
+        // for the notary's second and third tabs; neither is a client tab's landing route.
         final List<AppRoute> owning = RouteRegistry.routes
             .where(
               (AppRoute r) =>
-                  r.destination == destination && r.name != 'enp_appointments',
+                  r.destination == destination &&
+                  r.name != 'enp_appointments' &&
+                  r.name != 'enp_available',
             )
             .toList();
         expect(owning, hasLength(1), reason: destination.name);

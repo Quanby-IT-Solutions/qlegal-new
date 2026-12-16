@@ -356,6 +356,95 @@ class RouteRegistry {
       helpTopic: 'documents',
       destination: NavDestination.home,
     ),
+    // The notary's Documents tab (available documents). Borrows Home's destination, as
+    // `enp_appointments` does, so the shell draws the bar; the shell marks the ENP tab by
+    // location.
+    AppRoute(
+      name: 'enp_available',
+      path: AppRoutes.enpAvailable,
+      gate: RouteGate.session,
+      helpTopic: 'documents',
+      destination: NavDestination.home,
+    ),
+    // ENP native pages, pushed from More or the + fan. Full screen with their own back
+    // control, like Settings: the registry cannot say "inside a tab but not its root".
+    AppRoute(
+      name: 'enp_upload_for_client',
+      path: AppRoutes.enpUploadForClient,
+      gate: RouteGate.session,
+      helpTopic: 'documents',
+      isFullScreen: true,
+    ),
+    AppRoute(
+      name: 'enp_notarial_book',
+      path: AppRoutes.enpNotarialBook,
+      gate: RouteGate.session,
+      helpTopic: 'documents',
+      isFullScreen: true,
+    ),
+    AppRoute(
+      name: 'enp_record_requests',
+      path: AppRoutes.enpRecordRequests,
+      gate: RouteGate.session,
+      helpTopic: 'documents',
+      isFullScreen: true,
+    ),
+    AppRoute(
+      name: 'enp_record_request_detail',
+      path: AppRoutes.enpRecordRequestDetail,
+      gate: RouteGate.session,
+      helpTopic: 'documents',
+      isFullScreen: true,
+    ),
+    AppRoute(
+      name: 'enp_notarized',
+      path: AppRoutes.enpNotarized,
+      gate: RouteGate.session,
+      helpTopic: 'delivery',
+      isFullScreen: true,
+    ),
+    AppRoute(
+      name: 'enp_templates',
+      path: AppRoutes.enpTemplates,
+      gate: RouteGate.session,
+      helpTopic: 'documents',
+      isFullScreen: true,
+    ),
+    AppRoute(
+      name: 'enp_recordings',
+      path: AppRoutes.enpRecordings,
+      gate: RouteGate.session,
+      helpTopic: 'video_session',
+      isFullScreen: true,
+    ),
+    AppRoute(
+      name: 'enp_billing_accounts',
+      path: AppRoutes.enpBillingAccounts,
+      gate: RouteGate.session,
+      helpTopic: 'payment',
+      isFullScreen: true,
+    ),
+    AppRoute(
+      name: 'enp_billing_account_detail',
+      path: AppRoutes.enpBillingAccountDetail,
+      gate: RouteGate.session,
+      helpTopic: 'payment',
+      isFullScreen: true,
+    ),
+    AppRoute(
+      name: 'enp_qredits',
+      path: AppRoutes.enpQredits,
+      gate: RouteGate.session,
+      helpTopic: 'payment',
+      isFullScreen: true,
+    ),
+    AppRoute(
+      name: 'enp_invite_qr',
+      path: AppRoutes.enpInviteQr,
+      gate: RouteGate.session,
+      helpTopic: 'invitations',
+      isFullScreen: true,
+    ),
     AppRoute(
       name: 'home',
       path: AppRoutes.home,

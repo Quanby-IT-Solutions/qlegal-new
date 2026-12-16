@@ -189,6 +189,22 @@ class AppConfig {
     return true;
   }
 
+  /// Whether Sign in with Apple is offered (App Store Guideline 4.8).
+  ///
+  /// Apple requires it wherever another third-party sign-in is offered, and only on iOS
+  /// does the platform provide it natively — so it follows the Google control on iOS and
+  /// is never drawn elsewhere.
+  static bool get isAppleSignInOffered => isAppleSignInOfferedFor(
+    isIos: Platform.isIOS,
+    googleSignInOffered: isGoogleSignInConfigured,
+  );
+
+  /// The decision above, with its inputs passed in so a test can vary them.
+  static bool isAppleSignInOfferedFor({
+    required bool isIos,
+    required bool googleSignInOffered,
+  }) => isIos && googleSignInOffered;
+
   static bool get isProduction => environment == 'production';
   static bool get isDevelopment => environment == 'development';
 

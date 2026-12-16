@@ -58,3 +58,5 @@ Required in the **backend** `.env`:
 | `BETTER_AUTH_TRUSTED_ORIGINS` | Comma-separated trusted origins |
 | `GOOGLE_CLIENT_ID`            | Google OAuth client ID          |
 | `GOOGLE_CLIENT_SECRET`        | Google OAuth client secret      |
+| `APPLE_CLIENT_ID`             | `com.quanbyit.qlegal` (optional; Sign in with Apple is off unless both Apple vars are set) |
+| `APPLE_CLIENT_SECRET`         | ES256 JWT signed with the Sign in with Apple key: `iss` = `CJFB43H22U`, `sub` = `com.quanbyit.qlegal`, `aud` = `https://appleid.apple.com`, max 6 months, rotate before expiry. Never commit the key or the JWT. (optional) |

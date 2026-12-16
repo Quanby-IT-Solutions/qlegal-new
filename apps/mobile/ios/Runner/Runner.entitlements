@@ -9,6 +9,12 @@
 	  which must list "<TEAM_ID>.com.quanbyit.qlegal" for that path. The capability must
 	  also be enabled on the App ID in the Apple Developer account.
 	-->
+	<!-- App Store Guideline 4.8: Sign in with Apple, offered beside Google sign-in. The
+	     capability must also be enabled on the App ID in the Apple Developer account. -->
+	<key>com.apple.developer.applesignin</key>
+	<array>
+		<string>Default</string>
+	</array>
 	<key>com.apple.developer.associated-domains</key>
 	<array>
 		<string>applinks:$(APP_LINK_HOST)</string>

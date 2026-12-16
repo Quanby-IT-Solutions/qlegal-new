@@ -138,40 +138,44 @@ void main() {
     },
   );
 
-  testWidgets('UIE7-T02 Appointments uses the same header and opens settings', (
-    WidgetTester tester,
-  ) async {
-    final Dio dio = Dio()
-      ..interceptors.add(
-        InterceptorsWrapper(
-          onRequest: (RequestOptions o, RequestInterceptorHandler h) {
-            h.resolve(
-              Response<Object?>(
-                requestOptions: o,
-                statusCode: 200,
-                data: o.path.endsWith('/in-person-sessions')
-                    ? <Object?>[]
-                    : o.path.endsWith('/document-review-requests')
-                    ? <Object?>[]
-                    : <String, Object?>{
-                        'items': <Object?>[],
-                        'meta': <String, Object?>{'totalPages': 1},
-                        'statusCounts': <String, Object?>{'all': 0},
-                      },
-              ),
-            );
-          },
+  testWidgets(
+    'UIE7-T02 Appointments carries its own title row with calendar and overflow',
+    (WidgetTester tester) async {
+      final Dio dio = Dio()
+        ..interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (RequestOptions o, RequestInterceptorHandler h) {
+              h.resolve(
+                Response<Object?>(
+                  requestOptions: o,
+                  statusCode: 200,
+                  data: o.path.endsWith('/in-person-sessions')
+                      ? <Object?>[]
+                      : o.path.endsWith('/document-review-requests')
+                      ? <Object?>[]
+                      : <String, Object?>{
+                          'items': <Object?>[],
+                          'meta': <String, Object?>{'totalPages': 1},
+                          'statusCounts': <String, Object?>{'all': 0},
+                        },
+                ),
+              );
+            },
+          ),
+        );
+      await mount(tester, const EnpAppointmentsScreen(profile: enp), <Override>[
+        enpAppointmentEventsProvider.overrideWith(
+          (Ref ref) => const Stream<int>.empty(),
         ),
-      );
-    await mount(tester, const EnpAppointmentsScreen(profile: enp), <Override>[
-      enpAppointmentEventsProvider.overrideWith(
-        (Ref ref) => const Stream<int>.empty(),
-      ),
-      enpAppointmentsClientProvider.overrideWithValue(
-        EnpAppointmentsClient(dio),
-      ),
-    ]);
-    expectAvatarIsOwnNode(tester);
-    await expectClientHeader(tester);
-  });
+        enpAppointmentsClientProvider.overrideWithValue(
+          EnpAppointmentsClient(dio),
+        ),
+      ]);
+      // p1 spec 4.2: Appointments carries its own title row (calendar toggle and overflow
+      // menu) in place of the shared client header; QChat / profile live on Home and More.
+      expect(find.text('Appointments'), findsWidgets);
+      expect(find.byKey(const Key('enp-appts-view-toggle')), findsOneWidget);
+      expect(find.byKey(const Key('enp-appts-overflow')), findsOneWidget);
+    },
+  );
 }

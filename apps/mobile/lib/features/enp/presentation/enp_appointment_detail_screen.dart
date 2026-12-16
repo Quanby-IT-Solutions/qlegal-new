@@ -16,6 +16,14 @@ import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/core/theme/app_typography.dart';
+import 'package:mobile/features/enp/presentation/daily/all_documents_signed.dart';
+import 'package:mobile/features/enp/presentation/daily/daily_strings.dart';
+import 'package:mobile/features/enp/presentation/daily/enp_reschedule.dart';
+import 'package:mobile/features/help/presentation/screens/help_route.dart'
+    show qChatProvider;
+import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart'
+    show ienSigningClientProvider;
+import 'package:mobile/shared/widgets/q_sticky_footer.dart';
 
 /// Native counterpart of the web upload and appointment detail pages.
 /// Fetches the detail contract instead of treating a list snapshot as current data.
@@ -47,6 +55,10 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
 
   /// The open record is a CTC request, or the appointment a CTC quote created.
   bool _ctc = false;
+
+  /// Web `allDocumentsSigned`: every attachment's signers are complete. Hides
+  /// Reschedule when true (same as `canEnpRescheduleRenAppointment`).
+  bool _allDocumentsSigned = false;
   bool _fetching = false, _busy = false, _foreground = true;
   Timer? _timer;
   EnpAppointmentsClient get api => ref.read(enpAppointmentsClientProvider);
@@ -100,6 +112,23 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
       final ctc = widget.review
           ? row.isCtc
           : mayBeCtc(row) && ctcLinkedIds(await api.reviews()).contains(row.id);
+      // Live "all signed" gate for Reschedule (attachments + per-doc signers),
+      // matching web — not the sealed `notarizationComplete` flag alone.
+      var allSigned = false;
+      if (meeting != null &&
+          !ctc &&
+          ['remote', 'hybrid'].contains(meeting.text('sessionMode')) &&
+          ['confirmed', 'in_session'].contains(meeting.status)) {
+        try {
+          allSigned = await appointmentAllDocumentsSigned(
+            appointments: api,
+            signing: ref.read(ienSigningClientProvider),
+            appointmentId: meeting.id,
+          );
+        } on Object {
+          allSigned = false;
+        }
+      }
       if (mounted) {
         setState(() {
           _ctc = ctc;
@@ -107,6 +136,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
           _meeting = meeting;
           _ienReview = ienReview;
           _children = {for (final child in children) child.id: child};
+          _allDocumentsSigned = allSigned;
           _error = null;
         });
       }
@@ -195,9 +225,8 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
       vertical: AppSpacing.xxs,
     ),
     decoration: BoxDecoration(
-      color: EnpTheme.primary.withValues(alpha: .09),
+      color: Theme.of(context).colorScheme.primaryContainer,
       borderRadius: BorderRadius.circular(AppRadius.dialog),
-      border: Border.all(color: EnpTheme.border),
     ),
     child: Text(
       text,
@@ -237,9 +266,8 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
         margin: const EdgeInsets.only(bottom: AppSpacing.md),
         padding: const EdgeInsets.all(AppSpacing.lg),
         decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surface,
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          border: Border.all(color: EnpTheme.border),
+          color: Theme.of(context).colorScheme.surfaceContainer,
+          borderRadius: AppRadius.cardAll,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -460,6 +488,184 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
     return context.l10n.enpDetailNoFurtherActionIs;
   }
 
+  /// Whether the notary can reschedule [m]: the web's `canEnpRescheduleRenAppointment`
+  /// (video meeting, confirmed or live) for the notary who owns it. Hidden when every
+  /// attachment is signed (`allDocumentsSigned` from listMeetingDocumentSigners).
+  bool _canReschedule(EnpRecord m) =>
+      !_ctc &&
+      m.ownedBy(widget.profile.id) &&
+      allowedFor(m) &&
+      ['remote', 'hybrid'].contains(m.text('sessionMode')) &&
+      ['confirmed', 'in_session'].contains(m.status) &&
+      !_allDocumentsSigned;
+
+  Future<void> _messageClient(EnpRecord r) => _act(() async {
+    final conversation = await ref.read(qChatProvider).open(r.text('clientId'));
+    if (mounted) {
+      await context.push(
+        '${AppRoutes.messages}?conversation=${Uri.encodeComponent(conversation.id)}',
+      );
+    }
+  });
+
+  /// The one status-driven primary action of the sticky footer (spec §4.2).
+  Widget? _primary(EnpRecord r) {
+    if (_ctc) return null;
+    final m = _meeting;
+    final owns = m?.ownedBy(widget.profile.id) ?? false;
+    final remote =
+        m != null && ['remote', 'hybrid'].contains(m.text('sessionMode'));
+    final children = m?.data['childAppointmentIds'] as List? ?? [];
+    final slots =
+        m
+            ?.objects('sessionSignerSlots')
+            .where((s) => s['role'] != 'enp')
+            .toList() ??
+        [];
+    final split =
+        children.isNotEmpty &&
+        slots
+                .map(
+                  (s) =>
+                      (DateTime.tryParse(
+                            '${s['scheduledAt']}',
+                          )?.millisecondsSinceEpoch ??
+                          0) ~/
+                      60000,
+                )
+                .toSet()
+                .length >
+            1;
+    if (widget.review && r.status == 'open') {
+      return FilledButton(
+        onPressed: !_busy && allowedFor(r) && r.canClaim
+            ? () => _act(() => widget.onClaim(r))
+            : null,
+        child: Text(context.l10n.enpDetailApprove),
+      );
+    }
+    if (widget.review &&
+        r.status == 'pending' &&
+        r.ownedBy(widget.profile.id)) {
+      return FilledButton(
+        onPressed: !_busy && allowedFor(r)
+            ? () => _act(() => widget.onQuote(r))
+            : null,
+        child: Text(context.l10n.enpDetailSendQuote),
+      );
+    }
+    if (m != null &&
+        remote &&
+        owns &&
+        allowedFor(m) &&
+        !split &&
+        m.status == 'confirmed') {
+      return FilledButton(
+        onPressed: m.flag('canStart')
+            ? () => context.push(AppRoutes.sessionLobbyFor(m.id))
+            : null,
+        child: Text(context.l10n.enpDetailStartMeeting),
+      );
+    }
+    if (m != null &&
+        remote &&
+        owns &&
+        allowedFor(m) &&
+        !split &&
+        m.status == 'in_session' &&
+        m.flag('canRejoin')) {
+      return FilledButton(
+        onPressed: () => context.push(AppRoutes.sessionLobbyFor(m.id)),
+        child: Text(context.l10n.enpDetailJoinMeeting),
+      );
+    }
+    if (!widget.review && r.status == 'quote_sent') {
+      return FilledButton(
+        onPressed: _busy ? null : () => _quoteReview(r),
+        child: Text(context.l10n.enpDetailReviewQuote),
+      );
+    }
+    return null;
+  }
+
+  /// The footer's ⋯ menu: Reschedule, Cancel, QChat (spec §4.2, §4.2.1).
+  List<({String key, String label, VoidCallback? onTap})> _menu(EnpRecord r) {
+    if (_ctc) return const [];
+    final m = _meeting;
+    final owns = m?.ownedBy(widget.profile.id) ?? false;
+    return [
+      if (m != null && _canReschedule(m))
+        (
+          key: 'reschedule',
+          label: DailyStrings.reschedule,
+          onTap: _busy ? null : () => _reschedule(m),
+        ),
+      if (m != null &&
+          owns &&
+          [
+            'pending',
+            'quote_sent',
+            'confirmed',
+            'in_session',
+          ].contains(m.status))
+        (
+          key: 'cancel',
+          label: context.l10n.enpDetailCancelAppointment,
+          onTap: !_busy && allowedFor(m)
+              ? () => _act(() => widget.onCancel(m))
+              : null,
+        ),
+      if (r.text('clientId').isNotEmpty)
+        (
+          key: 'qchat',
+          label: DailyStrings.qchatClient,
+          onTap: _busy ? null : () => _messageClient(r),
+        ),
+    ];
+  }
+
+  Widget? _footer(EnpRecord r) {
+    final primary = _primary(r);
+    final menu = _menu(r);
+    if (primary == null && menu.isEmpty) return null;
+    return QStickyFooter(
+      axis: Axis.vertical,
+      children: [
+        Row(
+          children: [
+            if (primary != null)
+              Expanded(
+                child: SizedBox(height: AppSizing.actionHeight, child: primary),
+              )
+            else
+              const Spacer(),
+            if (menu.isNotEmpty) ...[
+              const SizedBox(width: AppSpacing.sm),
+              PopupMenuButton<String>(
+                key: const Key('enp-detail-more'),
+                tooltip: DailyStrings.moreActions,
+                icon: const Icon(Icons.more_horiz),
+                iconSize: 28,
+                constraints: const BoxConstraints(minWidth: 200),
+                onSelected: (key) =>
+                    menu.firstWhere((e) => e.key == key).onTap?.call(),
+                itemBuilder: (_) => [
+                  for (final item in menu)
+                    PopupMenuItem<String>(
+                      value: item.key,
+                      enabled: item.onTap != null,
+                      height: AppSizing.minTouchTarget,
+                      child: Text(item.label),
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+
   Widget actions(EnpRecord r) {
     // Every button here would act on the CTC; the web does that for now.
     if (_ctc) return EnpCtcNote(heading: widget.review ? r.ctcHeading : null);
@@ -492,64 +698,16 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
       spacing: 8,
       runSpacing: 8,
       children: [
-        if (widget.review && r.status == 'open')
-          FilledButton(
-            onPressed: !_busy && allowedFor(r) && r.canClaim
-                ? () => _act(() => widget.onClaim(r))
-                : null,
-            child: Text(context.l10n.enpDetailApprove),
-          ),
-        if (widget.review &&
-            r.status == 'pending' &&
-            r.ownedBy(widget.profile.id))
-          FilledButton(
-            onPressed: !_busy && allowedFor(r)
-                ? () => _act(() => widget.onQuote(r))
-                : null,
-            child: Text(context.l10n.enpDetailSendQuote),
-          ),
         if (m != null &&
+            remote &&
             owns &&
-            [
-              'pending',
-              'quote_sent',
-              'confirmed',
-              'in_session',
-            ].contains(m.status))
+            allowedFor(m) &&
+            !split &&
+            m.status == 'confirmed' &&
+            !m.flag('canStart'))
           OutlinedButton(
-            onPressed: !_busy && allowedFor(m)
-                ? () => _act(() => widget.onCancel(m))
-                : null,
-            child: Text(context.l10n.enpDetailCancelAppointment),
-          ),
-        if (m != null &&
-            remote &&
-            owns &&
-            allowedFor(m) &&
-            !split &&
-            m.status == 'confirmed') ...[
-          FilledButton(
-            onPressed: m.flag('canStart')
-                ? () => context.push(AppRoutes.sessionLobbyFor(m.id))
-                : null,
-            child: Text(context.l10n.enpDetailStartMeeting),
-          ),
-          if (!m.flag('canStart'))
-            OutlinedButton(
-              onPressed: () => context.push(AppRoutes.sessionLobbyFor(m.id)),
-              child: Text(context.l10n.enpDetailPrepareLobby),
-            ),
-        ],
-        if (m != null &&
-            remote &&
-            owns &&
-            allowedFor(m) &&
-            !split &&
-            m.status == 'in_session' &&
-            m.flag('canRejoin'))
-          FilledButton(
             onPressed: () => context.push(AppRoutes.sessionLobbyFor(m.id)),
-            child: Text(context.l10n.enpDetailJoinMeeting),
+            child: Text(context.l10n.enpDetailPrepareLobby),
           ),
         if (m != null && owns && allowedFor(m) && split)
           for (var i = 0; i < children.length; i++) ...[
@@ -599,11 +757,6 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
             gated: r.status == 'confirmed',
             onChanged: _load,
           ),
-        if (!widget.review && r.status == 'quote_sent')
-          OutlinedButton(
-            onPressed: _busy ? null : () => _quoteReview(r),
-            child: Text(context.l10n.enpDetailReviewQuote),
-          ),
         if (m != null && remote && !allowedFor(m))
           Text(
             widget.profile.identityStatus.isVerified
@@ -632,7 +785,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
     'enp' => 'ENP',
     _ => value.replaceAll('_', ' '),
   };
-  Widget schedules(EnpRecord r, {bool edit = false}) {
+  Widget schedules(EnpRecord r) {
     final slots = r
         .objects('sessionSignerSlots')
         .where((s) => s['role'] != 'enp')
@@ -654,104 +807,87 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
             context.l10n.enpDetailSignLastNote,
             style: const TextStyle(fontSize: AppTypeScale.sizeCompact),
           ),
-          if (edit &&
-              allowedFor(r) &&
-              r.ownedBy(widget.profile.id) &&
-              !r.isConsultation &&
-              ['confirmed', 'in_session'].contains(r.status))
-            Align(
-              alignment: Alignment.centerLeft,
-              child: OutlinedButton(
-                onPressed: _busy ? null : () => _reschedule(r),
-                child: Text(context.l10n.enpDetailEditSchedules),
-              ),
-            ),
         ],
       ],
     );
   }
 
+  /// Reschedule (spec §4.2.1): a white full-height sheet; REN saves every signer's slot
+  /// through `PUT /appointments/{id}/ren-signer-slots` against the **parent** appointment
+  /// when [r] is a split child (web `renRescheduleTargetAppointmentId`); a consultation
+  /// saves one time through `PUT /appointments/{id}/consultation-schedule`.
   Future<void> _reschedule(EnpRecord r) async {
-    final slots = r
+    if (r.isConsultation) {
+      final result = await showRescheduleSheet(
+        context,
+        title: DailyStrings.consultationReschedule,
+        liveWarning: r.status == 'in_session'
+            ? context.l10n.enpDetailRescheduleChargeWarning
+            : null,
+        entries: [
+          RescheduleEntry(
+            label: context.l10n.enpDetailConsultation,
+            current: r.date('scheduledAt'),
+          ),
+        ],
+      );
+      final when = result?[0];
+      if (when == null || !mounted) return;
+      await _act(() => rescheduleConsultation(api.dio, r.id, when));
+      return;
+    }
+    var target = r;
+    final targetId = rescheduleTargetId(r.id, r.text('parentAppointmentId'));
+    if (targetId != r.id) {
+      try {
+        target = await api.appointment(targetId);
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(DailyStrings.rescheduleFailedParent)),
+          );
+        }
+        return;
+      }
+    }
+    if (!mounted) return;
+    final slots = target
         .objects('sessionSignerSlots')
         .map((s) => Map<String, dynamic>.from(s))
         .toList();
-    var dirty = false;
-    final save = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
-          title: Text(context.l10n.enpDetailSignerSchedules),
-          content: SizedBox(
-            width: AppSizing.dialogContentWidth,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (r.status == 'in_session')
-                    Text(context.l10n.enpDetailRescheduleChargeWarning),
-                  for (final s in slots.where((s) => s['role'] != 'enp'))
-                    ListTile(
-                      title: Text(role('${s['role']}')),
-                      subtitle: Text(date(s['scheduledAt'])),
-                      trailing: const Icon(Icons.edit_calendar),
-                      onTap: () async {
-                        final now = DateTime.now();
-                        final selected = await showDatePicker(
-                          context: ctx,
-                          initialDate: now,
-                          firstDate: now,
-                          lastDate: DateTime(now.year + 2),
-                        );
-                        if (selected == null || !ctx.mounted) return;
-                        final time = await showTimePicker(
-                          context: ctx,
-                          initialTime: TimeOfDay.now(),
-                        );
-                        if (time == null || !ctx.mounted) return;
-                        final value = DateTime(
-                          selected.year,
-                          selected.month,
-                          selected.day,
-                          time.hour,
-                          time.minute,
-                        );
-                        if (value.isBefore(DateTime.now())) return;
-                        setLocal(() {
-                          s['scheduledAt'] = value.toUtc().toIso8601String();
-                          dirty = true;
-                        });
-                      },
-                    ),
-                ],
-              ),
-            ),
+    final editable = [
+      for (final s in slots)
+        if (s['role'] != 'enp') s,
+    ];
+    final result = await showRescheduleSheet(
+      context,
+      title: DailyStrings.rescheduleTitle,
+      liveWarning: target.status == 'in_session'
+          ? context.l10n.enpDetailRescheduleChargeWarning
+          : null,
+      entries: [
+        for (final s in editable)
+          RescheduleEntry(
+            label: [
+              role('${s['role']}'),
+              if ('${s['name'] ?? ''}'.trim().isNotEmpty) '${s['name']}'.trim(),
+            ].join(' · '),
+            current: DateTime.tryParse('${s['scheduledAt']}'),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(context.l10n.commonCancel),
-            ),
-            FilledButton(
-              onPressed: dirty ? () => Navigator.pop(ctx, true) : null,
-              child: Text(context.l10n.enpDetailSaveSchedules),
-            ),
-          ],
-        ),
-      ),
+      ],
     );
-    if (save != true || !mounted) return;
-    final times =
-        slots
-            .where((s) => s['role'] != 'enp')
-            .map((s) => DateTime.parse('${s['scheduledAt']}'))
-            .toList()
-          ..sort();
+    if (result == null || result.isEmpty || !mounted) return;
+    for (final e in result.entries) {
+      editable[e.key]['scheduledAt'] = e.value.toUtc().toIso8601String();
+    }
+    final times = [
+      for (final s in editable) DateTime.parse('${s['scheduledAt']}'),
+    ]..sort();
     if (times.isEmpty) return;
     for (final s in slots.where((s) => s['role'] == 'enp')) {
       s['scheduledAt'] = times.last.toUtc().toIso8601String();
     }
-    await _act(() => api.reschedule(r.id, slots));
+    await _act(() => api.reschedule(target.id, slots));
   }
 
   Widget upload(EnpRecord r) {
@@ -962,7 +1098,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                   r.text('notarizationType'),
             ),
           item(context.l10n.enpDetailDocuments, docLabel),
-          schedules(r, edit: true),
+          schedules(r),
           if (allowedFor(r) &&
               r.ownedBy(widget.profile.id) &&
               !r.isConsultation &&
@@ -1422,6 +1558,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
     final r = _row;
     return Scaffold(
       appBar: AppBar(title: const EnpBrandTitle()),
+      bottomNavigationBar: r == null ? null : _footer(r),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(

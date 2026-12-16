@@ -8,6 +8,7 @@
 /// re-implements one of these is a defect, not a shortcut (D-02 §2).
 library;
 
+export 'package:mobile/shared/widgets/apple_sign_in_button.dart';
 export 'package:mobile/shared/widgets/google_sign_in_button.dart';
 export 'package:mobile/shared/widgets/q_back_control.dart';
 export 'package:mobile/shared/widgets/q_brand_atmosphere.dart';
@@ -44,4 +45,12 @@ export 'package:mobile/shared/widgets/q_tap_target.dart';
 export 'package:mobile/shared/widgets/q_text_field.dart';
 export 'package:mobile/shared/widgets/q_trust_footer.dart';
 export 'package:mobile/shared/widgets/q_trust_grid.dart';
+export 'package:mobile/shared/widgets/q_entity_row.dart';
+export 'package:mobile/shared/widgets/q_form_field.dart';
+export 'package:mobile/shared/widgets/q_kpi_card.dart';
+export 'package:mobile/shared/widgets/q_search_filter.dart';
+export 'package:mobile/shared/widgets/q_skeleton.dart';
+export 'package:mobile/shared/widgets/q_soft_card.dart';
+export 'package:mobile/shared/widgets/q_sticky_footer.dart';
+export 'package:mobile/shared/widgets/q_vertical_stepper.dart';
 export 'q_refreshable.dart';

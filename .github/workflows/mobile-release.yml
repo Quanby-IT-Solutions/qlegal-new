@@ -41,7 +41,7 @@ permissions:
   contents: read
 
 env:
-  FLUTTER_VERSION: "3.44.9"
+  FLUTTER_VERSION: "3.50.3"
   PUB_CACHE: ${{ github.workspace }}/.pub-cache
   # SHIP-3: `inputs` is empty on a push, and the only push trigger is a `mobile-v*` tag, which is a
   # release candidate that distributes. So a tag builds production; staging stays one manual run away.
@@ -108,14 +108,28 @@ jobs:
         run: node scripts/mobile/release-gate.mjs --environment "$BUILD_ENVIRONMENT"
 
       - name: Distribution requested but not possible
-        if: env.DISTRIBUTE == 'true' &&
-          (steps.check.outputs.android-signing != 'true' || steps.check.outputs.ios-signing != 'true')
+        if: env.DISTRIBUTE == 'true'
+        env:
+          PLATFORMS: ${{ inputs.platforms }}
+          ANDROID_SIGNING: ${{ steps.check.outputs.android-signing }}
+          IOS_SIGNING: ${{ steps.check.outputs.ios-signing }}
+        # Only the platforms being built need signing. An iOS-only or Android-only run needs its
+        # own; a run of both (and a tag, where `platforms` is empty) needs at least one lane it can
+        # distribute, and the other lane still builds, unsigned, without distributing.
         run: |
-          echo "::error::Distribution was requested, but signing material is missing. \
+          case "${PLATFORMS:-both}" in
+            ios) possible=$IOS_SIGNING ;;
+            android) possible=$ANDROID_SIGNING ;;
+            *) [ "$IOS_SIGNING" = true ] || [ "$ANDROID_SIGNING" = true ] && possible=true || possible=false ;;
+          esac
+          if [ "$possible" != true ]; then
+            echo "::error::Distribution was requested, but signing material is missing for the \
+          platform(s) being built (${PLATFORMS:-both}). \
           Provision the Client's Apple Developer and Google Play credentials (access item A-13) \
           and store them as repository secrets — see the runbook, §6. Re-run without 'distribute' \
           to produce unsigned verification artifacts."
-          exit 1
+            exit 1
+          fi
 
   android:
     name: Android release
@@ -222,7 +236,11 @@ jobs:
     needs: preflight
     if: inputs.platforms != 'android'
     timeout-minutes: 60
-    runs-on: macos-latest
+    runs-on: macos-26
+    env:
+      # The App Store distribution profile's name (Developer portal), set as a repository variable
+      # if it ever differs. The project stays Automatic for developers; CI signs manually.
+      IOS_PROVISIONING_PROFILE_NAME: ${{ vars.IOS_PROVISIONING_PROFILE_NAME || 'NotarioPH App Store' }}
 
     steps:
       - name: Check out code
@@ -265,9 +283,20 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
           rm -f "${{ runner.temp }}/certificate.p12"
 
+          # Xcode finds a profile by its UUID file name, so install it under that.
+          echo "$IOS_PROVISIONING_PROFILE_BASE64" | base64 --decode > "${{ runner.temp }}/build.mobileprovision"
+          security cms -D -i "${{ runner.temp }}/build.mobileprovision" > "${{ runner.temp }}/profile.plist"
+          PROFILE_UUID="$(/usr/libexec/PlistBuddy -c 'Print :UUID' "${{ runner.temp }}/profile.plist")"
+          PROFILE_NAME="$(/usr/libexec/PlistBuddy -c 'Print :Name' "${{ runner.temp }}/profile.plist")"
+          if [ "$PROFILE_NAME" != "$IOS_PROVISIONING_PROFILE_NAME" ]; then
+            echo "::error::The provisioning profile is named '$PROFILE_NAME', not '$IOS_PROVISIONING_PROFILE_NAME'. \
+          Set the IOS_PROVISIONING_PROFILE_NAME repository variable or upload the matching profile."
+            exit 1
+          fi
           PROFILES="$HOME/Library/MobileDevice/Provisioning Profiles"
           mkdir -p "$PROFILES"
-          echo "$IOS_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$PROFILES/build.mobileprovision"
+          cp "${{ runner.temp }}/build.mobileprovision" "$PROFILES/$PROFILE_UUID.mobileprovision"
+          rm -f "${{ runner.temp }}/build.mobileprovision" "${{ runner.temp }}/profile.plist"
 
       - name: Build the IPA
         if: needs.preflight.outputs.ios-signing == 'true'
@@ -275,6 +304,10 @@ jobs:
         env:
           IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
         run: |
+          # CI signs manually; the committed project stays Automatic for developers. Only the
+          # Runner target of this throwaway checkout is edited.
+          node ../../scripts/mobile/ios-manual-signing.mjs \
+            --team "$IOS_TEAM_ID" --profile "$IOS_PROVISIONING_PROFILE_NAME"
           cat > "${{ runner.temp }}/ExportOptions.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -282,6 +315,12 @@ jobs:
           <dict>
             <key>method</key><string>app-store-connect</string>
             <key>teamID</key><string>${IOS_TEAM_ID}</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>com.quanbyit.qlegal</key><string>${IOS_PROVISIONING_PROFILE_NAME}</string>
+            </dict>
             <key>uploadSymbols</key><true/>
           </dict>
           </plist>

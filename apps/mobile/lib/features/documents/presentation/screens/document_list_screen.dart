@@ -1222,6 +1222,28 @@ class _DocumentRow extends StatelessWidget {
       // read "...until you agree.. Oct 9".
     ]);
 
+    // **The notary's Transactions row is the shared ENP entity row** (ENP spec §4.8): the
+    // same title, detail, status and date the list below draws for a client, in the
+    // surface every other ENP list uses. Only a row the notary can open and that offers
+    // no extra control; the rest keep the card below, which carries those controls.
+    if (notary != null && status.isActionable && !status.offersSupport) {
+      final String entityDetail = <String>[
+        if (document.reference != null)
+          l10n.docListReference(document.reference!),
+        ?facts,
+      ].join(' · ');
+      return QEntityRow(
+        key: Key('document-row-${document.id}'),
+        title: document.title,
+        detail: entityDetail.isEmpty ? null : entityDetail,
+        statusLabel: label,
+        statusTone: status.tone,
+        stamp: date,
+        semanticLabel: announcement,
+        onTap: onOpen,
+      );
+    }
+
     // A `Material` of its own rather than relying on an ambient `Scaffold`. In the app
     // this row sits inside `QAppShell`, but a row that only renders when someone else
     // supplies the ancestor is a row that breaks the first time it is reused — and the

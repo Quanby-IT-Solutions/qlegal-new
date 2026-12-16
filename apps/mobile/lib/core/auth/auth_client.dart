@@ -54,6 +54,23 @@ abstract interface class AuthClient {
   Future<Session> exchangeGoogleIdToken(String idToken);
 }
 
+/// Issues a session from a Sign in with Apple identity token (App Store Guideline 4.8).
+///
+/// **A separate interface, not a method on [AuthClient]**: every existing `AuthClient` fake
+/// would have had to grow it. [HttpAuthClient] implements both; callers check with `is`.
+abstract interface class AppleTokenExchange {
+  /// [nonce] is the raw nonce whose SHA-256 Apple was given.
+  Future<Session> exchangeAppleIdToken(String idToken, {required String nonce});
+
+  /// Sends Apple's single-use [authorizationCode] (valid five minutes) to the server, which
+  /// exchanges it for the refresh token that deletion revokes. Authenticated as [session].
+  /// May throw; the caller treats it as best effort.
+  Future<void> sendAppleAuthorizationCode(
+    Session session,
+    String authorizationCode,
+  );
+}
+
 /// The shipped client: refuses, in a way the shell can render (INT-02 unavailable).
 ///
 /// Not a stub that returns a fake session — that would be the insecure client-side
@@ -63,7 +80,7 @@ abstract interface class AuthClient {
 ///
 /// A test asserts this is what ships until the contract lands, so a partial
 /// implementation cannot be merged by accident.
-class UnavailableAuthClient implements AuthClient {
+class UnavailableAuthClient implements AuthClient, AppleTokenExchange {
   const UnavailableAuthClient();
 
   Never _unavailable() => throw FailureMapper.of(FailureKind.unknown);
@@ -89,4 +106,16 @@ class UnavailableAuthClient implements AuthClient {
 
   @override
   Future<Session> exchangeGoogleIdToken(String idToken) async => _unavailable();
+
+  @override
+  Future<Session> exchangeAppleIdToken(
+    String idToken, {
+    required String nonce,
+  }) async => _unavailable();
+
+  @override
+  Future<void> sendAppleAuthorizationCode(
+    Session session,
+    String authorizationCode,
+  ) async => _unavailable();
 }

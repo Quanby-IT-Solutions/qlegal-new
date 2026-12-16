@@ -4,7 +4,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 
-/// NotarioPH branding with the compact ENP portal layout.
+/// ENP colour constants and chart colours. The compact layout density is retired.
 class EnpTheme {
   static const primary = AppPalette.royalBlue;
   static const accent = AppPalette.navy;
@@ -20,7 +20,16 @@ class EnpTheme {
     Color(0xFF53758C),
     Color(0xFF718096),
   ];
-  static ThemeData from(ThemeData base) {
+
+  /// ENP pages use the app theme: the same type scale and 48 dp targets as the client
+  /// (ENP spec §1.1). The compact 12 px / 28 dp density this used to apply is retired;
+  /// the method stays so existing callers keep compiling.
+  static ThemeData from(ThemeData base) => base;
+
+  /// The compact 12 px density the ENP portal used to apply everywhere. Retired for the
+  /// pages (ENP spec §1.1); kept only for the lawyer's quote sheet, whose dense fee form
+  /// is not part of phase 0 and is tuned to it (largest-text test LT-T03).
+  static ThemeData compact(ThemeData base) {
     const ink = AppPalette.navy;
     final text = ThemeData(fontFamily: 'Montserrat').textTheme
         .apply(bodyColor: ink, displayColor: ink)
@@ -52,9 +61,7 @@ class EnpTheme {
             height: 1.4,
           ),
         );
-    final shape = RoundedRectangleBorder(
-      borderRadius: AppRadius.controlAll,
-    );
+    final shape = RoundedRectangleBorder(borderRadius: AppRadius.controlAll);
     final button = TextButton.styleFrom(
       foregroundColor: ink,
       minimumSize: const Size(0, 28),

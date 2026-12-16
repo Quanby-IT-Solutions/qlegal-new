@@ -17,6 +17,10 @@
 			"types": "./dist/mfa-gate.d.ts",
 			"default": "./dist/mfa-gate.js"
 		},
+		"./apple-oauth": {
+			"types": "./dist/apple-oauth.d.ts",
+			"default": "./dist/apple-oauth.js"
+		},
 		"./mfa-requirement": {
 			"types": "./dist/mfa-requirement.d.ts",
 			"default": "./dist/mfa-requirement.js"

@@ -765,6 +765,55 @@ final class GoogleIdentityProviderProvider
 String _$googleIdentityProviderHash() =>
     r'858e142e97735e7f2a813d464219c543c460975f';
 
+/// Sign in with Apple (App Store Guideline 4.8). Bound to the refusing implementation
+/// wherever the control is not drawn, by reading the same flag.
+
+@ProviderFor(appleSignIn)
+final appleSignInProvider = AppleSignInProvider._();
+
+/// Sign in with Apple (App Store Guideline 4.8). Bound to the refusing implementation
+/// wherever the control is not drawn, by reading the same flag.
+
+final class AppleSignInProvider
+    extends $FunctionalProvider<AppleSignIn, AppleSignIn, AppleSignIn>
+    with $Provider<AppleSignIn> {
+  /// Sign in with Apple (App Store Guideline 4.8). Bound to the refusing implementation
+  /// wherever the control is not drawn, by reading the same flag.
+  AppleSignInProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'appleSignInProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$appleSignInHash();
+
+  @$internal
+  @override
+  $ProviderElement<AppleSignIn> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  AppleSignIn create(Ref ref) {
+    return appleSignIn(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(AppleSignIn value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<AppleSignIn>(value),
+    );
+  }
+}
+
+String _$appleSignInHash() => r'8a3be2469110e89bcd40dd045ca3b713ed8ca10e';
+
 @ProviderFor(biometricAuthenticator)
 final biometricAuthenticatorProvider = BiometricAuthenticatorProvider._();
 

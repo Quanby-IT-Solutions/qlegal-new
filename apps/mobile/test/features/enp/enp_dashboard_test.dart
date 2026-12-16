@@ -181,7 +181,7 @@ void main() {
     tester,
   ) async {
     await mount(tester, DashboardData(profile, fixture(), {}));
-    expect(find.text('Welcome back, Atty Santos'), findsOneWidget);
+    expect(find.textContaining('Atty. Santos'), findsOneWidget);
     expect(find.text('23'), findsOneWidget);
     expect(find.text('₱1,750'), findsOneWidget);
     expect(find.text('ACCOUNT STATUS'), findsOneWidget);

@@ -5,11 +5,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/page_transitions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
-import 'package:mobile/core/theme/enp_theme.dart';
+import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/features/enp/presentation/enp_ien_session_screen.dart';
+import 'package:mobile/features/enp/presentation/ien/ien_strings.dart';
+import 'package:mobile/features/enp/presentation/ien/ien_widgets.dart';
 import 'package:mobile/features/session/data/edst_receipts_client.dart';
 import 'package:mobile/features/session/presentation/widgets/session_edst_sheet.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
 
 /// "Open IEN session", behind the eDST receipts the server requires first (SE-1).
 ///
@@ -106,12 +109,9 @@ class _EnpIenEntryState extends ConsumerState<EnpIenEntry> {
   Future<void> _open() async {
     await Navigator.of(context, rootNavigator: true).push<void>(
       QPage.imperative<void>(
-        builder: (_) => Theme(
-          data: EnpTheme.from(Theme.of(context)),
-          child: EnpIenSessionScreen(
-            sessionEnpEmail: widget.sessionEnpEmail,
-            reviewRequestId: widget.review.id,
-          ),
+        builder: (_) => EnpIenSessionScreen(
+          sessionEnpEmail: widget.sessionEnpEmail,
+          reviewRequestId: widget.review.id,
         ),
       ),
     );
@@ -121,34 +121,82 @@ class _EnpIenEntryState extends ConsumerState<EnpIenEntry> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final theme = Theme.of(context);
     final documents = _gated
         ? _edst?.documents ?? const <EdstDocument>[]
         : const <EdstDocument>[];
     final blocked = _blocked;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (blocked && documents.isNotEmpty) ...[
-          Text(l10n.enpIenEdstRequired),
-          const SizedBox(height: AppSpacing.xs),
-        ],
-        if (_gated && _failed && _edst == null) ...[
-          Text(l10n.enpIenEdstLoadFailed),
-          OutlinedButton(onPressed: _load, child: Text(l10n.enpIenRetry)),
-        ],
-        if (documents.isNotEmpty)
-          OutlinedButton(
-            onPressed: widget.enabled && (_edst?.editable ?? false)
-                ? () => _enterReceipts(documents)
-                : null,
-            child: Text(blocked ? l10n.enpIenEdstAdd : l10n.enpIenEdstEdit),
+    final loading = _gated && _edst == null && !_failed;
+    final ready = !blocked && !loading;
+    // The "In-person session" card (spec §4.17 screen 1): the eDST receipts, a status that
+    // is either "Ready" or the lock reason, and one action that opens the session hub.
+    return QSoftCard(
+      key: const Key('enp-ien-entry-card'),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const IenIconTile(icon: Icons.groups_outlined),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    l10n.enpIenTitle,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: AppPalette.navy,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+              if (ready)
+                const IenPill(
+                  label: IenStrings.entryReady,
+                  tone: IenCalloutTone.success,
+                  icon: Icons.check,
+                ),
+            ],
           ),
-        FilledButton(
-          onPressed: widget.enabled && !blocked ? _open : null,
-          child: Text(l10n.enpDetailOpenIenSession),
-        ),
-      ],
+          const SizedBox(height: AppSpacing.sm),
+          if (loading) const QSkeletonRows(count: 1),
+          if (blocked && documents.isNotEmpty) ...[
+            IenCallout(
+              text: l10n.enpIenEdstRequired,
+              tone: IenCalloutTone.warning,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+          ],
+          if (_gated && _failed && _edst == null) ...[
+            IenCallout(
+              text: l10n.enpIenEdstLoadFailed,
+              tone: IenCalloutTone.error,
+              live: true,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            OutlinedButton(onPressed: _load, child: Text(l10n.enpIenRetry)),
+            const SizedBox(height: AppSpacing.xs),
+          ],
+          if (documents.isNotEmpty) ...[
+            OutlinedButton(
+              onPressed: widget.enabled && (_edst?.editable ?? false)
+                  ? () => _enterReceipts(documents)
+                  : null,
+              child: Text(blocked ? l10n.enpIenEdstAdd : l10n.enpIenEdstEdit),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+          ],
+          SizedBox(
+            height: AppSizing.actionHeight,
+            child: FilledButton(
+              onPressed: widget.enabled && !blocked ? _open : null,
+              child: Text(l10n.enpDetailOpenIenSession),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -54,7 +54,7 @@ class SessionTabBar extends StatelessWidget {
     return DecoratedBox(
       key: const Key('session-tab-bar'),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
+        color: theme.colorScheme.surfaceContainerLowest,
         border: Border(
           top: BorderSide(color: theme.colorScheme.outlineVariant),
         ),
