@@ -1,18 +1,331 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
-import 'package:mobile/features/enp/presentation/enp_stub_page.dart';
+import 'package:mobile/core/theme/app_colors.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/enp/data/enp_appointments.dart';
+import 'package:mobile/features/enp/data/enp_dashboard.dart';
+import 'package:mobile/features/enp/presentation/tools/enp_tools_client.dart';
+import 'package:mobile/features/enp/presentation/tools/enp_tools_strings.dart';
+import 'package:mobile/features/enp/presentation/tools/enp_tools_widgets.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
 
-/// Qredits and vouchers (spec §4.12).
-///
-/// Phase p0 stub owned by p6-tools: the route, its parameters and the page title are
-/// final; the body is replaced by that phase without touching the router.
-class EnpQreditsScreen extends StatelessWidget {
+/// Qredits and vouchers (spec §4.12): balance card (available, pending approval, debt),
+/// Buy / Request Qredits (kept as "Available soon" until a mobile purchase flow exists)
+/// and the Redeem voucher sheet. Balance is `GET /tokens`; redeeming is
+/// `POST /vouchers/redeem`, as web's `RedeemVoucherDialog`.
+class EnpQreditsScreen extends ConsumerWidget {
   const EnpQreditsScreen({super.key});
 
+  Future<void> _redeem(BuildContext context, WidgetRef ref) async {
+    final EnpVoucherResult? result =
+        await showModalBottomSheet<EnpVoucherResult>(
+          context: context,
+          useRootNavigator: true,
+          useSafeArea: true,
+          isScrollControlled: true,
+          showDragHandle: true,
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(
+              top: Radius.circular(AppRadius.sheet),
+            ),
+          ),
+          builder: (BuildContext sheet) =>
+              _RedeemSheet(client: ref.read(enpToolsClientProvider)),
+        );
+    if (result == null) return;
+    ref.invalidate(enpQreditBalanceProvider);
+    // The More and Home balances read the dashboard tokens section.
+    ref.invalidate(enpDashboardProvider);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            <String>[
+              EnpToolsStrings.qrRedeemed(result.qredits),
+              if (result.debtRepaid > 0)
+                EnpToolsStrings.qrDebtRepaid(result.debtRepaid),
+            ].join('. '),
+          ),
+        ),
+      );
+    }
+  }
+
   @override
-  Widget build(BuildContext context) => EnpStubPage(
-    stubKey: const Key('enp-stub-EnpQreditsScreen'),
-    title: context.l10n.enpMoreQredits,
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AsyncValue<EnpQreditBalance> balance = ref.watch(
+      enpQreditBalanceProvider,
+    );
+    return EnpToolsScaffold(
+      title: context.l10n.enpMoreQredits,
+      body: QRefreshable(
+        onRefresh: () async {
+          ref.invalidate(enpQreditBalanceProvider);
+          try {
+            await ref.read(enpQreditBalanceProvider.future);
+          } catch (_) {}
+        },
+        child: balance.when(
+          loading: () => ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: enpToolsPagePadding,
+            children: const <Widget>[QSkeletonKpi(cells: 3)],
+          ),
+          error: (Object e, _) => EnpToolsError(
+            error: e,
+            onRetry: () async => ref.invalidate(enpQreditBalanceProvider),
+          ),
+          data: (EnpQreditBalance b) => ListView(
+            key: const Key('enp-qredits-body'),
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: enpToolsPagePadding,
+            children: <Widget>[
+              QSoftCard(
+                key: const Key('enp-qredits-balance'),
+                child: Semantics(
+                  container: true,
+                  label: '${EnpToolsStrings.qrAvailable}: ${b.available}',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        EnpToolsStrings.qrAvailable,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      Text(
+                        '${b.available}',
+                        key: const Key('enp-qredits-available'),
+                        style: Theme.of(context).textTheme.displaySmall
+                            ?.copyWith(
+                              color: AppPalette.navy,
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: const <FontFeature>[
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                      ),
+                      if (b.pendingApproval > 0) ...<Widget>[
+                        const SizedBox(height: AppSpacing.sm),
+                        _Note(
+                          key: const Key('enp-qredits-pending'),
+                          icon: Icons.hourglass_empty,
+                          title:
+                              '${EnpToolsStrings.qrPending}: ${b.pendingApproval}',
+                          body: EnpToolsStrings.qrPendingNote,
+                        ),
+                      ],
+                      if (b.debt > 0) ...<Widget>[
+                        const SizedBox(height: AppSpacing.xs),
+                        _Note(
+                          key: const Key('enp-qredits-debt'),
+                          icon: Icons.warning_amber_rounded,
+                          title: '${EnpToolsStrings.qrDebt}: ${b.debt}',
+                          body: EnpToolsStrings.qrDebtNote,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              QSoftGroup(
+                dividerInset: AppSpacing.md,
+                children: <Widget>[
+                  ListTile(
+                    key: const Key('enp-qredits-buy'),
+                    leading: const Icon(Icons.add_card_outlined),
+                    title: const Text(EnpToolsStrings.qrBuy),
+                    trailing: const QStatusBadge(
+                      label: EnpToolsStrings.qrAvailableSoon,
+                      tone: QStatusTone.neutral,
+                    ),
+                    enabled: false,
+                  ),
+                  ListTile(
+                    key: const Key('enp-qredits-redeem'),
+                    minTileHeight: AppSizing.minTouchTarget,
+                    leading: const Icon(Icons.confirmation_number_outlined),
+                    title: const Text(EnpToolsStrings.qrRedeem),
+                    subtitle: const Text(EnpToolsStrings.qrRedeemSub),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => _redeem(context, ref),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Note extends StatelessWidget {
+  const _Note({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.body,
+  });
+
+  final IconData icon;
+  final String title;
+  final String body;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.surfaceContainerLowest,
+      borderRadius: BorderRadius.circular(AppRadius.field),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Icon(icon, size: 20, color: AppPalette.navy),
+          const SizedBox(width: AppSpacing.xs),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  title,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                Text(body),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Voucher codes are 6 letters and numbers; spaces and dashes are ignored and the code is
+/// upper-cased before sending, as the web contract does.
+String normaliseVoucherCode(String raw) =>
+    raw.replaceAll(RegExp(r'[\s-]'), '').toUpperCase();
+
+bool isValidVoucherCode(String normalised) =>
+    RegExp(r'^[A-Z0-9]{6}$').hasMatch(normalised);
+
+class _RedeemSheet extends StatefulWidget {
+  const _RedeemSheet({required this.client});
+
+  final EnpToolsClient client;
+
+  @override
+  State<_RedeemSheet> createState() => _RedeemSheetState();
+}
+
+class _RedeemSheetState extends State<_RedeemSheet> {
+  final TextEditingController _code = TextEditingController();
+  String? _codeError;
+  String? _error;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _code.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final String code = normaliseVoucherCode(_code.text);
+    if (!isValidVoucherCode(code)) {
+      setState(() => _codeError = EnpToolsStrings.qrCodeInvalid);
+      return;
+    }
+    setState(() {
+      _codeError = null;
+      _error = null;
+      _busy = true;
+    });
+    try {
+      final EnpVoucherResult r = await widget.client.redeemVoucher(code);
+      if (mounted) Navigator.of(context).pop(r);
+    } catch (e) {
+      if (mounted) setState(() => _error = enpError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.fromLTRB(
+      AppLayout.compactPageGutter,
+      0,
+      AppLayout.compactPageGutter,
+      AppSpacing.md + MediaQuery.viewInsetsOf(context).bottom,
+    ),
+    child: SingleChildScrollView(
+      child: Column(
+        key: const Key('enp-qredits-redeem-sheet'),
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(
+            EnpToolsStrings.qrRedeem,
+            style: Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          QFormField(
+            label: EnpToolsStrings.qrCodeLabel,
+            required: true,
+            error: _codeError,
+            helper: EnpToolsStrings.qrRedeemSub,
+            child: TextField(
+              key: const Key('enp-qredits-code'),
+              controller: _code,
+              textCapitalization: TextCapitalization.characters,
+              autocorrect: false,
+              inputFormatters: <TextInputFormatter>[
+                LengthLimitingTextInputFormatter(8),
+              ],
+              decoration: QFormField.decoration(
+                context,
+                hint: EnpToolsStrings.qrCodeHint,
+                hasError: _codeError != null,
+              ),
+            ),
+          ),
+          if (_error != null) ...<Widget>[
+            const SizedBox(height: AppSpacing.xs),
+            Row(
+              children: <Widget>[
+                const Icon(
+                  Icons.error_outline,
+                  size: 18,
+                  color: AppSurfaces.formError,
+                ),
+                const SizedBox(width: AppSpacing.xxs),
+                Expanded(
+                  child: Text(
+                    _error!,
+                    style: const TextStyle(color: AppSurfaces.formError),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          QButton.primary(
+            key: const Key('enp-qredits-redeem-submit'),
+            label: EnpToolsStrings.qrRedeemAction,
+            isLoading: _busy,
+            loadingLabel: EnpToolsStrings.qrRedeemAction,
+            onPressed: _submit,
+          ),
+        ],
+      ),
+    ),
   );
 }

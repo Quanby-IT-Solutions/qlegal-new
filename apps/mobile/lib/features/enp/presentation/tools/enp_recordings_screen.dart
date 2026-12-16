@@ -1,18 +1,870 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
-import 'package:mobile/features/enp/presentation/enp_stub_page.dart';
+import 'package:mobile/core/theme/app_colors.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/enp/data/enp_appointments.dart';
+import 'package:mobile/features/enp/presentation/tools/enp_tools_client.dart';
+import 'package:mobile/features/enp/presentation/tools/enp_tools_strings.dart';
+import 'package:mobile/features/enp/presentation/tools/enp_tools_widgets.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
 
-/// Session recordings (spec §4.5).
-///
-/// Phase p0 stub owned by p6-tools: the route, its parameters and the page title are
-/// final; the body is replaced by that phase without touching the router.
-class EnpRecordingsScreen extends StatelessWidget {
-  const EnpRecordingsScreen({super.key});
+/// Session recordings (spec §4.5): search and access filter, recordings grouped by
+/// appointment, a player sheet with Play all, row actions (Download, Extend access,
+/// Delete) and the extension requests list. Data and writes are web's own endpoints
+/// (`/appointments/meeting-recordings…`, `/files/…`), see [EnpToolsClient].
+class EnpRecordingsScreen extends ConsumerStatefulWidget {
+  const EnpRecordingsScreen({super.key, this.now});
+
+  /// Injected clock for tests.
+  final DateTime Function()? now;
 
   @override
-  Widget build(BuildContext context) => EnpStubPage(
-    stubKey: const Key('enp-stub-EnpRecordingsScreen'),
-    title: context.l10n.enpMoreRecordings,
+  ConsumerState<EnpRecordingsScreen> createState() =>
+      _EnpRecordingsScreenState();
+}
+
+class _EnpRecordingsScreenState extends ConsumerState<EnpRecordingsScreen> {
+  String _query = '';
+  EnpRecordingAccess? _access;
+  bool _extensionsTab = false;
+
+  DateTime get _now => (widget.now ?? DateTime.now)();
+
+  Future<void> _refresh() async {
+    ref.invalidate(enpRecordingsProvider);
+    ref.invalidate(enpRecordingExtensionsProvider);
+    try {
+      await ref.read(enpRecordingsProvider.future);
+    } catch (_) {}
+  }
+
+  List<EnpRecordingGroup> _filtered(List<EnpRecording> all) {
+    final String q = _query.trim().toLowerCase();
+    final List<EnpRecording> rows = all.where((EnpRecording r) {
+      if (_access != null && r.access(_now) != _access) return false;
+      if (q.isEmpty) return true;
+      return r.title.toLowerCase().contains(q) ||
+          r.fileName.toLowerCase().contains(q) ||
+          enpShortDate(r.linkedAt).toLowerCase().contains(q);
+    }).toList();
+    return groupEnpRecordings(rows);
+  }
+
+  String _accessLabel(EnpRecordingAccess a) => switch (a) {
+    EnpRecordingAccess.available => EnpToolsStrings.recFilterAvailable,
+    EnpRecordingAccess.expiring => EnpToolsStrings.recFilterExpiring,
+    EnpRecordingAccess.expired => EnpToolsStrings.recFilterExpired,
+  };
+
+  Future<void> _openFilter() async {
+    EnpRecordingAccess? draft = _access;
+    final bool? applied = await showQFilterSheet(
+      context: context,
+      title: context.l10n.qFilterTitle,
+      onReset: () => draft = null,
+      builder: (BuildContext sheet) => StatefulBuilder(
+        builder: (BuildContext context, StateSetter set) => Wrap(
+          spacing: AppSpacing.xs,
+          children: <Widget>[
+            ChoiceChip(
+              key: const Key('enp-rec-filter-all'),
+              label: const Text(EnpToolsStrings.all),
+              selected: draft == null,
+              onSelected: (_) => set(() => draft = null),
+            ),
+            for (final EnpRecordingAccess a in EnpRecordingAccess.values)
+              ChoiceChip(
+                key: Key('enp-rec-filter-${a.name}'),
+                label: Text(_accessLabel(a)),
+                selected: draft == a,
+                onSelected: (_) => set(() => draft = a),
+              ),
+          ],
+        ),
+      ),
+      onApply: () {},
+    );
+    if (applied == true && mounted) setState(() => _access = draft);
+  }
+
+  Future<void> _openPlayer(EnpRecordingGroup group) =>
+      showModalBottomSheet<void>(
+        context: context,
+        useRootNavigator: true,
+        useSafeArea: true,
+        isScrollControlled: true,
+        showDragHandle: true,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AppRadius.sheet),
+          ),
+        ),
+        builder: (BuildContext sheet) => _PlayerSheet(
+          title: group.title,
+          queue: group.latestRunParts,
+          client: ref.read(enpToolsClientProvider),
+        ),
+      );
+
+  Future<void> _download(EnpRecording r) async {
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    try {
+      final String url = await ref
+          .read(enpToolsClientProvider)
+          .recordingUrl(r.fileObjectId);
+      final bool ok = await launchUrl(
+        Uri.parse(url),
+        mode: LaunchMode.externalApplication,
+      );
+      if (!ok) throw StateError(EnpToolsStrings.recOpenFailed);
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(enpError(e))));
+    }
+  }
+
+  Future<void> _extend(EnpRecording r) async {
+    final bool? sent = await showModalBottomSheet<bool>(
+      context: context,
+      useRootNavigator: true,
+      useSafeArea: true,
+      isScrollControlled: true,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppRadius.sheet),
+        ),
+      ),
+      builder: (BuildContext sheet) =>
+          _ExtendSheet(recording: r, client: ref.read(enpToolsClientProvider)),
+    );
+    ref.invalidate(enpRecordingsProvider);
+    ref.invalidate(enpRecordingExtensionsProvider);
+    if (sent == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text(EnpToolsStrings.recProofSent)),
+      );
+    }
+  }
+
+  Future<void> _delete(EnpRecording r) async {
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final bool? yes = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext d) => AlertDialog(
+        title: const Text(EnpToolsStrings.recDeleteTitle),
+        content: const Text(EnpToolsStrings.recDeleteBody),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(d).pop(false),
+            child: const Text(EnpToolsStrings.cancel),
+          ),
+          TextButton(
+            key: const Key('enp-rec-delete-confirm'),
+            onPressed: () => Navigator.of(d).pop(true),
+            child: const Text(EnpToolsStrings.recDelete),
+          ),
+        ],
+      ),
+    );
+    if (yes != true) return;
+    try {
+      await ref
+          .read(enpToolsClientProvider)
+          .deleteRecording(r.appointmentId, r.fileObjectId);
+      ref.invalidate(enpRecordingsProvider);
+      messenger.showSnackBar(
+        const SnackBar(content: Text(EnpToolsStrings.recDeleted)),
+      );
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(enpError(e))));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AsyncValue<List<EnpRecording>> recordings = ref.watch(
+      enpRecordingsProvider,
+    );
+    return EnpToolsScaffold(
+      title: context.l10n.enpMoreRecordings,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppLayout.compactPageGutter,
+            ),
+            child: SegmentedButton<bool>(
+              key: const Key('enp-rec-tabs'),
+              showSelectedIcon: false,
+              segments: <ButtonSegment<bool>>[
+                ButtonSegment<bool>(
+                  value: false,
+                  label: Text(context.l10n.enpMoreRecordings),
+                ),
+                const ButtonSegment<bool>(
+                  value: true,
+                  label: Text(EnpToolsStrings.recExtensionsTitle),
+                ),
+              ],
+              selected: <bool>{_extensionsTab},
+              onSelectionChanged: (Set<bool> s) =>
+                  setState(() => _extensionsTab = s.first),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Expanded(
+            child: QRefreshable(
+              onRefresh: _refresh,
+              child: _extensionsTab
+                  ? _ExtensionsList(onChanged: _refresh)
+                  : recordings.when(
+                      loading: () => const _Skeleton(),
+                      error: (Object e, _) => EnpToolsError(
+                        error: e,
+                        onRetry: () async =>
+                            ref.invalidate(enpRecordingsProvider),
+                      ),
+                      data: (List<EnpRecording> all) => _list(context, all),
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _list(BuildContext context, List<EnpRecording> all) {
+    final List<EnpRecordingGroup> groups = _filtered(all);
+    final bool filtering = _access != null || _query.trim().isNotEmpty;
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: enpToolsPagePadding,
+      children: <Widget>[
+        QSearchFilterBar(
+          hint: EnpToolsStrings.recSearchHint,
+          onChanged: (String v) => setState(() => _query = v),
+          onFilter: _openFilter,
+          activeFilters: _access == null ? 0 : 1,
+        ),
+        if (_access != null) ...<Widget>[
+          const SizedBox(height: AppSpacing.xs),
+          QFilterChips(
+            labels: <String>[_accessLabel(_access!)],
+            onRemove: (_) => setState(() => _access = null),
+            onClearAll: () => setState(() => _access = null),
+          ),
+        ],
+        const SizedBox(height: AppSpacing.sm),
+        const _InfoCard(),
+        const SizedBox(height: AppSpacing.sm),
+        if (all.isEmpty)
+          const SizedBox(
+            height: 280,
+            child: EnpToolsEmpty(
+              key: Key('enp-rec-empty'),
+              icon: Icons.videocam_outlined,
+              title: EnpToolsStrings.recEmpty,
+              hint: EnpToolsStrings.recEmptyHint,
+            ),
+          )
+        else if (groups.isEmpty)
+          SizedBox(
+            height: 240,
+            child: EnpToolsEmpty(
+              key: const Key('enp-rec-no-match'),
+              icon: Icons.search_off,
+              title: EnpToolsStrings.noMatch,
+              actionLabel: filtering ? EnpToolsStrings.clearFilters : null,
+              onAction: () async => setState(() {
+                _access = null;
+                _query = '';
+              }),
+            ),
+          )
+        else
+          for (final EnpRecordingGroup g in groups) ...<Widget>[
+            _GroupRow(
+              group: g,
+              now: _now,
+              onPlay: () => _openPlayer(g),
+              onDownload: () => _download(g.latest),
+              onExtend: () => _extend(g.latest),
+              onDelete: () => _delete(g.latest),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+          ],
+        const EnpToolsHeading(EnpToolsStrings.recChargesTitle),
+        const QSoftCard(
+          key: Key('enp-rec-charges'),
+          child: Text(EnpToolsStrings.recChargesBody),
+        ),
+      ],
+    );
+  }
+}
+
+class _Skeleton extends StatelessWidget {
+  const _Skeleton();
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    physics: const AlwaysScrollableScrollPhysics(),
+    padding: enpToolsPagePadding,
+    children: const <Widget>[QSkeletonRows(count: 4)],
   );
+}
+
+class _InfoCard extends StatelessWidget {
+  const _InfoCard();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    key: const Key('enp-rec-info'),
+    padding: const EdgeInsets.all(AppSpacing.sm),
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.primaryContainer,
+      borderRadius: AppRadius.cardAll,
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Icon(Icons.info_outline, color: Theme.of(context).colorScheme.primary),
+        const SizedBox(width: AppSpacing.xs),
+        const Expanded(child: Text(EnpToolsStrings.recAccessInfo)),
+      ],
+    ),
+  );
+}
+
+class _GroupRow extends StatelessWidget {
+  const _GroupRow({
+    required this.group,
+    required this.now,
+    required this.onPlay,
+    required this.onDownload,
+    required this.onExtend,
+    required this.onDelete,
+  });
+
+  final EnpRecordingGroup group;
+  final DateTime now;
+  final QAction onPlay;
+  final VoidCallback onDownload;
+  final VoidCallback onExtend;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final EnpRecording latest = group.latest;
+    final EnpRecordingAccess access = latest.access(now);
+    final (String, QStatusTone) status = switch (access) {
+      EnpRecordingAccess.available => (
+        EnpToolsStrings.recDaysLeft(latest.daysLeft(now)),
+        QStatusTone.success,
+      ),
+      EnpRecordingAccess.expiring => (
+        EnpToolsStrings.recDaysLeft(latest.daysLeft(now).clamp(0, 9999)),
+        QStatusTone.warning,
+      ),
+      EnpRecordingAccess.expired => (
+        EnpToolsStrings.recExpired,
+        QStatusTone.error,
+      ),
+    };
+    final String detail =
+        '${EnpToolsStrings.recParts(group.parts.length)} · ${enpShortDate(latest.linkedAt)}';
+    return QEntityRow(
+      key: Key('enp-rec-row-${group.appointmentId}'),
+      title: group.title,
+      detail: detail,
+      statusLabel: status.$1,
+      statusTone: status.$2,
+      leadingIcon: Icons.videocam_outlined,
+      semanticLabel: '${group.title}, $detail, ${status.$1}',
+      onTap: access == EnpRecordingAccess.expired
+          ? () async => onExtend()
+          : onPlay,
+      pills: const <Widget>[
+        QStatusBadge(
+          label: EnpToolsStrings.recLatest,
+          tone: QStatusTone.inProgress,
+        ),
+      ],
+      trailing: PopupMenuButton<String>(
+        key: Key('enp-rec-menu-${group.appointmentId}'),
+        tooltip: MaterialLocalizations.of(context).showMenuTooltip,
+        onSelected: (String v) {
+          switch (v) {
+            case 'download':
+              onDownload();
+            case 'extend':
+              onExtend();
+            case 'delete':
+              onDelete();
+          }
+        },
+        itemBuilder: (BuildContext c) => <PopupMenuEntry<String>>[
+          if (access != EnpRecordingAccess.expired)
+            const PopupMenuItem<String>(
+              value: 'download',
+              child: Text(EnpToolsStrings.recDownload),
+            ),
+          const PopupMenuItem<String>(
+            value: 'extend',
+            child: Text(EnpToolsStrings.recExtend),
+          ),
+          const PopupMenuItem<String>(
+            value: 'delete',
+            child: Text(EnpToolsStrings.recDelete),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ExtensionsList extends ConsumerWidget {
+  const _ExtensionsList({required this.onChanged});
+
+  final Future<void> Function() onChanged;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AsyncValue<List<EnpRecordingExtension>> ext = ref.watch(
+      enpRecordingExtensionsProvider,
+    );
+    return ext.when(
+      loading: () => const _Skeleton(),
+      error: (Object e, _) => EnpToolsError(
+        error: e,
+        onRetry: () async => ref.invalidate(enpRecordingExtensionsProvider),
+      ),
+      data: (List<EnpRecordingExtension> items) => items.isEmpty
+          ? ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              children: const <Widget>[
+                SizedBox(
+                  height: 320,
+                  child: EnpToolsEmpty(
+                    key: Key('enp-rec-ext-empty'),
+                    icon: Icons.event_repeat,
+                    title: EnpToolsStrings.recExtensionsEmpty,
+                  ),
+                ),
+              ],
+            )
+          : ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: enpToolsPagePadding,
+              children: <Widget>[
+                for (final EnpRecordingExtension e in items) ...<Widget>[
+                  QEntityRow(
+                    key: Key('enp-rec-ext-${e.paymentIntentId}'),
+                    title: e.appointmentTitle,
+                    detail: <String>[
+                      enpPeso(e.amountPhp),
+                      if (e.referenceNo != null) 'Ref ${e.referenceNo}',
+                      if (e.createdAt != null) enpShortDate(e.createdAt!),
+                    ].join(' · '),
+                    statusLabel: EnpToolsStrings.extStatus(e.proofStatus),
+                    statusTone: switch (e.proofStatus) {
+                      'confirmed' => QStatusTone.success,
+                      'rejected' => QStatusTone.error,
+                      'submitted' => QStatusTone.inProgress,
+                      _ => QStatusTone.warning,
+                    },
+                    leadingIcon: Icons.event_repeat,
+                    semanticLabel:
+                        '${e.appointmentTitle}, ${EnpToolsStrings.extStatus(e.proofStatus)}',
+                    onTap: () async {},
+                    trailing: e.proofStatus == 'awaiting_proof'
+                        ? TextButton(
+                            key: Key('enp-rec-ext-cancel-${e.paymentIntentId}'),
+                            onPressed: () async {
+                              try {
+                                await ref
+                                    .read(enpToolsClientProvider)
+                                    .cancelExtension(e.paymentIntentId);
+                              } catch (_) {}
+                              await onChanged();
+                            },
+                            child: const Text(EnpToolsStrings.recCancelRequest),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                ],
+              ],
+            ),
+    );
+  }
+}
+
+/// Plays one recording or a meeting's parts in order. The video opens in the system
+/// player through the signed URL (no in-app video engine in the app's dependencies);
+/// Previous / Next move through the queue by hand (web `RecordingPreviewDialog`).
+class _PlayerSheet extends StatefulWidget {
+  const _PlayerSheet({
+    required this.title,
+    required this.queue,
+    required this.client,
+  });
+
+  final String title;
+  final List<EnpRecording> queue;
+  final EnpToolsClient client;
+
+  @override
+  State<_PlayerSheet> createState() => _PlayerSheetState();
+}
+
+class _PlayerSheetState extends State<_PlayerSheet> {
+  int _index = 0;
+  String? _error;
+  bool _busy = false;
+
+  Future<void> _play() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final String url = await widget.client.recordingUrl(
+        widget.queue[_index].fileObjectId,
+      );
+      final bool ok = await launchUrl(
+        Uri.parse(url),
+        mode: LaunchMode.externalApplication,
+      );
+      if (!ok) throw StateError(EnpToolsStrings.recOpenFailed);
+    } catch (e) {
+      if (mounted) setState(() => _error = enpError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final int n = widget.queue.length;
+    final EnpRecording current = widget.queue[_index];
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        AppLayout.compactPageGutter,
+        0,
+        AppLayout.compactPageGutter,
+        AppSpacing.md + MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: Column(
+        key: const Key('enp-rec-player'),
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(
+            widget.title,
+            style: theme.textTheme.titleMedium?.copyWith(
+              color: AppPalette.navy,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xxs),
+          Text(
+            n > 1
+                ? '${EnpToolsStrings.recPartOf(_index + 1, n)} · ${enpShortDate(current.linkedAt)}'
+                : enpShortDate(current.linkedAt),
+            key: const Key('enp-rec-player-part'),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          QButton.primary(
+            key: const Key('enp-rec-play'),
+            label: n > 1 && _index == 0
+                ? EnpToolsStrings.recPlayAll
+                : EnpToolsStrings.recPlay,
+            icon: Icons.play_arrow,
+            isLoading: _busy,
+            loadingLabel: EnpToolsStrings.recPlay,
+            onPressed: _play,
+          ),
+          if (n > 1) ...<Widget>[
+            const SizedBox(height: AppSpacing.xs),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: QButton.secondary(
+                    key: const Key('enp-rec-prev'),
+                    label: EnpToolsStrings.recPrevious,
+                    onPressed: _index == 0
+                        ? null
+                        : () => setState(() => _index--),
+                    disabledReason: 'This is the first part',
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                Expanded(
+                  child: QButton.secondary(
+                    key: const Key('enp-rec-next'),
+                    label: EnpToolsStrings.recNext,
+                    onPressed: _index >= n - 1
+                        ? null
+                        : () => setState(() => _index++),
+                    disabledReason: 'This is the last part',
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (_error != null) ...<Widget>[
+            const SizedBox(height: AppSpacing.xs),
+            Row(
+              children: <Widget>[
+                const Icon(
+                  Icons.error_outline,
+                  size: 18,
+                  color: AppSurfaces.formError,
+                ),
+                const SizedBox(width: AppSpacing.xxs),
+                Expanded(
+                  child: Text(
+                    _error!,
+                    style: const TextStyle(color: AppSurfaces.formError),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Extend access: pay by bank transfer, upload the proof, wait for confirmation. The
+/// request is created when the sheet opens, as web's dialog does.
+class _ExtendSheet extends StatefulWidget {
+  const _ExtendSheet({required this.recording, required this.client});
+
+  final EnpRecording recording;
+  final EnpToolsClient client;
+
+  @override
+  State<_ExtendSheet> createState() => _ExtendSheetState();
+}
+
+class _ExtendSheetState extends State<_ExtendSheet> {
+  EnpRecordingExtension? _ext;
+  bool _loading = true;
+  bool _busy = false;
+  String? _error;
+  String? _refError;
+  String? _fileError;
+  PlatformFile? _file;
+  final TextEditingController _ref = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _start();
+  }
+
+  @override
+  void dispose() {
+    _ref.dispose();
+    super.dispose();
+  }
+
+  Future<void> _start() async {
+    try {
+      final EnpRecordingExtension e = await widget.client.createExtension(
+        widget.recording.appointmentId,
+        widget.recording.fileObjectId,
+      );
+      if (mounted) setState(() => _ext = e);
+    } catch (e) {
+      if (mounted) {
+        setState(
+          () => _error = '${EnpToolsStrings.recStartFailed} ${enpError(e)}',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _pick() async {
+    final PlatformFile? f = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: const <String>['pdf', 'png', 'jpg', 'jpeg', 'webp'],
+    );
+    if (f == null || !mounted) return;
+    setState(() {
+      _file = f;
+      _fileError = validateEnpProofFile(f.name, enpPickedSize(f));
+    });
+  }
+
+  Future<void> _submit() async {
+    final EnpRecordingExtension? ext = _ext;
+    if (ext == null) return;
+    final String ref = _ref.text.trim();
+    setState(() {
+      _refError = ref.isEmpty ? EnpToolsStrings.recRefMissing : null;
+      _fileError = _file == null
+          ? EnpToolsStrings.recProofMissing
+          : validateEnpProofFile(_file!.name, enpPickedSize(_file!));
+    });
+    if (_refError != null || _fileError != null || _file!.path == null) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.client.submitExtensionProof(
+        paymentIntentId: ext.paymentIntentId,
+        filePath: _file!.path!,
+        fileName: _file!.name,
+        referenceNo: ref,
+      );
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (e) {
+      if (mounted) setState(() => _error = enpError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _cancel() async {
+    final EnpRecordingExtension? ext = _ext;
+    if (ext != null && ext.proofStatus == 'awaiting_proof') {
+      try {
+        await widget.client.cancelExtension(ext.paymentIntentId);
+      } catch (_) {}
+    }
+    if (mounted) Navigator.of(context).pop(false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final String status = _ext?.proofStatus ?? 'awaiting_proof';
+    final bool canSubmit = status == 'awaiting_proof' || status == 'rejected';
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        AppLayout.compactPageGutter,
+        0,
+        AppLayout.compactPageGutter,
+        AppSpacing.md + MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          key: const Key('enp-rec-extend'),
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Text(
+              EnpToolsStrings.recExtendTitle,
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: AppPalette.navy,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xxs),
+            Text(widget.recording.title),
+            const SizedBox(height: AppSpacing.sm),
+            if (_loading)
+              const QSkeletonRows(count: 2)
+            else ...<Widget>[
+              QVerticalStepper(
+                steps: <QStepperStep>[
+                  QStepperStep(
+                    title: EnpToolsStrings.recStep1,
+                    state: QStepState.done,
+                    summary: enpPeso(
+                      _ext?.amountPhp ?? enpRecordingExtensionPricePhp,
+                    ),
+                  ),
+                  QStepperStep(
+                    title: EnpToolsStrings.recStep2,
+                    state: canSubmit ? QStepState.current : QStepState.done,
+                  ),
+                  QStepperStep(
+                    title: EnpToolsStrings.recStep3,
+                    state: canSubmit ? QStepState.locked : QStepState.current,
+                    summary: canSubmit
+                        ? null
+                        : EnpToolsStrings.extStatus(status),
+                  ),
+                ],
+              ),
+              if (_ext?.rejectionReason != null) ...<Widget>[
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  _ext!.rejectionReason!,
+                  style: const TextStyle(color: AppSurfaces.formError),
+                ),
+              ],
+              if (canSubmit) ...<Widget>[
+                const SizedBox(height: AppSpacing.md),
+                QFormField(
+                  label: EnpToolsStrings.recRefLabel,
+                  required: true,
+                  error: _refError,
+                  child: TextField(
+                    key: const Key('enp-rec-ref'),
+                    controller: _ref,
+                    decoration: QFormField.decoration(
+                      context,
+                      hint: EnpToolsStrings.recRefHint,
+                      hasError: _refError != null,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                QFormField(
+                  label: EnpToolsStrings.recProofLabel,
+                  required: true,
+                  error: _fileError,
+                  helper: 'PDF, PNG, JPG or WEBP, up to 10MB',
+                  child: QButton.secondary(
+                    key: const Key('enp-rec-pick'),
+                    label: _file?.name ?? EnpToolsStrings.recProofPick,
+                    icon: Icons.attach_file,
+                    onPressed: _pick,
+                  ),
+                ),
+              ],
+            ],
+            if (_error != null) ...<Widget>[
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                _error!,
+                style: const TextStyle(color: AppSurfaces.formError),
+              ),
+            ],
+            const SizedBox(height: AppSpacing.md),
+            if (canSubmit && !_loading)
+              QButton.primary(
+                key: const Key('enp-rec-submit'),
+                label: EnpToolsStrings.recProofSend,
+                isLoading: _busy,
+                loadingLabel: EnpToolsStrings.recProofSend,
+                onPressed: _ext == null ? null : _submit,
+                disabledReason: 'The request is not ready yet',
+              ),
+            const SizedBox(height: AppSpacing.xs),
+            QButton.tertiary(
+              key: const Key('enp-rec-extend-close'),
+              label: canSubmit ? EnpToolsStrings.cancel : EnpToolsStrings.close,
+              onPressed: _cancel,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
