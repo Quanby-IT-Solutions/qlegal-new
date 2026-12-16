@@ -28,7 +28,12 @@ import { env } from "@/config/env.config"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { FilesService } from "@/modules/v1/files/files.service"
 
-import { scheduleHyperbotForwardForDecision } from "./hyperbot-kyc-forward"
+import {
+	enqueueHyperbotForward,
+	logHyperbotDecision,
+	scheduleHyperbotForwardForDecision,
+	type HyperbotDecisionOrigin,
+} from "./hyperbot-forward-outbox"
 import { manualReviewDecision, mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
 import {
 	applyDedupeOutcomeFromKyc,
@@ -86,6 +91,14 @@ export type HypervergeWebhookHandleOptions = {
 	 * plain KYC failure. Required for adminSync declines.
 	 */
 	manualDeclineReason?: ManualDeclineReason
+	/** Which path applied the decision; logged and stored with the Hyper Bot forward. */
+	origin?: HyperbotDecisionOrigin
+}
+
+function decisionOrigin(opts: HypervergeWebhookHandleOptions): HyperbotDecisionOrigin {
+	if (opts.origin) return opts.origin
+	if (opts.adminSync) return "admin_sync"
+	return "reconcile"
 }
 
 /** Pushed to the user whenever their identity status may have changed. */
@@ -161,7 +174,7 @@ export class HypervergeWebhookService implements OnModuleInit {
 	async handleVerifiedJsonPayload(
 		json: unknown,
 		opts: HypervergeWebhookHandleOptions = {}
-	): Promise<{ transactionNotFound?: boolean }> {
+	): Promise<{ transactionNotFound?: boolean; unknownTransaction?: boolean }> {
 		if (!json || typeof json !== "object") {
 			throw new BadRequestException("Invalid JSON body")
 		}
@@ -183,6 +196,21 @@ export class HypervergeWebhookService implements OnModuleInit {
 			.limit(1)
 
 		if (!txn) {
+			if (opts.origin === "webhook") {
+				// Signed by HyperVerge but no record here (e.g. a session started outside the facility).
+				// Forward it so Hyper Bot still sees it, create nothing, and answer 2xx so HyperVerge
+				// does not keep retrying a delivery that can never match a record.
+				this.log.warn(
+					`HV_WEBHOOK_UNKNOWN_TRANSACTION transactionId=${transactionId} applicationStatus=${hyperStatus}`
+				)
+				await enqueueHyperbotForward({
+					webhook: o,
+					applicationStatus: hyperStatus,
+					origin: "webhook",
+					notarioRecord: false,
+				})
+				return { unknownTransaction: true }
+			}
 			throw new NotFoundException("Unknown transaction")
 		}
 
@@ -194,6 +222,13 @@ export class HypervergeWebhookService implements OnModuleInit {
 			: manualReviewDecision(hyperStatus)
 		if (manualDecision && !opts.adminSync) {
 			await this.recordManualDecisionReady(txn, transactionId, hyperStatus, now)
+			logHyperbotDecision({
+				origin: decisionOrigin(opts),
+				transactionId,
+				applicationStatus: hyperStatus,
+				action: "skipped",
+				reason: "awaiting_admin_sync",
+			})
 			return {}
 		}
 		const priorDedupe = dedupeReviewDecisionFromTxnRaw(txn.rawResponseJson)
@@ -212,6 +247,13 @@ export class HypervergeWebhookService implements OnModuleInit {
 			priorDedupe === "pending"
 
 		if (idempotentSkip) {
+			logHyperbotDecision({
+				origin: decisionOrigin(opts),
+				transactionId,
+				applicationStatus: hyperStatus,
+				action: "skipped",
+				reason: "already_applied",
+			})
 			await applyStaleIdentityFromHypervergeOutcome({
 				userId: txn.userId,
 				txnId: txn.id,
@@ -395,9 +437,9 @@ export class HypervergeWebhookService implements OnModuleInit {
 
 		this.notifyIdentityUpdated(txn.userId, transactionId)
 		// Every path that applies a decision lands here (webhook, refresh, reconcile, admin sync).
-		// Replays take the idempotentSkip branch above and never reach this line; the claim ledger
-		// in claimHyperbotKycForward drops a decision another path already sent.
-		scheduleHyperbotForwardForDecision(o, hyperStatus)
+		// The outbox keeps one row per (transaction, decision), so a decision another path already
+		// queued is not sent twice; the sweep re-queues anything this misses.
+		scheduleHyperbotForwardForDecision(o, hyperStatus, decisionOrigin(opts))
 		return this.runKycSideEffects(
 			txn,
 			transactionId,

@@ -1,4 +1,9 @@
-import { scheduleHyperbotForwardForDecision } from "./hyperbot-kyc-forward"
+import { NotFoundException } from "@nestjs/common"
+
+import {
+	enqueueHyperbotForward,
+	scheduleHyperbotForwardForDecision,
+} from "./hyperbot-forward-outbox"
 import { HypervergeWebhookService } from "./hyperverge-webhook.service"
 import { applyDedupeOutcomeFromKyc } from "./lib/apply-dedupe-outcome-from-kyc"
 import { beginKycNameReview, settleKycNameCapture } from "./lib/kyc-name-review"
@@ -88,11 +93,14 @@ jest.mock("./lib/sync-kyc-artifacts-from-hyperverge", () => ({
 	syncKycArtifactsFromHyperverge: jest.fn(async () => ({ synced: true })),
 }))
 
-jest.mock("./hyperbot-kyc-forward", () => ({
+jest.mock("./hyperbot-forward-outbox", () => ({
 	scheduleHyperbotForwardForDecision: jest.fn(),
+	enqueueHyperbotForward: jest.fn(async () => ({ action: "enqueued", id: "ob-1" })),
+	logHyperbotDecision: jest.fn(),
 }))
 
 const forward = scheduleHyperbotForwardForDecision as jest.Mock
+const enqueue = enqueueHyperbotForward as jest.Mock
 
 const flush = () => new Promise(resolve => setImmediate(resolve))
 
@@ -609,7 +617,7 @@ describe("HypervergeWebhookService KYC side effects", () => {
 
 				expect(txnSets[0]).toMatchObject({ status: "fail" })
 				expect(forward).toHaveBeenCalledTimes(1)
-				expect(forward).toHaveBeenCalledWith(applied, "auto_declined")
+				expect(forward).toHaveBeenCalledWith(applied, "auto_declined", "reconcile")
 			})
 
 			it("forwards a signed webhook decision from the shared path", async () => {
@@ -619,11 +627,14 @@ describe("HypervergeWebhookService KYC side effects", () => {
 					applicationStatus: "auto_approved",
 					eventType: "FINISH_TRANSACTION_WEBHOOK",
 				}
-				await service.handleVerifiedJsonPayload(webhook, { deferSideEffects: true })
+				await service.handleVerifiedJsonPayload(webhook, {
+					deferSideEffects: true,
+					origin: "webhook",
+				})
 				await flush()
 
 				expect(forward).toHaveBeenCalledTimes(1)
-				expect(forward).toHaveBeenCalledWith(webhook, "auto_approved")
+				expect(forward).toHaveBeenCalledWith(webhook, "auto_approved", "webhook")
 			})
 
 			it("forwards a reviewer decision when the admin sync applies it", async () => {
@@ -634,7 +645,7 @@ describe("HypervergeWebhookService KYC side effects", () => {
 					manualDeclineReason: "plain_decline",
 				})
 
-				expect(forward).toHaveBeenCalledWith(decision, "manually_declined")
+				expect(forward).toHaveBeenCalledWith(decision, "manually_declined", "admin_sync")
 			})
 
 			it("does not forward a reviewer decision that is only recorded as ready", async () => {
@@ -651,6 +662,54 @@ describe("HypervergeWebhookService KYC side effects", () => {
 				})
 
 				expect(forward).not.toHaveBeenCalled()
+			})
+
+			describe("result for a transaction the facility has no record of", () => {
+				function mockNoTxn() {
+					mockDbFull.select.mockReturnValue({
+						from: () => ({ where: () => ({ limit: async () => [] }) }),
+					})
+				}
+				const unknownWebhook = {
+					transactionId: "c6cbbec0-unknown",
+					applicationStatus: "auto_declined",
+					status: "auto_declined",
+					workflowId: "workflow_abc",
+					appId: "app_xyz",
+					eventType: "FINISH_TRANSACTION_WEBHOOK",
+				}
+
+				it("forwards a signed webhook as notarioRecord false and answers without throwing", async () => {
+					mockNoTxn()
+					const outcome = await service.handleVerifiedJsonPayload(unknownWebhook, {
+						deferSideEffects: true,
+						origin: "webhook",
+					})
+
+					expect(outcome).toEqual({ unknownTransaction: true })
+					expect(enqueue).toHaveBeenCalledTimes(1)
+					expect(enqueue).toHaveBeenCalledWith({
+						webhook: unknownWebhook,
+						applicationStatus: "auto_declined",
+						origin: "webhook",
+						notarioRecord: false,
+					})
+					expect(forward).not.toHaveBeenCalled()
+					// Nothing is created for an unknown transaction.
+					expect(mockDbFull.transaction).not.toHaveBeenCalled()
+					expect(events.emitToUser).not.toHaveBeenCalled()
+				})
+
+				it("still rejects an unknown transaction on internal paths", async () => {
+					mockNoTxn()
+					await expect(
+						service.handleVerifiedJsonPayload({
+							transactionId: "nope",
+							applicationStatus: "auto_approved",
+						})
+					).rejects.toBeInstanceOf(NotFoundException)
+					expect(enqueue).not.toHaveBeenCalled()
+				})
 			})
 		})
 

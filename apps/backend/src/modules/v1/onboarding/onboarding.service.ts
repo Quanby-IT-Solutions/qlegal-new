@@ -28,7 +28,8 @@ import { isIdentityVerificationStillEffective } from "@/modules/v1/auth-profile/
 import { IntegrationService } from "@/modules/v1/integration/integration.service"
 
 import { deriveOnboardingStep } from "./derive-onboarding-step"
-import { scheduleHyperbotForwardForDecision } from "./hyperbot-kyc-forward"
+import { scheduleHyperbotForwardForDecision } from "./hyperbot-forward-outbox"
+import { forwardDecisionFor } from "./hyperbot-kyc-forward"
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
 import { dedupeReviewDecisionFromTxnRaw } from "./lib/apply-dedupe-outcome-from-kyc"
 import { applyStaleIdentityFromHypervergeOutcome } from "./lib/apply-stale-identity-from-hyperverge"
@@ -519,7 +520,17 @@ export class OnboardingService {
 			})
 		})
 
-		if (!isLivenessWorkflowKind(workflowKind)) this.storeResultsAfterSdkClose(tid)
+		if (!isLivenessWorkflowKind(workflowKind)) {
+			// The applicant closed the SDK: Hyper Bot gets it under its own label, user_cancelled.
+			if (forwardDecisionFor(input.status) === "user_cancelled") {
+				scheduleHyperbotForwardForDecision(
+					{ transactionId: tid, applicationStatus: "user_cancelled", status: input.status },
+					"user_cancelled",
+					"sdk_callback"
+				)
+			}
+			this.storeResultsAfterSdkClose(tid)
+		}
 
 		return { ok: true as const }
 	}
@@ -547,7 +558,8 @@ export class OnboardingService {
 		const hvStatus = extractHypervergeApplicationStatus(logs)
 		scheduleHyperbotForwardForDecision(
 			{ transactionId, applicationStatus: hvStatus, status: hvStatus },
-			hvStatus
+			hvStatus,
+			"sdk_callback"
 		)
 	}
 

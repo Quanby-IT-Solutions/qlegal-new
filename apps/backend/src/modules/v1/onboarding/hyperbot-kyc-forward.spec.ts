@@ -1,17 +1,12 @@
-import { env } from "@/config/env.config"
-
 import {
+	buildHyperbotForwardBodyFor,
 	buildHyperbotKycForwardBody,
-	claimHyperbotKycForward,
-	deliverHyperbotKycForward,
-	HYPERBOT_FORWARD_CLAIM_EVENT,
-	HYPERBOT_FORWARD_CLAIM_TARGET,
-	HYPERBOT_FORWARD_RETRY_DELAYS_MS,
+	forwardDecisionFor,
 	HYPERBOT_FORWARD_TIMEOUT_MS,
 	loadHyperbotForwardContext,
+	postHyperbotForward,
 	resetHyperbotKycForwardForTests,
-	scheduleHyperbotForwardForDecision,
-	scheduleHyperbotKycForward,
+	resolveHyperbotForwardSettings,
 	type HyperbotForwardContext,
 	type HyperbotForwardLog,
 } from "./hyperbot-kyc-forward"
@@ -27,50 +22,6 @@ jest.mock("@/common/database/database.client", () => ({
 	db: { select: jest.fn(), transaction: jest.fn() },
 }))
 
-type ClaimRow = {
-	eventType: string
-	targetTable: string
-	targetId: string
-	payload: { decisionStatus: string }
-}
-
-/** In-memory stand-in for the audit_events ledger. Transactions run one at a time, like the advisory lock. */
-const claimRows: ClaimRow[] = []
-const claimExecutes: unknown[] = []
-function installClaimLedger(): void {
-	claimRows.length = 0
-	claimExecutes.length = 0
-	let lock: Promise<unknown> = Promise.resolve()
-	const mockDb = require("@/common/database/database.client").db as { transaction: jest.Mock }
-	mockDb.transaction.mockImplementation((fn: (tx: unknown) => Promise<unknown>) => {
-		const tx = {
-			execute: async (query: unknown) => {
-				claimExecutes.push(query)
-				return []
-			},
-			select: () => ({
-				from: () => ({
-					where: () => ({
-						orderBy: () => ({
-							limit: async () => claimRows.slice(-1).map(row => ({ payload: row.payload })),
-						}),
-					}),
-				}),
-			}),
-			insert: () => ({
-				values: async (row: ClaimRow) => {
-					await new Promise(resolve => setImmediate(resolve))
-					claimRows.push(row)
-				},
-			}),
-		}
-		const run = lock.then(() => fn(tx))
-		lock = run.catch(() => undefined)
-		return run
-	})
-}
-
-const mockedEnv = env as { HYPERBOT_FORWARD_URL?: string; HYPERBOT_WEBHOOK_SECRET?: string }
 const SECRET = "super-secret-value"
 
 const onboardingContext: HyperbotForwardContext = {
@@ -167,6 +118,7 @@ describe("buildHyperbotKycForwardBody", () => {
 			faceMatch: { match: "no", action: "fail" },
 			liveness: { liveFace: "yes", action: "pass" },
 			declineReasons: ["ID: Document is blurry", "duplicate_identity"],
+			source: "live",
 		})
 		const encoded = JSON.stringify(body)
 		expect(encoded).not.toContain("Jane Doe")
@@ -186,7 +138,7 @@ describe("buildHyperbotKycForwardBody", () => {
 		}
 	)
 
-	it.each(["kyc_in_progress", "user_cancelled", "error"])("skips %s", applicationStatus => {
+	it.each(["kyc_in_progress", "error"])("skips %s", applicationStatus => {
 		expect(
 			buildHyperbotKycForwardBody({ transactionId: "hv-1", applicationStatus }, onboardingContext)
 		).toBeNull()
@@ -222,6 +174,7 @@ describe("buildHyperbotKycForwardBody", () => {
 			applicationStatus: "needs_review",
 			decisionStatus: "needs_review",
 			eventType: "MANUAL_REVIEW_STATUS_UPDATE",
+			source: "live",
 		})
 	})
 
@@ -250,354 +203,177 @@ describe("buildHyperbotKycForwardBody", () => {
 	})
 })
 
-describe("deliverHyperbotKycForward", () => {
-	beforeEach(() => {
-		resetHyperbotKycForwardForTests()
-		installClaimLedger()
-		mockedEnv.HYPERBOT_FORWARD_URL = "https://hyperbot.example/hook"
-		mockedEnv.HYPERBOT_WEBHOOK_SECRET = SECRET
+describe("forwardDecisionFor", () => {
+	it("maps decided statuses and keeps user_cancelled as its own label", () => {
+		expect(forwardDecisionFor("auto_approved")).toBe("success")
+		expect(forwardDecisionFor("manually_declined")).toBe("fail")
+		expect(forwardDecisionFor("needs_review")).toBe("needs_review")
+		expect(forwardDecisionFor("user_cancelled")).toBe("user_cancelled")
+		expect(forwardDecisionFor("User Cancelled")).toBe("user_cancelled")
 	})
 
-	it("is a no-op when the URL or secret is unset", async () => {
-		const fetchImpl = jest.fn()
-		const log = logger()
-		mockedEnv.HYPERBOT_FORWARD_URL = ""
-		await deliverHyperbotKycForward(declinedWebhook(), {
-			fetch: fetchImpl,
-			loadContext: async () => onboardingContext,
-			log,
-		})
-		mockedEnv.HYPERBOT_FORWARD_URL = "https://hyperbot.example/hook"
-		mockedEnv.HYPERBOT_WEBHOOK_SECRET = "   "
-		await deliverHyperbotKycForward(declinedWebhook(), {
-			fetch: fetchImpl,
-			loadContext: async () => onboardingContext,
-			log,
-		})
-		expect(fetchImpl).not.toHaveBeenCalled()
-		expect(log.lines()).not.toContain(SECRET)
+	it("returns null for in-progress statuses", () => {
+		expect(forwardDecisionFor("started")).toBeNull()
+		expect(forwardDecisionFor("kyc_in_progress")).toBeNull()
+		expect(forwardDecisionFor(null)).toBeNull()
 	})
+})
 
-	it("does not call Hyper Bot over http", async () => {
-		mockedEnv.HYPERBOT_FORWARD_URL = "http://hyperbot.example/hook"
-		const fetchImpl = jest.fn()
-		const log = logger()
-		await deliverHyperbotKycForward(declinedWebhook(), {
-			fetch: fetchImpl,
-			loadContext: async () => onboardingContext,
-			log,
-		})
-		expect(fetchImpl).not.toHaveBeenCalled()
-		expect(log.warn).toHaveBeenCalledWith("HYPERBOT_FORWARD_DISABLED reason=non_https")
-		expect(log.lines()).not.toContain(SECRET)
-	})
-
-	it("posts the bearer token with a 10s timeout and does not log it", async () => {
-		const fetchImpl = jest.fn().mockResolvedValue(response(202))
-		const log = logger()
-		await deliverHyperbotKycForward(declinedWebhook(), {
-			fetch: fetchImpl,
-			loadContext: async () => onboardingContext,
-			log,
-		})
-		expect(fetchImpl).toHaveBeenCalledTimes(1)
-		const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit]
-		expect(url).toBe("https://hyperbot.example/hook")
-		expect(init.method).toBe("POST")
-		expect(init.redirect).toBe("manual")
-		const headers = init.headers as Record<string, string>
-		expect(headers.Authorization).toBe(`Bearer ${SECRET}`)
-		expect(headers["Content-Type"]).toBe("application/json")
-		expect(init.signal).toBeInstanceOf(AbortSignal)
-		const body = JSON.parse(String(init.body)) as { transactionId: string }
-		expect(body.transactionId).toBe("hv-1")
-		expect(log.info).toHaveBeenCalledWith(
-			"HYPERBOT_FORWARD_OK transactionId=hv-1 applicationStatus=auto_declined httpStatus=202"
-		)
-		expect(log.lines()).not.toContain(SECRET)
-		expect(log.lines()).not.toContain("Authorization")
-		expect(HYPERBOT_FORWARD_TIMEOUT_MS).toBe(10_000)
-	})
-
-	it("does not retry 401, 403, or other 4xx", async () => {
-		const sleep = jest.fn(async () => undefined)
-		for (const status of [401, 403, 400, 422]) {
-			claimRows.length = 0
-			const fetchImpl = jest.fn().mockResolvedValue(response(status))
-			const log = logger()
-			await deliverHyperbotKycForward(declinedWebhook(), {
-				fetch: fetchImpl,
-				sleep,
-				loadContext: async () => onboardingContext,
-				log,
-			})
-			expect(fetchImpl).toHaveBeenCalledTimes(1)
-			expect(log.lines()).not.toContain(SECRET)
-			expect(log.lines()).toContain(`httpStatus=${status}`)
-		}
-		expect(sleep).not.toHaveBeenCalled()
-	})
-
-	it("retries 5xx, timeouts, and network errors then stops", async () => {
-		const sleep = jest.fn(async () => undefined)
-		const fetchImpl = jest
-			.fn()
-			.mockRejectedValueOnce(new Error(`connect ECONNRESET Bearer ${SECRET}`))
-			.mockResolvedValueOnce(response(503))
-			.mockResolvedValueOnce(response(500))
-			.mockResolvedValueOnce(response(502))
-		const log = logger()
-		await deliverHyperbotKycForward(
+describe("Hyper Bot payload labels", () => {
+	it("marks live sends with source live and no historical flag", () => {
+		const body = buildHyperbotKycForwardBody(
 			{ transactionId: "hv-1", applicationStatus: "auto_approved" },
-			{
-				fetch: fetchImpl,
-				sleep,
-				loadContext: async () => ({
-					...onboardingContext,
-					rawResponseJson: { workflowKind: "onboarding" },
-				}),
-				log,
-			}
+			onboardingContext
 		)
-		expect(fetchImpl).toHaveBeenCalledTimes(4)
-		expect((sleep.mock.calls as unknown[][]).map(call => call[0])).toEqual([
-			...HYPERBOT_FORWARD_RETRY_DELAYS_MS,
-		])
-		expect(String(log.error.mock.calls)).toContain("HYPERBOT_FORWARD_GAVE_UP")
-		expect(log.lines()).not.toContain(SECRET)
-		expect(log.lines()).toContain("Bearer [redacted]")
+		expect(body).toMatchObject({ source: "live", decisionStatus: "success" })
+		expect(body).not.toHaveProperty("historical")
+		expect(body).not.toHaveProperty("notarioRecord")
 	})
 
-	it("accepts the next 2xx after a retry", async () => {
-		const sleep = jest.fn(async () => undefined)
-		const fetchImpl = jest
-			.fn()
-			.mockResolvedValueOnce(response(500))
-			.mockResolvedValueOnce(response(200))
-		const log = logger()
-		await deliverHyperbotKycForward(
+	it("marks backfill sends historical", () => {
+		const body = buildHyperbotKycForwardBody(
 			{ transactionId: "hv-1", applicationStatus: "needs_review" },
-			{ fetch: fetchImpl, sleep, loadContext: async () => onboardingContext, log }
+			onboardingContext,
+			{ source: "backfill" }
 		)
-		expect(fetchImpl).toHaveBeenCalledTimes(2)
-		expect(sleep).toHaveBeenCalledTimes(1)
-		expect(sleep).toHaveBeenCalledWith(30_000)
-		expect(log.info).toHaveBeenCalledWith(
-			"HYPERBOT_FORWARD_OK transactionId=hv-1 applicationStatus=needs_review httpStatus=200"
-		)
+		expect(body).toMatchObject({ source: "backfill", historical: true })
 	})
 
-	it("forwards without Notario ids when the lookup fails", async () => {
-		const fetchImpl = jest.fn().mockResolvedValue(response(200))
-		const log = logger()
-		await deliverHyperbotKycForward(
-			{ transactionId: "hv-1", applicationStatus: "manually_declined" },
+	it("forwards a cancel with applicationStatus user_cancelled", () => {
+		const body = buildHyperbotKycForwardBody(
+			{ transactionId: "hv-1", applicationStatus: "user_cancelled" },
+			onboardingContext
+		)
+		expect(body).toMatchObject({
+			transactionId: "hv-1",
+			applicationStatus: "user_cancelled",
+			decisionStatus: "user_cancelled",
+			source: "live",
+		})
+	})
+
+	it("adds notarioRecord false and HyperVerge's raw fields for an unknown transaction", async () => {
+		const loadContext = jest.fn()
+		const body = await buildHyperbotForwardBodyFor(
 			{
-				fetch: fetchImpl,
-				loadContext: async () => {
-					throw new Error(`db down Bearer ${SECRET}`)
-				},
-				log,
+				transactionId: "c6cbbec0-x",
+				applicationStatus: "auto_declined",
+				status: "auto_declined",
+				workflowId: "workflow_abc",
+				metadata: { appId: "app_xyz" },
+				userDetails: { fullName: "Jane Doe" },
+			},
+			{ notarioRecord: false, loadContext, log: logger() }
+		)
+		expect(loadContext).not.toHaveBeenCalled()
+		expect(body).toEqual({
+			transactionId: "c6cbbec0-x",
+			hypervergeTransactionId: "c6cbbec0-x",
+			applicationStatus: "auto_declined",
+			decisionStatus: "fail",
+			source: "live",
+			notarioRecord: false,
+			status: "auto_declined",
+			workflowId: "workflow_abc",
+			appId: "app_xyz",
+		})
+		expect(JSON.stringify(body)).not.toContain("Jane")
+	})
+})
+
+describe("resolveHyperbotForwardSettings", () => {
+	beforeEach(() => resetHyperbotKycForwardForTests())
+
+	it("uses the env URL and secret", () => {
+		expect(resolveHyperbotForwardSettings({}, logger())).toEqual({
+			url: "https://hyperbot.example/hook",
+			secret: SECRET,
+		})
+	})
+
+	it("is off when the URL or secret is blank", () => {
+		expect(resolveHyperbotForwardSettings({ url: " " }, logger())).toBeNull()
+		expect(resolveHyperbotForwardSettings({ secret: " " }, logger())).toBeNull()
+	})
+
+	it("refuses plain http except to a loopback test receiver", () => {
+		const log = logger()
+		expect(resolveHyperbotForwardSettings({ url: "http://hyperbot.example/hook" }, log)).toBeNull()
+		expect(log.warn).toHaveBeenCalledWith("HYPERBOT_FORWARD_DISABLED reason=non_https")
+		expect(resolveHyperbotForwardSettings({ url: "http://127.0.0.1:18765/hyperbot" }, log)).toEqual(
+			{
+				url: "http://127.0.0.1:18765/hyperbot",
+				secret: SECRET,
 			}
 		)
-		const init = fetchImpl.mock.calls[0]?.[1] as RequestInit
-		expect(JSON.parse(String(init.body))).toMatchObject({
-			transactionId: "hv-1",
-			applicationStatus: "manually_declined",
-			decisionStatus: "fail",
-			hypervergeTransactionId: "hv-1",
-		})
-		expect(log.lines()).not.toContain(SECRET)
-		expect(log.warn).toHaveBeenCalledWith(
-			expect.stringContaining("HYPERBOT_FORWARD_CONTEXT_UNAVAILABLE")
-		)
 	})
 
-	it("loads the local KYC row when no loader is injected", async () => {
+	it("refuses credentials in the URL", () => {
+		expect(
+			resolveHyperbotForwardSettings({ url: "https://a:b@hyperbot.example/x" }, logger())
+		).toBeNull()
+	})
+})
+
+describe("postHyperbotForward", () => {
+	const body = {
+		transactionId: "hv-1",
+		hypervergeTransactionId: "hv-1",
+		applicationStatus: "auto_approved",
+		decisionStatus: "success" as const,
+	}
+
+	it("posts the bearer token with a 10s timeout and classifies the answer", async () => {
+		const fetchImpl = jest.fn().mockResolvedValue(response(200))
+		const result = await postHyperbotForward(
+			"https://hyperbot.example/hook",
+			SECRET,
+			body,
+			fetchImpl
+		)
+		expect(result).toMatchObject({ kind: "ok", status: 200 })
+		const init = fetchImpl.mock.calls[0]?.[1] as RequestInit & { headers: Record<string, string> }
+		expect(init.method).toBe("POST")
+		expect(init.headers.Authorization).toBe(`Bearer ${SECRET}`)
+		expect(init.redirect).toBe("manual")
+		expect(init.signal).toBeDefined()
+		expect(HYPERBOT_FORWARD_TIMEOUT_MS).toBe(10_000)
+		expect(JSON.parse(String(init.body))).toEqual(body)
+	})
+
+	it("treats 5xx as server, 4xx and 3xx as client", async () => {
+		const post = (status: number) =>
+			postHyperbotForward(
+				"https://h.example/x",
+				SECRET,
+				body,
+				jest.fn().mockResolvedValue(response(status))
+			)
+		await expect(post(503)).resolves.toMatchObject({ kind: "server", status: 503 })
+		await expect(post(401)).resolves.toMatchObject({ kind: "client", status: 401 })
+		await expect(post(302)).resolves.toMatchObject({ kind: "client", status: 302 })
+	})
+
+	it("treats a network error as server and keeps the secret out of the error", async () => {
+		const fetchImpl = jest.fn().mockRejectedValue(new Error(`connect failed ${SECRET}`))
+		const result = await postHyperbotForward("https://h.example/x", SECRET, body, fetchImpl)
+		expect(result.kind).toBe("server")
+		expect(result.status).toBeNull()
+		expect(result.error).not.toContain(SECRET)
+	})
+})
+
+describe("loadHyperbotForwardContext", () => {
+	it("loads the local KYC row so the body carries Notario ids", async () => {
 		const mockDb = require("@/common/database/database.client").db as { select: jest.Mock }
 		mockDb.select.mockReturnValue({
-			from: () => ({
-				where: () => ({
-					limit: async () => [onboardingContext],
-				}),
-			}),
+			from: () => ({ where: () => ({ limit: async () => [onboardingContext] }) }),
 		})
 		await expect(loadHyperbotForwardContext("hv-1")).resolves.toEqual(onboardingContext)
-		const fetchImpl = jest.fn().mockResolvedValue(response(200))
-		await deliverHyperbotKycForward(
+		const body = await buildHyperbotForwardBodyFor(
 			{ transactionId: "hv-1", applicationStatus: "auto_approved" },
-			{ fetch: fetchImpl, log: logger() }
+			{ log: logger() }
 		)
-		const init = fetchImpl.mock.calls[0]?.[1] as RequestInit
-		expect(JSON.parse(String(init.body))).toMatchObject({
-			notarioUserId: "user-1",
-			notarioKycId: "kyc-1",
-		})
-	})
-})
-
-describe("scheduleHyperbotKycForward", () => {
-	beforeEach(() => {
-		resetHyperbotKycForwardForTests()
-		installClaimLedger()
-		mockedEnv.HYPERBOT_FORWARD_URL = "https://hyperbot.example/hook"
-		mockedEnv.HYPERBOT_WEBHOOK_SECRET = SECRET
-	})
-
-	it("returns before the request finishes and never throws", async () => {
-		let release: (value: Response) => void = () => undefined
-		const fetchImpl = jest.fn(
-			() =>
-				new Promise<Response>(resolve => {
-					release = resolve
-				})
-		)
-		const started = Date.now()
-		expect(() =>
-			scheduleHyperbotKycForward(
-				{ transactionId: "hv-1", applicationStatus: "auto_approved" },
-				{
-					fetch: fetchImpl,
-					loadContext: async () => onboardingContext,
-					log: logger(),
-				}
-			)
-		).not.toThrow()
-		expect(Date.now() - started).toBeLessThan(500)
-		// The claim write takes a few turns of the event loop before the request starts.
-		for (let i = 0; i < 20 && fetchImpl.mock.calls.length === 0; i++) {
-			await new Promise(resolve => setImmediate(resolve))
-		}
-		expect(fetchImpl).toHaveBeenCalledTimes(1)
-		release(response(200))
-		await new Promise(resolve => setImmediate(resolve))
-	})
-})
-
-describe("Hyper Bot forward dedupe", () => {
-	beforeEach(() => {
-		resetHyperbotKycForwardForTests()
-		mockedEnv.HYPERBOT_FORWARD_URL = "https://hyperbot.example/hook"
-		mockedEnv.HYPERBOT_WEBHOOK_SECRET = SECRET
-		installClaimLedger()
-	})
-
-	const approved = { transactionId: "hv-1", applicationStatus: "auto_approved" }
-	const context = async () => ({
-		...onboardingContext,
-		rawResponseJson: { workflowKind: "onboarding" },
-	})
-
-	it("sends a decision once when the webhook and the SDK callback deliver it together", async () => {
-		const fetchImpl = jest.fn().mockResolvedValue(response(200))
-		const log = logger()
-		await Promise.all([
-			deliverHyperbotKycForward(
-				{ ...approved, eventType: "FINISH_TRANSACTION_WEBHOOK" },
-				{ fetch: fetchImpl, loadContext: context, log }
-			),
-			deliverHyperbotKycForward(
-				{ ...approved, status: "auto_approved" },
-				{ fetch: fetchImpl, loadContext: context, log }
-			),
-		])
-		expect(fetchImpl).toHaveBeenCalledTimes(1)
-		expect(claimRows).toHaveLength(1)
-		expect(log.info).toHaveBeenCalledWith(
-			"HYPERBOT_FORWARD_ALREADY_SENT transactionId=hv-1 decisionStatus=success"
-		)
-	})
-
-	it("does not resend a repeated decision from refresh or reconcile", async () => {
-		const fetchImpl = jest.fn().mockResolvedValue(response(200))
-		for (let i = 0; i < 3; i++) {
-			await deliverHyperbotKycForward(approved, {
-				fetch: fetchImpl,
-				loadContext: context,
-				log: logger(),
-			})
-		}
-		expect(fetchImpl).toHaveBeenCalledTimes(1)
-	})
-
-	it("sends a later different decision for the same transaction", async () => {
-		const fetchImpl = jest.fn().mockResolvedValue(response(200))
-		await deliverHyperbotKycForward(
-			{ transactionId: "hv-1", applicationStatus: "needs_review" },
-			{ fetch: fetchImpl, loadContext: context, log: logger() }
-		)
-		await deliverHyperbotKycForward(
-			{ transactionId: "hv-1", applicationStatus: "manually_declined" },
-			{ fetch: fetchImpl, loadContext: context, log: logger() }
-		)
-		expect(fetchImpl).toHaveBeenCalledTimes(2)
-		expect(claimRows.map(row => row.payload.decisionStatus)).toEqual(["needs_review", "fail"])
-	})
-
-	it("writes the claim under a transaction-scoped advisory lock", async () => {
-		await expect(claimHyperbotKycForward("hv-9", "fail")).resolves.toBe(true)
-		await expect(claimHyperbotKycForward("hv-9", "fail")).resolves.toBe(false)
-		expect(claimExecutes).toHaveLength(2)
-		expect(JSON.stringify(claimExecutes[0])).toContain("pg_advisory_xact_lock")
-		expect(claimRows).toHaveLength(1)
-		expect(claimRows[0]).toMatchObject({
-			eventType: HYPERBOT_FORWARD_CLAIM_EVENT,
-			targetTable: HYPERBOT_FORWARD_CLAIM_TARGET,
-			targetId: "hv-9",
-			payload: { decisionStatus: "fail" },
-		})
-	})
-
-	it("skips the send and keeps the secret out of logs when the claim cannot be written", async () => {
-		const fetchImpl = jest.fn().mockResolvedValue(response(200))
-		const log = logger()
-		await deliverHyperbotKycForward(approved, {
-			fetch: fetchImpl,
-			loadContext: context,
-			log,
-			claim: async () => {
-				throw new Error(`db down Bearer ${SECRET}`)
-			},
-		})
-		expect(fetchImpl).not.toHaveBeenCalled()
-		expect(String(log.error.mock.calls)).toContain("HYPERBOT_FORWARD_CLAIM_FAILED")
-		expect(log.lines()).not.toContain(SECRET)
-	})
-
-	it("never claims or sends an in-progress or cancelled status", async () => {
-		const fetchImpl = jest.fn().mockResolvedValue(response(200))
-		const claim = jest.fn(async () => true)
-		for (const applicationStatus of ["kyc_in_progress", "user_cancelled", "started"]) {
-			await deliverHyperbotKycForward(
-				{ transactionId: "hv-1", applicationStatus },
-				{ fetch: fetchImpl, loadContext: context, log: logger(), claim }
-			)
-		}
-		expect(claim).not.toHaveBeenCalled()
-		expect(fetchImpl).not.toHaveBeenCalled()
-	})
-})
-
-describe("scheduleHyperbotForwardForDecision", () => {
-	beforeEach(() => {
-		mockedEnv.HYPERBOT_FORWARD_URL = "https://hyperbot.example/hook"
-		mockedEnv.HYPERBOT_WEBHOOK_SECRET = SECRET
-		installClaimLedger()
-	})
-
-	it("does nothing for a missing or undecided status", async () => {
-		const mockDb = require("@/common/database/database.client").db as { select: jest.Mock }
-		mockDb.select.mockClear()
-		for (const status of [null, undefined, "", "user_cancelled", "kyc_in_progress"]) {
-			expect(() =>
-				scheduleHyperbotForwardForDecision(
-					{ transactionId: "hv-1", applicationStatus: status },
-					status
-				)
-			).not.toThrow()
-		}
-		await new Promise(resolve => setImmediate(resolve))
-		expect(mockDb.select).not.toHaveBeenCalled()
-		expect(claimRows).toHaveLength(0)
+		expect(body).toMatchObject({ notarioUserId: "user-1", notarioKycId: "kyc-1" })
 	})
 })

@@ -1,8 +1,7 @@
 import { Logger } from "@nestjs/common"
-import { randomUUID } from "node:crypto"
-import { and, desc, eq, sql } from "drizzle-orm"
+import { eq } from "drizzle-orm"
 
-import { auditEvents, hypervergeTransactions } from "@repo/db/schema"
+import { hypervergeTransactions } from "@repo/db/schema"
 
 import {
 	formatGovernmentIdTypeLabel,
@@ -23,9 +22,8 @@ import {
 } from "./hyperverge-status-mapping"
 import { extractHypervergeApplicationStatus } from "./lib/extract-hyperverge-application-status"
 
-/** Spec: 10s request timeout, then up to 3 retries at ~30s, 2min, and 10min. */
+/** Per-attempt request timeout. Retries are scheduled by the durable outbox (hyperbot-forward-outbox.ts). */
 export const HYPERBOT_FORWARD_TIMEOUT_MS = 10_000
-export const HYPERBOT_FORWARD_RETRY_DELAYS_MS = [30_000, 120_000, 600_000] as const
 
 const nestLog = new Logger("HyperbotKycForward")
 
@@ -49,7 +47,7 @@ export type HyperbotKycForwardBody = {
 	eventTime?: string
 	eventId?: string
 	eventVersion?: string
-	decisionStatus: "success" | "fail" | "needs_review"
+	decisionStatus: HyperbotForwardDecision
 	hypervergeTransactionId: string
 	notarioUserId?: string
 	notarioKycId?: string
@@ -58,6 +56,33 @@ export type HyperbotKycForwardBody = {
 	liveness?: HyperbotLiveness
 	declineReasons?: string[]
 	reviewReasons?: string[]
+	/** "live" for a decision forwarded as it happens, "backfill" for a historical resend. */
+	source?: HyperbotForwardSource
+	/** Present (true) only on backfilled results, so Hyper Bot logs them without re-review or alerts. */
+	historical?: true
+	/** false when HyperVerge sent a result for a transaction the facility has no record of. */
+	notarioRecord?: false
+	/** HyperVerge's raw fields, copied only for unknown-record results (notarioRecord: false). */
+	status?: string
+	workflowId?: string
+	appId?: string
+}
+
+export type HyperbotForwardDecision = "success" | "fail" | "needs_review" | "user_cancelled"
+export type HyperbotForwardSource = "live" | "backfill"
+
+/**
+ * The decision label sent to Hyper Bot, or null when the status is still in progress.
+ * `user_cancelled` (the applicant closed the SDK) is forwarded under its own label.
+ */
+export function forwardDecisionFor(
+	applicationStatus: string | null | undefined
+): HyperbotForwardDecision | null {
+	if (!applicationStatus) return null
+	const normalized = applicationStatus.toLowerCase().trim().replace(/\s+/g, "_")
+	if (normalized === "user_cancelled" || normalized === "usercancelled") return "user_cancelled"
+	if (isUndecidedHypervergeStatus(applicationStatus)) return null
+	return mapHypervergeStatusToDbStatus(applicationStatus)
 }
 
 export type HyperbotForwardContext = {
@@ -75,20 +100,7 @@ export type HyperbotForwardLog = {
 	error: (message: string) => void
 }
 
-/** Records that this decision is about to be sent. Returns false when it was already sent. */
-export type HyperbotForwardClaim = (
-	transactionId: string,
-	decisionStatus: HyperbotKycForwardBody["decisionStatus"]
-) => Promise<boolean>
-
-export type HyperbotKycForwardDeps = {
-	fetch?: typeof fetch
-	claim?: HyperbotForwardClaim
-	sleep?: (ms: number) => Promise<void>
-	loadContext?: (hvTransactionId: string) => Promise<HyperbotForwardContext | null>
-	log?: HyperbotForwardLog
-	env?: { url?: string | null; secret?: string | null }
-}
+export type HyperbotForwardSettingsInput = { url?: string | null; secret?: string | null }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
 	typeof value === "object" && value !== null && !Array.isArray(value)
@@ -114,13 +126,6 @@ function defaultLog(): HyperbotForwardLog {
 		warn: message => nestLog.warn(message),
 		error: message => nestLog.error(message),
 	}
-}
-
-function sleepMs(ms: number): Promise<void> {
-	return new Promise(resolve => {
-		const timer = setTimeout(resolve, ms)
-		timer.unref?.()
-	})
 }
 
 export function redactHyperbotSecret(message: string, secret: string | undefined): string {
@@ -358,13 +363,15 @@ function idTypeFrom(source: unknown): string | undefined {
  */
 export function buildHyperbotKycForwardBody(
 	webhook: unknown,
-	context: HyperbotForwardContext | null
+	context: HyperbotForwardContext | null,
+	opts: { source?: HyperbotForwardSource; notarioRecord?: false } = {}
 ): HyperbotKycForwardBody | null {
 	if (!isRecord(webhook)) return null
 	const transactionId = extractTransactionId(webhook)
 	const applicationStatus = extractHypervergeApplicationStatus(webhook)
 	if (!transactionId || !applicationStatus) return null
-	if (isUndecidedHypervergeStatus(applicationStatus)) return null
+	const decisionStatus = forwardDecisionFor(applicationStatus)
+	if (!decisionStatus) return null
 	if (context && isLivenessWorkflowKind(workflowKindFromTxnRaw(context.rawResponseJson))) {
 		return null
 	}
@@ -374,7 +381,6 @@ export function buildHyperbotKycForwardBody(
 	const review = new Set<string>()
 	for (const source of sources) collectNamedReasons(source, decline, review, 0)
 
-	const decisionStatus = mapHypervergeStatusToDbStatus(applicationStatus)
 	const flags = sources.flatMap(source => workflowFlags(source))
 	for (const flag of flags) {
 		if (decisionStatus === "fail") decline.add(flag)
@@ -414,7 +420,30 @@ export function buildHyperbotKycForwardBody(
 	if (checks.liveness) body.liveness = checks.liveness
 	if (decline.size > 0) body.declineReasons = [...decline].slice(0, 8)
 	if (review.size > 0) body.reviewReasons = [...review].slice(0, 8)
+	const source = opts.source ?? "live"
+	body.source = source
+	if (source === "backfill") body.historical = true
+	if (opts.notarioRecord === false) {
+		body.notarioRecord = false
+		for (const key of ["status", "workflowId", "appId"] as const) {
+			const value = hvRawField(webhook, key)
+			if (value) body[key] = value
+		}
+	}
 	return body
+}
+
+/** A string field HyperVerge sent, at the top level or one object below it (e.g. metadata). */
+function hvRawField(webhook: Record<string, unknown>, key: string): string | undefined {
+	const top = optionalString(webhook, key)
+	if (top) return top
+	for (const value of Object.values(webhook)) {
+		if (isRecord(value)) {
+			const nested = optionalString(value, key)
+			if (nested) return nested
+		}
+	}
+	return undefined
 }
 
 export async function loadHyperbotForwardContext(
@@ -435,76 +464,22 @@ export async function loadHyperbotForwardContext(
 	return txn ?? null
 }
 
-/** Audit rows that record each decision sent to Hyper Bot, keyed by HyperVerge transaction id. */
+/** Pre-outbox claim ledger rows in audit_events (Dec 15-17, 2026). Read only, so old sends are not repeated. */
 export const HYPERBOT_FORWARD_CLAIM_EVENT = "hyperbot_kyc_forward_claimed"
 export const HYPERBOT_FORWARD_CLAIM_TARGET = "hyperbot_kyc_forward"
 
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"])
+
 /**
- * One forward per decision per HyperVerge transaction, whichever path applied it (webhook, SDK
- * callback, status refresh, reconcile, admin sync).
- *
- * A transaction-scoped advisory lock serializes concurrent claims for the same transaction, so when
- * the SDK callback and a webhook land together, the second claim waits, then sees the first claim's
- * row and returns false. A claim is only written when the decision differs from the last one sent,
- * so repeats are skipped but a later real change (needs_review, then manually_declined) is still
- * sent. The ledger is append-only audit_events rows, so no other writer can overwrite it.
+ * URL and bearer secret, or null when forwarding is off or the URL is unsafe. HTTPS is required,
+ * except plain HTTP to a loopback host (a local test receiver on the same server).
  */
-export async function claimHyperbotKycForward(
-	transactionId: string,
-	decisionStatus: HyperbotKycForwardBody["decisionStatus"]
-): Promise<boolean> {
-	return db.transaction(async tx => {
-		await tx.execute(
-			sql`select pg_advisory_xact_lock(hashtextextended(${JSON.stringify(["hyperbot-kyc-forward", transactionId])}, 0))`
-		)
-		const [last] = await tx
-			.select({ payload: auditEvents.payload })
-			.from(auditEvents)
-			.where(
-				and(
-					eq(auditEvents.targetTable, HYPERBOT_FORWARD_CLAIM_TARGET),
-					eq(auditEvents.targetId, transactionId),
-					eq(auditEvents.eventType, HYPERBOT_FORWARD_CLAIM_EVENT)
-				)
-			)
-			.orderBy(desc(auditEvents.occurredAt))
-			.limit(1)
-		if (lastClaimedDecision(last?.payload) === decisionStatus) return false
-		await tx.insert(auditEvents).values({
-			id: randomUUID(),
-			actorUserId: null,
-			subOrgId: null,
-			eventType: HYPERBOT_FORWARD_CLAIM_EVENT,
-			targetTable: HYPERBOT_FORWARD_CLAIM_TARGET,
-			targetId: transactionId,
-			payload: { decisionStatus },
-			// Taken after the lock, so claim order matches the order rows are read back in.
-			occurredAt: new Date(),
-		})
-		return true
-	})
-}
-
-function lastClaimedDecision(payload: unknown): string | null {
-	if (!isRecord(payload)) return null
-	return typeof payload.decisionStatus === "string" ? payload.decisionStatus : null
-}
-
-/** Sends nothing for in-progress or cancelled statuses; never throws. */
-export function scheduleHyperbotForwardForDecision(
-	webhook: Record<string, unknown>,
-	applicationStatus: string | null | undefined
-): void {
-	if (!applicationStatus || isUndecidedHypervergeStatus(applicationStatus)) return
-	scheduleHyperbotKycForward(webhook)
-}
-
-function forwardSettings(
-	deps: HyperbotKycForwardDeps,
-	log: HyperbotForwardLog
+export function resolveHyperbotForwardSettings(
+	input: HyperbotForwardSettingsInput = {},
+	log: HyperbotForwardLog = defaultLog()
 ): { url: string; secret: string } | null {
-	const url = (deps.env?.url ?? env.HYPERBOT_FORWARD_URL)?.trim() ?? ""
-	const secret = (deps.env?.secret ?? env.HYPERBOT_WEBHOOK_SECRET)?.trim() ?? ""
+	const url = (input.url ?? env.HYPERBOT_FORWARD_URL)?.trim() ?? ""
+	const secret = (input.secret ?? env.HYPERBOT_WEBHOOK_SECRET)?.trim() ?? ""
 	if (!url || !secret) return null
 	let parsed: URL
 	try {
@@ -513,7 +488,8 @@ function forwardSettings(
 		log.warn("HYPERBOT_FORWARD_DISABLED reason=invalid_url")
 		return null
 	}
-	if (parsed.protocol !== "https:") {
+	const loopbackHttp = parsed.protocol === "http:" && LOOPBACK_HOSTS.has(parsed.hostname)
+	if (parsed.protocol !== "https:" && !loopbackHttp) {
 		if (!warnedNonHttps) {
 			warnedNonHttps = true
 			log.warn("HYPERBOT_FORWARD_DISABLED reason=non_https")
@@ -527,17 +503,23 @@ function forwardSettings(
 	return { url: parsed.toString(), secret }
 }
 
-type PostResult =
-	| { kind: "ok"; status: number }
-	| { kind: "drop"; status: number }
-	| { kind: "retry"; status: number | null; error?: string }
+export type HyperbotPostResult = {
+	/** ok = 2xx; server = 5xx, timeout or network error; client = any other status (4xx, 3xx). */
+	kind: "ok" | "server" | "client"
+	status: number | null
+	latencyMs: number
+	error?: string
+}
 
-async function postOnce(
+/** One POST to Hyper Bot. Never throws; the secret never appears in the result. */
+export async function postHyperbotForward(
 	url: string,
 	secret: string,
 	body: HyperbotKycForwardBody,
-	fetchImpl: typeof fetch
-): Promise<PostResult> {
+	fetchImpl: typeof fetch = fetch,
+	now: () => number = Date.now
+): Promise<HyperbotPostResult> {
+	const started = now()
 	try {
 		const response = await fetchImpl(url, {
 			method: "POST",
@@ -550,128 +532,50 @@ async function postOnce(
 			signal: AbortSignal.timeout(HYPERBOT_FORWARD_TIMEOUT_MS),
 		})
 		void response.body?.cancel().catch(() => undefined)
+		const latencyMs = now() - started
 		if (response.status >= 200 && response.status < 300)
-			return { kind: "ok", status: response.status }
-		if (response.status >= 500) return { kind: "retry", status: response.status }
-		return { kind: "drop", status: response.status }
+			return { kind: "ok", status: response.status, latencyMs }
+		if (response.status >= 500) return { kind: "server", status: response.status, latencyMs }
+		return { kind: "client", status: response.status, latencyMs }
 	} catch (error) {
-		return { kind: "retry", status: null, error: safeError(error, secret) }
+		return {
+			kind: "server",
+			status: null,
+			latencyMs: now() - started,
+			error: safeError(error, secret),
+		}
 	}
 }
 
-/**
- * Sends one decided KYC result to Hyper Bot. Retries stay in this process.
- * A restart can drop a pending retry; Hyper Bot's queue sweep is the backup.
- */
-export async function deliverHyperbotKycForward(
-	webhook: unknown,
-	deps: HyperbotKycForwardDeps = {}
-): Promise<void> {
-	const log = deps.log ?? defaultLog()
-	const settings = forwardSettings(deps, log)
-	if (!settings) return
-
-	const preview = isRecord(webhook) ? webhook : null
-	const transactionId = preview ? extractTransactionId(preview) : ""
-	const applicationStatus = extractHypervergeApplicationStatus(webhook)
-	if (!transactionId || !applicationStatus || isUndecidedHypervergeStatus(applicationStatus)) return
-
+/** Builds the Hyper Bot body for a decision, loading the local KYC row for ids and checks. */
+export async function buildHyperbotForwardBodyFor(
+	webhook: Record<string, unknown>,
+	opts: {
+		source?: HyperbotForwardSource
+		notarioRecord?: false
+		loadContext?: (hvTransactionId: string) => Promise<HyperbotForwardContext | null>
+		log?: HyperbotForwardLog
+	} = {}
+): Promise<HyperbotKycForwardBody | null> {
+	const log = opts.log ?? defaultLog()
+	const transactionId = extractTransactionId(webhook)
+	if (!transactionId) return null
 	let context: HyperbotForwardContext | null = null
+	if (opts.notarioRecord === false) {
+		return buildHyperbotKycForwardBody(webhook, null, { source: opts.source, notarioRecord: false })
+	}
 	try {
-		const load = deps.loadContext ?? loadHyperbotForwardContext
-		context = await load(transactionId)
+		context = await (opts.loadContext ?? loadHyperbotForwardContext)(transactionId)
 	} catch (error) {
 		log.warn(
-			redactHyperbotSecret(
-				`HYPERBOT_FORWARD_CONTEXT_UNAVAILABLE transactionId=${transactionId} error=${safeError(error, settings.secret)}`,
-				settings.secret
-			)
+			`HYPERBOT_FORWARD_CONTEXT_UNAVAILABLE transactionId=${transactionId} error=${safeError(error, undefined)}`
 		)
 	}
-
-	const body = buildHyperbotKycForwardBody(webhook, context)
-	if (!body) return
-
-	let claimed = false
-	try {
-		const claim = deps.claim ?? claimHyperbotKycForward
-		claimed = await claim(body.transactionId, body.decisionStatus)
-	} catch (error) {
-		// Without the ledger a send could repeat, so skip it. Hyper Bot's queue sweep is the backup.
-		log.error(
-			redactHyperbotSecret(
-				`HYPERBOT_FORWARD_CLAIM_FAILED transactionId=${body.transactionId} error=${safeError(error, settings.secret)}`,
-				settings.secret
-			)
-		)
-		return
-	}
-	if (!claimed) {
-		log.info(
-			`HYPERBOT_FORWARD_ALREADY_SENT transactionId=${body.transactionId} decisionStatus=${body.decisionStatus}`
-		)
-		return
-	}
-
-	const fetchImpl = deps.fetch ?? fetch
-	const sleep = deps.sleep ?? sleepMs
-	const secret = settings.secret
-	let lastStatus: number | null = null
-	let lastError = ""
-
-	for (let attempt = 0; attempt <= HYPERBOT_FORWARD_RETRY_DELAYS_MS.length; attempt++) {
-		const result = await postOnce(settings.url, secret, body, fetchImpl)
-		lastStatus = result.status
-		if (result.kind === "retry") lastError = result.error ?? ""
-		if (result.kind === "ok") {
-			log.info(
-				`HYPERBOT_FORWARD_OK transactionId=${body.transactionId} applicationStatus=${body.applicationStatus} httpStatus=${result.status}`
-			)
-			return
-		}
-		if (result.kind === "drop") {
-			const line = `HYPERBOT_FORWARD_${result.status === 401 || result.status === 403 ? "AUTH_FAILED" : "REJECTED"} transactionId=${body.transactionId} httpStatus=${result.status}`
-			if (result.status === 401 || result.status === 403) log.error(line)
-			else log.warn(line)
-			return
-		}
-		if (attempt === HYPERBOT_FORWARD_RETRY_DELAYS_MS.length) break
-		log.warn(
-			redactHyperbotSecret(
-				`HYPERBOT_FORWARD_RETRY transactionId=${body.transactionId} httpStatus=${result.status ?? "network"} attempt=${attempt + 1}${lastError ? ` error=${lastError}` : ""}`,
-				secret
-			)
-		)
-		const delay = HYPERBOT_FORWARD_RETRY_DELAYS_MS[attempt]
-		if (delay === undefined) break
-		await sleep(delay)
-	}
-
-	log.error(
-		redactHyperbotSecret(
-			`HYPERBOT_FORWARD_GAVE_UP transactionId=${body.transactionId} httpStatus=${lastStatus ?? "network"} attempts=${HYPERBOT_FORWARD_RETRY_DELAYS_MS.length + 1}${lastError ? ` error=${lastError}` : ""}`,
-			secret
-		)
-	)
+	return buildHyperbotKycForwardBody(webhook, context, { source: opts.source })
 }
 
-/** Fire-and-forget. Returns before the HTTP call. Never throws. */
-export function scheduleHyperbotKycForward(
-	webhook: unknown,
-	deps: HyperbotKycForwardDeps = {}
-): void {
-	const log = deps.log ?? defaultLog()
-	try {
-		void deliverHyperbotKycForward(webhook, deps).catch(error => {
-			const secret = (deps.env?.secret ?? env.HYPERBOT_WEBHOOK_SECRET)?.trim()
-			log.error(
-				redactHyperbotSecret(`HYPERBOT_FORWARD_FAILED error=${safeError(error, secret)}`, secret)
-			)
-		})
-	} catch (error) {
-		const secret = (deps.env?.secret ?? env.HYPERBOT_WEBHOOK_SECRET)?.trim()
-		log.error(
-			redactHyperbotSecret(`HYPERBOT_FORWARD_FAILED error=${safeError(error, secret)}`, secret)
-		)
-	}
+export {
+	defaultLog as defaultHyperbotForwardLog,
+	extractTransactionId as extractHyperbotTransactionId,
+	safeError as safeHyperbotError,
 }
