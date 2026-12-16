@@ -4,27 +4,22 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/messages/data/qchat.dart';
+import 'package:mobile/features/messages/presentation/qchat_strings.dart';
 import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
-/// Choosing who to write to (QC-1, PAL-112).
+/// Choosing who to write to (QC-1, PAL-112), as a FORM RULE bottom sheet (spec §4.10).
 ///
-/// Two sections: support contacts first, since they need nothing from the user, then the
-/// notaries and lawyers on the user's own requests. There is deliberately no search field:
-/// decision D-1 and what it ruled out are recorded on `workedWithPeers`.
-///
-/// **An empty section and a failed one say different things.** "Nobody is available" is a
-/// real answer and points at the hotline; "we could not load them" is a fault and offers a
-/// retry. Saying one in the other's words sends the user to the wrong recovery.
-class NewMessageScreen extends StatelessWidget {
-  const NewMessageScreen({
+/// Two sections: support contacts first, then the notaries and lawyers on the user's own
+/// requests, with a search field over both. Empty and failed support sections stay distinct.
+class NewMessageSheet extends StatefulWidget {
+  const NewMessageSheet({
     super.key,
     required this.supportPeers,
     required this.supportFailed,
     required this.notaries,
     required this.onPick,
     required this.onRetrySupport,
-    required this.onBack,
     this.isOpening = false,
   });
 
@@ -39,16 +34,30 @@ class NewMessageScreen extends StatelessWidget {
 
   final void Function(DmPeer peer) onPick;
   final VoidCallback onRetrySupport;
-  final VoidCallback onBack;
 
-  /// A conversation is being opened. Every row stops taking taps, so a second tap cannot
-  /// open a second conversation.
+  /// A conversation is being opened. Every row stops taking taps.
   final bool isOpening;
+
+  @override
+  State<NewMessageSheet> createState() => _NewMessageSheetState();
+}
+
+class _NewMessageSheetState extends State<NewMessageSheet> {
+  String _query = '';
+
+  bool _matches(DmPeer peer) {
+    final String q = _query.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    final String tag = peer.supportTag?.toLowerCase() ?? '';
+    return peer.name.toLowerCase().contains(q) || tag.contains(q);
+  }
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
+    final double inset = MediaQuery.viewInsetsOf(context).bottom;
+    final List<DmPeer> notaries = widget.notaries.where(_matches).toList();
 
     return QAnalyticsStep(
       flow: 'messages',
@@ -56,56 +65,72 @@ class NewMessageScreen extends StatelessWidget {
       index: 1,
       count: 1,
       child: Material(
-        type: MaterialType.transparency,
-        child: SafeArea(
-          bottom: false,
-          child: ListView(
-            padding: AppLayout.pagePadding,
+        color: theme.colorScheme.surface,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            AppLayout.compactPageGutter,
+            0,
+            AppLayout.compactPageGutter,
+            AppSpacing.md + inset,
+          ),
+          child: Column(
+            key: const Key('qchat-new-message-sheet'),
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              QReadableWidth(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    QBackControl(label: l10n.commonBack, onPressed: onBack),
-                    const SizedBox(height: AppSpacing.xs),
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        l10n.msgNewMessage,
-                        style: theme.textTheme.headlineMedium,
+              Semantics(
+                header: true,
+                child: Text(
+                  QChatStrings.newMessageTitle,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              if (widget.isOpening) ...<Widget>[
+                const SizedBox(height: AppSpacing.sm),
+                Semantics(
+                  liveRegion: true,
+                  child: Row(
+                    children: <Widget>[
+                      const SizedBox.square(
+                        dimension: AppSizing.iconMd,
+                        child: CircularProgressIndicator(strokeWidth: 2),
                       ),
-                    ),
-                    if (isOpening) ...<Widget>[
-                      const SizedBox(height: AppSpacing.sm),
-                      Semantics(
-                        liveRegion: true,
-                        child: Row(
-                          children: <Widget>[
-                            const SizedBox.square(
-                              dimension: AppSizing.iconMd,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                            const SizedBox(width: AppSpacing.sm),
-                            Expanded(
-                              child: Text(
-                                l10n.msgPickerOpening,
-                                style: theme.textTheme.bodyMedium,
-                              ),
-                            ),
-                          ],
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Text(
+                          l10n.msgPickerOpening,
+                          style: theme.textTheme.bodyMedium,
                         ),
                       ),
                     ],
-                    const SizedBox(height: AppSpacing.md),
+                  ),
+                ),
+              ],
+              const SizedBox(height: AppSpacing.md),
+              QSearchFilterBar(
+                hint: QChatStrings.newMessageSearchHint,
+                onChanged: (String v) => setState(() => _query = v),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: <Widget>[
                     _Heading(l10n.msgPickerSupportHeading),
                     ..._support(context, l10n),
                     const SizedBox(height: AppSpacing.lg),
                     _Heading(l10n.msgPickerNotariesHeading),
                     if (notaries.isEmpty)
-                      QGuidanceSlot(message: l10n.msgPickerNotariesEmpty)
+                      QGuidanceSlot(
+                        message: _query.trim().isEmpty
+                            ? l10n.msgPickerNotariesEmpty
+                            : QChatStrings.noMatch,
+                      )
                     else
                       for (final DmPeer peer in notaries) _row(peer),
-                    const SizedBox(height: AppSpacing.xl),
+                    const SizedBox(height: AppSpacing.md),
                   ],
                 ),
               ),
@@ -117,14 +142,14 @@ class NewMessageScreen extends StatelessWidget {
   }
 
   List<Widget> _support(BuildContext context, AppL10n l10n) {
-    final List<DmPeer>? peers = supportPeers;
-    if (supportFailed) {
+    final List<DmPeer>? peers = widget.supportPeers;
+    if (widget.supportFailed) {
       return <Widget>[
         QGuidanceSlot(
           message: l10n.msgPickerSupportFailed,
           action: QButton.secondary(
             label: l10n.shellRetryAction,
-            onPressed: onRetrySupport,
+            onPressed: widget.onRetrySupport,
           ),
         ),
       ];
@@ -137,15 +162,25 @@ class NewMessageScreen extends StatelessWidget {
         ),
       ];
     }
-    if (peers.isEmpty) {
-      return <Widget>[QGuidanceSlot(message: l10n.msgPickerSupportEmpty)];
+    final List<DmPeer> matched = peers.where(_matches).toList();
+    if (matched.isEmpty) {
+      return <Widget>[
+        QGuidanceSlot(
+          message: _query.trim().isEmpty
+              ? l10n.msgPickerSupportEmpty
+              : QChatStrings.noMatch,
+        ),
+      ];
     }
-    return <Widget>[for (final DmPeer peer in peers) _row(peer)];
+    return <Widget>[for (final DmPeer peer in matched) _row(peer)];
   }
 
   Widget _row(DmPeer peer) => Padding(
     padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-    child: _PeerRow(peer: peer, onTap: isOpening ? null : () => onPick(peer)),
+    child: _PeerRow(
+      peer: peer,
+      onTap: widget.isOpening ? null : () => widget.onPick(peer),
+    ),
   );
 }
 
@@ -175,7 +210,6 @@ class _PeerRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    // The support tag is the platform's own label, shown as it arrives (see `DmPeer`).
     final String? tag = peer.supportTag?.trim();
     final bool hasTag = tag != null && tag.isNotEmpty;
 
@@ -190,7 +224,7 @@ class _PeerRow extends StatelessWidget {
               height: AppSizing.minTouchTarget,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerLowest,
+                color: theme.colorScheme.surfaceContainer,
                 borderRadius: AppRadius.mdAll,
               ),
               child: Icon(
@@ -217,3 +251,6 @@ class _PeerRow extends StatelessWidget {
     );
   }
 }
+
+/// Alias for tests and older call sites that still look up the picker by this name.
+typedef NewMessageScreen = NewMessageSheet;

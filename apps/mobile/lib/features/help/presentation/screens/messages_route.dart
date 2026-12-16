@@ -26,7 +26,8 @@ import 'package:mobile/features/messages/data/dm_outbox.dart';
 import 'package:mobile/features/messages/data/message_filter.dart';
 import 'package:mobile/features/messages/data/new_message_peers.dart';
 import 'package:mobile/features/messages/data/qchat.dart';
-import 'package:mobile/features/messages/presentation/screens/new_message_screen.dart';
+import 'package:mobile/features/messages/presentation/screens/new_message_screen.dart'
+    show NewMessageSheet;
 import 'package:mobile/features/messages/presentation/widgets/peer_profile_sheet.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
 import 'package:mobile/features/help/presentation/screens/messages_screen.dart';
@@ -151,14 +152,11 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
   QFailure? _failure;
   Future<void> Function()? _retry;
 
-  /// The New message picker is showing (QC-1).
-  bool _picking = false;
-
   /// The picker's support contacts. Null while they load.
   List<DmPeer>? _supportPeers;
   bool _supportFailed = false;
 
-  /// A conversation with a picked person is being opened.
+  /// A conversation with a picked person is being opened (inside the new-message sheet).
   bool _opening = false;
 
   /// The open thread's live messages (QC-2). Cancelled when the thread closes, which is
@@ -482,16 +480,75 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     }
   }
 
-  void _startPicking() {
-    setState(() => _picking = true);
-    unawaited(_loadSupportPeers());
-  }
-
-  Future<void> _loadSupportPeers() async {
+  Future<void> _startPicking() async {
     setState(() {
       _supportPeers = null;
       _supportFailed = false;
+      _opening = false;
     });
+    unawaited(_loadSupportPeers());
+    await showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      useSafeArea: true,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppRadius.sheet),
+        ),
+      ),
+      builder: (BuildContext sheet) {
+        // Rebuild when support peers / opening state change while the sheet is up.
+        return StatefulBuilder(
+          builder: (BuildContext context, StateSetter setSheet) {
+            // Keep the sheet's local setter in sync with route setState callers.
+            void sync(VoidCallback fn) {
+              setState(fn);
+              setSheet(() {});
+            }
+
+            return SizedBox(
+              height: MediaQuery.sizeOf(context).height * 0.85,
+              child: NewMessageSheet(
+                supportPeers: _supportPeers,
+                supportFailed: _supportFailed,
+                notaries: workedWithPeers(
+                  ref.watch(documentListControllerProvider).value?.documents ??
+                      const <DocumentSummary>[],
+                  selfId: ref.watch(currentProfileProvider).value?.id,
+                  conversations: _conversations ?? const <DmConversation>[],
+                ),
+                isOpening: _opening,
+                onRetrySupport: () {
+                  sync(() {
+                    _supportPeers = null;
+                    _supportFailed = false;
+                  });
+                  unawaited(_loadSupportPeers().then((_) {
+                    if (mounted) setSheet(() {});
+                  }));
+                },
+                onPick: (DmPeer peer) async {
+                  await _startWith(peer);
+                  // Stay on the sheet when open failed so the user can retry another peer.
+                  if (_failure == null && sheet.mounted) {
+                    Navigator.of(sheet).pop();
+                  } else if (mounted) {
+                    setSheet(() {});
+                  }
+                },
+              ),
+            );
+          },
+        );
+      },
+    );
+    if (mounted) setState(() => _opening = false);
+  }
+
+  Future<void> _loadSupportPeers() async {
     try {
       final List<DmPeer> peers = await ref.read(qChatProvider).supportPeers();
       if (!mounted) return;
@@ -543,10 +600,7 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
       }
     }
     if (!mounted) return;
-    setState(() {
-      _opening = false;
-      _picking = false;
-    });
+    setState(() => _opening = false);
     await _openThread(conversation);
   }
 
@@ -799,25 +853,20 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     unawaited(_loadList(quiet: true));
   }
 
-  /// Whether Android's Back belongs to something drawn in place of the list.
+  /// Whether Android's Back belongs to a thread drawn in place of the list.
   ///
   /// A thread opened from a notification is the route's whole purpose, so Back leaves it.
-  bool get _holdsBack =>
-      _picking || (_open != null && widget.conversationId == null);
+  /// The new-message picker is a modal sheet and owns its own Back.
+  bool get _holdsBack => _open != null && widget.conversationId == null;
 
-  /// **Android's Back steps out of the thread or picker first** (MQA-7, 10/29). Both are
-  /// drawn in place of the list, so the system Back popped the whole route and skipped
-  /// the list the arrow returns to.
+  /// **Android's Back steps out of the thread first** (MQA-7, 10/29). The thread is drawn
+  /// in place of the list, so the system Back would otherwise pop the whole route.
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: !_holdsBack,
     onPopInvokedWithResult: (bool didPop, Object? _) {
       if (didPop || !_holdsBack) return;
-      if (_picking) {
-        setState(() => _picking = false);
-      } else {
-        _closeThread();
-      }
+      _closeThread();
     },
     child: _scaffold(context),
   );
@@ -927,23 +976,6 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
         // SF-26 — a recovery that is not a retry, so an offline load has somewhere to go.
         alternativeLabel: context.l10n.commonBack,
         onAlternative: widget.onBack,
-      );
-    }
-
-    if (_picking) {
-      return NewMessageScreen(
-        supportPeers: _supportPeers,
-        supportFailed: _supportFailed,
-        notaries: workedWithPeers(
-          ref.watch(documentListControllerProvider).value?.documents ??
-              const <DocumentSummary>[],
-          selfId: ref.watch(currentProfileProvider).value?.id,
-          conversations: _conversations ?? const <DmConversation>[],
-        ),
-        isOpening: _opening,
-        onPick: (DmPeer peer) => _startWith(peer),
-        onRetrySupport: () => _loadSupportPeers(),
-        onBack: () => setState(() => _picking = false),
       );
     }
 

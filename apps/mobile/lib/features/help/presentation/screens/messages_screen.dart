@@ -58,12 +58,15 @@ class MessagesScreen extends StatefulWidget {
 
 class _MessagesScreenState extends State<MessagesScreen> {
   String _query = '';
-  bool _unreadOnly = false;
+
+  /// False = All (non-archived); true = Archived. Matches web's All / Archived segment.
+  bool _archivedOnly = false;
 
   List<DmConversation> get _visible {
     final String q = _query.trim().toLowerCase();
     return widget.conversations.where((DmConversation c) {
-      if (_unreadOnly && !c.hasUnread) return false;
+      // Web: All hides archived for Superadmin; Archived shows only archived threads.
+      if (_archivedOnly ? !c.isArchived : c.isArchived) return false;
       if (q.isEmpty) return true;
       final String peer = (c.peerNameFor(widget.selfId) ?? '').toLowerCase();
       return peer.contains(q) ||
@@ -151,12 +154,12 @@ class _MessagesScreenState extends State<MessagesScreen> {
                             ),
                             ButtonSegment<bool>(
                               value: true,
-                              label: Text(QChatStrings.segmentUnread),
+                              label: Text(QChatStrings.segmentArchived),
                             ),
                           ],
-                          selected: <bool>{_unreadOnly},
+                          selected: <bool>{_archivedOnly},
                           onSelectionChanged: (Set<bool> s) =>
-                              setState(() => _unreadOnly = s.first),
+                              setState(() => _archivedOnly = s.first),
                         ),
                         const SizedBox(height: AppSpacing.sm),
                       ],
@@ -169,14 +172,14 @@ class _MessagesScreenState extends State<MessagesScreen> {
                       else if (visible.isEmpty)
                         QGuidanceSlot(
                           key: const Key('qchat-no-match'),
-                          message: _unreadOnly && _query.trim().isEmpty
-                              ? QChatStrings.noUnread
+                          message: _archivedOnly && _query.trim().isEmpty
+                              ? QChatStrings.noArchived
                               : QChatStrings.noMatch,
                           action: QButton.secondary(
                             label: QChatStrings.clearFilters,
                             onPressed: () async => setState(() {
                               _query = '';
-                              _unreadOnly = false;
+                              _archivedOnly = false;
                             }),
                           ),
                         )
