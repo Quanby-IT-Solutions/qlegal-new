@@ -373,8 +373,30 @@ class EnbAct {
     }
   }
 
-  /// Pending or not started: counted by "Pending SC sync" and sent by Bulk sync.
+  /// Pending or not started: counted by "Pending SC sync" (web KPI / bulk pending).
   bool get needsSync => sync == EnbSync.pending || sync == EnbSync.notStarted;
+
+  /// Pending, not started, or failed: Sync / Bulk SC sync retries these (N-03 / ENP-005).
+  /// Web per-row [ScSyncButton] retries failed; mobile Sync must include them too.
+  bool get needsSyncOrRetry => needsSync || sync == EnbSync.failed;
+
+  /// List/detail title: prefer a real document name; never show a raw file/object id.
+  /// Falls back to act number (web `registryNo`) then the SC entry number.
+  String get displayTitle {
+    final String raw = title.trim();
+    if (raw.isNotEmpty && !_looksLikeRawFileId(raw)) return raw;
+    final String act = actNumber.trim();
+    if (act.isNotEmpty) return act;
+    final String entry = entryNo.trim();
+    if (entry.isNotEmpty) return entry;
+    return raw;
+  }
+
+  static bool _looksLikeRawFileId(String value) {
+    final String v = value.replaceAll(RegExp(r'[\s\-_]'), '');
+    if (v.length < 20) return false;
+    return RegExp(r'^[0-9a-fA-F]+$').hasMatch(v);
+  }
 
   /// The backend's stand-in so older clients do not disable sync on incomplete rows.
   static const String _noPdfSentinel = 'incomplete-enb-no-notarized-pdf';

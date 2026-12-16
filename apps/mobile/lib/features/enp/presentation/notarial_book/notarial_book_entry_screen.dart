@@ -190,7 +190,7 @@ class _NotarialBookEntryScreenState
             builder: (BuildContext ctx) => Scaffold(
               body: NotarizedPdfViewerScreen(
                 path: file.path,
-                title: act.title,
+                title: act.displayTitle,
                 password: act.documentPassword,
                 onBack: () => Navigator.pop(ctx),
               ),
@@ -306,8 +306,7 @@ class _NotarialBookEntryScreenState
     }
 
     final bool readOnly = widget.readOnly;
-    final bool showSync =
-        !readOnly && (act.needsSync || act.sync == EnbSync.failed);
+    final bool showSync = !readOnly && act.needsSyncOrRetry;
     final bool showVoid = !readOnly && act.canMarkVoid;
     final bool showMenu = showVoid || _codeOf(act) != null;
     return Scaffold(
@@ -467,7 +466,7 @@ class _NotarialBookEntryScreenState
       Semantics(
         header: true,
         child: Text(
-          act.title,
+          act.displayTitle,
           style: theme.textTheme.titleLarge?.copyWith(
             color: AppPalette.navy,
             fontWeight: FontWeight.w700,

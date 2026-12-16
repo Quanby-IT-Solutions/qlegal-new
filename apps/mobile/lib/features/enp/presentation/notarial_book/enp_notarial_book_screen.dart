@@ -384,15 +384,16 @@ class _EnpNotarialBookScreenState extends ConsumerState<EnpNotarialBookScreen> {
         .whenOrNull(data: (EnbSyncCounts c) => c);
     final ({int pending, int failed}) monthSync =
         syncCounts?.forBook(_bookKey) ?? (pending: 0, failed: 0);
+    // N-03: Sync / Bulk include failed (retryable), not only pending/not_started.
     final List<EnbAct> pendingMonth = month
-        .where((EnbAct a) => a.needsSync)
+        .where((EnbAct a) => a.needsSyncOrRetry)
         .toList();
     final List<EnbAct> pendingAll = all
-        .where((EnbAct a) => a.needsSync)
+        .where((EnbAct a) => a.needsSyncOrRetry)
         .toList();
-    // Keep month KPI aligned with shared counts when available.
+    // Pending KPI stays web-aligned (pending/not_started only); failed is separate.
     final int pendingSyncKpi = syncCounts == null
-        ? pendingMonth.length
+        ? month.where((EnbAct a) => a.needsSync).length
         : monthSync.pending;
     final int failedSyncKpi = monthSync.failed;
 
@@ -434,6 +435,8 @@ class _EnpNotarialBookScreenState extends ConsumerState<EnpNotarialBookScreen> {
                           await _incomplete();
                         case 'bulk':
                           await _bulkSync(pendingAll);
+                        case 'submit':
+                          await _submitBook(month);
                         case 'tour':
                           await _startTour(markComplete: true);
                       }
@@ -459,6 +462,13 @@ class _EnpNotarialBookScreenState extends ConsumerState<EnpNotarialBookScreen> {
                         PopupMenuItem<String>(
                           value: 'bulk',
                           child: Text(NbStrings.menuBulkSync(l10n)),
+                        ),
+                        // Moved-not-removed: Submit book stays on the Sync/Submit row
+                        // and is also reachable from ⋯ (QA moved table item 5).
+                        PopupMenuItem<String>(
+                          value: 'submit',
+                          enabled: _bookKey != null,
+                          child: Text(NbStrings.menuSubmit(l10n)),
                         ),
                       ],
                       PopupMenuItem<String>(
@@ -605,6 +615,7 @@ class _EnpNotarialBookScreenState extends ConsumerState<EnpNotarialBookScreen> {
             activeFilters: _filter.activeCount + (_bookKey == null ? 1 : 0),
             filterKey: const Key('q-filter-button'),
             searchKey: const Key('q-search-field'),
+            filterTrailing: true,
           ),
         ),
         // Filter button lives inside ClientSearchFilterBar; keep a silent key for the tour.
@@ -1008,7 +1019,7 @@ class _EntryRow extends StatelessWidget {
     return QEntityRow(
       key: Key('nb-row-${act.id}'),
       embedded: embedded,
-      title: act.title,
+      title: act.displayTitle,
       titleMaxLines: 2,
       detail: detail,
       statusLabel: pill.label,
@@ -1016,7 +1027,7 @@ class _EntryRow extends StatelessWidget {
       statusIcon: pill.icon,
       stamp: where,
       semanticLabel:
-          '${NbStrings.entry(l10n).toLowerCase()} ${act.docNo}, ${act.title}, '
+          '${NbStrings.entry(l10n).toLowerCase()} ${act.docNo}, ${act.displayTitle}, '
           '$detail, ${pill.label}, $where',
       onTap: onTap,
       pills: <Widget>[
