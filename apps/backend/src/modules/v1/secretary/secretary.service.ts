@@ -242,7 +242,9 @@ export class SecretaryService {
 				name: users.name,
 				email: users.email,
 				firstName: clientProfiles.firstName,
+				middleName: clientProfiles.middleName,
 				lastName: clientProfiles.lastName,
+				suffix: users.suffix,
 			})
 			.from(clientProfiles)
 			.innerJoin(users, eq(users.id, clientProfiles.userId))
@@ -251,11 +253,25 @@ export class SecretaryService {
 			.limit(input.limit)
 
 		return rows.map(row => {
-			const profileName = [row.firstName, row.lastName].filter(Boolean).join(" ").trim()
+			const firstName = row.firstName?.trim() || undefined
+			const middleName = row.middleName?.trim() || undefined
+			const lastName = row.lastName?.trim() || undefined
+			const suffix = row.suffix?.trim() || undefined
+			const profileName = [firstName, middleName, lastName, suffix].filter(Boolean).join(" ").trim()
+			const name = profileName || row.name || row.email
+			const profileLegal = Boolean(firstName && lastName) && profileName === name
 			return {
 				id: row.id,
-				name: profileName || row.name || row.email,
+				name,
 				email: row.email,
+				...(profileLegal
+					? {
+							...(firstName ? { firstName } : {}),
+							...(middleName ? { middleName } : {}),
+							...(lastName ? { lastName } : {}),
+							...(suffix ? { suffix } : {}),
+						}
+					: {}),
 			}
 		})
 	}

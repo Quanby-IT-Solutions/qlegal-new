@@ -1,6 +1,10 @@
 import { and, eq, ilike, isNull, ne, or, sql, type SQL } from "drizzle-orm"
 
-import { resolveEnpClientDisplayName, type EnpClient } from "@repo/contracts"
+import {
+	resolveEnpClientDisplayName,
+	sanitizeSigningNamePart,
+	type EnpClient,
+} from "@repo/contracts"
 import { clientProfiles, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
@@ -42,7 +46,9 @@ export async function listEnpClients(
 			name: users.name,
 			email: users.email,
 			firstName: clientProfiles.firstName,
+			middleName: clientProfiles.middleName,
 			lastName: clientProfiles.lastName,
+			suffix: users.suffix,
 		})
 		.from(clientProfiles)
 		.innerJoin(users, eq(users.id, clientProfiles.userId))
@@ -50,16 +56,35 @@ export async function listEnpClients(
 		.orderBy(users.name)
 		.limit(input.limit)
 
-	return rows.map(row => ({
-		id: row.id,
-		name: resolveEnpClientDisplayName({
+	return rows.map(row => {
+		const firstName = sanitizeSigningNamePart(row.firstName) || undefined
+		const middleName = sanitizeSigningNamePart(row.middleName) || undefined
+		const lastName = sanitizeSigningNamePart(row.lastName) || undefined
+		const suffix = sanitizeSigningNamePart(row.suffix) || undefined
+		const name = resolveEnpClientDisplayName({
 			accountName: row.name,
 			firstName: row.firstName,
 			lastName: row.lastName,
 			email: row.email,
-		}),
-		email: row.email,
-	}))
+		})
+		// Only expose structured parts when they are what drove the display name
+		// (same gate as resolveEnpClientDisplayName preferring scrubbed profile parts).
+		const profileName = [firstName, lastName].filter(Boolean).join(" ").trim()
+		const profileLegal = Boolean(firstName && lastName) && profileName === name
+		return {
+			id: row.id,
+			name,
+			email: row.email,
+			...(profileLegal
+				? {
+						...(firstName ? { firstName } : {}),
+						...(middleName ? { middleName } : {}),
+						...(lastName ? { lastName } : {}),
+						...(suffix ? { suffix } : {}),
+					}
+				: {}),
+		}
+	})
 }
 
 export async function enpCanUploadForClient(

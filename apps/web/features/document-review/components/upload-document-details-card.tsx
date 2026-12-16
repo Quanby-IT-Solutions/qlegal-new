@@ -537,6 +537,7 @@ function SignerFields({
 	renForced,
 	unsignedOnly,
 	uploaderNameEditable,
+	onBehalfUploader = false,
 	accountEmailSearch,
 	otherSignerEmails,
 	guideKey,
@@ -564,6 +565,11 @@ function SignerFields({
 	renForced: boolean
 	/** Principal self-upload: the client can edit their legal name and save it to their profile. */
 	uploaderNameEditable: boolean
+	/**
+	 * ENP/secretary upload-for-client: Signer 1 is the selected client (not the logged-in
+	 * staff). Labels and help text talk about the client, and name edits stay on this draft.
+	 */
+	onBehalfUploader?: boolean
 	/** Searchable account email for additional parties (QUA-762: client and ENP uploads). */
 	accountEmailSearch: boolean
 	idPrefix: string
@@ -579,7 +585,11 @@ function SignerFields({
 }) {
 	const at = (field: string) => errors[`signers.${index}.${field}`]
 	const id = (field: string) => `${idPrefix}signer-${index}-${field}`
-	const heading = signer.isUploader ? "You (signer 1)" : `Signer ${displayNumber ?? index + 1}`
+	const heading = signer.isUploader
+		? onBehalfUploader
+			? "Client (signer 1)"
+			: "You (signer 1)"
+		: `Signer ${displayNumber ?? index + 1}`
 	const namesLocked =
 		!signer.isUploader && signer.accountStatus === "linked" && Boolean(signer.accountNamesLocked)
 	const anchor = (name: string) => (guideKey ? `${guideKey}-${name}` : undefined)
@@ -606,7 +616,9 @@ function SignerFields({
 				compact && "bg-background space-y-0 rounded-[14px] p-0 sm:p-0",
 				compact && open && "border-[color:color-mix(in_oklab,var(--primary)_35%,var(--border))]"
 			)}
-			aria-label={signer.isUploader ? "Your details" : heading}
+			aria-label={
+				signer.isUploader ? (onBehalfUploader ? "Client details" : "Your details") : heading
+			}
 		>
 			{compact ? (
 				<div className="flex items-center">
@@ -700,17 +712,23 @@ function SignerFields({
 								{compact ? (
 									<div className="flex items-center gap-1">
 										<p className="text-sm font-medium">Legal name</p>
-										<InlineHelp label="About your legal name">
-											Use your full legal name as it appears on your government ID. Changes here
-											also update your profile.
+										<InlineHelp
+											label={
+												onBehalfUploader ? "About the client's legal name" : "About your legal name"
+											}
+										>
+											{onBehalfUploader
+												? "Use their full legal name as it appears on their government ID."
+												: "Use your full legal name as it appears on your government ID. Changes here also update your profile."}
 										</InlineHelp>
 									</div>
 								) : (
 									<div className="space-y-1.5">
 										<p className="text-sm font-medium">Full legal name</p>
 										<p className="text-muted-foreground text-xs">
-											Use your full legal name as it appears on your government ID. Changes here
-											also update your profile.
+											{onBehalfUploader
+												? "Use their full legal name as it appears on their government ID. Edit if the profile name is incomplete."
+												: "Use your full legal name as it appears on your government ID. Changes here also update your profile."}
 										</p>
 									</div>
 								)}
@@ -766,9 +784,9 @@ function SignerFields({
 						)}
 						{uploaderNameEditable ? null : (
 							<p className="text-muted-foreground text-xs sm:col-span-2">
-								{
-									"Filled in from your account. Make sure it's your full legal name as it appears on your government ID. To change it, update your profile."
-								}
+								{onBehalfUploader
+									? "Filled in from the selected client's account. Edit their profile if the legal name needs to change."
+									: "Filled in from your account. Make sure it's your full legal name as it appears on your government ID. To change it, update your profile."}
 							</p>
 						)}
 						{compact ? null : (
@@ -776,7 +794,11 @@ function SignerFields({
 								<LockedChoice
 									label="Role:"
 									value="Principal (locked)"
-									reason="You booked this request, so you always sign as a party to the document."
+									reason={
+										onBehalfUploader
+											? "This is the client you're uploading for, so they sign as a party to the document."
+											: "You booked this request, so you always sign as a party to the document."
+									}
 								/>
 							</div>
 						)}
@@ -1103,6 +1125,7 @@ export function UploadDocumentDetailsCard({
 	id,
 	enpName,
 	uploaderNameEditable = false,
+	onBehalfUploader = false,
 	accountEmailSearch = true,
 	guided = false,
 	holdPurposeError = false,
@@ -1157,6 +1180,11 @@ export function UploadDocumentDetailsCard({
 	enpName?: string | null
 	/** Principal self-upload only: the client can edit signer 1's legal name. */
 	uploaderNameEditable?: boolean
+	/**
+	 * ENP/secretary upload-for-client: Signer 1 is the selected client. Enables client-facing
+	 * labels and editable legal-name parts without writing back to the staff profile.
+	 */
+	onBehalfUploader?: boolean
 	/**
 	 * Searchable account email on added signers (QUA-762). On by default for the client,
 	 * ENP and secretary uploads; pass false for a plain email field.
@@ -1288,14 +1316,17 @@ export function UploadDocumentDetailsCard({
 						/>
 						<span className="min-w-0 space-y-1">
 							<span className="block text-sm leading-snug font-semibold">
-								I&apos;m not a signer of this document
+								{onBehalfUploader
+									? "This client is not a signer of this document"
+									: "I\u2019m not a signer of this document"}
 							</span>
 							<span
 								id={`${idPrefix}-not-signer-help`}
 								className="text-muted-foreground block text-xs leading-relaxed"
 							>
-								Uploading for someone else? Check this if you won&apos;t sign. You won&apos;t need
-								to join the session.
+								{onBehalfUploader
+									? "Check this if the selected client only requested the upload and will not sign. Add the people who will sign below."
+									: "Uploading for someone else? Check this if you won\u2019t sign. You won\u2019t need to join the session."}
 							</span>
 						</span>
 					</label>
@@ -1370,10 +1401,12 @@ export function UploadDocumentDetailsCard({
 									mode={draft.mode}
 									renForced={signerUsesRen(draft, signer)}
 									unsignedOnly={mustBeUnsigned}
-									uploaderNameEditable={uploaderNameEditable}
+									uploaderNameEditable={uploaderNameEditable || onBehalfUploader}
+									onBehalfUploader={onBehalfUploader}
 									accountEmailSearch={accountEmailSearch}
 									otherSignerEmails={[
-										...(uploader.email ? [uploader.email] : []),
+										// Only reserve the selected client's email while they are still a signer.
+										...(!draft.uploaderNotSigner && uploader.email ? [uploader.email] : []),
 										...draft.signers
 											.filter(
 												(other, otherIndex) => otherIndex !== signerIndex && !other.isUploader

@@ -2264,6 +2264,11 @@ export const EnpClientSchema = z.object({
 	id: z.string(),
 	name: z.string(),
 	email: z.string(),
+	/** Structured legal-name parts from the client profile when present. */
+	firstName: z.string().optional(),
+	middleName: z.string().optional(),
+	lastName: z.string().optional(),
+	suffix: z.string().optional(),
 })
 
 export const ListEnpClientsInputSchema = z.object({
