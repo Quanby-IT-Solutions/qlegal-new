@@ -24,6 +24,7 @@ jest.mock("@repo/db/schema", () => {
 		)
 	return {
 		clientProfiles: table("clientProfiles"),
+		userIdentityNames: table("userIdentityNames"),
 		users: table("users"),
 	}
 })
@@ -63,7 +64,8 @@ function mockListQuery(rows: unknown[]) {
 	const limit = jest.fn().mockResolvedValue(rows)
 	const orderBy = jest.fn().mockReturnValue({ limit })
 	const where = jest.fn().mockReturnValue({ orderBy })
-	const innerJoin = jest.fn().mockReturnValue({ where })
+	const leftJoin = jest.fn().mockReturnValue({ where })
+	const innerJoin = jest.fn().mockReturnValue({ leftJoin })
 	const from = jest.fn().mockReturnValue({ innerJoin })
 	dbMock.select.mockReturnValueOnce({ from })
 	return { where, limit }
@@ -105,6 +107,8 @@ describe("enp clients (open name/email search)", () => {
 				id: "client-1",
 				name: "ERIK KEN MANDANE",
 				email: "erikkennmandane@gmail.com",
+				firstName: "ERIK KEN",
+				lastName: "MANDANE",
 			},
 		])
 		const nodes = flatten(where.mock.calls[0]?.[0])
@@ -141,6 +145,8 @@ describe("enp clients (open name/email search)", () => {
 				id: "analyn",
 				name: "Analyn Quitalig",
 				email: "analyn0929@gmail.com",
+				firstName: "Analyn",
+				lastName: "Quitalig",
 			},
 		])
 	})
