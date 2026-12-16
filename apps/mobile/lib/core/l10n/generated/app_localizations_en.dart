@@ -10304,7 +10304,7 @@ class AppL10nEn extends AppL10n {
   String get navQchat => 'QChat';
 
   @override
-  String get navOthers => 'Others';
+  String get navOthers => 'More';
 
   @override
   String get navCreateRequest => 'New request';
@@ -10751,6 +10751,163 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get qrContentCopied => 'Copied';
+
+  @override
+  String get enpNavDocuments => 'Documents';
+
+  @override
+  String get enpMoreTitle => 'More';
+
+  @override
+  String get enpMoreSectionNotaryWork => 'Notary work';
+
+  @override
+  String get enpMoreSectionMyDocuments => 'My documents';
+
+  @override
+  String get enpMoreSectionAccountTools => 'Account & tools';
+
+  @override
+  String get enpMoreSectionSupport => 'Support';
+
+  @override
+  String get enpMoreNotarialBook => 'Notarial Book (ENB)';
+
+  @override
+  String get enpMoreNotarialBookSub => 'Entries, SC sync, monthly submission';
+
+  @override
+  String get enpMoreRecordings => 'Recordings';
+
+  @override
+  String get enpMoreRecordingsSub => 'Session videos and access';
+
+  @override
+  String get enpMoreTemplates => 'Templates';
+
+  @override
+  String get enpMoreTemplatesSub => 'Legal document templates';
+
+  @override
+  String get enpMoreRecordRequests => 'Record requests';
+
+  @override
+  String get enpMoreRecordRequestsSub => 'Inspection and reproduction';
+
+  @override
+  String get enpMoreTransactions => 'Transactions';
+
+  @override
+  String get enpMoreTransactionsSub => 'Your own notarization requests';
+
+  @override
+  String get enpMoreNotarized => 'Notarized';
+
+  @override
+  String get enpMoreNotarizedSub => 'Your notarized documents';
+
+  @override
+  String get enpMoreQchat => 'QChat';
+
+  @override
+  String get enpMoreNotifications => 'Notifications';
+
+  @override
+  String get enpMoreBilling => 'Billing accounts';
+
+  @override
+  String get enpMoreBillingSub => 'Companies, retainers, statements';
+
+  @override
+  String get enpMoreQredits => 'Qredits & vouchers';
+
+  @override
+  String enpMoreQreditsBalance(String balance) {
+    return 'Balance $balance';
+  }
+
+  @override
+  String get enpMoreInviteQr => 'My client invite QR';
+
+  @override
+  String get enpMoreVerifier => 'Document verifier';
+
+  @override
+  String get enpMoreHelp => 'Help';
+
+  @override
+  String get enpMoreSettings => 'Settings';
+
+  @override
+  String get enpMoreSignOut => 'Sign out';
+
+  @override
+  String get enpMorePillEnp => 'ENP';
+
+  @override
+  String get enpMorePillCommissionActive => 'Commission active';
+
+  @override
+  String get enpMoreVerifierFailed => 'Could not open the document verifier.';
+
+  @override
+  String get enpFanUploadForClient => 'Upload for client';
+
+  @override
+  String get enpFanUploadForYourself => 'Upload for yourself';
+
+  @override
+  String get enpHeaderQchat => 'QChat';
+
+  @override
+  String enpHeaderQchatUnread(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'QChat, $count unread',
+      one: 'QChat, 1 unread',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get enpStubComingSoon => 'Coming in this release';
+
+  @override
+  String get enpAvailableDocumentsTitle => 'Available documents';
+
+  @override
+  String get enpUploadForClientTitle => 'Upload for client';
+
+  @override
+  String get enpRecordRequestTitle => 'Record request';
+
+  @override
+  String get enpBillingAccountTitle => 'Billing account';
+
+  @override
+  String get enpInviteQrTitle => 'My client invite QR';
+
+  @override
+  String get enpApptsViewList => 'List';
+
+  @override
+  String get enpApptsViewCalendar => 'Calendar';
+
+  @override
+  String get qFilterTitle => 'Filters';
+
+  @override
+  String get qFilterReset => 'Reset';
+
+  @override
+  String get qFilterApply => 'Apply';
+
+  @override
+  String get qFilterClearAll => 'Clear all';
+
+  @override
+  String get qFormRequired => 'required';
 }
 
 /// The translations for English (`en_XA`).
@@ -21398,7 +21555,7 @@ class AppL10nEnXa extends AppL10nEn {
   String get navQchat => '«QÇĥáţ ng»';
 
   @override
-  String get navOthers => '«Ôţĥéřš ng»';
+  String get navOthers => '«Môřé ng»';
 
   @override
   String get navCreateRequest => '«Ñéŵ řéqûéšţ ng ang»';
@@ -21658,199 +21815,364 @@ class AppL10nEnXa extends AppL10nEn {
   }
 
   @override
-  String get reqQuoteMethodTitle => 'Payment method';
+  String get reqQuoteMethodTitle => '«Páÿméñţ méţĥôð ng ang»';
 
   @override
-  String get reqQuoteMethodCard => 'Card';
+  String get reqQuoteMethodCard => '«Çářð ng»';
 
   @override
-  String get reqQuoteMethodQrPh => 'QR Ph';
+  String get reqQuoteMethodQrPh => '«QŘ Pĥ ng»';
 
   @override
-  String get reqQuoteMethodDirect => 'Direct payment';
+  String get reqQuoteMethodDirect => '«Ðîřéçţ páÿméñţ ng ang»';
 
   @override
   String get reqQuoteMethodDirectCaption =>
-      'Pay your notary directly, then upload proof';
+      '«Páÿ ÿôûř ñôţářÿ ðîřéçţļÿ, ţĥéñ ûpļôáð přôôf ng ang mga sa ay at»';
 
   @override
-  String get reqQuoteMethodUnavailable => 'Not available for this notary';
+  String get reqQuoteMethodUnavailable =>
+      '«Ñôţ áváîļábļé fôř ţĥîš ñôţářÿ ng ang mga sa»';
 
   @override
-  String get requestDetailReplace => 'Replace';
+  String get requestDetailReplace => '«Řépļáçé ng»';
 
   @override
-  String get requestDetailTopTitle => 'Request';
+  String get requestDetailTopTitle => '«Řéqûéšţ ng»';
 
   @override
-  String get requestDetailYourNotary => 'Your notary';
+  String get requestDetailYourNotary => '«Ÿôûř ñôţářÿ ng ang»';
 
   @override
-  String get reqQuoteSummaryTotal => 'Total';
+  String get reqQuoteSummaryTotal => '«Ţôţáļ ng»';
 
   @override
-  String get reqQuotePaymentConfirmed => 'Payment confirmed';
+  String get reqQuotePaymentConfirmed => '«Páÿméñţ çôñfîřméð ng ang»';
 
   @override
   String get reqQuoteWaitingForSession =>
-      'Waiting for the notary to start the session';
+      '«Ŵáîţîñğ fôř ţĥé ñôţářÿ ţô šţářţ ţĥé šéššîôñ ng ang mga sa ay at»';
 
   @override
-  String get reqQuoteJoinSession => '«Jôîn séssîôn ng ang»';
+  String get reqQuoteJoinSession => '«Ĵôîñ šéššîôñ ng ang»';
 
   @override
-  String get requestDetailEnpWaiting => 'ENP is waiting for you';
+  String get requestDetailEnpWaiting => '«ÉÑP îš ŵáîţîñğ fôř ÿôû ng ang mga»';
 
   @override
-  String get serviceFanNotarize => 'Notarize';
+  String get serviceFanNotarize => '«Ñôţářîžé ng ang»';
 
   @override
-  String get serviceFanNotarialRequest => 'Notarial request';
+  String get serviceFanNotarialRequest => '«Ñôţářîáļ řéqûéšţ ng ang»';
 
   @override
-  String get serviceFanComingSoon => 'Coming soon';
+  String get serviceFanComingSoon => '«Çômîñğ šôôñ ng ang»';
 
   @override
-  String get serviceFanClose => 'Close';
+  String get serviceFanClose => '«Çļôšé ng»';
 
   @override
   String get reqQuoteWaitingForConfirmation =>
-      '«Wáîtînég fôr yôûr nôtáry tô cônfîrm yôûr páymént ng ang»';
+      '«Ŵáîţîñğ fôř ÿôûř ñôţářÿ ţô çôñfîřm ÿôûř páÿméñţ ng ang mga sa ay at»';
 
   @override
-  String get clientHomeOurEnps => '«Oûr ENPs ng»';
+  String get clientHomeOurEnps => '«Ôûř ÉÑPš ng ang»';
 
   @override
-  String get clientHomeViewAll => '«Vîéw áll ng»';
+  String get clientHomeViewAll => '«Vîéŵ áļļ ng ang»';
 
   @override
-  String get clientHomeRecentTransactions => '«Récént tránsáctîôns ng»';
+  String get clientHomeRecentTransactions => '«Řéçéñţ ţřáñšáçţîôñš ng ang mga»';
 
   @override
-  String get clientHomeUpcomingSessions => '«Upcômîng séssîôns ng»';
+  String get clientHomeUpcomingSessions => '«Ûpçômîñğ šéššîôñš ng ang»';
 
   @override
-  String get clientHomeNoTransactions => '«Nô tránsáctîôns yét. ng»';
+  String get clientHomeNoTransactions => '«Ñô ţřáñšáçţîôñš ÿéţ. ng ang mga»';
 
   @override
-  String get clientHomeScanQr => '«Scán á QR côdé ng»';
+  String get clientHomeScanQr => '«Šçáñ á QŘ çôðé ng ang»';
 
   @override
-  String get clientHomeDirectoryEmpty => '«Nô ENPs tô shôw yét. ng»';
+  String get clientHomeDirectoryEmpty => '«Ñô ÉÑPš ţô šĥôŵ ÿéţ. ng ang mga»';
 
   @override
-  String get clientHomeDirectoryFailed => '«Wé côûldn\'t lôád thé ENPs. ng»';
+  String get clientHomeDirectoryFailed =>
+      '«Ŵé çôûļðñ\'ţ ļôáð ţĥé ÉÑPš. ng ang mga»';
 
   @override
-  String get clientHomeRetry => '«Try ágáîn ng»';
+  String get clientHomeRetry => '«Ţřÿ áğáîñ ng ang»';
 
   @override
-  String get directoryRoleEnp => '«ENP ng»';
+  String get directoryRoleEnp => '«ÉÑP ng»';
 
   @override
-  String get directoryRoleLawyer => '«Láwyér ng»';
+  String get directoryRoleLawyer => '«Ļáŵÿéř ng»';
 
   @override
-  String get directoryBook => '«Bôôk ng»';
+  String get directoryBook => '«Bôôķ ng»';
 
   @override
-  String get directoryOnline => '«Onlîné nôw ng»';
+  String get directoryOnline => '«Ôñļîñé ñôŵ ng ang»';
 
   @override
   String directoryMoreCount(int count) {
-    return '+$count';
+    return '«+$count ng»';
   }
 
   @override
-  String get directoryTabNotarization => '«Nôtárîzátîôn ng»';
+  String get directoryTabNotarization => '«Ñôţářîžáţîôñ ng ang»';
 
   @override
-  String get directoryTabConsultation => '«Cônsûltátîôn ng»';
+  String get directoryTabConsultation => '«Çôñšûļţáţîôñ ng ang»';
 
   @override
-  String get directorySearchHint => '«Séárch by námé ôr cîty ng»';
+  String get directorySearchHint => '«Šéářçĥ bÿ ñámé ôř çîţÿ ng ang mga»';
 
   @override
-  String get directoryFilter => '«Fîltér by spécîálîzátîôn ng»';
+  String get directoryFilter => '«Fîļţéř bÿ špéçîáļîžáţîôñ ng ang mga»';
 
   @override
-  String get directoryFilterTitle => '«Spécîálîzátîôns ng»';
+  String get directoryFilterTitle => '«Špéçîáļîžáţîôñš ng ang»';
 
   @override
-  String get directoryFilterDone => '«Dôné ng»';
+  String get directoryFilterDone => '«Ðôñé ng»';
 
   @override
   String directorySelectedCount(int count) {
-    return '$count selected';
+    return '«$count šéļéçţéð ng ang»';
   }
 
   @override
-  String get directorySelectedTitle => '«Séléctéd spécîálîzátîôns ng»';
+  String get directorySelectedTitle => '«Šéļéçţéð špéçîáļîžáţîôñš ng ang mga»';
 
   @override
-  String get directoryClearAll => '«Cléár áll ng»';
+  String get directoryClearAll => '«Çļéář áļļ ng ang»';
 
   @override
   String directoryRemoveChip(String name) {
-    return 'Remove $name';
+    return '«Řémôvé $name ng»';
   }
 
   @override
-  String get directoryNoResults => '«Nô ôné mátchés yôûr séárch. ng»';
+  String get directoryNoResults => '«Ñô ôñé máţçĥéš ÿôûř šéářçĥ. ng ang mga»';
 
   @override
-  String get bookSheetSelectAppointment => '«Séléct án áppôîntmént ng»';
+  String get bookSheetSelectAppointment => '«Šéļéçţ áñ áppôîñţméñţ ng ang mga»';
 
   @override
-  String get bookSheetTimeZone => '«Asîá/Mánîlá (GMT+8) ng»';
+  String get bookSheetTimeZone => '«Ášîá/Máñîļá (ĞMŢ+8) ng ang mga»';
 
   @override
-  String get bookSheetAvailable => '«Aváîláblé ng»';
+  String get bookSheetAvailable => '«Áváîļábļé ng ang»';
 
   @override
-  String get bookSheetUnavailable => '«Unáváîláblé ng»';
+  String get bookSheetUnavailable => '«Ûñáváîļábļé ng ang»';
 
   @override
-  String get bookSheetAvailableTimes => '«Aváîláblé tîmés ng»';
+  String get bookSheetAvailableTimes => '«Áváîļábļé ţîméš ng ang»';
 
   @override
-  String get bookSheetNoTimes => '«Nô ôpén tîmés ôn thîs dáy. ng»';
+  String get bookSheetNoTimes => '«Ñô ôpéñ ţîméš ôñ ţĥîš ðáÿ. ng ang mga»';
 
   @override
-  String get bookSheetSlotsFailed => '«Wé côûldn\'t lôád thé ôpén tîmés. ng»';
+  String get bookSheetSlotsFailed =>
+      '«Ŵé çôûļðñ\'ţ ļôáð ţĥé ôpéñ ţîméš. ng ang mga sa»';
 
   @override
-  String get bookSheetEarlierDates => '«Eárlîér dátés ng»';
+  String get bookSheetEarlierDates => '«Éářļîéř ðáţéš ng ang»';
 
   @override
-  String get bookSheetLaterDates => '«Látér dátés ng»';
+  String get bookSheetLaterDates => '«Ļáţéř ðáţéš ng ang»';
 
   @override
-  String get bookSheetSelectTime => '«Séléct á tîmé tô côntînûé ng»';
+  String get bookSheetSelectTime => '«Šéļéçţ á ţîmé ţô çôñţîñûé ng ang mga»';
 
   @override
-  String get bookSheetContinue => '«Côntînûé ng»';
+  String get bookSheetContinue => '«Çôñţîñûé ng ang»';
 
   @override
   String get bookSheetConfirmNext =>
-      '«Yôû\'ll cônfîrm yôûr détáîls ôn thé néxt stép. ng»';
+      '«Ÿôû\'ļļ çôñfîřm ÿôûř ðéţáîļš ôñ ţĥé ñéxţ šţép. ng ang mga sa ay at»';
 
   @override
-  String get bookSheetProfileQr => '«Prôfîlé QR côdé ng»';
+  String get bookSheetProfileQr => '«Přôfîļé QŘ çôðé ng ang»';
 
   @override
-  String get bookSheetNoBionote => '«Nô bîônôté ng»';
+  String get bookSheetNoBionote => '«Ñô bîôñôţé ng ang»';
 
   @override
-  String get qrContentTitle => '«Scánnéd QR côdé ng»';
+  String get qrContentTitle => '«Šçáññéð QŘ çôðé ng ang»';
 
   @override
   String get qrContentBody =>
-      '«Thîs côdé dôésn\'t ôpén ânythîng în thé âpp. Héré\'s whât ît sâys: ng»';
+      '«Ţĥîš çôðé ðôéšñ\'ţ ôpéñ áñÿţĥîñğ îñ ţĥé ápp. Ĥéřé\'š ŵĥáţ îţ šáÿš: ng ang mga sa ay at ito para»';
 
   @override
-  String get qrContentCopy => '«Côpy ng»';
+  String get qrContentCopy => '«Çôpÿ ng»';
 
   @override
-  String get qrContentCopied => '«Côpîéd ng»';
+  String get qrContentCopied => '«Çôpîéð ng»';
+
+  @override
+  String get enpNavDocuments => '«Ðôçûméñţš ng ang»';
+
+  @override
+  String get enpMoreTitle => '«Môřé ng»';
+
+  @override
+  String get enpMoreSectionNotaryWork => '«Ñôţářÿ ŵôřķ ng ang»';
+
+  @override
+  String get enpMoreSectionMyDocuments => '«Mÿ ðôçûméñţš ng ang»';
+
+  @override
+  String get enpMoreSectionAccountTools => '«Áççôûñţ & ţôôļš ng ang»';
+
+  @override
+  String get enpMoreSectionSupport => '«Šûppôřţ ng»';
+
+  @override
+  String get enpMoreNotarialBook => '«Ñôţářîáļ Bôôķ (ÉÑB) ng ang mga»';
+
+  @override
+  String get enpMoreNotarialBookSub =>
+      '«Éñţřîéš, ŠÇ šÿñç, môñţĥļÿ šûbmîššîôñ ng ang mga sa ay»';
+
+  @override
+  String get enpMoreRecordings => '«Řéçôřðîñğš ng ang»';
+
+  @override
+  String get enpMoreRecordingsSub => '«Šéššîôñ vîðéôš áñð áççéšš ng ang mga»';
+
+  @override
+  String get enpMoreTemplates => '«Ţémpļáţéš ng ang»';
+
+  @override
+  String get enpMoreTemplatesSub => '«Ļéğáļ ðôçûméñţ ţémpļáţéš ng ang mga»';
+
+  @override
+  String get enpMoreRecordRequests => '«Řéçôřð řéqûéšţš ng ang»';
+
+  @override
+  String get enpMoreRecordRequestsSub =>
+      '«Îñšpéçţîôñ áñð řépřôðûçţîôñ ng ang mga»';
+
+  @override
+  String get enpMoreTransactions => '«Ţřáñšáçţîôñš ng ang»';
+
+  @override
+  String get enpMoreTransactionsSub =>
+      '«Ÿôûř ôŵñ ñôţářîžáţîôñ řéqûéšţš ng ang mga sa»';
+
+  @override
+  String get enpMoreNotarized => '«Ñôţářîžéð ng ang»';
+
+  @override
+  String get enpMoreNotarizedSub => '«Ÿôûř ñôţářîžéð ðôçûméñţš ng ang mga»';
+
+  @override
+  String get enpMoreQchat => '«QÇĥáţ ng»';
+
+  @override
+  String get enpMoreNotifications => '«Ñôţîfîçáţîôñš ng ang»';
+
+  @override
+  String get enpMoreBilling => '«Bîļļîñğ áççôûñţš ng ang»';
+
+  @override
+  String get enpMoreBillingSub =>
+      '«Çômpáñîéš, řéţáîñéřš, šţáţéméñţš ng ang mga sa»';
+
+  @override
+  String get enpMoreQredits => '«Qřéðîţš & vôûçĥéřš ng ang mga»';
+
+  @override
+  String enpMoreQreditsBalance(String balance) {
+    return '«Báļáñçé $balance ng ang»';
+  }
+
+  @override
+  String get enpMoreInviteQr => '«Mÿ çļîéñţ îñvîţé QŘ ng ang mga»';
+
+  @override
+  String get enpMoreVerifier => '«Ðôçûméñţ véřîfîéř ng ang»';
+
+  @override
+  String get enpMoreHelp => '«Ĥéļp ng»';
+
+  @override
+  String get enpMoreSettings => '«Šéţţîñğš ng ang»';
+
+  @override
+  String get enpMoreSignOut => '«Šîğñ ôûţ ng ang»';
+
+  @override
+  String get enpMorePillEnp => '«ÉÑP ng»';
+
+  @override
+  String get enpMorePillCommissionActive => '«Çômmîššîôñ áçţîvé ng ang»';
+
+  @override
+  String get enpMoreVerifierFailed =>
+      '«Çôûļð ñôţ ôpéñ ţĥé ðôçûméñţ véřîfîéř. ng ang mga sa ay»';
+
+  @override
+  String get enpFanUploadForClient => '«Ûpļôáð fôř çļîéñţ ng ang»';
+
+  @override
+  String get enpFanUploadForYourself => '«Ûpļôáð fôř ÿôûřšéļf ng ang mga»';
+
+  @override
+  String get enpHeaderQchat => '«QÇĥáţ ng»';
+
+  @override
+  String enpHeaderQchatUnread(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'QÇĥáţ, $count ûñřéáð',
+      one: 'QÇĥáţ, 1 ûñřéáð',
+    );
+    return '«$_temp0 ng ang mga sa»';
+  }
+
+  @override
+  String get enpStubComingSoon => '«Çômîñğ îñ ţĥîš řéļéášé ng ang mga»';
+
+  @override
+  String get enpAvailableDocumentsTitle => '«Áváîļábļé ðôçûméñţš ng ang mga»';
+
+  @override
+  String get enpUploadForClientTitle => '«Ûpļôáð fôř çļîéñţ ng ang»';
+
+  @override
+  String get enpRecordRequestTitle => '«Řéçôřð řéqûéšţ ng ang»';
+
+  @override
+  String get enpBillingAccountTitle => '«Bîļļîñğ áççôûñţ ng ang»';
+
+  @override
+  String get enpInviteQrTitle => '«Mÿ çļîéñţ îñvîţé QŘ ng ang mga»';
+
+  @override
+  String get enpApptsViewList => '«Ļîšţ ng»';
+
+  @override
+  String get enpApptsViewCalendar => '«Çáļéñðář ng ang»';
+
+  @override
+  String get qFilterTitle => '«Fîļţéřš ng»';
+
+  @override
+  String get qFilterReset => '«Řéšéţ ng»';
+
+  @override
+  String get qFilterApply => '«Áppļÿ ng»';
+
+  @override
+  String get qFilterClearAll => '«Çļéář áļļ ng ang»';
+
+  @override
+  String get qFormRequired => '«řéqûîřéð ng ang»';
 }
