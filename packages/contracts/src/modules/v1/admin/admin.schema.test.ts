@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	AdminDashboardStatsSchema,
 	AdminGrantQreditsToEnpInputSchema,
 	AdminListUsersInputSchema,
 	AdminListUsersResultSchema,
@@ -147,6 +148,39 @@ describe("AdminListUsersResultSchema", () => {
 		expect(parsed.items).toHaveLength(1)
 		expect(parsed.total).toBe(42)
 		expect(parsed.summary.enps).toBe(12)
+	})
+})
+
+describe("AdminDashboardStatsSchema", () => {
+	const stats = {
+		totalUsers: 1,
+		activeUsers: 1,
+		totalEnps: 0,
+		totalClients: 1,
+		pendingVerifications: 0,
+		activeSubOrgs: 1,
+		totalPayments: 0,
+		revenueThisMonth: 0,
+		revenuePaid: 0,
+		revenuePending: 0,
+		failedSyncs: 0,
+		kyc: {
+			inProgress: 2,
+			startedLast7Days: 1,
+			startedOlder: 1,
+			approved: 4,
+			autoDeclined: 1,
+			manuallyApproved: 3,
+			manuallyDeclined: 1,
+		},
+	}
+
+	it("requires KYC totals on the admin dashboard", () => {
+		expect(AdminDashboardStatsSchema.parse(stats).kyc).toEqual(stats.kyc)
+	})
+
+	it("rejects a dashboard payload without KYC totals", () => {
+		expect(AdminDashboardStatsSchema.safeParse({ ...stats, kyc: undefined }).success).toBe(false)
 	})
 })
 

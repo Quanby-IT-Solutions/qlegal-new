@@ -4,7 +4,7 @@ import type { Route } from "next"
 import Link from "next/link"
 import { useQuery } from "@tanstack/react-query"
 
-import type { AdminDashboardStats, AdminDoconchainParentOrg } from "@repo/contracts"
+import type { AdminDashboardStats, AdminDoconchainParentOrg, AdminKycStats } from "@repo/contracts"
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Skeleton } from "@/core/components/ui/skeleton"
@@ -71,6 +71,13 @@ function useBackendHealthQuery() {
 	})
 }
 
+/** Unfinished KYC (`in_progress`). The audit list is already newest-first. */
+export const KYC_IN_PROGRESS_HREF = "/admin/identity-audit?status=in_progress" as Route
+
+export function showKycOverviewCard(role: string | undefined): boolean {
+	return role === "admin" || role === "super_admin"
+}
+
 export const platformQuickActions: { label: string; href: Route }[] = [
 	{ label: "View KYC cases awaiting review", href: "/admin/identity-audit" },
 	{ label: "Request ENB inspect or copy access", href: "/admin/enb-access" },
@@ -94,6 +101,7 @@ export function AdminOverviewContent() {
 
 	const stats = dashboardQ.data as AdminDashboardStats | undefined
 	const vault = vaultQ.data as AdminDoconchainParentOrg | undefined
+	const showKycCard = showKycOverviewCard(profileQ.data?.role)
 
 	const scSyncTone: HealthTone = dashboardQ.isError
 		? "unknown"
@@ -123,6 +131,7 @@ export function AdminOverviewContent() {
 						<KpiSkeleton />
 						<KpiSkeleton />
 						<KpiSkeleton />
+						{showKycCard ? <KpiSkeleton className="sm:col-span-2" /> : null}
 					</>
 				) : dashboardQ.isError ? (
 					<Card className="sm:col-span-2 lg:col-span-4">
@@ -152,6 +161,7 @@ export function AdminOverviewContent() {
 							value={stats?.pendingVerifications ?? 0}
 							subtitle="Needs KYC review"
 						/>
+						{showKycCard && stats?.kyc ? <KycUnfinishedCard kyc={stats.kyc} /> : null}
 					</>
 				)}
 			</div>
@@ -206,6 +216,50 @@ export function AdminOverviewContent() {
 	)
 }
 
+export function KycUnfinishedCard({ kyc }: { kyc: AdminKycStats }) {
+	return (
+		<Link
+			href={KYC_IN_PROGRESS_HREF}
+			className="focus-visible:ring-ring block rounded-xl focus-visible:outline-none focus-visible:ring-2 sm:col-span-2"
+		>
+			<Card className="hover:bg-muted/40 h-full transition-colors">
+				<CardContent className="pt-6">
+					<div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+						<div>
+							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wider">
+								Started KYC, not finished
+							</p>
+							<p className="mt-1 text-2xl font-bold">{kyc.inProgress.toLocaleString()}</p>
+							<p className="text-muted-foreground mt-0.5 text-xs">
+								{kyc.startedLast7Days.toLocaleString()} submitted in the last 7 days
+							</p>
+							<p className="text-muted-foreground mt-0.5 text-xs">
+								{kyc.startedOlder.toLocaleString()} older
+							</p>
+							<p className="text-primary mt-2 text-xs font-medium">View these records</p>
+						</div>
+						<dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-xs sm:min-w-64">
+							<KycTotal label="Approved" value={kyc.approved} />
+							<KycTotal label="Auto-declined" value={kyc.autoDeclined} />
+							<KycTotal label="Manually approved" value={kyc.manuallyApproved} />
+							<KycTotal label="Manually declined" value={kyc.manuallyDeclined} />
+						</dl>
+					</div>
+				</CardContent>
+			</Card>
+		</Link>
+	)
+}
+
+function KycTotal({ label, value }: { label: string; value: number }) {
+	return (
+		<div>
+			<dt className="text-muted-foreground">{label}</dt>
+			<dd className="text-sm font-medium">{value.toLocaleString()}</dd>
+		</div>
+	)
+}
+
 function KpiCard({
 	title,
 	value,
@@ -218,7 +272,7 @@ function KpiCard({
 	return (
 		<Card>
 			<CardContent className="pt-6">
-				<p className="text-muted-foreground text-xs font-medium tracking-wider uppercase">
+				<p className="text-muted-foreground text-xs font-medium uppercase tracking-wider">
 					{title}
 				</p>
 				<p className="mt-1 text-2xl font-bold">{value}</p>
@@ -228,9 +282,9 @@ function KpiCard({
 	)
 }
 
-function KpiSkeleton() {
+function KpiSkeleton({ className }: { className?: string }) {
 	return (
-		<Card>
+		<Card className={className}>
 			<CardContent className="space-y-2 pt-6">
 				<Skeleton className="h-3 w-24" />
 				<Skeleton className="h-8 w-16" />

@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { useSearchParams } from "next/navigation"
 import { toast } from "sonner"
 
 import type {
@@ -41,6 +42,13 @@ import {
 	useNotifyIdentityAuditMutation,
 	useSyncIdentityAuditMutation,
 } from "@/features/admin/api/admin.hooks"
+import {
+	IDENTITY_AUDIT_STATUS_FILTERS,
+	identityAuditQueueForStatus,
+	parseIdentityAuditStatus,
+	sortIdentityAuditsNewestFirst,
+	type IdentityAuditStatusFilter,
+} from "@/features/admin/lib/identity-audit-filters"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 const PAGE_SIZE = 10
@@ -57,20 +65,9 @@ const STATUS_BADGE: Record<string, "default" | "secondary" | "destructive" | "ou
 	expired: "outline",
 }
 
-const STATUS_FILTERS = [
-	"all",
-	"needs_review",
-	"in_progress",
-	"pending",
-	"approved",
-	"manually_approved",
-	"rejected",
-	"manually_declined",
-	"expired",
-	"not_started",
-] as const
+const STATUS_FILTERS = IDENTITY_AUDIT_STATUS_FILTERS
 
-type StatusFilter = (typeof STATUS_FILTERS)[number]
+type StatusFilter = IdentityAuditStatusFilter
 type QueueFilter = "waiting" | "missing_images" | "all"
 
 const QUEUE_STATUS_OPTIONS: Record<Exclude<QueueFilter, "all">, readonly StatusFilter[]> = {
@@ -147,18 +144,21 @@ function matchesSearch(entry: AdminIdentityAudit, query: string): boolean {
 }
 
 export function AdminIdentityAuditContent() {
+	const searchParams = useSearchParams()
+	const urlStatus = parseIdentityAuditStatus(searchParams.get("status"))
 	const auditsQ = useAdminIdentityAuditsQuery()
-	const audits = (auditsQ.data ?? []) as AdminIdentityAudit[]
+	const audits = React.useMemo(() => (auditsQ.data ?? []) as AdminIdentityAudit[], [auditsQ.data])
 	const profileQ = useAuthProfileMeQuery()
 	const isSuperAdmin = profileQ.data?.role === "super_admin"
-	const canEmailOutreach =
-		profileQ.data?.role === "admin" || profileQ.data?.role === "super_admin"
+	const canEmailOutreach = profileQ.data?.role === "admin" || profileQ.data?.role === "super_admin"
 	const syncAudit = useSyncIdentityAuditMutation()
 	const notifyAudit = useNotifyIdentityAuditMutation()
 	const syncingId = syncAudit.isPending ? syncAudit.variables?.id : undefined
 	const notifyingId = notifyAudit.isPending ? notifyAudit.variables?.id : undefined
-	const [queue, setQueue] = React.useState<QueueFilter>("waiting")
-	const [statusFilter, setStatusFilter] = React.useState<StatusFilter>("all")
+	const [queue, setQueue] = React.useState<QueueFilter>(() =>
+		identityAuditQueueForStatus(urlStatus)
+	)
+	const [statusFilter, setStatusFilter] = React.useState<StatusFilter>(urlStatus)
 	const [search, setSearch] = React.useState("")
 	const deferredSearch = React.useDeferredValue(search)
 	const [page, setPage] = React.useState(0)
@@ -166,12 +166,19 @@ export function AdminIdentityAuditContent() {
 	const searchQuery = deferredSearch.trim().toLowerCase()
 
 	const filtered = React.useMemo(() => {
-		return audits.filter(entry => {
-			if (!inQueue(entry, queue)) return false
-			if (statusFilter !== "all" && entry.status !== statusFilter) return false
-			return matchesSearch(entry, searchQuery)
-		})
+		return sortIdentityAuditsNewestFirst(
+			audits.filter(entry => {
+				if (!inQueue(entry, queue)) return false
+				if (statusFilter !== "all" && entry.status !== statusFilter) return false
+				return matchesSearch(entry, searchQuery)
+			})
+		)
 	}, [audits, queue, statusFilter, searchQuery])
+
+	React.useEffect(() => {
+		setStatusFilter(urlStatus)
+		setQueue(identityAuditQueueForStatus(urlStatus))
+	}, [urlStatus])
 
 	const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
 	const safePage = Math.min(page, pageCount - 1)
@@ -291,7 +298,9 @@ export function AdminIdentityAuditContent() {
 										<TableHead>Status</TableHead>
 										<TableHead>Submitted</TableHead>
 										<TableHead>Reviewed</TableHead>
-										{canEmailOutreach ? <TableHead className="min-w-[12rem]">Outreach</TableHead> : null}
+										{canEmailOutreach ? (
+											<TableHead className="min-w-[12rem]">Outreach</TableHead>
+										) : null}
 										{isSuperAdmin ? <TableHead className="text-right">Actions</TableHead> : null}
 									</TableRow>
 								</TableHeader>
