@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:mobile/core/support/support.dart';
 import 'package:mobile/core/auth/auth.dart';
+import 'package:mobile/core/auth/apple_sign_in.dart';
 import 'package:mobile/core/auth/google_identity.dart';
 import 'package:mobile/core/security/diagnostics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
@@ -39,6 +40,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _passwordFocus = FocusNode();
   bool _obscurePassword = true;
   bool _busyWithGoogle = false;
+  bool _busyWithApple = false;
 
   /// Signs in with Google, or says nothing at all when the user backs out.
   ///
@@ -88,6 +90,34 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             SnackBar(content: Text(context.l10n.signInWithGoogleUnavailable)),
           );
         }
+    }
+  }
+
+  /// Signs in with Apple, or says nothing at all when the user backs out.
+  ///
+  /// Every failure shows the one fixed sentence; the cause goes to the debug log only.
+  Future<void> _handleAppleSignIn() async {
+    setState(() => _busyWithApple = true);
+    final AppleSignInOutcome outcome = await ref
+        .read(appleSignInProvider)
+        .run();
+    if (!mounted) return;
+    setState(() => _busyWithApple = false);
+
+    switch (outcome) {
+      case AppleSignInCancelled():
+        break;
+      case AppleSignInFailed():
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.signInWithAppleUnavailable)),
+        );
+      case AppleSignedIn():
+        // Signing in is proof this device has an account holder (`WN-121`).
+        await ref
+            .read(onboardingStateProvider.notifier)
+            .markAccountEstablished();
+        if (!mounted) return;
+        context.go(AppRoutes.home);
     }
   }
 
@@ -236,6 +266,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           state: LoginFormState(
             isBusy: _busy,
             isGoogleBusy: _busyWithGoogle,
+            isAppleBusy: _busyWithApple,
             obscurePassword: _obscurePassword,
             failureTitle: _failureTitle,
             failureBody: _failureBody,
@@ -243,6 +274,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           actions: LoginFormActions(
             onSubmit: _handleSignIn,
             onGoogle: _handleGoogleSignIn,
+            onApple: _handleAppleSignIn,
             onTogglePassword: () =>
                 setState(() => _obscurePassword = !_obscurePassword),
             onRecovery: () => context.push(AppRoutes.recovery),

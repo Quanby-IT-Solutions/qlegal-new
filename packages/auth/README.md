@@ -58,3 +58,5 @@ Required in the **backend** `.env`:
 | `BETTER_AUTH_TRUSTED_ORIGINS` | Comma-separated trusted origins |
 | `GOOGLE_CLIENT_ID`            | Google OAuth client ID          |
 | `GOOGLE_CLIENT_SECRET`        | Google OAuth client secret      |
+| `APPLE_CLIENT_ID`             | Sign in with Apple Services ID (optional; off unless both Apple vars are set) |
+| `APPLE_CLIENT_SECRET`         | Apple client-secret JWT, not the .p8 key (optional) |

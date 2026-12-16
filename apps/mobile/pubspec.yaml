@@ -143,6 +143,7 @@ dependencies:
   geolocator: ^14.1.1
   qr_flutter: ^4.1.0
   package_info_plus: ^10.2.1
+  sign_in_with_apple: ^8.2.0
 
 dev_dependencies:
   flutter_test:
@@ -173,6 +174,7 @@ dev_dependencies:
   # riverpod_lint 3.2 uses analysis_server_plugin; custom_lint is not needed as a host
   # and ^0.8.x conflicts with riverpod_lint >=3.1.4 on analyzer_plugin.
   riverpod_lint: ^3.2.0
+  xml: ^7.0.1
 
 flutter:
   uses-material-design: true

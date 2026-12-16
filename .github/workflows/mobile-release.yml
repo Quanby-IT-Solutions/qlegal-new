@@ -222,7 +222,7 @@ jobs:
     needs: preflight
     if: inputs.platforms != 'android'
     timeout-minutes: 60
-    runs-on: macos-latest
+    runs-on: macos-26
 
     steps:
       - name: Check out code

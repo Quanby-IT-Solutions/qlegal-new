@@ -952,11 +952,13 @@ describe("SHIP-3 — a release build is a production build, and carries its conf
 		assert.equal(report.failures.length, 1)
 	})
 
-	it("the committed production.json is NOT releasable yet (empty Google ids, SHIP-2)", () => {
+	it("the committed production.json carries the Google client ids (SHIP-2)", () => {
+		// Was "NOT releasable yet (empty Google ids)", a tripwire for exactly this fix. The
+		// ids are public client ids shared with staging; the backend must match (see PR).
 		const report = new GateReport()
 		const config = JSON.parse(readFileSync(join(MOBILE_DIR, "config/production.json"), "utf8"))
 		checkProductionConfig(report, config)
-		assert.ok(report.failures.some(f => /GOOGLE_SERVER_CLIENT_ID/.test(f.message)))
+		assert.ok(!report.failures.some(f => /GOOGLE_(SERVER|IOS)_CLIENT_ID/.test(f.message)))
 	})
 
 	it("passes a binary that carries the config's host", () => {

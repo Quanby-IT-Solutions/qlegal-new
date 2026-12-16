@@ -82,6 +82,8 @@ Why this flow: it ensures dependent workspace packages are built before backend 
 | `PORT`                        | No       | Server port (default: 3000)                                                     |
 | `GOOGLE_CLIENT_ID`            | No       | Google OAuth client ID                                                          |
 | `GOOGLE_CLIENT_SECRET`        | No       | Google OAuth client secret                                                      |
+| `APPLE_CLIENT_ID`             | No       | Sign in with Apple Services ID; with the secret below it enables the provider   |
+| `APPLE_CLIENT_SECRET`         | No       | Apple client-secret JWT (ES256, max 6 months), not the .p8 key                  |
 
 See `.env.example` for reference.
 

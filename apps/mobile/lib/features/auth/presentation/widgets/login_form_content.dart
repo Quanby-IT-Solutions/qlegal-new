@@ -33,10 +33,12 @@ class LoginFormState {
     required this.obscurePassword,
     required this.failureTitle,
     required this.failureBody,
+    this.isAppleBusy = false,
   });
 
   final bool isBusy;
   final bool isGoogleBusy;
+  final bool isAppleBusy;
   final bool obscurePassword;
   final String? failureTitle;
   final String? failureBody;
@@ -50,10 +52,14 @@ class LoginFormActions {
     required this.onTogglePassword,
     required this.onRecovery,
     required this.onCreateAccount,
+    this.onApple,
   });
 
   final VoidCallback onSubmit;
   final VoidCallback onGoogle;
+
+  /// Null where Sign in with Apple is not wired; the control is then not drawn.
+  final VoidCallback? onApple;
   final VoidCallback onTogglePassword;
   final VoidCallback onRecovery;
   final VoidCallback onCreateAccount;
@@ -230,6 +236,18 @@ class LoginFormContent extends StatelessWidget {
                         loadingLabel: l10n.shellLoadingLabel,
                       ),
                     ),
+                    if (AppConfig.isAppleSignInOffered &&
+                        actions.onApple != null) ...<Widget>[
+                      const SizedBox(height: AppSpacing.xs),
+                      Center(
+                        child: AppleSignInButton(
+                          onPressed: state.isAppleBusy ? null : actions.onApple,
+                          isLoading: state.isAppleBusy,
+                          label: l10n.signInWithApple,
+                          loadingLabel: l10n.shellLoadingLabel,
+                        ),
+                      ),
+                    ],
                   ] else
                     QOrDivider(label: l10n.signInOrDivider.toUpperCase()),
                   const SizedBox(height: AppSpacing.md),
