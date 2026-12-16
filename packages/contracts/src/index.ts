@@ -1007,6 +1007,8 @@ export type {
 	AdminIdentityAudit,
 	AdminManualDeclineReason,
 	AdminNotifyIdentityAuditResult,
+	AdminApproveIdentityAuditInput,
+	AdminApproveIdentityAuditResult,
 	AdminSyncIdentityAuditResult,
 	AdminResendSubOrgAdminInviteResult,
 	AdminInviteFirmClient,

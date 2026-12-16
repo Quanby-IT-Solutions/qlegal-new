@@ -132,6 +132,8 @@ import {
 	AdminMarkPaymentPaidSchema,
 	AdminNotifyIdentityAuditResultSchema,
 	AdminNotifyIdentityAuditSchema,
+	AdminApproveIdentityAuditResultSchema,
+	AdminApproveIdentityAuditSchema,
 	AdminPartnerOrderIdSchema,
 	AdminPartnerOrderSchema,
 	AdminQreditUsageSummaryResultSchema,
@@ -553,6 +555,16 @@ export const adminContract = {
 		})
 		.input(AdminNotifyIdentityAuditSchema)
 		.output(AdminNotifyIdentityAuditResultSchema),
+	approveIdentityAudit: oc
+		.route({
+			method: "POST",
+			path: "/admin/identity-audits/approve",
+			summary:
+				"Approve a declined or manually declined KYC record with a reason; forwarded to Hyper Bot as a manual approval (super_admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminApproveIdentityAuditSchema)
+		.output(AdminApproveIdentityAuditResultSchema),
 	scSyncStatus: oc
 		.route({
 			method: "GET",

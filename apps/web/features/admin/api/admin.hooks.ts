@@ -65,6 +65,8 @@ import type {
 	AdminSetChatbotKnowledgeItemFeaturedInput,
 	AdminSubOrgUpdate,
 	AdminSyncIdentityAuditResult,
+	AdminApproveIdentityAuditInput,
+	AdminApproveIdentityAuditResult,
 	AdminSyncQlearnEnpProfilesResult,
 	AdminUpdateChatbotKnowledgeItemInput,
 	AdminUpdateEnpPartnerApplicationStatusInput,
@@ -166,6 +168,25 @@ export function useNotifyIdentityAuditMutation() {
 					}
 				}
 			).admin.notifyIdentityAudit(input),
+		onSettled: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.identityAudits.key() })
+		},
+	})
+}
+
+export function useApproveIdentityAuditMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: (input: AdminApproveIdentityAuditInput) =>
+			(
+				orpcClient as {
+					admin: {
+						approveIdentityAudit: (
+							input: AdminApproveIdentityAuditInput
+						) => Promise<AdminApproveIdentityAuditResult>
+					}
+				}
+			).admin.approveIdentityAudit(input),
 		onSettled: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.identityAudits.key() })
 		},
