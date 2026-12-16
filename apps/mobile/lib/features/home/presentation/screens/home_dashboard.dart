@@ -128,7 +128,7 @@ class HomeDashboard extends StatelessWidget {
                   unread: unreadNotifications,
                 ),
                 const SizedBox(height: AppSpacing.md),
-                // Vencent (2026-12-16): only the greeting card gets wider, with 12px
+                // Vencent (2026-12-16): only the greeting card gets wider, with 5px
                 // side margins instead of the page's 20.
                 _SideOutset(
                   outset: _GreetingCard.sideOutset,
@@ -473,12 +473,15 @@ class _RecentTransactionsCard extends StatelessWidget {
                 key: const Key('home-recent-list'),
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  for (final HomeDocument d in documents) ...<Widget>[
+                  for (final (int i, HomeDocument d)
+                      in documents.indexed) ...<Widget>[
                     Divider(
                       key: Key('home-recent-divider-${d.id}'),
                       height: 1,
                       thickness: 1,
-                      indent: _RecentRow.dividerIndent,
+                      // Under the header: the full card width. Between rows: inset to
+                      // where the row text starts, iOS style.
+                      indent: i == 0 ? 0 : _RecentRow.dividerIndent,
                       color: divider,
                     ),
                     _RecentRow(document: d, onTap: () => onOpen(d)),
@@ -612,8 +615,8 @@ class _GreetingCard extends StatelessWidget {
   static const double radius = 28;
 
   /// How far the card extends past the page's 20px side padding on each side, so its
-  /// margin to the screen edge is 12.
-  static const double sideOutset = 8;
+  /// margin to the screen edge is 5.
+  static const double sideOutset = 15;
 
   /// Below this card width the illustration is hidden so it never crowds the text. The
   /// right side stays reserved for it at every text scale, so the text stays on the

@@ -478,9 +478,11 @@ class _LandscapePhoto extends StatelessWidget {
                 fit: BoxFit.cover,
                 alignment: const Alignment(0, -0.6),
                 // Sharp scaling: the default low filter blurs a photo drawn at a
-                // different size. No cacheWidth/cacheHeight, so the photo decodes at
-                // its full resolution.
+                // different size. Decode at the pixels actually drawn (rendered size
+                // times the screen's pixel ratio), never smaller, so the photo is
+                // neither upscaled from a small decode nor kept huge in memory.
                 filterQuality: FilterQuality.medium,
+                cacheWidth: photoDecodeWidth(context, width, height),
                 width: width,
                 height: height,
                 errorBuilder: (_, _, _) => placeholder,
@@ -489,6 +491,13 @@ class _LandscapePhoto extends StatelessWidget {
     );
   }
 }
+
+/// The decode width for a photo drawn [width] x [height] with `BoxFit.cover`: the
+/// larger of the two sides in physical pixels, so a portrait photo cropped to a
+/// landscape tile still has enough pixels across.
+int photoDecodeWidth(BuildContext context, double width, double height) =>
+    ((width > height ? width : height) * MediaQuery.devicePixelRatioOf(context))
+        .ceil();
 
 /// A person's photo filling its box (cover, sharp scaling), or the blue blank-profile
 /// placeholder when there is none or it fails to load. A path is resolved against the

@@ -186,9 +186,19 @@ class NotaryOption {
   String? photoUri(String apiOrigin) {
     final String? url = avatarUrl?.trim();
     if (url == null || url.isEmpty) return null;
-    if (url.startsWith('https://')) return url;
+    if (url.startsWith('https://')) return fullSizeGoogleAvatar(url);
     if (url.startsWith('/')) return '$apiOrigin$url';
     return null;
+  }
+
+  /// A Google account picture (Sign in with Google) is stored with the size Google's
+  /// default asks for, `=s96-c`: a 96x96 thumbnail. Drawn on an Our ENPs card (about
+  /// 150 wide, times the screen's pixel ratio) it is stretched several times over and
+  /// looks blurry, whatever the filter quality. `=s0` is the original upload.
+  static String fullSizeGoogleAvatar(String url) {
+    final Uri? uri = Uri.tryParse(url);
+    if (uri == null || !uri.host.endsWith('.googleusercontent.com')) return url;
+    return url.replaceFirst(RegExp(r'=s\d+(-[\w-]+)?$'), '=s0');
   }
 
   String get fullName => '$firstName $lastName'.trim();
