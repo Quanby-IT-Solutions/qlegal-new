@@ -32,10 +32,14 @@ class MessagesScreen extends StatefulWidget {
     this.onRefresh,
     this.onNewMessage,
     this.showBack = true,
+    this.compactGutters = false,
   });
 
   /// VD-26: QChat is a tab, so its list draws no Back when nothing is under it.
   final bool showBack;
+
+  /// ENP (R-14): 16 dp gutters. Client keeps [AppLayout.pageGutter].
+  final bool compactGutters;
 
   /// Newest activity first, as the client sorts them.
   final List<DmConversation> conversations;
@@ -105,7 +109,13 @@ class _MessagesScreenState extends State<MessagesScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: AppLayout.behindBottomBar(
                 context,
-                AppLayout.pagePadding,
+                EdgeInsets.symmetric(
+                  // R-14: ENP uses 16 dp; client unchanged at pageGutter.
+                  horizontal: widget.compactGutters
+                      ? AppLayout.compactPageGutter
+                      : AppLayout.pageGutter,
+                  vertical: AppSpacing.xl,
+                ),
               ),
               // See `QRefreshable.unboundedCacheExtent` — without it a control below the
               // fold can drop out of the semantics tree (SF-03).

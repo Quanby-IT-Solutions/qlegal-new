@@ -280,67 +280,83 @@ class DocumentListRoute extends ConsumerWidget {
         onOpen: _ignore,
         onGetHelp: _ignore,
       ),
-      data: (DocumentList value) => RefreshSigningsOnResume(
-        child: DocumentListScreen(
-          list: value,
-          connectionNoticeShown: ref
-              .watch(connectivityStatusControllerProvider)
-              .isOffline,
-          viewerUserId: ref.watch(currentUserProvider)?.id,
-          pendingSignings:
-              ref.watch(pendingIenSigningsProvider).value ??
-              const <PendingIenSigning>[],
-          // Returned, not `unawaited`: see Home's copy of this row. The `Future` is what
-          // keeps a second tap from pushing a second signing screen.
-          onSignPending: (PendingIenSigning item) => openAppointmentSigning(
-            context,
-            ref,
-            item.appointmentId,
-            documentFileId: item.documentFileId,
-            role: item.role.wireName,
+      data: (DocumentList value) {
+        final bool isEnp =
+            ref.watch(currentProfileProvider).value?.isEnp == true;
+        // R-20: ENP opens Transactions from More — Back + "Transactions" title.
+        final VoidCallback? onBack = isEnp
+            ? () => context.canPop()
+                  ? context.pop()
+                  : context.go(AppRoutes.others)
+            : null;
+        return RefreshSigningsOnResume(
+          child: DocumentListScreen(
+            list: value,
+            connectionNoticeShown: ref
+                .watch(connectivityStatusControllerProvider)
+                .isOffline,
+            viewerUserId: ref.watch(currentUserProvider)?.id,
+            pendingSignings:
+                ref.watch(pendingIenSigningsProvider).value ??
+                const <PendingIenSigning>[],
+            // Returned, not `unawaited`: see Home's copy of this row. The `Future` is what
+            // keeps a second tap from pushing a second signing screen.
+            onSignPending: (PendingIenSigning item) => openAppointmentSigning(
+              context,
+              ref,
+              item.appointmentId,
+              documentFileId: item.documentFileId,
+              role: item.role.wireName,
+            ),
+            // The code on the notary's screen is the client's main way in (IEN-5).
+            onScanNotaryCode: () => context.push(AppRoutes.scan),
+            onStartRequest: () => startRequest(
+              context,
+              ref,
+              isVerified:
+                  ref
+                      .read(currentProfileProvider)
+                      .value
+                      ?.identityStatus
+                      .isVerified ??
+                  false,
+            ),
+            uploadForYourself: isEnp,
+            onBack: onBack,
+            pageTitle: isEnp ? context.l10n.enpMoreTransactions : null,
+            // The header the reference sheet draws. **Settings, not a fifth tab** — Annex A-2's
+            // four-destination bar is binding under DES-01 and has no Profile destination, so
+            // the avatar reaches SET-1 the same way the home dashboard's gear does (`WN-059`).
+            // No bell (`NPH-UI-5`): Notifications is a tab of its own one thumb away, and
+            // the other tabs' headers carry only the avatar.
+            onOpenProfile: onBack == null
+                ? () => context.push(AppRoutes.settings)
+                : null,
+            initials: onBack == null
+                ? QScreenHeader.initialsFrom(
+                    ref.watch(currentProfileProvider).value?.name,
+                  )
+                : null,
+            // **The refetch the tabs used to get by accident** (`WN-183`). `WN-161` keeps each
+            // tab alive, which removed the rebuild that happened to refetch on every switch;
+            // this is the deliberate replacement.
+            onRefresh: () async {
+              ref.invalidate(pendingIenSigningsProvider);
+              await ref.read(documentListControllerProvider.notifier).refresh();
+            },
+            // **`async`, and every branch awaited** — reported from a device: "i clicked
+            // many times the documents". The rows are `QCard`s and so run through
+            // `QSingleTap`, but this handler was a block body that dropped all four of its
+            // futures (two bare `context.push` calls and an `unawaited`), and a void body
+            // gives the guard nothing to wait on. Each tap pushed another screen, each
+            // needing its own Back. Awaiting `push` holds the row for exactly as long as
+            // the screen it opened is on top, which is the window a second tap lands in.
+            onOpen: (DocumentSummary document) =>
+                openRow(context, ref, document),
+            onGetHelp: (DocumentSummary _) => onGetHelp(),
           ),
-          // The code on the notary's screen is the client's main way in (IEN-5).
-          onScanNotaryCode: () => context.push(AppRoutes.scan),
-          onStartRequest: () => startRequest(
-            context,
-            ref,
-            isVerified:
-                ref
-                    .read(currentProfileProvider)
-                    .value
-                    ?.identityStatus
-                    .isVerified ??
-                false,
-          ),
-          uploadForYourself:
-              ref.watch(currentProfileProvider).value?.isEnp == true,
-          // The header the reference sheet draws. **Settings, not a fifth tab** — Annex A-2's
-          // four-destination bar is binding under DES-01 and has no Profile destination, so
-          // the avatar reaches SET-1 the same way the home dashboard's gear does (`WN-059`).
-          // No bell (`NPH-UI-5`): Notifications is a tab of its own one thumb away, and
-          // the other tabs' headers carry only the avatar.
-          onOpenProfile: () => context.push(AppRoutes.settings),
-          initials: QScreenHeader.initialsFrom(
-            ref.watch(currentProfileProvider).value?.name,
-          ),
-          // **The refetch the tabs used to get by accident** (`WN-183`). `WN-161` keeps each
-          // tab alive, which removed the rebuild that happened to refetch on every switch;
-          // this is the deliberate replacement.
-          onRefresh: () async {
-            ref.invalidate(pendingIenSigningsProvider);
-            await ref.read(documentListControllerProvider.notifier).refresh();
-          },
-          // **`async`, and every branch awaited** — reported from a device: "i clicked
-          // many times the documents". The rows are `QCard`s and so run through
-          // `QSingleTap`, but this handler was a block body that dropped all four of its
-          // futures (two bare `context.push` calls and an `unawaited`), and a void body
-          // gives the guard nothing to wait on. Each tap pushed another screen, each
-          // needing its own Back. Awaiting `push` holds the row for exactly as long as
-          // the screen it opened is on top, which is the window a second tap lands in.
-          onOpen: (DocumentSummary document) => openRow(context, ref, document),
-          onGetHelp: (DocumentSummary _) => onGetHelp(),
-        ),
-      ),
+        );
+      },
     );
   }
 
