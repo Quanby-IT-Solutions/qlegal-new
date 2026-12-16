@@ -381,17 +381,20 @@ class _DashboardState extends ConsumerState<_Dashboard>
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             // Top as every other tab (MQA-13 I): see the Appointments screen.
-            padding: EdgeInsets.fromLTRB(
-              AppLayout.pageGutter,
-              AppLayout.pagePadding.top,
-              AppLayout.pageGutter,
-              AppSpacing.xxl,
+            padding: AppLayout.behindBottomBar(
+              context,
+              EdgeInsets.fromLTRB(
+                AppLayout.pageGutter,
+                AppLayout.pagePadding.top,
+                AppLayout.pageGutter,
+                AppSpacing.xxl,
+              ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // The same header as the client tabs, built once in `QScreenHeader`: logo
-                // left, QChat with its unread count and the bell right (spec §4.1).
+                // Client home redesign pattern (ClientTopBar): logo left, actions right,
+                // no avatar — Profile lives under More.
                 QScreenHeader(
                   onOpenQchat: () => context.push(AppRoutes.messages),
                   qchatUnread:
@@ -403,10 +406,6 @@ class _DashboardState extends ConsumerState<_Dashboard>
                       (AsyncValue<NotificationInbox> inbox) =>
                           inbox.value?.unreadCount ?? 0,
                     ),
-                  ),
-                  onOpenProfile: () => context.push(AppRoutes.settings),
-                  initials: QScreenHeader.initialsFrom(
-                    '${profile?['name'] ?? widget.profile.name}',
                   ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
@@ -462,11 +461,13 @@ class _DashboardState extends ConsumerState<_Dashboard>
       )
       .toList();
 
-  Future<void> _openDetail(EnpRecord a) => Navigator.of(context).push<void>(
-    QPage.imperative<void>(
-      builder: (_) => EnpRecordDetailScreen(id: a.id, review: false),
-    ),
-  );
+  /// Root navigator so the shell bar is covered (client request-detail pattern).
+  Future<void> _openDetail(EnpRecord a) =>
+      Navigator.of(context, rootNavigator: true).push<void>(
+        QPage.imperative<void>(
+          builder: (_) => EnpRecordDetailScreen(id: a.id, review: false),
+        ),
+      );
 
   /// The one-row practice status (spec §4.1 item 3): ready, or the single unlocking action.
   Widget _practiceStatus(DashboardData d) {

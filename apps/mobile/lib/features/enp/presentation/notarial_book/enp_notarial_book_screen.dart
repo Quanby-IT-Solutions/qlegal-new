@@ -22,6 +22,8 @@ import 'package:mobile/features/enp/presentation/notarial_book/notarial_book_reg
 import 'package:mobile/features/enp/presentation/notarial_book/notarial_book_sheets.dart';
 import 'package:mobile/features/enp/presentation/notarial_book/notarial_book_strings.dart';
 import 'package:mobile/features/enp/presentation/notarial_book/notarial_book_tour.dart';
+import 'package:mobile/features/home/presentation/widgets/client_filter_sheet.dart';
+import 'package:mobile/features/home/presentation/widgets/client_search_filter_bar.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -284,101 +286,78 @@ class _EnpNotarialBookScreenState extends ConsumerState<EnpNotarialBookScreen> {
       for (final EnbAct a in all)
         if (a.bookKey != null) a.bookKey!,
     }.toList()..sort((String a, String b) => b.compareTo(a));
-    String? book = _bookKey;
-    String? actType = _filter.actType;
-    EnbSort sort = _filter.sort;
-    final bool? applied = await showQFilterSheet(
-      context: context,
-      title: NbStrings.filterTitle(l10n),
-      builder: (BuildContext _) => StatefulBuilder(
-        builder: (BuildContext context, StateSetter setSheet) {
-          final ThemeData theme = Theme.of(context);
-          Widget heading(String text) => Padding(
-            padding: const EdgeInsets.only(
-              top: AppSpacing.md,
-              bottom: AppSpacing.xs,
-            ),
-            child: Text(
-              text,
-              style: theme.textTheme.titleSmall?.copyWith(
-                color: AppPalette.navy,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          );
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              heading(NbStrings.filterMonthlyBook(l10n)),
-              DropdownButtonFormField<String?>(
-                key: const Key('nb-filter-book'),
-                initialValue: book,
-                isExpanded: true,
-                decoration: QFormField.decoration(context),
-                items: <DropdownMenuItem<String?>>[
-                  DropdownMenuItem<String?>(
-                    value: null,
-                    child: Text(NbStrings.filterAllBooks(l10n)),
-                  ),
-                  for (final String k in keys)
-                    DropdownMenuItem<String?>(
-                      value: k,
-                      child: Text(bookMonthLabel(k, l10n)),
-                    ),
-                ],
-                onChanged: (String? v) => setSheet(() => book = v),
-              ),
-              heading(NbStrings.filterActType(l10n)),
-              DropdownButtonFormField<String?>(
-                key: const Key('nb-filter-type'),
-                initialValue: actType,
-                isExpanded: true,
-                decoration: QFormField.decoration(context),
-                items: <DropdownMenuItem<String?>>[
-                  DropdownMenuItem<String?>(
-                    value: null,
-                    child: Text(NbStrings.filterAllActs(l10n)),
-                  ),
-                  for (final MapEntry<String, String> e
-                      in actTypeLabels(l10n).entries)
-                    DropdownMenuItem<String?>(
-                      value: e.key,
-                      child: Text(e.value),
-                    ),
-                ],
-                onChanged: (String? v) => setSheet(() => actType = v),
-              ),
-              heading(NbStrings.filterSort(l10n)),
-              SegmentedButton<EnbSort>(
-                key: const Key('nb-filter-sort'),
-                segments: <ButtonSegment<EnbSort>>[
-                  ButtonSegment<EnbSort>(
-                    value: EnbSort.book,
-                    label: Text(NbStrings.sortBook(l10n)),
-                  ),
-                  ButtonSegment<EnbSort>(
-                    value: EnbSort.newest,
-                    label: Text(NbStrings.sortNewest(l10n)),
-                  ),
-                ],
-                selected: <EnbSort>{sort},
-                onSelectionChanged: (Set<EnbSort> s) =>
-                    setSheet(() => sort = s.first),
-              ),
-            ],
-          );
-        },
-      ),
-      onReset: () {
-        book = _activeKey;
-        actType = null;
-        sort = EnbSort.book;
+    final ClientFilterSelection? applied = await showClientFilterSheet(
+      context,
+      key: const Key('nb-filter-sheet'),
+      initial: <String, Set<Object>>{
+        if (_bookKey != null) 'book': <Object>{_bookKey!},
+        if (_filter.actType != null) 'actType': <Object>{_filter.actType!},
+        if (_filter.sort != EnbSort.book) 'sort': <Object>{_filter.sort},
       },
+      sections: <ClientFilterSection>[
+        ClientFilterSection(
+          id: 'book',
+          title: NbStrings.filterMonthlyBook(l10n),
+          exclusive: true,
+          options: <ClientFilterOption>[
+            for (final String k in keys)
+              ClientFilterOption(
+                key: Key('nb-filter-book-$k'),
+                value: k,
+                label: bookMonthLabel(k, l10n),
+              ),
+          ],
+        ),
+        ClientFilterSection(
+          id: 'actType',
+          title: NbStrings.filterActType(l10n),
+          exclusive: true,
+          options: <ClientFilterOption>[
+            for (final MapEntry<String, String> e
+                in actTypeLabels(l10n).entries)
+              ClientFilterOption(
+                key: Key('nb-filter-type-${e.key}'),
+                value: e.key,
+                label: e.value,
+              ),
+          ],
+        ),
+        ClientFilterSection(
+          id: 'sort',
+          title: NbStrings.filterSort(l10n),
+          exclusive: true,
+          options: <ClientFilterOption>[
+            ClientFilterOption(
+              key: const Key('nb-filter-sort-book'),
+              value: EnbSort.book,
+              label: NbStrings.sortBook(l10n),
+            ),
+            ClientFilterOption(
+              key: const Key('nb-filter-sort-newest'),
+              value: EnbSort.newest,
+              label: NbStrings.sortNewest(l10n),
+            ),
+          ],
+        ),
+      ],
     );
-    if (applied != true || !mounted) return;
+    if (applied == null || !mounted) return;
+    final Set<Object>? bookPicked = applied['book'];
+    final Set<Object>? typePicked = applied['actType'];
+    final Set<Object>? sortPicked = applied['sort'];
     setState(() {
-      _bookKey = book;
-      _filter = EnbFilter(actType: actType, sort: sort);
+      // Clear = all books (null), matching the old "All books" dropdown.
+      _bookKey = bookPicked == null || bookPicked.isEmpty
+          ? null
+          : bookPicked.first as String;
+      _filter = EnbFilter(
+        actType: typePicked == null || typePicked.isEmpty
+            ? null
+            : typePicked.first as String,
+        sort: sortPicked == null || sortPicked.isEmpty
+            ? EnbSort.book
+            : sortPicked.first as EnbSort,
+      );
       _shown = kNotarialBookPageSize;
     });
   }
@@ -543,7 +522,7 @@ class _EnpNotarialBookScreenState extends ConsumerState<EnpNotarialBookScreen> {
         const SizedBox(height: AppSpacing.sm),
         KeyedSubtree(
           key: _searchKey,
-          child: QSearchFilterBar(
+          child: ClientSearchFilterBar(
             hint: NbStrings.searchHint(l10n),
             controller: _search,
             onChanged: (String v) => setState(() {
@@ -552,9 +531,11 @@ class _EnpNotarialBookScreenState extends ConsumerState<EnpNotarialBookScreen> {
             }),
             onFilter: () => _openFilter(all),
             activeFilters: _filter.activeCount + (_bookKey == null ? 1 : 0),
+            filterKey: const Key('q-filter-button'),
+            searchKey: const Key('q-search-field'),
           ),
         ),
-        // Filter button lives inside QSearchFilterBar; keep a silent key for the tour.
+        // Filter button lives inside ClientSearchFilterBar; keep a silent key for the tour.
         SizedBox(key: _filterKey, height: 0),
         const SizedBox(height: AppSpacing.md),
         if (page.isEmpty)

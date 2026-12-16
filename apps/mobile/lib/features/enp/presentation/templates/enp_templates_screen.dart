@@ -20,6 +20,8 @@ import 'package:mobile/features/enp/presentation/templates/templates_catalog.dar
 import 'package:mobile/features/enp/presentation/templates/templates_dialogs.dart';
 import 'package:mobile/features/enp/presentation/templates/templates_library.dart';
 import 'package:mobile/features/enp/presentation/templates/templates_strings.dart';
+import 'package:mobile/features/home/presentation/widgets/client_filter_sheet.dart';
+import 'package:mobile/features/home/presentation/widgets/client_search_filter_bar.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 enum TemplatesTab { templates, mine, saved }
@@ -83,96 +85,57 @@ class _EnpTemplatesScreenState extends ConsumerState<EnpTemplatesScreen> {
       );
 
   Future<void> _openFilter() async {
-    final ValueNotifier<(NotarialAct?, TemplatesSort)> draft =
-        ValueNotifier<(NotarialAct?, TemplatesSort)>((_act, _sort));
-    try {
-      await showQFilterSheet(
-        context: context,
-        title: TemplatesStrings.filterTitle(l10n),
-        onReset: () => draft.value = (null, TemplatesSort.defaultOrder),
-        onApply: () => setState(() {
-          _act = draft.value.$1;
-          _sort = draft.value.$2;
-        }),
-        builder: (BuildContext c) =>
-            ValueListenableBuilder<(NotarialAct?, TemplatesSort)>(
-              valueListenable: draft,
-              builder:
-                  (
-                    BuildContext c,
-                    (NotarialAct?, TemplatesSort) v,
-                    Widget? _,
-                  ) => Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        TemplatesStrings.filterAct(l10n),
-                        style: Theme.of(c).textTheme.titleSmall?.copyWith(
-                          color: AppPalette.navy,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.xs),
-                      Wrap(
-                        spacing: AppSpacing.xs,
-                        runSpacing: AppSpacing.xs,
-                        children: <Widget>[
-                          ChoiceChip(
-                            key: const Key('tpl-act-all'),
-                            label: Text(TemplatesStrings.actAll(l10n)),
-                            selected: v.$1 == null,
-                            onSelected: (_) =>
-                                draft.value = (null, draft.value.$2),
-                          ),
-                          for (final NotarialAct a in NotarialAct.values)
-                            ChoiceChip(
-                              key: Key('tpl-act-${a.name}'),
-                              label: Text(notarialActLabel(l10n, a)),
-                              selected: v.$1 == a,
-                              onSelected: (_) =>
-                                  draft.value = (a, draft.value.$2),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      Text(
-                        TemplatesStrings.filterSort(l10n),
-                        style: Theme.of(c).textTheme.titleSmall?.copyWith(
-                          color: AppPalette.navy,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.xs),
-                      Wrap(
-                        spacing: AppSpacing.xs,
-                        children: <Widget>[
-                          ChoiceChip(
-                            key: const Key('tpl-sort-default'),
-                            label: Text(TemplatesStrings.sortDefault(l10n)),
-                            selected: v.$2 == TemplatesSort.defaultOrder,
-                            onSelected: (_) => draft.value = (
-                              v.$1,
-                              TemplatesSort.defaultOrder,
-                            ),
-                          ),
-                          ChoiceChip(
-                            key: const Key('tpl-sort-name'),
-                            label: Text(TemplatesStrings.sortName(l10n)),
-                            selected: v.$2 == TemplatesSort.name,
-                            onSelected: (_) => draft.value = (
-                              draft.value.$1,
-                              TemplatesSort.name,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
+    final ClientFilterSelection? applied = await showClientFilterSheet(
+      context,
+      key: const Key('tpl-filter-sheet'),
+      initial: <String, Set<Object>>{
+        if (_act != null) 'act': <Object>{_act!},
+        if (_sort != TemplatesSort.defaultOrder) 'sort': <Object>{_sort},
+      },
+      sections: <ClientFilterSection>[
+        ClientFilterSection(
+          id: 'act',
+          title: TemplatesStrings.filterAct(l10n),
+          exclusive: true,
+          options: <ClientFilterOption>[
+            for (final NotarialAct a in NotarialAct.values)
+              ClientFilterOption(
+                key: Key('tpl-act-${a.name}'),
+                value: a,
+                label: notarialActLabel(l10n, a),
+              ),
+          ],
+        ),
+        ClientFilterSection(
+          id: 'sort',
+          title: TemplatesStrings.filterSort(l10n),
+          exclusive: true,
+          options: <ClientFilterOption>[
+            ClientFilterOption(
+              key: const Key('tpl-sort-default'),
+              value: TemplatesSort.defaultOrder,
+              label: TemplatesStrings.sortDefault(l10n),
             ),
-      );
-    } finally {
-      draft.dispose();
-    }
+            ClientFilterOption(
+              key: const Key('tpl-sort-name'),
+              value: TemplatesSort.name,
+              label: TemplatesStrings.sortName(l10n),
+            ),
+          ],
+        ),
+      ],
+    );
+    if (applied == null || !mounted) return;
+    final Set<Object>? actPicked = applied['act'];
+    final Set<Object>? sortPicked = applied['sort'];
+    setState(() {
+      _act = actPicked == null || actPicked.isEmpty
+          ? null
+          : actPicked.first as NotarialAct;
+      _sort = sortPicked == null || sortPicked.isEmpty
+          ? TemplatesSort.defaultOrder
+          : sortPicked.first as TemplatesSort;
+    });
   }
 
   void _clearFilters() => setState(() {
@@ -305,7 +268,7 @@ class _EnpTemplatesScreenState extends ConsumerState<EnpTemplatesScreen> {
         AppSpacing.xl,
       ),
       children: <Widget>[
-        QSearchFilterBar(
+        ClientSearchFilterBar(
           hint: TemplatesStrings.searchHint(l10n),
           controller: _search,
           onChanged: (String v) => setState(() => _query = v),
@@ -314,7 +277,9 @@ class _EnpTemplatesScreenState extends ConsumerState<EnpTemplatesScreen> {
             _act != null,
             _sort != TemplatesSort.defaultOrder,
           ].where((bool b) => b).length,
-          filterLabel: TemplatesStrings.filterTitle(l10n),
+          filterTooltip: TemplatesStrings.filterTitle(l10n),
+          filterKey: const Key('q-filter-button'),
+          searchKey: const Key('q-search-field'),
         ),
         const SizedBox(height: AppSpacing.sm),
         SingleChildScrollView(

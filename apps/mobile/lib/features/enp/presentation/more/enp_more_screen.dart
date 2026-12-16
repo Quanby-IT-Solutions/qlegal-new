@@ -46,11 +46,14 @@ class EnpMoreScreen extends ConsumerWidget {
         bottom: false,
         child: ListView(
           key: const Key('enp-more-scroll'),
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.md,
-            AppSpacing.md,
-            AppSpacing.md,
-            AppSpacing.xl,
+          padding: AppLayout.behindBottomBar(
+            context,
+            const EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              AppSpacing.md,
+              AppSpacing.md,
+              AppSpacing.xl,
+            ),
           ),
           children: <Widget>[
             Semantics(

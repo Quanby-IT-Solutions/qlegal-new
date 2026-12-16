@@ -17,6 +17,7 @@ import 'package:mobile/features/documents/domain/document_file_name.dart';
 import 'package:mobile/features/enp/presentation/create/enp_system_downloads.dart';
 import 'package:mobile/features/enp/presentation/my_documents/enp_notarized_void_route.dart';
 import 'package:mobile/features/enp/presentation/record_requests/record_page_header.dart';
+import 'package:mobile/features/home/presentation/widgets/client_search_filter_bar.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -326,9 +327,10 @@ class _EnpNotarizedListScreenState
         ),
         const SizedBox(height: AppSpacing.sm),
       ],
-      QSearchFilterBar(
+      ClientSearchFilterBar(
         hint: l10n.enpNotarizedSearchHint,
         onChanged: _debounce.call,
+        searchKey: const Key('q-search-field'),
       ),
       const SizedBox(height: AppSpacing.md),
       if (rows.isEmpty)

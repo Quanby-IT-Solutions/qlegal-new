@@ -19,6 +19,8 @@ import 'package:mobile/features/enp/presentation/daily/available_documents_data.
 import 'package:mobile/features/enp/presentation/daily/daily_strings.dart';
 import 'package:mobile/features/enp/presentation/daily/daily_widgets.dart';
 import 'package:mobile/features/enp/presentation/deck_turn_countdown.dart';
+import 'package:mobile/features/home/presentation/widgets/client_filter_sheet.dart';
+import 'package:mobile/features/home/presentation/widgets/client_search_filter_bar.dart';
 import 'package:mobile/features/enp/presentation/enp_quote_sheet.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart'
     show qChatProvider;
@@ -255,70 +257,54 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
       (_period != UploadPeriod.all ? 1 : 0) + (_type.isNotEmpty ? 1 : 0);
 
   Future<void> _showFilters(List<String> types) async {
-    var period = _period;
-    var type = _type;
-    final applied = await showQFilterSheet(
-      context: context,
-      title: DailyStrings.filtersTitle(l10n),
-      onApply: () {},
-      builder: (sheet) => StatefulBuilder(
-        builder: (sheet, update) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              DailyStrings.dateSection(l10n),
-              style: Theme.of(sheet).textTheme.titleSmall?.copyWith(
-                color: AppPalette.navy,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Wrap(
-              spacing: AppSpacing.xs,
-              runSpacing: AppSpacing.xs,
-              children: [
-                for (final p in UploadPeriod.values)
-                  ChoiceChip(
-                    label: Text(_periodLabel(p)),
-                    selected: period == p,
-                    onSelected: (_) => update(() => period = p),
-                  ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            Text(
-              DailyStrings.documentType(l10n),
-              style: Theme.of(sheet).textTheme.titleSmall?.copyWith(
-                color: AppPalette.navy,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Wrap(
-              spacing: AppSpacing.xs,
-              runSpacing: AppSpacing.xs,
-              children: [
-                ChoiceChip(
-                  label: Text(DailyStrings.allTypes(l10n)),
-                  selected: type.isEmpty,
-                  onSelected: (_) => update(() => type = ''),
+    final ClientFilterSelection initial = <String, Set<Object>>{
+      if (_period != UploadPeriod.all) 'period': <Object>{_period},
+      if (_type.isNotEmpty) 'type': <Object>{_type},
+    };
+    final ClientFilterSelection? applied = await showClientFilterSheet(
+      context,
+      key: const Key('enp-available-filter-sheet'),
+      initial: initial,
+      sections: <ClientFilterSection>[
+        ClientFilterSection(
+          id: 'period',
+          title: DailyStrings.dateSection(l10n),
+          exclusive: true,
+          options: <ClientFilterOption>[
+            for (final UploadPeriod p in UploadPeriod.values)
+              if (p != UploadPeriod.all)
+                ClientFilterOption(
+                  key: Key('enp-available-filter-period-${p.name}'),
+                  value: p,
+                  label: _periodLabel(p),
                 ),
-                for (final t in types)
-                  ChoiceChip(
-                    label: Text(t),
-                    selected: type == t,
-                    onSelected: (_) => update(() => type = t),
-                  ),
-              ],
-            ),
           ],
         ),
-      ),
+        ClientFilterSection(
+          id: 'type',
+          title: DailyStrings.documentType(l10n),
+          exclusive: true,
+          options: <ClientFilterOption>[
+            for (final String t in types)
+              ClientFilterOption(
+                key: Key('enp-available-filter-type-$t'),
+                value: t,
+                label: t,
+              ),
+          ],
+        ),
+      ],
     );
-    if (!mounted || applied != true) return;
+    if (!mounted || applied == null) return;
+    final Set<Object>? periodPicked = applied['period'];
+    final Set<Object>? typePicked = applied['type'];
     setState(() {
-      _period = period;
-      _type = type;
+      _period = periodPicked == null || periodPicked.isEmpty
+          ? UploadPeriod.all
+          : periodPicked.first as UploadPeriod;
+      _type = typePicked == null || typePicked.isEmpty
+          ? ''
+          : typePicked.first as String;
       _shown = _chunk;
     });
   }
@@ -640,11 +626,14 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
                 onRefresh: _reload,
                 child: ListView(
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: EdgeInsets.fromLTRB(
-                    AppLayout.pageGutter,
-                    AppLayout.pagePadding.top,
-                    AppLayout.pageGutter,
-                    AppSpacing.xxl,
+                  padding: AppLayout.behindBottomBar(
+                    context,
+                    EdgeInsets.fromLTRB(
+                      AppLayout.pageGutter,
+                      AppLayout.pagePadding.top,
+                      AppLayout.pageGutter,
+                      AppSpacing.xxl,
+                    ),
                   ),
                   children: [
                     Row(
@@ -687,7 +676,7 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
                         ),
                       ),
                     const SizedBox(height: AppSpacing.md),
-                    QSearchFilterBar(
+                    ClientSearchFilterBar(
                       hint: DailyStrings.availableSearchHint(l10n),
                       controller: _search,
                       onChanged: (v) => setState(() {
@@ -696,6 +685,8 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
                       }),
                       onFilter: () => _showFilters(types),
                       activeFilters: _activeFilters,
+                      filterKey: const Key('enp-available-filter-button'),
+                      searchKey: const Key('q-search-field'),
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     Wrap(

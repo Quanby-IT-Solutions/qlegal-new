@@ -13,6 +13,8 @@ import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/features/enp/presentation/tools/enp_tools_client.dart';
 import 'package:mobile/features/enp/presentation/tools/enp_tools_strings.dart';
 import 'package:mobile/features/enp/presentation/tools/enp_tools_widgets.dart';
+import 'package:mobile/features/home/presentation/widgets/client_filter_sheet.dart';
+import 'package:mobile/features/home/presentation/widgets/client_search_filter_bar.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// Session recordings (spec §4.5): search and access filter, recordings grouped by
@@ -66,34 +68,35 @@ class _EnpRecordingsScreenState extends ConsumerState<EnpRecordingsScreen> {
   };
 
   Future<void> _openFilter() async {
-    EnpRecordingAccess? draft = _access;
-    final bool? applied = await showQFilterSheet(
-      context: context,
-      title: context.l10n.qFilterTitle,
-      onReset: () => draft = null,
-      builder: (BuildContext sheet) => StatefulBuilder(
-        builder: (BuildContext context, StateSetter set) => Wrap(
-          spacing: AppSpacing.xs,
-          children: <Widget>[
-            ChoiceChip(
-              key: const Key('enp-rec-filter-all'),
-              label: Text(EnpToolsStrings.all(l10n)),
-              selected: draft == null,
-              onSelected: (_) => set(() => draft = null),
-            ),
+    final ClientFilterSelection? applied = await showClientFilterSheet(
+      context,
+      key: const Key('enp-rec-filter-sheet'),
+      initial: <String, Set<Object>>{
+        if (_access != null) 'access': <Object>{_access!},
+      },
+      sections: <ClientFilterSection>[
+        ClientFilterSection(
+          id: 'access',
+          title: context.l10n.qFilterTitle,
+          exclusive: true,
+          options: <ClientFilterOption>[
             for (final EnpRecordingAccess a in EnpRecordingAccess.values)
-              ChoiceChip(
+              ClientFilterOption(
                 key: Key('enp-rec-filter-${a.name}'),
-                label: Text(_accessLabel(a)),
-                selected: draft == a,
-                onSelected: (_) => set(() => draft = a),
+                value: a,
+                label: _accessLabel(a),
               ),
           ],
         ),
-      ),
-      onApply: () {},
+      ],
     );
-    if (applied == true && mounted) setState(() => _access = draft);
+    if (applied == null || !mounted) return;
+    final Set<Object>? picked = applied['access'];
+    setState(() {
+      _access = picked == null || picked.isEmpty
+          ? null
+          : picked.first as EnpRecordingAccess;
+    });
   }
 
   Future<void> _openPlayer(EnpRecordingGroup group) =>
@@ -256,11 +259,13 @@ class _EnpRecordingsScreenState extends ConsumerState<EnpRecordingsScreen> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: enpToolsPagePadding,
       children: <Widget>[
-        QSearchFilterBar(
+        ClientSearchFilterBar(
           hint: EnpToolsStrings.recSearchHint(l10n),
           onChanged: (String v) => setState(() => _query = v),
           onFilter: _openFilter,
           activeFilters: _access == null ? 0 : 1,
+          filterKey: const Key('q-filter-button'),
+          searchKey: const Key('q-search-field'),
         ),
         if (_access != null) ...<Widget>[
           const SizedBox(height: AppSpacing.xs),

@@ -37,11 +37,16 @@ class ClientFilterSection {
     required this.id,
     required this.title,
     required this.options,
+    this.exclusive = false,
   });
 
   final String id;
   final String title;
   final List<ClientFilterOption> options;
+
+  /// When true, selecting a chip clears every other value in this section
+  /// (single-select). Default false keeps the client's multi-select behaviour.
+  final bool exclusive;
 }
 
 /// Light blue behind a selected chip.
@@ -100,6 +105,15 @@ class _ClientFilterSheetState extends State<ClientFilterSheet> {
 
   void _toggle(ClientFilterSection section, ClientFilterOption option) =>
       setState(() {
+        if (section.exclusive) {
+          final Set<Object> current = _selection[section.id] ?? <Object>{};
+          if (current.contains(option.value)) {
+            _selection.remove(section.id);
+          } else {
+            _selection[section.id] = <Object>{option.value};
+          }
+          return;
+        }
         final Set<Object> values = _selection.putIfAbsent(
           section.id,
           () => <Object>{},
