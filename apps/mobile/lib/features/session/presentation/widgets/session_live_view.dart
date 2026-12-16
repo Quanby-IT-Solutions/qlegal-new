@@ -208,7 +208,7 @@ class SessionLiveView extends StatelessWidget {
   }) {
     return ColoredBox(
       key: const Key('session-live-root'),
-      color: theme.colorScheme.surface,
+      color: theme.colorScheme.surfaceContainerLowest,
       child: Column(
         children: <Widget>[
           Expanded(
@@ -604,9 +604,9 @@ class SessionLiveView extends StatelessWidget {
     return DecoratedBox(
       key: const Key('session-extension-sheet'),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
+        color: theme.colorScheme.surfaceContainerLowest,
         borderRadius: const BorderRadius.vertical(
-          top: Radius.circular(AppRadius.card),
+          top: Radius.circular(AppRadius.sheet),
         ),
       ),
       child: ConstrainedBox(

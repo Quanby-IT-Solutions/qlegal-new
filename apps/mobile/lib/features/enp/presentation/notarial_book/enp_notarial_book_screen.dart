@@ -1,18 +1,892 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:share_plus/share_plus.dart';
 
-import 'package:mobile/core/l10n/l10n.dart';
-import 'package:mobile/features/enp/presentation/enp_stub_page.dart';
+import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/core/navigation/page_transitions.dart';
+import 'package:mobile/core/theme/app_colors.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/enp/presentation/notarial_book/notarial_book_client.dart';
+import 'package:mobile/features/enp/presentation/notarial_book/notarial_book_entry_screen.dart';
+import 'package:mobile/features/enp/presentation/notarial_book/notarial_book_model.dart';
+import 'package:mobile/features/enp/presentation/notarial_book/notarial_book_sheets.dart';
+import 'package:mobile/features/enp/presentation/notarial_book/notarial_book_strings.dart';
+import 'package:mobile/features/settings/data/profile_client.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
 
-/// The native Notarial Book (spec §4.4).
+/// How many rows one "Load more" adds (the web page's default page size).
+const int kNotarialBookPageSize = 10;
+
+/// The native Notarial Book (spec §4.4, mockup 05; web `features/registry`).
 ///
-/// Phase p0 stub owned by p3-enb: the route, its parameters and the page title are
-/// final; the body is replaced by that phase without touching the router.
-class EnpNotarialBookScreen extends StatelessWidget {
+/// A compliance banner, the month navigator, the KPI card with Sync / Submit book,
+/// search and filters, then the month's entries grouped by day. Rows open the entry
+/// detail page. Everything reads and writes through the registry API
+/// ([NotarialBookClient]); nothing is sample data.
+class EnpNotarialBookScreen extends ConsumerStatefulWidget {
   const EnpNotarialBookScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => EnpStubPage(
-    stubKey: const Key('enp-stub-EnpNotarialBookScreen'),
-    title: context.l10n.enpMoreNotarialBook,
+  ConsumerState<EnpNotarialBookScreen> createState() =>
+      _EnpNotarialBookScreenState();
+}
+
+class _EnpNotarialBookScreenState extends ConsumerState<EnpNotarialBookScreen> {
+  late final String _activeKey = currentBookKey();
+  late String? _bookKey = _activeKey;
+  String _query = '';
+  EnbFilter _filter = const EnbFilter();
+  int _shown = kNotarialBookPageSize;
+  final TextEditingController _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  NotarialBookClient get _client => ref.read(notarialBookClientProvider);
+
+  Future<void> _refresh() async {
+    ref.invalidate(enbLedgerSignatureProvider);
+    final Future<List<EnbAct>> fresh = ref.refresh(enbActsProvider.future);
+    await fresh;
+  }
+
+  void _setBook(String? key) => setState(() {
+    _bookKey = key;
+    _shown = kNotarialBookPageSize;
+  });
+
+  void _snack(String message) => ScaffoldMessenger.maybeOf(
+    context,
+  )?.showSnackBar(SnackBar(content: Text(message)));
+
+  Future<void> _openEntry(EnbAct act) async {
+    await Navigator.of(context).push<void>(
+      QPage.imperative<void>(
+        builder: (BuildContext _) => NotarialBookEntryScreen(actId: act.id),
+      ),
+    );
+  }
+
+  Future<void> _submitBook(List<EnbAct> monthActs) async {
+    final String? key = _bookKey;
+    if (key == null) return;
+    UserProfile? profile;
+    try {
+      profile = await ref.read(currentProfileProvider.future);
+    } catch (_) {
+      // The message still sends; it just names "the electronic notary public".
+    }
+    if (!mounted) return;
+    final bool? sent = await showSubmitBookSheet(
+      context,
+      client: _client,
+      bookKey: key,
+      entryCount: monthActs.length,
+      enpName: profile?.name ?? '',
+      enpEmail: profile?.email,
+    );
+    if (sent == true) await _refresh();
+  }
+
+  Future<void> _bulkSync(List<EnbAct> pending) async {
+    final bool? done = await showBulkSyncSheet(
+      context,
+      client: _client,
+      pending: pending,
+    );
+    if (done == true) await _refresh();
+  }
+
+  Future<void> _incomplete() async {
+    final bool? done = await showIncompleteActSheet(context, client: _client);
+    if (done == true) await _refresh();
+  }
+
+  Future<void> _signature() async {
+    EnbLedgerSignature current = const EnbLedgerSignature();
+    try {
+      current = await ref.read(enbLedgerSignatureProvider.future);
+    } catch (_) {
+      // A signature that will not load still lets the ENP draw a new one.
+    }
+    if (!mounted) return;
+    final bool? saved = await showEnbSignatureSheet(
+      context,
+      client: _client,
+      current: current,
+    );
+    if (saved == true) ref.invalidate(enbLedgerSignatureProvider);
+  }
+
+  Future<void> _exportCsv(List<EnbAct> visible) async {
+    if (visible.isEmpty) {
+      _snack(NbStrings.exportEmpty);
+      return;
+    }
+    try {
+      final DateTime now = DateTime.now();
+      final String day =
+          '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+      final List<int> bytes = utf8.encode('﻿${buildCsv(visible)}');
+      final RenderBox? box = context.findRenderObject() as RenderBox?;
+      await SharePlus.instance.share(
+        ShareParams(
+          files: <XFile>[
+            XFile.fromData(Uint8List.fromList(bytes), mimeType: 'text/csv'),
+          ],
+          fileNameOverrides: <String>['registry-export-$day.csv'],
+          sharePositionOrigin: box == null
+              ? null
+              : box.localToGlobal(Offset.zero) & box.size,
+        ),
+      );
+    } catch (_) {
+      if (mounted) _snack(NbStrings.exportFailed);
+    }
+  }
+
+  Future<void> _openFilter(List<EnbAct> all) async {
+    final List<String> keys = <String>{
+      for (int i = 0; i < 24; i++) shiftBookKey(_activeKey, -i),
+      for (final EnbAct a in all)
+        if (a.bookKey != null) a.bookKey!,
+    }.toList()..sort((String a, String b) => b.compareTo(a));
+    String? book = _bookKey;
+    String? actType = _filter.actType;
+    EnbSort sort = _filter.sort;
+    final bool? applied = await showQFilterSheet(
+      context: context,
+      title: NbStrings.filterTitle,
+      builder: (BuildContext _) => StatefulBuilder(
+        builder: (BuildContext context, StateSetter setSheet) {
+          final ThemeData theme = Theme.of(context);
+          Widget heading(String text) => Padding(
+            padding: const EdgeInsets.only(
+              top: AppSpacing.md,
+              bottom: AppSpacing.xs,
+            ),
+            child: Text(
+              text,
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: AppPalette.navy,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              heading(NbStrings.filterMonthlyBook),
+              DropdownButtonFormField<String?>(
+                key: const Key('nb-filter-book'),
+                initialValue: book,
+                isExpanded: true,
+                decoration: QFormField.decoration(context),
+                items: <DropdownMenuItem<String?>>[
+                  const DropdownMenuItem<String?>(
+                    value: null,
+                    child: Text(NbStrings.filterAllBooks),
+                  ),
+                  for (final String k in keys)
+                    DropdownMenuItem<String?>(
+                      value: k,
+                      child: Text(bookMonthLabel(k)),
+                    ),
+                ],
+                onChanged: (String? v) => setSheet(() => book = v),
+              ),
+              heading(NbStrings.filterActType),
+              DropdownButtonFormField<String?>(
+                key: const Key('nb-filter-type'),
+                initialValue: actType,
+                isExpanded: true,
+                decoration: QFormField.decoration(context),
+                items: <DropdownMenuItem<String?>>[
+                  const DropdownMenuItem<String?>(
+                    value: null,
+                    child: Text(NbStrings.filterAllActs),
+                  ),
+                  for (final MapEntry<String, String> e
+                      in actTypeLabels.entries)
+                    DropdownMenuItem<String?>(
+                      value: e.key,
+                      child: Text(e.value),
+                    ),
+                ],
+                onChanged: (String? v) => setSheet(() => actType = v),
+              ),
+              heading(NbStrings.filterSort),
+              SegmentedButton<EnbSort>(
+                key: const Key('nb-filter-sort'),
+                segments: const <ButtonSegment<EnbSort>>[
+                  ButtonSegment<EnbSort>(
+                    value: EnbSort.book,
+                    label: Text(NbStrings.sortBook),
+                  ),
+                  ButtonSegment<EnbSort>(
+                    value: EnbSort.newest,
+                    label: Text(NbStrings.sortNewest),
+                  ),
+                ],
+                selected: <EnbSort>{sort},
+                onSelectionChanged: (Set<EnbSort> s) =>
+                    setSheet(() => sort = s.first),
+              ),
+            ],
+          );
+        },
+      ),
+      onReset: () {
+        book = _activeKey;
+        actType = null;
+        sort = EnbSort.book;
+      },
+    );
+    if (applied != true || !mounted) return;
+    setState(() {
+      _bookKey = book;
+      _filter = EnbFilter(actType: actType, sort: sort);
+      _shown = kNotarialBookPageSize;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AsyncValue<List<EnbAct>> acts = ref.watch(enbActsProvider);
+    final List<EnbAct> all = acts.value ?? const <EnbAct>[];
+    final List<EnbAct> month = _bookKey == null
+        ? all
+        : all.where((EnbAct a) => a.bookKey == _bookKey).toList();
+    final List<EnbAct> visible = visibleActs(
+      all,
+      bookKey: _bookKey,
+      query: _query,
+      filter: _filter,
+    );
+    final List<EnbAct> pendingMonth = month
+        .where((EnbAct a) => a.needsSync)
+        .toList();
+    final List<EnbAct> pendingAll = all
+        .where((EnbAct a) => a.needsSync)
+        .toList();
+
+    return Scaffold(
+      backgroundColor: theme.colorScheme.surface,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            _Header(
+              onSelected: (_Menu m) async {
+                switch (m) {
+                  case _Menu.csv:
+                    await _exportCsv(visible);
+                  case _Menu.signature:
+                    await _signature();
+                  case _Menu.incomplete:
+                    await _incomplete();
+                  case _Menu.bulk:
+                    await _bulkSync(pendingAll);
+                }
+              },
+            ),
+            Expanded(
+              child: QRefreshable(
+                onRefresh: _refresh,
+                child: _body(
+                  theme,
+                  acts,
+                  all,
+                  month,
+                  visible,
+                  pendingMonth,
+                  pendingAll,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _body(
+    ThemeData theme,
+    AsyncValue<List<EnbAct>> acts,
+    List<EnbAct> all,
+    List<EnbAct> month,
+    List<EnbAct> visible,
+    List<EnbAct> pendingMonth,
+    List<EnbAct> pendingAll,
+  ) {
+    const EdgeInsets pad = EdgeInsets.fromLTRB(
+      AppSpacing.md,
+      AppSpacing.xs,
+      AppSpacing.md,
+      AppSpacing.xl,
+    );
+    if (acts.isLoading && !acts.hasValue) {
+      return ListView(
+        key: const Key('nb-loading'),
+        padding: pad,
+        children: const <Widget>[
+          QSkeletonKpi(),
+          SizedBox(height: AppSpacing.md),
+          QSkeletonRows(count: 4),
+        ],
+      );
+    }
+    if (acts.hasError && !acts.hasValue) {
+      return ListView(
+        key: const Key('nb-error'),
+        padding: pad,
+        children: <Widget>[
+          _Notice(
+            tone: _NoticeTone.error,
+            icon: Icons.error_outline,
+            text: NbStrings.loadFailed,
+            action: QButton.secondary(
+              label: NbStrings.retry,
+              onPressed: _refresh,
+            ),
+          ),
+        ],
+      );
+    }
+
+    final EnbCounts counts = EnbCounts.of(month);
+    final int expired = all.where((EnbAct a) => a.storageExpired).length;
+    final int expiring = all
+        .where((EnbAct a) => a.storageStatus == 'expiring')
+        .length;
+    final List<EnbAct> page = visible.take(_shown).toList();
+
+    return ListView(
+      key: const Key('nb-scroll'),
+      padding: pad,
+      children: <Widget>[
+        if (_bookKey != null &&
+            _bookKey!.compareTo(_activeKey) <= 0) ...<Widget>[
+          _complianceBanner(_bookKey!),
+          const SizedBox(height: AppSpacing.sm),
+        ],
+        if (expired > 0 || expiring > 0) ...<Widget>[
+          _Notice(
+            tone: _NoticeTone.warning,
+            icon: Icons.inventory_2_outlined,
+            text: <String>[
+              if (expired > 0) '$expired ${NbStrings.storageExpiredBanner}.',
+              if (expiring > 0) '$expiring ${NbStrings.storageExpiringBanner}.',
+              NbStrings.storageCost,
+            ].join(' '),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+        ],
+        _MonthNavigator(
+          bookKey: _bookKey,
+          activeKey: _activeKey,
+          entryCount: month.length,
+          onSelect: _setBook,
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        _kpiCard(counts, pendingMonth, month),
+        const SizedBox(height: AppSpacing.sm),
+        QSearchFilterBar(
+          hint: NbStrings.searchHint,
+          controller: _search,
+          onChanged: (String v) => setState(() {
+            _query = v;
+            _shown = kNotarialBookPageSize;
+          }),
+          onFilter: () => _openFilter(all),
+          activeFilters: _filter.activeCount + (_bookKey == null ? 1 : 0),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        if (page.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
+            child: Text(
+              key: const Key('nb-empty'),
+              all.isEmpty
+                  ? NbStrings.emptyBook
+                  : (_query.trim().isNotEmpty || _filter.activeCount > 0)
+                  ? NbStrings.emptyFiltered
+                  : NbStrings.emptyMonth,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: AppSemanticColors.textSecondary,
+              ),
+            ),
+          )
+        else
+          for (final ({String day, List<EnbAct> acts}) g in groupByDay(
+            page,
+          )) ...<Widget>[
+            _DayHeading(day: g.day, count: g.acts.length),
+            for (final EnbAct a in g.acts) ...<Widget>[
+              _EntryRow(act: a, onTap: () => _openEntry(a)),
+              const SizedBox(height: AppSpacing.xs),
+            ],
+            const SizedBox(height: AppSpacing.sm),
+          ],
+        if (visible.length > _shown)
+          Center(
+            child: TextButton(
+              key: const Key('nb-load-more'),
+              onPressed: () => setState(() => _shown += kNotarialBookPageSize),
+              child: const Text(NbStrings.loadMore),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// KPI card 2x2 with the Sync and Submit actions in its footer (mockup 05).
+  Widget _kpiCard(EnbCounts c, List<EnbAct> pendingMonth, List<EnbAct> month) {
+    final ThemeData theme = Theme.of(context);
+    final bool canSubmit = _bookKey != null;
+    return QSoftCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: <Widget>[
+          QKpiCard(
+            cells: <QKpiCell>[
+              QKpiCell(label: NbStrings.kpiTotal, value: '${c.total}'),
+              QKpiCell(label: NbStrings.kpiPending, value: '${c.pendingSync}'),
+              QKpiCell(
+                label: NbStrings.kpiIncomplete,
+                value: '${c.incomplete}',
+              ),
+              QKpiCell(label: NbStrings.kpiVoid, value: '${c.voided}'),
+            ],
+          ),
+          Divider(height: 1, color: theme.colorScheme.outlineVariant),
+          Padding(
+            padding: const EdgeInsets.all(AppSpacing.sm),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: QButton.primary(
+                    key: const Key('nb-sync-pending'),
+                    label: pendingMonth.isEmpty
+                        ? NbStrings.syncAction
+                        : 'Sync ${pendingMonth.length} pending',
+                    icon: Icons.sync,
+                    onPressed: pendingMonth.isEmpty
+                        ? null
+                        : () => _bulkSync(pendingMonth),
+                    disabledReason: NbStrings.syncNoneToDo,
+                    analyticsAction: 'enb_sync_pending',
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                Expanded(
+                  child: QButton.secondary(
+                    key: const Key('nb-submit-book'),
+                    label: NbStrings.submitBook,
+                    onPressed: canSubmit ? () => _submitBook(month) : null,
+                    disabledReason: NbStrings.filterMonthlyBook,
+                    analyticsAction: 'enb_submit_book',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _complianceBanner(String key) {
+    final int days = daysToDeadline(key);
+    final String due = formatDeadline(submissionDeadline(key));
+    final String month = monthNames[int.parse(key.split('-')[1]) - 1];
+    final bool overdue = days < 0;
+    return _Notice(
+      key: const Key('nb-compliance'),
+      tone: overdue ? _NoticeTone.error : _NoticeTone.warning,
+      icon: Icons.schedule,
+      richText: overdue
+          ? <TextSpan>[
+              TextSpan(
+                text: '${NbStrings.overdueLead} $month book was due $due. ',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const TextSpan(text: NbStrings.overdueRule),
+            ]
+          : <TextSpan>[
+              TextSpan(
+                text: '${NbStrings.dueLead} $month ${NbStrings.dueBook} $due. ',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const TextSpan(text: NbStrings.dueRule),
+            ],
+    );
+  }
+}
+
+enum _Menu { csv, signature, incomplete, bulk }
+
+/// Back, the page title and the round grey overflow button (mockup 05).
+class _Header extends StatelessWidget {
+  const _Header({required this.onSelected});
+
+  final Future<void> Function(_Menu) onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.xs,
+        AppSpacing.xs,
+        AppSpacing.md,
+        AppSpacing.xs,
+      ),
+      child: Row(
+        children: <Widget>[
+          IconButton(
+            key: const Key('nb-back'),
+            tooltip: NbStrings.back,
+            icon: const Icon(Icons.arrow_back),
+            onPressed: () =>
+                context.canPop() ? context.pop() : context.go(AppRoutes.others),
+          ),
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(
+                NbStrings.title,
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  color: AppPalette.navy,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+          PopupMenuButton<_Menu>(
+            key: const Key('nb-menu'),
+            tooltip: NbStrings.menuTooltip,
+            onSelected: (_Menu m) => unawaited(onSelected(m)),
+            color: theme.colorScheme.surface,
+            icon: Container(
+              width: AppSizing.minTouchTarget,
+              height: AppSizing.minTouchTarget,
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainer,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.more_horiz, color: AppPalette.navy),
+            ),
+            itemBuilder: (BuildContext _) => const <PopupMenuEntry<_Menu>>[
+              PopupMenuItem<_Menu>(
+                value: _Menu.csv,
+                child: Text(NbStrings.menuExportCsv),
+              ),
+              PopupMenuItem<_Menu>(
+                value: _Menu.signature,
+                child: Text(NbStrings.menuSignature),
+              ),
+              PopupMenuItem<_Menu>(
+                value: _Menu.incomplete,
+                child: Text(NbStrings.menuIncomplete),
+              ),
+              PopupMenuItem<_Menu>(
+                value: _Menu.bulk,
+                child: Text(NbStrings.menuBulkSync),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+enum _NoticeTone { warning, error }
+
+/// A tinted callout with an icon and text, never colour alone.
+class _Notice extends StatelessWidget {
+  const _Notice({
+    super.key,
+    required this.tone,
+    required this.icon,
+    this.text,
+    this.richText,
+    this.action,
+  });
+
+  final _NoticeTone tone;
+  final IconData icon;
+  final String? text;
+  final List<TextSpan>? richText;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final bool warn = tone == _NoticeTone.warning;
+    final Color bg = warn
+        ? AppSemanticColors.warningContainer
+        : AppSemanticColors.errorContainer;
+    final Color fg = warn ? const Color(0xFF7A3A06) : AppSemanticColors.error;
+    final TextStyle? style = theme.textTheme.bodyMedium?.copyWith(color: fg);
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Icon(
+                icon,
+                color: warn
+                    ? AppSemanticColors.warning
+                    : AppSemanticColors.error,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: richText != null
+                    ? Text.rich(TextSpan(style: style, children: richText))
+                    : Text(text ?? '', style: style),
+              ),
+            ],
+          ),
+          if (action != null) ...<Widget>[
+            const SizedBox(height: AppSpacing.sm),
+            action!,
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// ‹ December 2026 › (web `monthly-book-navigator.tsx`).
+class _MonthNavigator extends StatelessWidget {
+  const _MonthNavigator({
+    required this.bookKey,
+    required this.activeKey,
+    required this.entryCount,
+    required this.onSelect,
+  });
+
+  final String? bookKey;
+  final String activeKey;
+  final int entryCount;
+  final ValueChanged<String?> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final String? key = bookKey;
+    final String title = key == null
+        ? NbStrings.allBooksLine
+        : bookMonthLabel(key);
+    final String sub = key == null
+        ? '$entryCount ${entryCount == 1 ? 'entry' : 'entries'}'
+        : (key == activeKey
+              ? NbStrings.monthlyBookOpen
+              : NbStrings.monthlyBookClosed);
+    final bool canNext = key != null && key.compareTo(activeKey) < 0;
+    return QSoftCard(
+      key: const Key('nb-month-nav'),
+      padding: const EdgeInsets.symmetric(
+        vertical: AppSpacing.xs,
+        horizontal: AppSpacing.xs,
+      ),
+      child: Row(
+        children: <Widget>[
+          IconButton(
+            key: const Key('nb-prev-month'),
+            tooltip: NbStrings.prevMonth,
+            constraints: const BoxConstraints(
+              minWidth: AppSizing.minTouchTarget,
+              minHeight: AppSizing.minTouchTarget,
+            ),
+            icon: const Icon(Icons.chevron_left, color: AppPalette.royalBlue),
+            onPressed: () => onSelect(
+              key == null ? shiftBookKey(activeKey, -1) : shiftBookKey(key, -1),
+            ),
+          ),
+          Expanded(
+            child: Semantics(
+              liveRegion: true,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: AppPalette.navy,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Text(
+                    sub,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: AppSemanticColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          IconButton(
+            key: const Key('nb-next-month'),
+            tooltip: NbStrings.nextMonth,
+            constraints: const BoxConstraints(
+              minWidth: AppSizing.minTouchTarget,
+              minHeight: AppSizing.minTouchTarget,
+            ),
+            icon: Icon(
+              Icons.chevron_right,
+              color: canNext
+                  ? AppPalette.royalBlue
+                  : AppSemanticColors.disabledForeground,
+            ),
+            onPressed: key == null
+                ? () => onSelect(activeKey)
+                : (canNext ? () => onSelect(shiftBookKey(key, 1)) : null),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DayHeading extends StatelessWidget {
+  const _DayHeading({required this.day, required this.count});
+
+  final String day;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(
+      AppSpacing.xs,
+      AppSpacing.xs,
+      0,
+      AppSpacing.xs,
+    ),
+    child: Semantics(
+      header: true,
+      child: Text(
+        '${dayHeading(day)} · $count ${count == 1 ? 'ACT' : 'ACTS'}',
+        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+          color: AppSemanticColors.textSecondary,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.6,
+        ),
+      ),
+    ),
   );
+}
+
+class _EntryRow extends StatelessWidget {
+  const _EntryRow({required this.act, required this.onTap});
+
+  final EnbAct act;
+  final QAction onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ({String label, QStatusTone tone, IconData? icon}) pill = syncPill(
+      act,
+    );
+    final String principal = act.firstPrincipal?.name ?? '';
+    final String detail = <String>[
+      scActLabel(act.actType),
+      if (principal.isNotEmpty) 'Principal $principal',
+    ].join(' · ');
+    final String where = act.bookLine(
+      doc: NbStrings.doc,
+      page: NbStrings.page,
+      book: NbStrings.book,
+    );
+    return QEntityRow(
+      key: Key('nb-row-${act.id}'),
+      title: act.title,
+      titleMaxLines: 2,
+      detail: detail,
+      statusLabel: pill.label,
+      statusTone: pill.tone,
+      statusIcon: pill.icon,
+      stamp: where,
+      semanticLabel:
+          '${NbStrings.entry.toLowerCase()} ${act.docNo}, ${act.title}, '
+          '$detail, ${pill.label}, $where',
+      onTap: onTap,
+      pills: <Widget>[
+        if (act.isPreSigned)
+          const QStatusBadge(
+            label: NbStrings.pillPreSigned,
+            tone: QStatusTone.inProgress,
+          ),
+        if (act.isIncomplete && !act.isCancelled)
+          const QStatusBadge(
+            label: NbStrings.pillIncomplete,
+            tone: QStatusTone.neutral,
+          ),
+        if (act.isCancelled)
+          const QStatusBadge(
+            label: NbStrings.pillCancelled,
+            tone: QStatusTone.error,
+          ),
+        if (act.hasPendingVoidRequest)
+          const QStatusBadge(
+            label: NbStrings.pillVoidRequest,
+            tone: QStatusTone.error,
+          ),
+      ],
+      leading: Container(
+        width: 56,
+        height: 56,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainerLowest,
+          borderRadius: BorderRadius.circular(AppRadius.control),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(
+              act.docNo.padLeft(4, '0'),
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: AppPalette.navy,
+                fontWeight: FontWeight.w700,
+                fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+              ),
+            ),
+            Text(
+              NbStrings.entry,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: AppSemanticColors.textSecondary,
+                fontSize: 9,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

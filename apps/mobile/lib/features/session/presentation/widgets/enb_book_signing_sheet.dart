@@ -92,7 +92,7 @@ class _EnbBookSigningSheetState extends State<EnbBookSigningSheet> {
       // matrix already covers the session it happens inside.
       surfaceId: 'notarial_session',
       child: ColoredBox(
-        color: theme.colorScheme.surface,
+        color: theme.colorScheme.surfaceContainerLowest,
         child: SafeArea(
           child: Column(
             children: <Widget>[
@@ -176,8 +176,7 @@ class _EnbBookSigningSheetState extends State<EnbBookSigningSheet> {
 
           // The statement itself. Shown in full rather than summarised: it is what the
           // signer is about to file in their own name.
-          QCard(
-            tone: QCardTone.neutral,
+          QSoftCard(
             child: Text(
               EnbAcknowledgment.text,
               style: theme.textTheme.bodyMedium,
