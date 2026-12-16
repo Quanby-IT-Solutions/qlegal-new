@@ -90,7 +90,13 @@ TemplateSpec swornAffidavitNameDiscrepancySpec() => TemplateSpec(
         TField('signCity', 'City / Location', hint: 'e.g. Manila'),
       ]),
       TSection('Sworn / Notarial', <TItem>[
-        TField('swornDate', 'Sworn Date', hint: 'e.g. June 12, 2026'),
+        TField(
+          'swornDate',
+          'Sworn Date',
+          hint: 'e.g. June 12, 2026',
+          type: TFieldType.date,
+          dateFormat: TDateFormat.long,
+        ),
         TField('swornAt', 'Sworn At', hint: 'e.g. City of Manila'),
       ]),
     ]),

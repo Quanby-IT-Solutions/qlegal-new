@@ -67,8 +67,7 @@ TemplateSpec affidavitOfLossSpec() => TemplateSpec(
           'dateOfLoss',
           'Date of loss',
           type: TFieldType.date,
-          required: true,
-          helper: 'Appears in paragraph 2.',
+          helper: 'Appears in paragraph 2. Optional — same as on the web.',
         ),
         TField(
           'lossCircumstances',
@@ -148,17 +147,33 @@ TemplateSpec affidavitOfLossSpec() => TemplateSpec(
       TSection('ID 1', <TItem>[
         TField('govId1Type', 'ID type', hint: "e.g. Driver's License"),
         TField('govId1Number', 'ID number', hint: 'e.g. N01-23-456789'),
-        TField('govId1ValidUntil', 'Valid until', hint: 'e.g. 12/31/2027'),
+        TField(
+          'govId1ValidUntil',
+          'Valid until',
+          hint: 'e.g. 12/31/2027',
+          type: TFieldType.date,
+          dateFormat: TDateFormat.long,
+        ),
       ]),
       TSection('ID 2 (optional)', <TItem>[
         TField('govId2Type', 'ID type'),
         TField('govId2Number', 'ID number'),
-        TField('govId2ValidUntil', 'Valid until'),
+        TField(
+          'govId2ValidUntil',
+          'Valid until',
+          type: TFieldType.date,
+          dateFormat: TDateFormat.long,
+        ),
       ]),
       TSection('ID 3 (optional)', <TItem>[
         TField('govId3Type', 'ID type'),
         TField('govId3Number', 'ID number'),
-        TField('govId3ValidUntil', 'Valid until'),
+        TField(
+          'govId3ValidUntil',
+          'Valid until',
+          type: TFieldType.date,
+          dateFormat: TDateFormat.long,
+        ),
       ]),
     ]),
   ],
@@ -285,14 +300,18 @@ List<DocBlock> _document(Values v) {
       f(v, 'swornYear', fallback: '__'),
       t(', affiant exhibited a competent proof of their Identity:'),
     ]),
-    small(<Seg>[tb('Govt. Issued I.D.  |  ID Number  |  Valid Until')]),
-    for (final int n in <int>[1, 2, 3])
-      small(<Seg>[
-        f(v, 'govId${n}Type', fallback: '______________'),
-        t('  |  '),
-        f(v, 'govId${n}Number', fallback: '____________'),
-        t('  |  '),
-        f(v, 'govId${n}ValidUntil', fallback: '__________'),
-      ]),
+    docTable(<DocRow>[
+      <DocCell>[
+        cellText('Govt. Issued I.D.', bold: true),
+        cellText('ID Number', bold: true),
+        cellText('Valid Until', bold: true),
+      ],
+      for (final int n in <int>[1, 2, 3])
+        <DocCell>[
+          cell(<Seg>[f(v, 'govId${n}Type', fallback: '______________')]),
+          cell(<Seg>[f(v, 'govId${n}Number', fallback: '____________')]),
+          cell(<Seg>[f(v, 'govId${n}ValidUntil', fallback: '__________')]),
+        ],
+    ]),
   ];
 }

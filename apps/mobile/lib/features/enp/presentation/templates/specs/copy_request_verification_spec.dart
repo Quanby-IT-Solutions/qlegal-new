@@ -11,13 +11,21 @@ TemplateSpec copyRequestVerificationSpec() => TemplateSpec(
   steps: const <TStep>[
     TStep('Request details', <TSection>[
       TSection('Request details', <TItem>[
-        TField('dateOfRequest', 'Date of Request', hint: 'November 11, 2026'),
+        TField(
+          'dateOfRequest',
+          'Date of Request',
+          hint: 'November 11, 2026',
+          type: TFieldType.date,
+          dateFormat: TDateFormat.long,
+        ),
         TField('requestingPartyName', 'Name of Requesting Party'),
         TField('enpName', 'Electronic Notary Public (ENP)'),
         TField(
           'dateOfNotarization',
           'Date of Notarization',
           hint: 'November 11, 2026',
+          type: TFieldType.date,
+          dateFormat: TDateFormat.long,
         ),
         TField(
           'commissionNo',

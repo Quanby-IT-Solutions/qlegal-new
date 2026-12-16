@@ -143,7 +143,13 @@ TemplateSpec affidavitOfUndertakingSpec() => TemplateSpec(
         TField('applicantTin', 'Applicant TIN', hint: 'TIN'),
         TField('applicantCtcNo', 'Applicant CTC No.', hint: 'CTC Number'),
         TField('applicantPlace', 'Applicant Place', hint: 'Place'),
-        TField('applicantDate', 'Applicant Date', hint: 'Date'),
+        TField(
+          'applicantDate',
+          'Applicant Date',
+          hint: 'Date',
+          type: TFieldType.date,
+          dateFormat: TDateFormat.long,
+        ),
         TField('subscribedDay', 'Subscribed Day', hint: 'e.g. June 12'),
         TField('subscribedPlace', 'Subscribed Place', hint: 'e.g. Manila'),
         TField('ctcIssuedOn', 'CTC Issued On', hint: 'e.g. Jan 1'),
@@ -241,27 +247,37 @@ List<DocBlock> _document(Values v) {
         'the following amounts and schedule of payments:',
       ),
     ]),
-    small(<Seg>[tb('NAME  |  Amount  |  Payment Due')]),
-    for (int i = 0; i < rows.length; i++)
-      small(<Seg>[
-        fv(
-          'paymentRows.$i.name',
-          rows[i]['name'] ?? '',
-          fallback: '______________',
-        ),
-        t('  |  '),
-        fv(
-          'paymentRows.$i.amount',
-          rows[i]['amount'] ?? '',
-          fallback: '__________',
-        ),
-        t('  |  '),
-        fv(
-          'paymentRows.$i.paymentDue',
-          rows[i]['paymentDue'] ?? '',
-          fallback: '__________',
-        ),
-      ]),
+    docTable(<DocRow>[
+      <DocCell>[
+        cellText('NAME', bold: true),
+        cellText('Amount', bold: true),
+        cellText('Payment Due', bold: true),
+      ],
+      for (int i = 0; i < rows.length; i++)
+        <DocCell>[
+          cell(<Seg>[
+            fv(
+              'paymentRows.$i.name',
+              rows[i]['name'] ?? '',
+              fallback: '______________',
+            ),
+          ]),
+          cell(<Seg>[
+            fv(
+              'paymentRows.$i.amount',
+              rows[i]['amount'] ?? '',
+              fallback: '__________',
+            ),
+          ]),
+          cell(<Seg>[
+            fv(
+              'paymentRows.$i.paymentDue',
+              rows[i]['paymentDue'] ?? '',
+              fallback: '__________',
+            ),
+          ]),
+        ],
+    ]),
     para(<Seg>[
       tb('6. '),
       t('I/we erected '),
