@@ -10829,6 +10829,14 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get clientHomeGreetingEvening => 'Good evening,';
+
+  @override
+  String get clientHomeBookNow => 'Book now ›';
+
+  @override
+  String clientHomeBookPerson(String name, String role) {
+    return 'Book $name, $role';
+  }
 }
 
 /// The translations for English (`en_XA`).
@@ -22009,4 +22017,12 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get clientHomeGreetingEvening => '«Ğôôð évéñîñğ, ng»';
+
+  @override
+  String get clientHomeBookNow => '«Ɓôôk ñôw › ñg»';
+
+  @override
+  String clientHomeBookPerson(String name, String role) {
+    return '«Ɓôôk $name, $role ñg»';
+  }
 }

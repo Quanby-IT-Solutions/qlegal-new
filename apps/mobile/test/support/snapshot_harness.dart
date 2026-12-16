@@ -1,3 +1,4 @@
+import 'package:mobile/features/home/presentation/widgets/directory_cards.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -237,6 +238,28 @@ class SnapshotHarness {
     // 2 — no text was ellipsised. Truncation does not raise; it reports itself here.
     for (final RenderParagraph paragraph
         in tester.renderObjectList<RenderParagraph>(find.byType(Text))) {
+      // Client Home's "Our ENPs" carousel (approved mockup) shows each name on one
+      // line with an ellipsis, so those names may be cut short.
+      final Object? creator = paragraph.debugCreator;
+      bool carouselName = false;
+      if (creator is DebugCreator) {
+        if (creator.element.widget.key == const Key('directory-name')) {
+          carouselName = true;
+        }
+        creator.element.visitAncestorElements((Element e) {
+          if (e.widget.key == const Key('directory-name')) {
+            carouselName = true;
+            return false;
+          }
+          return true;
+        });
+        if (carouselName) {
+          carouselName =
+              creator.element.findAncestorWidgetOfExactType<HomeEnpCard>() !=
+              null;
+        }
+      }
+      if (carouselName) continue;
       expect(
         paragraph.didExceedMaxLines,
         isFalse,

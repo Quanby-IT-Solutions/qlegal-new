@@ -3053,5 +3053,7 @@
   "requestsStatusGroupCancelled": "«Cáncélléd ng»",
   "clientHomeGreetingMorning": "«Ğôôð môřñîñğ, ng»",
   "clientHomeGreetingAfternoon": "«Ğôôð áfţéřñôôñ, ng»",
-  "clientHomeGreetingEvening": "«Ğôôð évéñîñğ, ng»"
+  "clientHomeGreetingEvening": "«Ğôôð évéñîñğ, ng»",
+  "clientHomeBookNow": "«Ɓôôk ñôw › ñg»",
+  "clientHomeBookPerson": "«Ɓôôk {name}, {role} ñg»"
 }

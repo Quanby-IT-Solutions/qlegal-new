@@ -18416,6 +18416,18 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Good evening,'**
   String get clientHomeGreetingEvening;
+
+  /// Client Home Our ENPs carousel: plain text under an ENP's name. The whole card opens the Book sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Book now ›'**
+  String get clientHomeBookNow;
+
+  /// Screen reader label of an Our ENPs card on client Home. role is ENP or Lawyer; online is appended when the person is online.
+  ///
+  /// In en, this message translates to:
+  /// **'Book {name}, {role}'**
+  String clientHomeBookPerson(String name, String role);
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

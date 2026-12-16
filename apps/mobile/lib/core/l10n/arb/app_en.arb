@@ -13603,5 +13603,9 @@
   "clientHomeGreetingAfternoon": "Good afternoon,",
   "@clientHomeGreetingAfternoon": {"description":"Client Home greeting card, first line, from noon to 18:00 (local time). The first name is on the line below."},
   "clientHomeGreetingEvening": "Good evening,",
-  "@clientHomeGreetingEvening": {"description":"Client Home greeting card, first line, from 18:00 (local time). The first name is on the line below."}
+  "@clientHomeGreetingEvening": {"description":"Client Home greeting card, first line, from 18:00 (local time). The first name is on the line below."},
+  "clientHomeBookNow": "Book now ›",
+  "@clientHomeBookNow": {"description":"Client Home Our ENPs carousel: plain text under an ENP's name. The whole card opens the Book sheet."},
+  "clientHomeBookPerson": "Book {name}, {role}",
+  "@clientHomeBookPerson": {"description":"Screen reader label of an Our ENPs card on client Home. role is ENP or Lawyer; online is appended when the person is online.", "placeholders": {"name": {"type": "String"}, "role": {"type": "String"}}}
 }
