@@ -183,8 +183,6 @@ Widget _home(bool populated) => HomeDashboard(
         : const <HomeDocument>[],
   ),
   now: _now,
-  onStartRequest: _noop,
-  onOpenSettings: _noop,
   onSeeAllDocuments: _noop,
   onOpenDocument: _ignoreHomeDocument,
 );

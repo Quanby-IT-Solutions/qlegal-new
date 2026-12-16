@@ -144,6 +144,10 @@ class NotaryOption {
     this.rating,
     this.reviewCount,
     this.legalSpecializations = const <String>[],
+    this.avatarUrl,
+    this.isOnline = false,
+    this.kind,
+    this.bionote,
   });
 
   final String id;
@@ -160,6 +164,32 @@ class NotaryOption {
   /// The areas of law a lawyer practises, as the directory names them ("Corporate Law").
   /// What a client choosing a lawyer for a consultation compares (CON-22).
   final List<String> legalSpecializations;
+
+  /// The profile photo from the directory (`avatarUrl`), as the server sent it. Read
+  /// through [photoUri], which only answers a URL the app can actually load.
+  final String? avatarUrl;
+
+  /// Live presence from the directory (`isOnline`, WebSocket heartbeat within 3 minutes).
+  final bool isOnline;
+
+  /// `enp` or `lawyer`, as the server decides it. Null on an older cached entry.
+  final String? kind;
+
+  /// The short biography from the lawyer's or ENP's profile (`bionote`).
+  final String? bionote;
+
+  /// Whether the server called this person a lawyer (course done, not yet commissioned).
+  bool get isLawyer => kind == 'lawyer';
+
+  /// [avatarUrl] when it is an `https://` URL, or a same-origin path resolved against
+  /// [apiOrigin]; null for anything else, which draws the initials instead.
+  String? photoUri(String apiOrigin) {
+    final String? url = avatarUrl?.trim();
+    if (url == null || url.isEmpty) return null;
+    if (url.startsWith('https://')) return url;
+    if (url.startsWith('/')) return '$apiOrigin$url';
+    return null;
+  }
 
   String get fullName => '$firstName $lastName'.trim();
 

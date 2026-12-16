@@ -122,7 +122,7 @@ Future<Adapter> pumpDetail(WidgetTester tester, String booking) async {
 
 void main() {
   testWidgets(
-    '#12 before the REN starts: Approved by notary and a disabled Join REN',
+    '#12 before the REN starts: Approved by notary and a disabled Join session',
     (WidgetTester tester) async {
       final Adapter a = await pumpDetail(tester, 'confirmed');
       expect(
@@ -133,8 +133,8 @@ void main() {
         find.byKey(const Key('request-detail-enp-waiting-card')),
         findsNothing,
       );
-      // Add-on: Join REN shows disabled until the REN starts.
-      expect(find.text('Join REN'), findsOneWidget);
+      // Add-on: Join session shows disabled until the REN starts.
+      expect(find.text('Join session'), findsOneWidget);
       expect(
         tester
             .widget<FilledButton>(
@@ -147,7 +147,7 @@ void main() {
   );
 
   testWidgets(
-    '#12/#13 REN started: ENP is waiting for you, and Join REN opens the lobby',
+    '#12/#13 REN started: ENP is waiting for you, and Join session opens the lobby',
     (WidgetTester tester) async {
       await pumpDetail(tester, 'in_session');
       final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
@@ -161,7 +161,7 @@ void main() {
         const Key('request-detail-review-quote'),
       );
       expect(
-        find.descendant(of: button, matching: find.text(l10n.reqQuoteJoinRen)),
+        find.descendant(of: button, matching: find.text(l10n.reqQuoteJoinSession)),
         findsOneWidget,
       );
       expect(tester.widget<FilledButton>(button).onPressed, isNotNull);

@@ -325,6 +325,7 @@ void main() {
           child: app(
             const Scaffold(
               body: HomeRoute(summary: HomeSummary(firstName: 'Maria')),
+              floatingActionButton: _PlusButton(),
             ),
           ),
         ),
@@ -336,7 +337,7 @@ void main() {
       WidgetTester tester,
     ) async {
       await pumpHome(tester);
-      await tester.tap(find.byKey(const Key('home-primary-action')).first);
+      await tester.tap(find.byKey(const Key('test-plus')));
       await tester.pumpAndSettle();
 
       expect(find.text(l10n.identityReviewTitle), findsOneWidget);
@@ -351,7 +352,7 @@ void main() {
     testWidgets('never verified: unchanged', (WidgetTester tester) async {
       answers = <UserProfile>[_profile(IdentityStatus.unverified)];
       await pumpHome(tester);
-      await tester.tap(find.byKey(const Key('home-primary-action')).first);
+      await tester.tap(find.byKey(const Key('test-plus')));
       await tester.pumpAndSettle();
       expect(find.text(l10n.verifyNeededTitle), findsOneWidget);
       expect(find.text(l10n.verifyNeededAction), findsOneWidget);
@@ -734,4 +735,23 @@ class _Recording implements HttpClientAdapter {
 
   @override
   void close({bool force = false}) {}
+}
+
+/// The bottom bar's + (`QAppShell`), which is how a request starts since the client home
+/// redesign took the hero card off Home.
+class _PlusButton extends ConsumerWidget {
+  const _PlusButton();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => FloatingActionButton(
+    key: const Key('test-plus'),
+    onPressed: () => startRequest(
+      context,
+      ref,
+      isVerified:
+          ref.read(currentProfileProvider).value?.identityStatus.isVerified ??
+          false,
+    ),
+    child: const Icon(Icons.add),
+  );
 }

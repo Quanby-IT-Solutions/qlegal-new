@@ -19,10 +19,14 @@ import 'package:mobile/features/documents/domain/document_summary.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/help/presentation/screens/messages_route.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
+import 'package:mobile/features/home/data/client_directory.dart';
 import 'package:mobile/features/home/presentation/screens/home_route.dart';
 import 'package:mobile/features/home/presentation/widgets/verification_required_sheet.dart';
 import 'package:mobile/features/messages/data/qchat.dart';
 import 'package:mobile/features/onboarding/data/email_verifier.dart';
+import 'package:mobile/features/request/domain/appointment_purpose.dart';
+import 'package:mobile/features/request/domain/fee_breakdown.dart';
+import 'package:mobile/features/request/domain/open_slots.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_intent.dart';
 import 'package:mobile/features/onboarding/presentation/email_confirmation.dart';
 import 'package:mobile/features/onboarding/presentation/providers/intent_provider.dart';
@@ -571,7 +575,10 @@ void main() {
         routes: <RouteBase>[
           GoRoute(
             path: '/',
-            builder: (_, _) => const Scaffold(body: HomeRoute()),
+            builder: (_, _) => const Scaffold(
+              body: HomeRoute(),
+              floatingActionButton: _PlusButton(),
+            ),
           ),
           GoRoute(
             path: AppRoutes.confirmEmail,
@@ -609,6 +616,7 @@ void main() {
               (String _) => verifier,
             ),
             openEmailAppProvider.overrideWithValue(() async {}),
+            clientDirectoryProvider.overrideWithValue(const _EmptyDirectory()),
           ],
           child: MaterialApp.router(
             theme: AppTheme.light(),
@@ -636,8 +644,8 @@ void main() {
       expect(chat.conversationCalls, 0, reason: '/messages answers 403');
       // Not a claim about documents nobody was allowed to fetch.
       expect(find.text(l10n.homeEmptyDocumentsTitle), findsNothing);
-      // The front door is still there.
-      expect(find.byKey(const Key('home-primary-action')), findsOneWidget);
+      // The front door is still there: the directory is public.
+      expect(find.byKey(const Key('home-enps-header')), findsOneWidget);
     });
 
     testWidgets('confirmed: Home is the Home it always was (regression)', (
@@ -648,8 +656,8 @@ void main() {
 
       expect(find.byKey(const Key('home-confirm-email')), findsNothing);
       expect(source.fetches, greaterThan(0));
-      expect(chat.conversationCalls, greaterThan(0));
-      expect(find.byKey(const Key('home-messages')), findsOneWidget);
+      // Client home redesign: QChat is the bottom bar's tab, not a Home entry.
+      expect(find.byKey(const Key('home-messages')), findsNothing);
     });
 
     testWidgets('the card opens the code step, which requests a code', (
@@ -669,27 +677,11 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
-    testWidgets('Messages asks for the code first', (
-      WidgetTester tester,
-    ) async {
-      await pumpHome(tester);
-
-      final Finder entry = find.byKey(const Key('home-messages'));
-      await tester.ensureVisible(entry);
-      await tester.tap(entry);
-      await tester.pumpAndSettle();
-
-      expect(find.text('messages-screen'), findsNothing);
-      expect(find.text('Verify your email.'), findsOneWidget);
-      await tester.pumpWidget(const SizedBox.shrink());
-    });
-
     testWidgets('Start a request goes to the code step before identity '
         'verification, then carries on', (WidgetTester tester) async {
       await pumpHome(tester);
 
-      final Finder start = find.byKey(const Key('home-primary-action'));
-      await tester.ensureVisible(start);
+      final Finder start = find.byKey(const Key('test-plus'));
       await tester.tap(start);
       await tester.pumpAndSettle();
 
@@ -713,8 +705,7 @@ void main() {
     ) async {
       await pumpHome(tester);
 
-      final Finder start = find.byKey(const Key('home-primary-action'));
-      await tester.ensureVisible(start);
+      final Finder start = find.byKey(const Key('test-plus'));
       await tester.tap(start);
       await tester.pumpAndSettle();
       await tester.tap(find.byType(QBackControl).first);
@@ -729,7 +720,7 @@ void main() {
     ) async {
       await pumpHome(tester);
 
-      final Finder scan = find.text(l10n.homeScanAction);
+      final Finder scan = find.byKey(const Key('home-scan-action'));
       await tester.ensureVisible(scan);
       await tester.tap(scan);
       await tester.pumpAndSettle();
@@ -944,4 +935,37 @@ class _CountingSource implements DocumentSource {
     fetches++;
     return const DocumentList(documents: <DocumentSummary>[]);
   }
+}
+
+/// The bottom bar's + (`QAppShell`), which is how a request starts since the client home
+/// redesign took the hero card off Home.
+class _PlusButton extends ConsumerWidget {
+  const _PlusButton();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => FloatingActionButton(
+    key: const Key('test-plus'),
+    onPressed: () => startRequest(
+      context,
+      ref,
+      isVerified:
+          ref.read(currentProfileProvider).value?.identityStatus.isVerified ??
+          false,
+    ),
+    child: const Icon(Icons.add),
+  );
+}
+
+class _EmptyDirectory implements ClientDirectory {
+  const _EmptyDirectory();
+
+  @override
+  Future<List<NotaryOption>> list(AppointmentPurpose purpose) async =>
+      const <NotaryOption>[];
+
+  @override
+  Future<LawyerOpenSlots> openSlots(
+    String enpId,
+    AppointmentPurpose purpose,
+  ) async => const LawyerOpenSlots(slots: <DateTime>[]);
 }

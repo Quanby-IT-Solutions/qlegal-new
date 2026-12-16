@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show FlutterView;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -202,7 +203,12 @@ class _DocumentDetailsContentState
         .length;
     final bool allSet =
         setCount == documents.length || _lastToSet(documents, selected);
-    final double navInset = MediaQuery.paddingOf(context).bottom;
+    // Inside the shell body, the Scaffold (extendBody, bottom nav bar) rewrites
+    // both MediaQuery padding.bottom (adds the hidden nav bar's height) and
+    // viewPadding.bottom (0). Read the device safe-area inset from the view
+    // itself, as the root-navigator sheets get.
+    final FlutterView view = View.of(context);
+    final double navInset = view.viewPadding.bottom / view.devicePixelRatio;
 
     final Widget pill = SizedBox(
       height: 56,
@@ -492,7 +498,7 @@ class _DocumentDetailsContentState
                     ),
                   ],
                 ),
-                padding: EdgeInsets.fromLTRB(16, 8, 16, navInset + 16),
+                padding: EdgeInsets.fromLTRB(16, 8, 16, navInset),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[

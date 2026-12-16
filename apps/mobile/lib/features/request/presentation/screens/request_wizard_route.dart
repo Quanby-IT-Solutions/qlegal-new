@@ -994,7 +994,21 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
         // fresh. Hidden while it loads, so an ended session never flashes the control; a
         // failed read still offers it, because the cancel sheet reads the preview first
         // and the server refuses what it does not allow.
-        final AsyncValue<String?> booking = settled
+        // VD-29: the notary confirmed a direct payment when the charge says paid, or when
+        // the review request is `approved` (the payment finaliser writes it).
+        final bool directConfirmed =
+            quoteAppointmentId != null &&
+            ((charge.value?.isExternal ?? (value?.paysDirectly ?? false)) ||
+                (_bookingDirect ?? false)) &&
+            ((charge.value?.isPaid ?? false) || value?.status == 'approved');
+        // VD-29: once a direct-payment proof is in, Decline becomes Cancel, which
+        // uses this same appointment cancel flow.
+        final bool proofIn =
+            charge.value?.externalPayment?.proofStatus ==
+            ExternalProofStatus.submitted;
+        final AsyncValue<String?> booking = settled ||
+                proofIn ||
+                directConfirmed
             ? ref.watch(
                 bookedAppointmentStatusProvider(
                   BookingQuoteRoute.cancelTargetOf(value, widget.appointmentId),
@@ -1002,7 +1016,7 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
               )
             : const AsyncValue<String?>.data(null);
         final bool canCancelBooking =
-            settled &&
+            (settled || proofIn || directConfirmed) &&
             switch (booking) {
               AsyncData<String?>(value: final String status) =>
                 clientCanCancelBooking(status),
@@ -1011,13 +1025,6 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
               _ => false,
             };
 
-        // VD-29: the notary confirmed a direct payment when the charge says paid, or when
-        // the review request is `approved` (the payment finaliser writes it).
-        final bool directConfirmed =
-            quoteAppointmentId != null &&
-            ((charge.value?.isExternal ?? (value?.paysDirectly ?? false)) ||
-                (_bookingDirect ?? false)) &&
-            ((charge.value?.isPaid ?? false) || value?.status == 'approved');
         if (quoteAppointmentId != null &&
             _bookingStatusFor != quoteAppointmentId &&
             (directConfirmed || settled)) {
@@ -1056,11 +1063,7 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
                     ref.watch(isFeatureEnabledProvider(FeatureFlag.payments))
                 ? _pay
                 : null,
-            onCheckPayment: () =>
-                quoteAppointmentId != null &&
-                    charge.value?.externalPayment != null
-                ? _checkDirectPayment(quoteAppointmentId)
-                : _checkPayment(),
+            onCheckPayment: _checkPayment,
             // A quote the charge already reports paid is accepted as paid online, the
             // same call `_pay` makes when it finds the payment settled (PAL-81).
             onAccept: (DateTime? slot) =>
@@ -1106,6 +1109,7 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
                           : null),
             directConfirmed: directConfirmed,
             sessionStarted: _bookingStatus == 'in_session',
+            bookingStatus: _bookingStatus,
             onJoinRen: quoteAppointmentId == null
                 ? null
                 : () => context.push(
@@ -1369,45 +1373,6 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
       await _accept(_paidSlot, wasPaidOnline: true);
     } on Object catch (error) {
       if (!mounted || quiet) return;
-      _say(FailureCopy.of(l10n, FailureMapper.map(error)).body);
-    } finally {
-      if (mounted) setState(() => _busy = null);
-    }
-  }
-
-  /// Re-reads a direct-payment quote, to see whether the notary confirmed or rejected
-  /// the proof. Confirmed means paid, and a paid quote is accepted as paid online, as
-  /// after an online checkout (PAL-81).
-  Future<void> _checkDirectPayment(String quoteAppointmentId) async {
-    final AppL10n l10n = context.l10n;
-    setState(() => _busy = QuoteAction.checkPayment);
-    try {
-      final QuotePayment payment = await ref
-          .read(requestClientProvider)
-          .quotePaymentStatus(quoteAppointmentId);
-      if (!mounted) return;
-      ref.invalidate(reviewQuoteChargeProvider(quoteAppointmentId));
-      // VD-29: the review request turns `approved` when the payment is confirmed, so it
-      // is re-read too; the sheet then shows Payment confirmed.
-      ref.invalidate(reviewQuoteProvider(widget.appointmentId));
-      BookingQuote? review;
-      try {
-        review = await ref.read(
-          reviewQuoteProvider(widget.appointmentId).future,
-        );
-      } on Object {
-        review = null;
-      }
-      if (!mounted) return;
-      if (payment.isPaid || review?.status == 'approved') {
-        unawaited(_refreshBookingStatus(quoteAppointmentId));
-        return;
-      }
-      // Still waiting for the notary: the waiting notice on the sheet says so, and the
-      // "We can't see your payment yet" snackbar is gone (VD-29).
-      return;
-    } on Object catch (error) {
-      if (!mounted) return;
       _say(FailureCopy.of(l10n, FailureMapper.map(error)).body);
     } finally {
       if (mounted) setState(() => _busy = null);
