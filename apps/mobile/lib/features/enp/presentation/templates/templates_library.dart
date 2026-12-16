@@ -4,6 +4,8 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -38,9 +40,9 @@ final Provider<Future<PickedDocx?> Function()> docxPickerProvider =
       },
     );
 
-String _updated(DateTime? d) => d == null
+String _updated(AppL10n l10n, DateTime? d) => d == null
     ? ''
-    : '${TemplatesStrings.updatedPrefix} ${DateFormat.yMMMd().format(d.toLocal())}';
+    : '${TemplatesStrings.updatedPrefix(l10n)} ${DateFormat.yMMMd().format(d.toLocal())}';
 
 /// "My templates" tab (spec §4.6 A): the ENP's uploaded Word documents.
 class MyTemplatesTab extends ConsumerWidget {
@@ -49,6 +51,7 @@ class MyTemplatesTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     final AsyncValue<List<PersonalTemplate>> async = ref.watch(
       personalTemplatesProvider,
     );
@@ -60,7 +63,7 @@ class MyTemplatesTab extends ConsumerWidget {
       error: (Object e, StackTrace s) => _ListError(
         error: e,
         onRetry: () => ref.invalidate(personalTemplatesProvider),
-        forbiddenMessage: TemplatesStrings.savedByEnpOnly,
+        forbiddenMessage: TemplatesStrings.savedByEnpOnly(l10n),
       ),
       data: (List<PersonalTemplate> rows) => QRefreshable(
         onRefresh: () => ref.refresh(personalTemplatesProvider.future),
@@ -79,14 +82,14 @@ class MyTemplatesTab extends ConsumerWidget {
                     ? null
                     : () => unawaited(_blank(context, ref)),
                 icon: const Icon(Icons.note_add_outlined),
-                label: const Text(TemplatesStrings.blankDoc),
+                label: Text(TemplatesStrings.blankDoc(l10n)),
               ),
             ),
             const SizedBox(height: AppSpacing.sm),
             if (rows.isEmpty)
               _EmptyState(
                 icon: Icons.upload_file_outlined,
-                message: TemplatesStrings.mineEmpty,
+                message: TemplatesStrings.mineEmpty(l10n),
                 actions: <Widget>[
                   FilledButton.icon(
                     key: const Key('tpl-empty-upload'),
@@ -95,14 +98,14 @@ class MyTemplatesTab extends ConsumerWidget {
                         : () =>
                               unawaited(showUploadTemplateSheet(context, ref)),
                     icon: const Icon(Icons.upload_file_outlined),
-                    label: const Text(TemplatesStrings.uploadWordDoc),
+                    label: Text(TemplatesStrings.uploadWordDoc(l10n)),
                   ),
                   OutlinedButton(
                     key: const Key('tpl-empty-blank'),
                     onPressed: offline
                         ? null
                         : () => unawaited(_blank(context, ref)),
-                    child: const Text(TemplatesStrings.blankDoc),
+                    child: Text(TemplatesStrings.blankDoc(l10n)),
                   ),
                 ],
               )
@@ -115,7 +118,7 @@ class MyTemplatesTab extends ConsumerWidget {
                       icon: Icons.article_outlined,
                       title: p.title,
                       detail: p.description,
-                      stamp: _updated(p.updatedAt),
+                      stamp: _updated(l10n, p.updatedAt),
                       onTap: () => unawaited(_open(context, p)),
                       onRename: () => unawaited(_rename(context, ref, p)),
                       onDelete: () => unawaited(_delete(context, ref, p)),
@@ -137,10 +140,11 @@ class MyTemplatesTab extends ConsumerWidget {
       );
 
   Future<void> _blank(BuildContext context, WidgetRef ref) async {
+    final l10n = context.l10n;
     final String? title = await showTitleDialog(
       context,
-      heading: TemplatesStrings.blankDialogTitle,
-      confirmLabel: TemplatesStrings.saveButton,
+      heading: TemplatesStrings.blankDialogTitle(l10n),
+      confirmLabel: TemplatesStrings.saveButton(l10n),
     );
     if (title == null || !context.mounted) return;
     final ScaffoldMessengerState m = ScaffoldMessenger.of(context);
@@ -152,7 +156,7 @@ class MyTemplatesTab extends ConsumerWidget {
       m
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          const SnackBar(content: Text(TemplatesStrings.createdToast)),
+          SnackBar(content: Text(TemplatesStrings.createdToast(l10n))),
         );
       if (context.mounted) await _open(context, p);
     } catch (e) {
@@ -167,10 +171,11 @@ class MyTemplatesTab extends ConsumerWidget {
     WidgetRef ref,
     PersonalTemplate p,
   ) async {
+    final l10n = context.l10n;
     final String? title = await showTitleDialog(
       context,
-      heading: TemplatesStrings.renameTitle,
-      confirmLabel: TemplatesStrings.rename,
+      heading: TemplatesStrings.renameTitle(l10n),
+      confirmLabel: TemplatesStrings.rename(l10n),
       initial: p.title,
     );
     if (title == null || !context.mounted) return;
@@ -183,7 +188,7 @@ class MyTemplatesTab extends ConsumerWidget {
       m
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          const SnackBar(content: Text(TemplatesStrings.renamedToast)),
+          SnackBar(content: Text(TemplatesStrings.renamedToast(l10n))),
         );
     } catch (e) {
       m
@@ -197,11 +202,12 @@ class MyTemplatesTab extends ConsumerWidget {
     WidgetRef ref,
     PersonalTemplate p,
   ) async {
+    final l10n = context.l10n;
     final bool ok = await confirmDialog(
       context,
-      title: TemplatesStrings.deleteTitle(p.title),
-      body: TemplatesStrings.deleteBody,
-      confirmLabel: TemplatesStrings.delete,
+      title: TemplatesStrings.deleteTitle(l10n, p.title),
+      body: TemplatesStrings.deleteBody(l10n),
+      confirmLabel: TemplatesStrings.delete(l10n),
       destructive: true,
     );
     if (!ok || !context.mounted) return;
@@ -212,7 +218,7 @@ class MyTemplatesTab extends ConsumerWidget {
       m
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(content: Text(TemplatesStrings.deletedToast(p.title))),
+          SnackBar(content: Text(TemplatesStrings.deletedToast(l10n, p.title))),
         );
     } catch (e) {
       m
@@ -228,6 +234,7 @@ class SavedDocumentsTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     final AsyncValue<List<SavedDocument>> async = ref.watch(
       savedDocumentsProvider,
     );
@@ -239,7 +246,7 @@ class SavedDocumentsTab extends ConsumerWidget {
       error: (Object e, StackTrace s) => _ListError(
         error: e,
         onRetry: () => ref.invalidate(savedDocumentsProvider),
-        forbiddenMessage: TemplatesStrings.savedByEnpOnly,
+        forbiddenMessage: TemplatesStrings.savedByEnpOnly(l10n),
       ),
       data: (List<SavedDocument> rows) => QRefreshable(
         onRefresh: () => ref.refresh(savedDocumentsProvider.future),
@@ -252,9 +259,9 @@ class SavedDocumentsTab extends ConsumerWidget {
             _CountRow(used: rows.length, max: savedDocumentLimit),
             const SizedBox(height: AppSpacing.sm),
             if (rows.isEmpty)
-              const _EmptyState(
+              _EmptyState(
                 icon: Icons.bookmark_border,
-                message: TemplatesStrings.savedEmpty,
+                message: TemplatesStrings.savedEmpty(l10n),
               )
             else
               QSoftGroup(
@@ -265,7 +272,7 @@ class SavedDocumentsTab extends ConsumerWidget {
                       icon: Icons.bookmark_outline,
                       title: d.title,
                       detail: templateInfo(d.templateId)?.title,
-                      stamp: _updated(d.updatedAt),
+                      stamp: _updated(l10n, d.updatedAt),
                       onTap: hasNativeSpec(d.templateId)
                           ? () => unawaited(openSavedDocument(context, ref, d))
                           : null,
@@ -286,10 +293,11 @@ class SavedDocumentsTab extends ConsumerWidget {
     WidgetRef ref,
     SavedDocument d,
   ) async {
+    final l10n = context.l10n;
     final String? title = await showTitleDialog(
       context,
-      heading: TemplatesStrings.renameTitle,
-      confirmLabel: TemplatesStrings.rename,
+      heading: TemplatesStrings.renameTitle(l10n),
+      confirmLabel: TemplatesStrings.rename(l10n),
       initial: d.title,
     );
     if (title == null || !context.mounted) return;
@@ -300,7 +308,7 @@ class SavedDocumentsTab extends ConsumerWidget {
       m
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          const SnackBar(content: Text(TemplatesStrings.renamedToast)),
+          SnackBar(content: Text(TemplatesStrings.renamedToast(l10n))),
         );
     } catch (e) {
       m
@@ -314,11 +322,12 @@ class SavedDocumentsTab extends ConsumerWidget {
     WidgetRef ref,
     SavedDocument d,
   ) async {
+    final l10n = context.l10n;
     final bool ok = await confirmDialog(
       context,
-      title: TemplatesStrings.deleteTitle(d.title),
-      body: TemplatesStrings.deleteBody,
-      confirmLabel: TemplatesStrings.delete,
+      title: TemplatesStrings.deleteTitle(l10n, d.title),
+      body: TemplatesStrings.deleteBody(l10n),
+      confirmLabel: TemplatesStrings.delete(l10n),
       destructive: true,
     );
     if (!ok || !context.mounted) return;
@@ -329,7 +338,7 @@ class SavedDocumentsTab extends ConsumerWidget {
       m
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(content: Text(TemplatesStrings.deletedToast(d.title))),
+          SnackBar(content: Text(TemplatesStrings.deletedToast(l10n, d.title))),
         );
     } catch (e) {
       m
@@ -346,20 +355,23 @@ class _CountRow extends StatelessWidget {
   final Widget? trailing;
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: <Widget>[
-      Expanded(
-        child: Text(
-          TemplatesStrings.slotsUsed(used, max),
-          key: const Key('tpl-slots'),
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: AppSemanticColors.textSecondary,
+  Widget build(BuildContext context) {
+    final AppL10n l10n = context.l10n;
+    return Row(
+      children: <Widget>[
+        Expanded(
+          child: Text(
+            TemplatesStrings.slotsUsed(l10n, used, max),
+            key: const Key('tpl-slots'),
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: AppSemanticColors.textSecondary,
+            ),
           ),
         ),
-      ),
-      ?trailing,
-    ],
-  );
+        ?trailing,
+      ],
+    );
+  }
 }
 
 class _EmptyState extends StatelessWidget {
@@ -413,6 +425,7 @@ class _ListError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     if ('$error'.contains('403')) {
       return Padding(
         padding: const EdgeInsets.all(AppSpacing.md),
@@ -428,7 +441,7 @@ class _ListError extends StatelessWidget {
           key: const Key('tpl-list-error'),
           failure: FailureMapper.map(error),
           onRetry: onRetry,
-          alternativeLabel: TemplatesStrings.retry,
+          alternativeLabel: TemplatesStrings.retry(l10n),
           onAlternative: onRetry,
         ),
       ),
@@ -460,6 +473,7 @@ class _LibraryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final ThemeData theme = Theme.of(context);
     return InkWell(
       onTap: onTap,
@@ -518,17 +532,17 @@ class _LibraryRow extends StatelessWidget {
               ),
               PopupMenuButton<String>(
                 key: menuKey,
-                tooltip: TemplatesStrings.moreTooltip,
+                tooltip: TemplatesStrings.moreTooltip(l10n),
                 onSelected: (String v) =>
                     v == 'rename' ? onRename() : onDelete(),
-                itemBuilder: (BuildContext c) => const <PopupMenuEntry<String>>[
+                itemBuilder: (BuildContext c) => <PopupMenuEntry<String>>[
                   PopupMenuItem<String>(
                     value: 'rename',
-                    child: Text(TemplatesStrings.rename),
+                    child: Text(TemplatesStrings.rename(c.l10n)),
                   ),
                   PopupMenuItem<String>(
                     value: 'delete',
-                    child: Text(TemplatesStrings.delete),
+                    child: Text(TemplatesStrings.delete(c.l10n)),
                   ),
                 ],
               ),
@@ -542,14 +556,14 @@ class _LibraryRow extends StatelessWidget {
 
 // ── Upload ────────────────────────────────────────────────────────────────────
 
-String? docxProblem(String name, int size) {
+String? docxProblem(AppL10n l10n, String name, int size) {
   final String n = name.toLowerCase();
   if (!n.endsWith('.docx')) {
     return n.endsWith('.doc')
-        ? TemplatesStrings.docOld
-        : TemplatesStrings.docxOnly;
+        ? TemplatesStrings.docOld(l10n)
+        : TemplatesStrings.docxOnly(l10n);
   }
-  if (size > personalUploadMaxBytes) return TemplatesStrings.tooBig;
+  if (size > personalUploadMaxBytes) return TemplatesStrings.tooBig(l10n);
   return null;
 }
 
@@ -582,6 +596,8 @@ class _UploadSheet extends ConsumerStatefulWidget {
 }
 
 class _UploadSheetState extends ConsumerState<_UploadSheet> {
+  AppL10n get l10n => context.l10n;
+
   PickedDocx? _file;
   final TextEditingController _title = TextEditingController();
   final TextEditingController _desc = TextEditingController();
@@ -600,7 +616,7 @@ class _UploadSheetState extends ConsumerState<_UploadSheet> {
   Future<void> _pick() async {
     final PickedDocx? f = await ref.read(docxPickerProvider)();
     if (f == null || !mounted) return;
-    final String? problem = docxProblem(f.name, f.bytes.length);
+    final String? problem = docxProblem(l10n, f.name, f.bytes.length);
     setState(() {
       _serverError = null;
       if (problem != null) {
@@ -617,11 +633,11 @@ class _UploadSheetState extends ConsumerState<_UploadSheet> {
   Future<void> _submit() async {
     final PickedDocx? f = _file;
     if (f == null) {
-      setState(() => _fileError = TemplatesStrings.chooseFirst);
+      setState(() => _fileError = TemplatesStrings.chooseFirst(l10n));
       return;
     }
     if (_title.text.trim().isEmpty) {
-      setState(() => _titleError = TemplatesStrings.nameRequired);
+      setState(() => _titleError = TemplatesStrings.nameRequired(l10n));
       return;
     }
     setState(() {
@@ -643,7 +659,7 @@ class _UploadSheetState extends ConsumerState<_UploadSheet> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _serverError = '${TemplatesStrings.uploadFailed} ${enpError(e)}';
+          _serverError = '${TemplatesStrings.uploadFailed(l10n)} ${enpError(e)}';
         });
       }
     }
@@ -651,6 +667,7 @@ class _UploadSheetState extends ConsumerState<_UploadSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final ThemeData theme = Theme.of(context);
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
@@ -668,7 +685,7 @@ class _UploadSheetState extends ConsumerState<_UploadSheet> {
             Semantics(
               header: true,
               child: Text(
-                TemplatesStrings.uploadTitle,
+                TemplatesStrings.uploadTitle(l10n),
                 style: theme.textTheme.titleLarge?.copyWith(
                   color: AppPalette.navy,
                   fontWeight: FontWeight.w700,
@@ -677,7 +694,7 @@ class _UploadSheetState extends ConsumerState<_UploadSheet> {
             ),
             const SizedBox(height: AppSpacing.md),
             QFormField(
-              label: TemplatesStrings.fileLabel,
+              label: TemplatesStrings.fileLabel(l10n),
               required: true,
               error: _fileError,
               child: OutlinedButton.icon(
@@ -688,14 +705,14 @@ class _UploadSheetState extends ConsumerState<_UploadSheet> {
                 onPressed: _busy ? null : () => unawaited(_pick()),
                 icon: const Icon(Icons.attach_file),
                 label: Text(
-                  _file?.name ?? TemplatesStrings.chooseDocx,
+                  _file?.name ?? TemplatesStrings.chooseDocx(l10n),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
             ),
             const SizedBox(height: AppSpacing.md),
             QFormField(
-              label: TemplatesStrings.titleLabel,
+              label: TemplatesStrings.titleLabel(l10n),
               required: true,
               error: _titleError,
               child: TextField(
@@ -714,7 +731,7 @@ class _UploadSheetState extends ConsumerState<_UploadSheet> {
             const SizedBox(height: AppSpacing.md),
             QFormField(
               label:
-                  '${TemplatesStrings.descriptionLabel} (${TemplatesStrings.optional})',
+                  '${TemplatesStrings.descriptionLabel(l10n)} (${TemplatesStrings.optional(l10n)})',
               child: TextField(
                 key: const Key('tpl-upload-desc'),
                 controller: _desc,
@@ -755,8 +772,8 @@ class _UploadSheetState extends ConsumerState<_UploadSheet> {
               onPressed: _busy ? null : () => unawaited(_submit()),
               child: Text(
                 _busy
-                    ? TemplatesStrings.uploading
-                    : TemplatesStrings.uploadButton,
+                    ? TemplatesStrings.uploading(l10n)
+                    : TemplatesStrings.uploadButton(l10n),
               ),
             ),
           ],
@@ -832,6 +849,8 @@ class PersonalTemplateViewer extends ConsumerStatefulWidget {
 
 class _PersonalTemplateViewerState
     extends ConsumerState<PersonalTemplateViewer> {
+  AppL10n get l10n => context.l10n;
+
   late final Future<PersonalTemplate> _load = ref
       .read(templatesClientProvider)
       .getPersonal(widget.template.id);
@@ -864,7 +883,7 @@ class _PersonalTemplateViewerState
       });
     } catch (_) {
       if (!mounted) return;
-      setState(() => _loadError = TemplatesStrings.openFailed);
+      setState(() => _loadError = TemplatesStrings.openFailed(l10n));
     }
   }
 
@@ -913,14 +932,15 @@ class _PersonalTemplateViewerState
   }
 
   String get _saveLabel => switch (_save) {
-    _PersonalSaveState.saved => TemplatesStrings.editorSaved,
-    _PersonalSaveState.dirty => TemplatesStrings.editorDirty,
-    _PersonalSaveState.saving => TemplatesStrings.editorSaving,
-    _PersonalSaveState.error => TemplatesStrings.editorSaveFailed,
+    _PersonalSaveState.saved => TemplatesStrings.editorSaved(l10n),
+    _PersonalSaveState.dirty => TemplatesStrings.editorDirty(l10n),
+    _PersonalSaveState.saving => TemplatesStrings.editorSaving(l10n),
+    _PersonalSaveState.error => TemplatesStrings.editorSaveFailed(l10n),
   };
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final ThemeData theme = Theme.of(context);
     return Scaffold(
       backgroundColor: Colors.white,
@@ -954,7 +974,7 @@ class _PersonalTemplateViewerState
                     child: Semantics(
                       header: true,
                       child: Text(
-                        TemplatesStrings.viewerTitle,
+                        TemplatesStrings.viewerTitle(l10n),
                         style: theme.textTheme.titleLarge?.copyWith(
                           color: AppPalette.navy,
                           fontWeight: FontWeight.w700,
@@ -995,7 +1015,7 @@ class _PersonalTemplateViewerState
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     QFormField(
-                      label: TemplatesStrings.titleLabel,
+                      label: TemplatesStrings.titleLabel(l10n),
                       required: true,
                       child: TextField(
                         key: const Key('tpl-editor-title'),
@@ -1005,8 +1025,8 @@ class _PersonalTemplateViewerState
                     ),
                     const SizedBox(height: AppSpacing.md),
                     QFormField(
-                      label: TemplatesStrings.editorBodyLabel,
-                      helper: TemplatesStrings.editorBodyHelper,
+                      label: TemplatesStrings.editorBodyLabel(l10n),
+                      helper: TemplatesStrings.editorBodyHelper(l10n),
                       child: TextField(
                         key: const Key('tpl-viewer-text'),
                         controller: _body,
@@ -1015,7 +1035,7 @@ class _PersonalTemplateViewerState
                         textAlignVertical: TextAlignVertical.top,
                         decoration: QFormField.decoration(
                           context,
-                          hint: TemplatesStrings.viewerEmpty,
+                          hint: TemplatesStrings.viewerEmpty(l10n),
                         ),
                         style: const TextStyle(
                           fontFamily: 'Times New Roman',

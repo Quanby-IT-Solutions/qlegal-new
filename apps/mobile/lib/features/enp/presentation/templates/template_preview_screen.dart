@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:mobile/core/theme/app_colors.dart';
@@ -39,6 +41,8 @@ class TemplatePreviewScreen extends ConsumerStatefulWidget {
 }
 
 class _TemplatePreviewScreenState extends ConsumerState<TemplatePreviewScreen> {
+  AppL10n get l10n => context.l10n;
+
   bool _fullPage = false;
   bool _listOpen = false;
 
@@ -53,6 +57,7 @@ class _TemplatePreviewScreenState extends ConsumerState<TemplatePreviewScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final ThemeData theme = Theme.of(context);
     final List<DocBlock> blocks = _blocks;
     final List<FieldSeg> empty = emptyBlanks(blocks);
@@ -82,7 +87,7 @@ class _TemplatePreviewScreenState extends ConsumerState<TemplatePreviewScreen> {
                     child: Semantics(
                       header: true,
                       child: Text(
-                        widget.title ?? TemplatesStrings.previewTitle,
+                        widget.title ?? TemplatesStrings.previewTitle(l10n),
                         style: theme.textTheme.titleLarge?.copyWith(
                           color: AppPalette.navy,
                           fontWeight: FontWeight.w700,
@@ -92,7 +97,7 @@ class _TemplatePreviewScreenState extends ConsumerState<TemplatePreviewScreen> {
                   ),
                   PopupMenuButton<String>(
                     key: const Key('tpl-preview-menu'),
-                    tooltip: TemplatesStrings.moreTooltip,
+                    tooltip: TemplatesStrings.moreTooltip(l10n),
                     icon: const Icon(Icons.more_vert),
                     onSelected: (String v) =>
                         setState(() => _fullPage = !_fullPage),
@@ -101,8 +106,8 @@ class _TemplatePreviewScreenState extends ConsumerState<TemplatePreviewScreen> {
                         value: 'fit',
                         child: Text(
                           _fullPage
-                              ? TemplatesStrings.fitWidth
-                              : TemplatesStrings.showFullPage,
+                              ? TemplatesStrings.fitWidth(l10n)
+                              : TemplatesStrings.showFullPage(l10n),
                         ),
                       ),
                     ],
@@ -124,7 +129,7 @@ class _TemplatePreviewScreenState extends ConsumerState<TemplatePreviewScreen> {
                     Semantics(
                       container: true,
                       label:
-                          '${TemplatesStrings.previewAlt}: ${plainText(blocks)}',
+                          '${TemplatesStrings.previewAlt(l10n)}: ${plainText(blocks)}',
                       child: ExcludeSemantics(
                         child: _Paper(
                           blocks: blocks,
@@ -155,7 +160,7 @@ class _TemplatePreviewScreenState extends ConsumerState<TemplatePreviewScreen> {
                         widget.info,
                       ),
                     ),
-                    child: const Text(TemplatesStrings.saveAndUse),
+                    child: Text(TemplatesStrings.saveAndUse(l10n)),
                   ),
                 ],
               ),
@@ -190,11 +195,11 @@ class _TemplatePreviewScreenState extends ConsumerState<TemplatePreviewScreen> {
                   TextSpan(
                     children: <InlineSpan>[
                       TextSpan(
-                        text: TemplatesStrings.emptyFields(empty.length),
+                        text: TemplatesStrings.emptyFields(l10n, empty.length),
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                       if (any)
-                        const TextSpan(text: TemplatesStrings.emptyFieldsHint),
+                        TextSpan(text: TemplatesStrings.emptyFieldsHint(l10n)),
                     ],
                   ),
                   style: theme.textTheme.bodyMedium?.copyWith(
@@ -289,6 +294,8 @@ class _BlockText extends StatefulWidget {
 }
 
 class _BlockTextState extends State<_BlockText> {
+  AppL10n get l10n => context.l10n;
+
   final List<TapGestureRecognizer> _taps = <TapGestureRecognizer>[];
 
   void _disposeTaps() {

@@ -1,189 +1,155 @@
-/// Copy of the Templates screens (spec §4.6). Phase p5 keeps its strings here rather than in
-/// the shared ARB files, which only phase p0 edits.
+import 'package:mobile/core/l10n/l10n.dart';
+
+/// Thin l10n accessors for Templates (spec §4.6). Prefer context.l10n keys directly when convenient.
 abstract final class TemplatesStrings {
-  static const String title = 'Templates';
-  static const String tabTemplates = 'Templates';
-  static const String tabMine = 'My templates';
-  static const String tabSaved = 'Saved';
-  static const String uploadAction = 'Upload Word template';
-  static const String searchHint = 'Search templates';
-  static const String filterTitle = 'Filter templates';
-  static const String filterAct = 'Notarial act';
-  static const String filterSort = 'Sort';
-  static const String actAll = 'All';
-  static const String sortDefault = 'Default order';
-  static const String sortName = 'Name A–Z';
-  static const String noMatch = 'No templates match';
-  static const String noMatchBody =
-      'Try a different word or clear the filters.';
-  static const String clearFilters = 'Clear filters';
-  static const String showAll = 'Show all';
-  static const String showLess = 'Show less';
-  static const String draftPill = 'Draft';
-  static const String continuePrefix = 'Continue';
-  static const String retry = 'Retry';
-
-  static String draftSavedLine(String time, int step, int steps) =>
-      'Draft saved on this phone · $time · step $step of $steps';
-
-  // Detail
-  static const String needTitle = "What you'll need";
-  static const String startFilling = 'Start filling';
-  static const String resumeDraft = 'Resume draft';
-  static const String startOver = 'Start over';
-  static const String previewSample = 'Preview sample';
-  static const String startOverTitle = 'Start over?';
-  static const String startOverBody =
-      'This clears the draft saved on this phone and opens a blank form.';
-  static const String webOnlyTitle = 'Fill-in is on the web for this template';
-  static const String webOnlyBody =
-      'This template cannot be filled in on the phone yet. Open Templates on the web to fill it in.';
-  static String pagesLine(int pages) => pages == 1 ? '1 page' : '$pages pages';
-
-  // Fill-in
-  static String stepLine(int n, int m, String section) =>
-      'Step $n of $m · $section';
-  static const String savedOnPhone = 'Saved on this phone';
-  static const String savedDocUnsaved = 'Unsaved changes';
-  static const String savedDocSaved = 'All changes saved';
-  static const String saving = 'Saving…';
-  static const String notSaved = 'Not saved — storage full';
-  static const String back = 'Back';
-  static String next(String section) => 'Next: $section';
-  static const String previewLabel = 'Preview';
-  static const String previewTooltip = 'Preview document';
-  static const String moreTooltip = 'More';
-  static const String menuSaveAs = 'Save as…';
-  static const String menuSaveChanges = 'Save changes';
-  static const String menuClear = 'Clear all fields';
-  static const String menuExport = 'Export';
-  static const String clearTitle = 'Clear all fields?';
-  static const String clearBody =
-      'Every answer in this document is removed. This cannot be undone.';
-  static const String clearConfirm = 'Clear all';
-  static const String cancel = 'Cancel';
-  static const String draftRestored = 'Draft restored';
-  static const String undo = 'Undo';
-  static const String leaveTitle = 'Leave this document?';
-  static const String leaveBody = 'Your draft stays on this phone.';
-  static const String keepEditing = 'Keep editing';
-  static const String leave = 'Leave';
-  static const String saveBeforeLeavingTitle = 'Save changes before leaving?';
-  static const String saveChanges = 'Save';
-  static const String dontSave = "Don't save";
-  static String needAttention(int n) =>
-      n == 1 ? '1 field needs attention' : '$n fields need attention';
-  static const String required = 'This field is required.';
-  static const String invalidDate = 'Enter a valid date.';
-  static const String pickDate = 'Pick a date';
-  static const String pickOption = 'Choose one';
-  static const String typeCustom = 'Or type custom';
-  static const String customHint = 'Type your own';
-  static const String useCustom = 'Use this';
-  static const String searchOptions = 'Search';
-  static String itemLabel(String label, int n) => '$label $n';
-  static String addItem(String label) => 'Add ${label.toLowerCase()}';
-  static String removeItem(String label, int n) =>
-      'Remove ${label.toLowerCase()} $n';
-  static const String removeTitle = 'Remove this entry?';
-  static const String remove = 'Remove';
-  static const String notarizationRen = 'REN — Remote Electronic Notarization';
-  static const String notarizationIen =
-      'IEN — In-person Electronic Notarization';
-
-  // Preview
-  static const String previewTitle = 'Preview';
-  static const String previewHeader = 'Preview';
-  static String emptyFields(int n) => n == 0
-      ? 'Every field is filled in.'
-      : (n == 1 ? '1 field is still empty.' : '$n fields are still empty.');
-  static const String emptyFieldsHint = ' Tap a highlighted blank to fill it.';
-  static const String showFullPage = 'Show full page';
-  static const String fitWidth = 'Fit width';
-  static const String saveAndUse = 'Save and use';
-  static const String previewAlt = 'Document text';
-
-  // Save and use
-  static const String saveToSaved = 'Save to Saved documents';
-  static const String saveToSavedSub = 'Name it; uses one saved slot';
-  static String saveToSavedFull(int max) =>
-      'All $max saved slots are used. Delete one to save another.';
-  static const String saveToSavedEnpOnly = 'Saving is for ENP accounts.';
-  static const String exportPdf = 'Export PDF';
-  static const String exportPdfSub = 'Print-ready. Share or keep';
-  static const String exportDocx = 'Export DOCX';
-  static const String exportDocxSub = 'Editable Word document';
-  static const String exportPdfDone = 'PDF ready to share.';
-  static const String exportDocxDone = 'DOCX ready to share.';
-  static const String exportFailed = 'Could not export.';
-  static const String useInUpload = 'Use in Upload for client';
-  static const String useInUploadSub =
-      'Attaches the filled PDF and opens Upload for client';
-  static const String useInUploadFailed =
-      'Could not prepare the filled document for upload.';
-  static const String nameDialogTitle = 'Name this document';
-  static const String nameDialogBody = "Give it a title you'll recognise";
-  static const String nameLabel = 'Title';
-  static const String nameRequired = 'Enter a title.';
-  static const String saveButton = 'Save';
-  static const String savedToast = 'Saved to Saved documents.';
-  static const String changesSavedToast = 'Changes saved.';
-  static const String saveFailed =
-      'Could not save. Your draft is still on this phone.';
-
-  // Mine / Saved
-  static const String uploadTitle = 'Upload Word template';
-  static const String uploadWordDoc = 'Upload Word document';
-  static const String blankDoc = 'Blank document';
-  static const String mineEmpty =
-      'No templates yet. Upload a Word document or start a blank one.';
-  static const String savedEmpty =
-      'Nothing saved yet. Fill in a template and use Save to Saved documents.';
-  static String slotsUsed(int n, int max) => '$n of $max used';
-  static const String rename = 'Rename';
-  static const String delete = 'Delete';
-  static const String renameTitle = 'Rename';
-  static String deleteTitle(String name) => 'Delete "$name"?';
-  static const String deleteBody = "This can't be undone.";
-  static String deletedToast(String name) => 'Deleted "$name".';
-  static const String renamedToast = 'Renamed.';
-  static const String savedByEnpOnly =
-      'My templates and Saved documents are for ENP accounts.';
-  static const String loadFailed = 'Could not load this list.';
-  static const String updatedPrefix = 'Updated';
-  static const String openSaved = 'Open';
-
-  // Upload sheet
-  static const String chooseDocx = 'Choose a .docx file';
-  static const String changeFile = 'Change file';
-  static const String fileLabel = 'Word document';
-  static const String titleLabel = 'Title';
-  static const String descriptionLabel = 'Description';
-  static const String optional = 'optional';
-  static const String uploadButton = 'Upload';
-  static const String uploading = 'Uploading…';
-  static const String docxOnly = 'Choose a Word document (.docx).';
-  static const String docOld =
-      "Old .doc files aren't supported. Open it in Word and save as .docx.";
-  static const String tooBig = 'That file is over 15 MB.';
-  static const String chooseFirst = 'Choose a Word document first.';
-  static const String limitReached =
-      'You already have the maximum number of templates. Delete one first.';
-  static const String createdToast = 'Template added.';
-  static const String uploadFailed =
-      'Upload failed. Check the file and try again.';
-  static const String blankDialogTitle = 'Name the new document';
-
-  // Personal template editor (web TipTap → PATCH contentHtml)
-  static const String viewerTitle = 'Document';
-  static const String viewerEmpty = 'This document is empty.';
-  static const String editorBodyLabel = 'Document text';
-  static const String editorBodyHelper =
-      'Plain text edits save as HTML. Tables, images and rich formatting stay on the web.';
-  static const String editorSaved = 'All changes saved';
-  static const String editorSaving = 'Saving…';
-  static const String editorDirty = 'Unsaved changes';
-  static const String editorSaveFailed = "Couldn't save — retry on next change";
-  static const String prepareOnWeb = 'Prepare on the web';
-  static const String openFailed = 'This document could not be opened.';
+  static String title(AppL10n l10n) => l10n.enpTplTitle;
+  static String tabTemplates(AppL10n l10n) => l10n.enpTplTabTemplates;
+  static String tabMine(AppL10n l10n) => l10n.enpTplTabMine;
+  static String tabSaved(AppL10n l10n) => l10n.enpTplTabSaved;
+  static String uploadAction(AppL10n l10n) => l10n.enpTplUploadAction;
+  static String searchHint(AppL10n l10n) => l10n.enpTplSearchHint;
+  static String filterTitle(AppL10n l10n) => l10n.enpTplFilterTitle;
+  static String filterAct(AppL10n l10n) => l10n.enpTplFilterAct;
+  static String filterSort(AppL10n l10n) => l10n.enpTplFilterSort;
+  static String actAll(AppL10n l10n) => l10n.enpTplActAll;
+  static String sortDefault(AppL10n l10n) => l10n.enpTplSortDefault;
+  static String sortName(AppL10n l10n) => l10n.enpTplSortName;
+  static String noMatch(AppL10n l10n) => l10n.enpTplNoMatch;
+  static String noMatchBody(AppL10n l10n) => l10n.enpTplNoMatchBody;
+  static String clearFilters(AppL10n l10n) => l10n.enpTplClearFilters;
+  static String showAll(AppL10n l10n) => l10n.enpTplShowAll;
+  static String showLess(AppL10n l10n) => l10n.enpTplShowLess;
+  static String draftPill(AppL10n l10n) => l10n.enpTplDraftPill;
+  static String continuePrefix(AppL10n l10n) => l10n.enpTplContinuePrefix;
+  static String retry(AppL10n l10n) => l10n.enpTplRetry;
+  static String needTitle(AppL10n l10n) => l10n.enpTplNeedTitle;
+  static String startFilling(AppL10n l10n) => l10n.enpTplStartFilling;
+  static String resumeDraft(AppL10n l10n) => l10n.enpTplResumeDraft;
+  static String startOver(AppL10n l10n) => l10n.enpTplStartOver;
+  static String previewSample(AppL10n l10n) => l10n.enpTplPreviewSample;
+  static String startOverTitle(AppL10n l10n) => l10n.enpTplStartOverTitle;
+  static String startOverBody(AppL10n l10n) => l10n.enpTplStartOverBody;
+  static String webOnlyTitle(AppL10n l10n) => l10n.enpTplWebOnlyTitle;
+  static String webOnlyBody(AppL10n l10n) => l10n.enpTplWebOnlyBody;
+  static String savedOnPhone(AppL10n l10n) => l10n.enpTplSavedOnPhone;
+  static String savedDocUnsaved(AppL10n l10n) => l10n.enpTplSavedDocUnsaved;
+  static String savedDocSaved(AppL10n l10n) => l10n.enpTplSavedDocSaved;
+  static String saving(AppL10n l10n) => l10n.enpTplSaving;
+  static String notSaved(AppL10n l10n) => l10n.enpTplNotSaved;
+  static String back(AppL10n l10n) => l10n.enpTplBack;
+  static String previewLabel(AppL10n l10n) => l10n.enpTplPreviewLabel;
+  static String previewTooltip(AppL10n l10n) => l10n.enpTplPreviewTooltip;
+  static String moreTooltip(AppL10n l10n) => l10n.enpTplMoreTooltip;
+  static String menuSaveAs(AppL10n l10n) => l10n.enpTplMenuSaveAs;
+  static String menuSaveChanges(AppL10n l10n) => l10n.enpTplMenuSaveChanges;
+  static String menuClear(AppL10n l10n) => l10n.enpTplMenuClear;
+  static String menuExport(AppL10n l10n) => l10n.enpTplMenuExport;
+  static String clearTitle(AppL10n l10n) => l10n.enpTplClearTitle;
+  static String clearBody(AppL10n l10n) => l10n.enpTplClearBody;
+  static String clearConfirm(AppL10n l10n) => l10n.enpTplClearConfirm;
+  static String cancel(AppL10n l10n) => l10n.enpTplCancel;
+  static String draftRestored(AppL10n l10n) => l10n.enpTplDraftRestored;
+  static String undo(AppL10n l10n) => l10n.enpTplUndo;
+  static String leaveTitle(AppL10n l10n) => l10n.enpTplLeaveTitle;
+  static String leaveBody(AppL10n l10n) => l10n.enpTplLeaveBody;
+  static String keepEditing(AppL10n l10n) => l10n.enpTplKeepEditing;
+  static String leave(AppL10n l10n) => l10n.enpTplLeave;
+  static String saveBeforeLeavingTitle(AppL10n l10n) => l10n.enpTplSaveBeforeLeavingTitle;
+  static String saveChanges(AppL10n l10n) => l10n.enpTplSaveChanges;
+  static String dontSave(AppL10n l10n) => l10n.enpTplDontSave;
+  static String required(AppL10n l10n) => l10n.enpTplRequired;
+  static String invalidDate(AppL10n l10n) => l10n.enpTplInvalidDate;
+  static String pickDate(AppL10n l10n) => l10n.enpTplPickDate;
+  static String pickOption(AppL10n l10n) => l10n.enpTplPickOption;
+  static String typeCustom(AppL10n l10n) => l10n.enpTplTypeCustom;
+  static String customHint(AppL10n l10n) => l10n.enpTplCustomHint;
+  static String useCustom(AppL10n l10n) => l10n.enpTplUseCustom;
+  static String searchOptions(AppL10n l10n) => l10n.enpTplSearchOptions;
+  static String removeTitle(AppL10n l10n) => l10n.enpTplRemoveTitle;
+  static String remove(AppL10n l10n) => l10n.enpTplRemove;
+  static String notarizationRen(AppL10n l10n) => l10n.enpTplNotarizationRen;
+  static String notarizationIen(AppL10n l10n) => l10n.enpTplNotarizationIen;
+  static String previewTitle(AppL10n l10n) => l10n.enpTplPreviewTitle;
+  static String previewHeader(AppL10n l10n) => l10n.enpTplPreviewHeader;
+  static String emptyFieldsHint(AppL10n l10n) => l10n.enpTplEmptyFieldsHint;
+  static String showFullPage(AppL10n l10n) => l10n.enpTplShowFullPage;
+  static String fitWidth(AppL10n l10n) => l10n.enpTplFitWidth;
+  static String saveAndUse(AppL10n l10n) => l10n.enpTplSaveAndUse;
+  static String previewAlt(AppL10n l10n) => l10n.enpTplPreviewAlt;
+  static String saveToSaved(AppL10n l10n) => l10n.enpTplSaveToSaved;
+  static String saveToSavedSub(AppL10n l10n) => l10n.enpTplSaveToSavedSub;
+  static String saveToSavedEnpOnly(AppL10n l10n) => l10n.enpTplSaveToSavedEnpOnly;
+  static String exportPdf(AppL10n l10n) => l10n.enpTplExportPdf;
+  static String exportPdfSub(AppL10n l10n) => l10n.enpTplExportPdfSub;
+  static String exportDocx(AppL10n l10n) => l10n.enpTplExportDocx;
+  static String exportDocxSub(AppL10n l10n) => l10n.enpTplExportDocxSub;
+  static String exportPdfDone(AppL10n l10n) => l10n.enpTplExportPdfDone;
+  static String exportDocxDone(AppL10n l10n) => l10n.enpTplExportDocxDone;
+  static String exportFailed(AppL10n l10n) => l10n.enpTplExportFailed;
+  static String useInUpload(AppL10n l10n) => l10n.enpTplUseInUpload;
+  static String useInUploadSub(AppL10n l10n) => l10n.enpTplUseInUploadSub;
+  static String useInUploadFailed(AppL10n l10n) => l10n.enpTplUseInUploadFailed;
+  static String nameDialogTitle(AppL10n l10n) => l10n.enpTplNameDialogTitle;
+  static String nameDialogBody(AppL10n l10n) => l10n.enpTplNameDialogBody;
+  static String nameLabel(AppL10n l10n) => l10n.enpTplNameLabel;
+  static String nameRequired(AppL10n l10n) => l10n.enpTplNameRequired;
+  static String saveButton(AppL10n l10n) => l10n.enpTplSaveButton;
+  static String savedToast(AppL10n l10n) => l10n.enpTplSavedToast;
+  static String changesSavedToast(AppL10n l10n) => l10n.enpTplChangesSavedToast;
+  static String saveFailed(AppL10n l10n) => l10n.enpTplSaveFailed;
+  static String uploadTitle(AppL10n l10n) => l10n.enpTplUploadTitle;
+  static String uploadWordDoc(AppL10n l10n) => l10n.enpTplUploadWordDoc;
+  static String blankDoc(AppL10n l10n) => l10n.enpTplBlankDoc;
+  static String mineEmpty(AppL10n l10n) => l10n.enpTplMineEmpty;
+  static String savedEmpty(AppL10n l10n) => l10n.enpTplSavedEmpty;
+  static String rename(AppL10n l10n) => l10n.enpTplRename;
+  static String delete(AppL10n l10n) => l10n.enpTplDelete;
+  static String renameTitle(AppL10n l10n) => l10n.enpTplRenameTitle;
+  static String deleteBody(AppL10n l10n) => l10n.enpTplDeleteBody;
+  static String renamedToast(AppL10n l10n) => l10n.enpTplRenamedToast;
+  static String savedByEnpOnly(AppL10n l10n) => l10n.enpTplSavedByEnpOnly;
+  static String loadFailed(AppL10n l10n) => l10n.enpTplLoadFailed;
+  static String updatedPrefix(AppL10n l10n) => l10n.enpTplUpdatedPrefix;
+  static String openSaved(AppL10n l10n) => l10n.enpTplOpenSaved;
+  static String chooseDocx(AppL10n l10n) => l10n.enpTplChooseDocx;
+  static String changeFile(AppL10n l10n) => l10n.enpTplChangeFile;
+  static String fileLabel(AppL10n l10n) => l10n.enpTplFileLabel;
+  static String titleLabel(AppL10n l10n) => l10n.enpTplTitleLabel;
+  static String descriptionLabel(AppL10n l10n) => l10n.enpTplDescriptionLabel;
+  static String optional(AppL10n l10n) => l10n.enpTplOptional;
+  static String uploadButton(AppL10n l10n) => l10n.enpTplUploadButton;
+  static String uploading(AppL10n l10n) => l10n.enpTplUploading;
+  static String docxOnly(AppL10n l10n) => l10n.enpTplDocxOnly;
+  static String docOld(AppL10n l10n) => l10n.enpTplDocOld;
+  static String tooBig(AppL10n l10n) => l10n.enpTplTooBig;
+  static String chooseFirst(AppL10n l10n) => l10n.enpTplChooseFirst;
+  static String limitReached(AppL10n l10n) => l10n.enpTplLimitReached;
+  static String createdToast(AppL10n l10n) => l10n.enpTplCreatedToast;
+  static String uploadFailed(AppL10n l10n) => l10n.enpTplUploadFailed;
+  static String blankDialogTitle(AppL10n l10n) => l10n.enpTplBlankDialogTitle;
+  static String viewerTitle(AppL10n l10n) => l10n.enpTplViewerTitle;
+  static String viewerEmpty(AppL10n l10n) => l10n.enpTplViewerEmpty;
+  static String editorBodyLabel(AppL10n l10n) => l10n.enpTplEditorBodyLabel;
+  static String editorBodyHelper(AppL10n l10n) => l10n.enpTplEditorBodyHelper;
+  static String editorSaved(AppL10n l10n) => l10n.enpTplEditorSaved;
+  static String editorSaving(AppL10n l10n) => l10n.enpTplEditorSaving;
+  static String editorDirty(AppL10n l10n) => l10n.enpTplEditorDirty;
+  static String editorSaveFailed(AppL10n l10n) => l10n.enpTplEditorSaveFailed;
+  static String prepareOnWeb(AppL10n l10n) => l10n.enpTplPrepareOnWeb;
+  static String openFailed(AppL10n l10n) => l10n.enpTplOpenFailed;
+  static String draftSavedLine(AppL10n l10n, String time, int step, int steps) => l10n.enpTplDraftSavedLine(time, step, steps);
+  static String pagesLine(AppL10n l10n, num pages) => l10n.enpTplPagesLine(pages);
+  static String stepLine(AppL10n l10n, int n, int m, String section) => l10n.enpTplStepLine(n, m, section);
+  static String next(AppL10n l10n, String section) => l10n.enpTplNext(section);
+  static String needAttention(AppL10n l10n, num n) => l10n.enpTplNeedAttention(n);
+  static String itemLabel(AppL10n l10n, String label, int n) => l10n.enpTplItemLabel(label, n);
+  static String emptyFields(AppL10n l10n, num n) => l10n.enpTplEmptyFields(n);
+  static String saveToSavedFull(AppL10n l10n, int max) => l10n.enpTplSaveToSavedFull(max);
+  static String slotsUsed(AppL10n l10n, int n, int max) => l10n.enpTplSlotsUsed(n, max);
+  static String deleteTitle(AppL10n l10n, String name) => l10n.enpTplDeleteTitle(name);
+  static String deletedToast(AppL10n l10n, String name) => l10n.enpTplDeletedToast(name);
+  static String addItem(AppL10n l10n, String label) =>
+      l10n.enpTplAddItem(label.toLowerCase());
+  static String removeItem(AppL10n l10n, String label, int n) =>
+      l10n.enpTplRemoveItem(label.toLowerCase(), n);
 }

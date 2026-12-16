@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'package:mobile/core/l10n/l10n.dart';
+
 import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/enp/presentation/templates/templates_strings.dart';
@@ -14,7 +16,7 @@ Future<String?> showTitleDialog(
   required String confirmLabel,
   String initial = '',
   int maxLength = 160,
-  String label = TemplatesStrings.nameLabel,
+  String? label,
 }) => showDialog<String>(
   context: context,
   useRootNavigator: true,
@@ -24,7 +26,7 @@ Future<String?> showTitleDialog(
     confirmLabel: confirmLabel,
     initial: initial,
     maxLength: maxLength,
-    label: label,
+    label: label ?? TemplatesStrings.nameLabel(c.l10n),
   ),
 );
 
@@ -49,6 +51,8 @@ class _TitleDialog extends StatefulWidget {
 }
 
 class _TitleDialogState extends State<_TitleDialog> {
+  AppL10n get l10n => context.l10n;
+
   late final TextEditingController _c = TextEditingController(
     text: widget.initial,
   );
@@ -63,7 +67,7 @@ class _TitleDialogState extends State<_TitleDialog> {
   void _submit() {
     final String v = _c.text.trim();
     if (v.isEmpty) {
-      setState(() => _error = TemplatesStrings.nameRequired);
+      setState(() => _error = TemplatesStrings.nameRequired(l10n));
       return;
     }
     Navigator.of(context).pop(v);
@@ -71,6 +75,7 @@ class _TitleDialogState extends State<_TitleDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final ThemeData theme = Theme.of(context);
     return AlertDialog(
       backgroundColor: theme.colorScheme.surface,
@@ -108,7 +113,7 @@ class _TitleDialogState extends State<_TitleDialog> {
       actions: <Widget>[
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text(TemplatesStrings.cancel),
+          child: Text(TemplatesStrings.cancel(l10n)),
         ),
         FilledButton(
           key: const Key('tpl-title-confirm'),
@@ -127,8 +132,10 @@ Future<bool> confirmDialog(
   required String body,
   required String confirmLabel,
   bool destructive = false,
-  String cancelLabel = TemplatesStrings.cancel,
+  String? cancelLabel,
 }) async {
+  final AppL10n l10n = context.l10n;
+  final String cancel = cancelLabel ?? TemplatesStrings.cancel(l10n);
   final bool? ok = await showDialog<bool>(
     context: context,
     useRootNavigator: true,
@@ -138,7 +145,7 @@ Future<bool> confirmDialog(
       actions: <Widget>[
         TextButton(
           onPressed: () => Navigator.of(c).pop(false),
-          child: Text(cancelLabel),
+          child: Text(cancel),
         ),
         FilledButton(
           key: const Key('tpl-confirm'),
