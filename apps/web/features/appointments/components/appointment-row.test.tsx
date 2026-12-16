@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { Appointment } from "@repo/contracts"
 
@@ -16,8 +16,22 @@ vi.mock("./appointment-payment-receipt-disclosure", () => ({
 	AppointmentPaymentReceiptDisclosure: () => null,
 }))
 
+const paymentStatusMock = vi.hoisted(() => ({
+	data: undefined as
+		| { externalPayment?: { proofStatus: "awaiting_proof" | "submitted" | "rejected" } | null }
+		| undefined,
+	enabledCalls: [] as boolean[],
+}))
+
 vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 	useSetQuotePaymentDeadlineMutation: () => ({ mutate: vi.fn(), isPending: false }),
+	useBookingQuotePaymentStatusQuery: (
+		_id: string | undefined,
+		options?: { enabled?: boolean }
+	) => {
+		paymentStatusMock.enabledCalls.push(options?.enabled === true)
+		return { data: options?.enabled ? paymentStatusMock.data : undefined }
+	},
 }))
 
 function appointment(overrides: Partial<Appointment> = {}): Appointment {
@@ -210,6 +224,88 @@ describe("AppointmentRow", () => {
 
 		expect(screen.getByText("Awaiting client payment")).toBeVisible()
 		expect(screen.getByRole("button", { name: "Send payment notice" })).toBeVisible()
+	})
+
+	describe("appointment row external proof status", () => {
+		beforeEach(() => {
+			paymentStatusMock.data = undefined
+			paymentStatusMock.enabledCalls = []
+		})
+
+		it("tells the ENP when the client submitted proof of payment", () => {
+			paymentStatusMock.data = { externalPayment: { proofStatus: "submitted" } }
+		render(
+			<AppointmentRow
+				appointment={toRowAppointment(
+					appointment({
+						status: "quote_sent",
+						quotePaymentChannel: "external",
+						quoteTotalPhp: 1500,
+						quoteSentAt: "2026-08-10T09:00:00.000Z",
+					})
+				)}
+				onConfirm={noop}
+				onSendQuote={noop}
+				onCancel={noop}
+				onJoinLobby={noop}
+				kycVerified
+				commissionBlocked={false}
+			/>
+		)
+
+			expect(screen.getByText("Client submitted proof of payment")).toBeVisible()
+			expect(screen.queryByText("Awaiting client payment")).toBeNull()
+		})
+
+		it("keeps awaiting client payment after the ENP rejected the proof", () => {
+			paymentStatusMock.data = { externalPayment: { proofStatus: "rejected" } }
+		render(
+			<AppointmentRow
+				appointment={toRowAppointment(
+					appointment({
+						status: "quote_sent",
+						quotePaymentChannel: "external",
+						quoteTotalPhp: 1500,
+						quoteSentAt: "2026-08-10T09:00:00.000Z",
+					})
+				)}
+				onConfirm={noop}
+				onSendQuote={noop}
+				onCancel={noop}
+				onJoinLobby={noop}
+				kycVerified
+				commissionBlocked={false}
+			/>
+		)
+
+			expect(screen.getByText("Awaiting client payment")).toBeVisible()
+			expect(screen.queryByText("Client submitted proof of payment")).toBeNull()
+		})
+
+		it("does not fetch payment status for quotes that are not paid directly to the ENP", () => {
+			paymentStatusMock.data = { externalPayment: { proofStatus: "submitted" } }
+		render(
+			<AppointmentRow
+				appointment={toRowAppointment(
+					appointment({
+						status: "quote_sent",
+						quotePaymentChannel: "altpaynet",
+						quoteTotalPhp: 1500,
+						quoteSentAt: "2026-08-10T09:00:00.000Z",
+					})
+				)}
+				onConfirm={noop}
+				onSendQuote={noop}
+				onCancel={noop}
+				onJoinLobby={noop}
+				kycVerified
+				commissionBlocked={false}
+			/>
+		)
+
+			expect(paymentStatusMock.enabledCalls).not.toContain(true)
+			expect(screen.getByText("Awaiting client payment")).toBeVisible()
+		})
 	})
 })
 

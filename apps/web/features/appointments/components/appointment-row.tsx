@@ -2,7 +2,11 @@
 
 import { format, parseISO } from "date-fns"
 
-import { quoteRequiresClientPayment, type Appointment } from "@repo/contracts"
+import {
+	quoteRequiresClientPayment,
+	type Appointment,
+	type BookingQuotePaymentStatus,
+} from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -13,6 +17,7 @@ import { commissionBlocksSessionStart } from "@/features/dashboard/lib/enp-commi
 import { useSessionStartBlockedByEdst } from "@/features/edst/api/edst.hooks"
 import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-session-start-gate"
 
+import { useBookingQuotePaymentStatusQuery } from "../api/appointments.hooks"
 import type { AppointmentRowModel } from "../lib/appointment-row-model"
 import { canEnpRescheduleRenAppointment } from "../lib/can-enp-reschedule-ren"
 import {
@@ -103,6 +108,25 @@ export function AppointmentRow({
 		canAccessMeetingLobby(a as Appointment) && (a.status !== "confirmed" || a.canStart === true)
 	const timeLabel = displayTime(a)
 	const note = a.purpose?.trim() && a.purpose.trim() !== a.title.trim() ? a.purpose.trim() : null
+
+	// Only direct-to-ENP (GCash/bank) quotes can have a submitted proof. One fetch per such
+	// row, no polling; the payment-updated event refreshes it (same as ENP review cards).
+	const awaitsExternalPayment =
+		a.status === "quote_sent" &&
+		a.quotePaymentChannel === "external" &&
+		quoteRequiresClientPayment({
+			quotePaymentChannel: a.quotePaymentChannel,
+			quoteExternalPaidFeePhp: a.quoteExternalPaidFeePhp,
+			quoteTotalPhp: a.quoteTotalPhp ?? 0,
+		})
+	const quotePaymentStatusQ = useBookingQuotePaymentStatusQuery(a.id, {
+		enabled: awaitsExternalPayment,
+		pollWhileUnpaid: false,
+	})
+	const externalProofSubmitted =
+		awaitsExternalPayment &&
+		(quotePaymentStatusQ.data as BookingQuotePaymentStatus | undefined)?.externalPayment
+			?.proofStatus === "submitted"
 
 	return (
 		<Card size={isCalendar ? "default" : "sm"} className="w-full">
@@ -235,7 +259,7 @@ export function AppointmentRow({
 							}) ? (
 								<div className="flex flex-wrap items-center justify-end gap-2">
 									<span className={cn("text-muted-foreground", isCalendar ? "text-sm" : "text-xs")}>
-										Awaiting client payment
+										{externalProofSubmitted ? "Client submitted proof of payment" : "Awaiting client payment"}
 									</span>
 									<QuotePaymentDeadlineControl
 										inline
