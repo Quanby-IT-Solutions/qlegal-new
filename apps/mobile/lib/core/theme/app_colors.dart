@@ -49,6 +49,29 @@ class AppSemanticColors {
   static const Color scanInk = Color(0xFF000000);
 }
 
+/// Neutral surfaces of the ENP / client redesign (ENP spec §1.1, §1.2).
+///
+/// Only the greys are new. Primary, navy ink and the semantic colours stay as above. These
+/// feed the light `ColorScheme` roles in `AppTheme`; widgets read the roles, not these.
+class AppSurfaces {
+  const AppSurfaces._();
+
+  /// Soft card, grouped list, search field, idle chip: `surfaceContainer`.
+  static const Color softCard = Color(0xFFF3F3F3);
+
+  /// Quiet sub-panel and skeleton base: `surfaceContainerLow`.
+  static const Color quiet = Color(0xFFF8F8F8);
+
+  /// Pressed state and progress track: `surfaceContainerHigh`.
+  static const Color pressed = Color(0xFFEDEDED);
+
+  /// Hairline divider: `outlineVariant`. Decoration only.
+  static const Color hairline = Color(0xFFDCDCDC);
+
+  /// Form-field error border, icon and text (7.3:1 on white).
+  static const Color formError = Color(0xFFB00020);
+}
+
 /// Contrast-check colours only. No NotarioPH dark appearance is shipped.
 class AppDarkColors {
   const AppDarkColors._();
