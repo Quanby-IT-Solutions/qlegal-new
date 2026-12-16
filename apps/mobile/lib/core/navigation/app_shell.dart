@@ -285,66 +285,73 @@ class QAppShell extends ConsumerWidget {
               maintainAnimation: true,
               maintainState: true,
               child: isEnp
-            ? QNavBar(
-                destinations: destinations,
-                scaleLabelsToFit: isEnp,
-                selectedIndex: index,
-                onDestinationSelected: (int selected) {
-                  if (isEnp) {
-                    go(
-                      [
-                        AppRoutes.home,
-                        AppRoutes.enpAppointments,
-                        AppRoutes.notifications,
-                        AppRoutes.help,
-                      ][selected],
-                    );
-                    return;
-                  }
-                  final NavDestination destination =
-                      RouteRegistry.navigationOrder[selected];
-                  if (destination == current) return;
-                  // `go`, not `push`: tabs are peers, and pushing would build a back stack of
-                  // tab visits that the system Back button then walks in reverse — a senior user
-                  // pressing Back four times to leave the app is the failure this avoids.
-                  context.go(destination.route);
-                },
-              )
-            : QClientNavBar(
-                destinations: clientDestinations,
-                // VD-29 v6: while the + flow is showing, no tab is highlighted.
-                selectedIndex: sheetOpen && !fanOpen ? -1 : clientIndex,
-                onDestinationSelected: (int selected) {
-                  const List<String> routes = <String>[
-                    AppRoutes.home,
-                    AppRoutes.documents,
-                    AppRoutes.messages,
-                    AppRoutes.others,
-                  ];
-                  go(routes[selected]);
-                },
-                createIsClose: fanOpen,
-                onCreate: fanOpen
-                    ? () => ref
-                          .read(serviceSheetExitRequestProvider.notifier)
-                          .request(location)
-                    : () => unawaited(
-                        startRequest(
-                          context,
-                          ref,
-                          isVerified:
-                              ref
-                                  .read(currentProfileProvider)
-                                  .value
-                                  ?.identityStatus
-                                  .isVerified ??
-                              false,
-                        ),
+                  ? QNavBar(
+                      destinations: destinations,
+                      scaleLabelsToFit: isEnp,
+                      selectedIndex: index,
+                      onDestinationSelected: (int selected) {
+                        if (isEnp) {
+                          go(
+                            [
+                              AppRoutes.home,
+                              AppRoutes.enpAppointments,
+                              AppRoutes.notifications,
+                              AppRoutes.help,
+                            ][selected],
+                          );
+                          return;
+                        }
+                        final NavDestination destination =
+                            RouteRegistry.navigationOrder[selected];
+                        if (destination == current) return;
+                        // `go`, not `push`: tabs are peers, and pushing would build a back stack of
+                        // tab visits that the system Back button then walks in reverse — a senior user
+                        // pressing Back four times to leave the app is the failure this avoids.
+                        context.go(destination.route);
+                      },
+                    )
+                  : QClientNavBar(
+                      destinations: clientDestinations,
+                      // VD-29 v6: while the + flow is showing, no tab is highlighted.
+                      selectedIndex: sheetOpen && !fanOpen ? -1 : clientIndex,
+                      onDestinationSelected: (int selected) {
+                        const List<String> routes = <String>[
+                          AppRoutes.home,
+                          AppRoutes.documents,
+                          AppRoutes.messages,
+                          AppRoutes.others,
+                        ];
+                        go(routes[selected]);
+                      },
+                      createIsClose: fanOpen,
+                      // Vencent's speed dial: the + turns into the X with the dial's own
+                      // animation, and back as it closes.
+                      createTurn:
+                          fanOpen ||
+                              ref.watch(serviceDialAnimationProvider) != null
+                          ? ref.watch(serviceDialAnimationProvider)
+                          : null,
+                      onCreate: fanOpen
+                          ? () => ref
+                                .read(serviceSheetExitRequestProvider.notifier)
+                                .request(location)
+                          : () => unawaited(
+                              startRequest(
+                                context,
+                                ref,
+                                isVerified:
+                                    ref
+                                        .read(currentProfileProvider)
+                                        .value
+                                        ?.identityStatus
+                                        .isVerified ??
+                                    false,
+                              ),
+                            ),
+                      createSemanticLabel: fanOpen
+                          ? l10n.serviceFanClose
+                          : l10n.navCreateRequest,
                     ),
-                createSemanticLabel: fanOpen
-                    ? l10n.serviceFanClose
-                    : l10n.navCreateRequest,
-              ),
             ),
           ],
         ),

@@ -35,6 +35,9 @@ class ClientServiceSpeedDial extends StatelessWidget {
   /// Gap between stacked options, and between the last option and the X.
   static const double gap = 14;
 
+  /// How far each option rises into place.
+  static const double rise = 32;
+
   static const Key scrimKey = Key('service-fan-scrim');
   static const Key holeKey = Key('service-speed-dial-hole');
 
@@ -70,67 +73,115 @@ class ClientServiceSpeedDial extends StatelessWidget {
       ),
     ];
 
-    return AnimatedBuilder(
-      animation: progress,
-      builder: (BuildContext context, Widget? _) {
-        final double t = progress.value.clamp(0.0, 1.0);
-        return Stack(
-          children: <Widget>[
-            Positioned.fill(
-              child: ClipPath(
-                key: holeKey,
-                clipper: _HoleClipper(
-                  fromRight: xCentreFromRight,
-                  fromBottom: xBottom + button / 2,
-                  radius: button / 2,
+    return Stack(
+      children: <Widget>[
+        Positioned.fill(
+          child: _DialScrim(
+            progress: progress,
+            onDismiss: onDismiss,
+            fromRight: xCentreFromRight,
+            fromBottom: xBottom + button / 2,
+            radius: button / 2,
+          ),
+        ),
+        Positioned(
+          // Bounded on the left so a long label (large text, pseudo-locale)
+          // scales down instead of running off the screen.
+          left: QClientNavBar.sideMargin,
+          right: xCentreFromRight - optionSize / 2,
+          bottom: xBottom + button + gap,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: <Widget>[
+              for (int i = 0; i < options.length; i++) ...<Widget>[
+                if (i > 0) const SizedBox(height: gap),
+                _DialOptionView(
+                  option: options[i],
+                  // Closest to the X first, then upwards.
+                  progress: optionAnimation(progress, options.length - 1 - i),
                 ),
-                child: GestureDetector(
-                  key: scrimKey,
-                  behavior: HitTestBehavior.opaque,
-                  onTap: onDismiss,
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(
-                      sigmaX: blurSigma * t,
-                      sigmaY: blurSigma * t,
-                    ),
-                    child: ColoredBox(
-                      color: Colors.black.withValues(alpha: dimOpacity * t),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              // Bounded on the left so a long label (large text, pseudo-locale)
-              // scales down instead of running off the screen.
-              left: QClientNavBar.sideMargin,
-              right: xCentreFromRight - optionSize / 2,
-              bottom: xBottom + button + gap,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: <Widget>[
-                  for (int i = 0; i < options.length; i++) ...<Widget>[
-                    if (i > 0) const SizedBox(height: gap),
-                    _DialOptionView(
-                      option: options[i],
-                      // Closest to the X first, then upwards.
-                      progress: _stagger(t, options.length - 1 - i),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        );
-      },
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 
-  static double _stagger(double t, int order) {
-    const double step = 0.12;
-    final double start = order * step;
-    return ((t - start) / (1 - start)).clamp(0.0, 1.0);
+  /// One interval per option on the shared controller: 320 ms in all, the bottom option
+  /// (closest to the X) starts at once, the next 70 ms later, the top 140 ms later, and
+  /// each takes 180 ms. Reversed, the top option leaves first.
+  static Animation<double> optionAnimation(
+    Animation<double> progress,
+    int order,
+  ) {
+    const double total = 320;
+    final double start = order * 70 / total;
+    final double end = (order * 70 + 180) / total;
+    return CurvedAnimation(
+      parent: progress,
+      curve: Interval(start, end, curve: Curves.easeOut),
+      reverseCurve: Interval(start, end, curve: Curves.easeIn),
+    );
+  }
+}
+
+/// The blurred, dimmed scrim. Rebuilds only itself on each frame.
+class _DialScrim extends StatelessWidget {
+  const _DialScrim({
+    required this.progress,
+    required this.onDismiss,
+    required this.fromRight,
+    required this.fromBottom,
+    required this.radius,
+  });
+
+  final Animation<double> progress;
+  final VoidCallback onDismiss;
+  final double fromRight;
+  final double fromBottom;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final Animation<double> eased = CurvedAnimation(
+      parent: progress,
+      curve: Curves.easeOut,
+      reverseCurve: Curves.easeIn,
+    );
+    return RepaintBoundary(
+      child: ClipPath(
+        key: ClientServiceSpeedDial.holeKey,
+        clipper: _HoleClipper(
+          fromRight: fromRight,
+          fromBottom: fromBottom,
+          radius: radius,
+        ),
+        child: GestureDetector(
+          key: ClientServiceSpeedDial.scrimKey,
+          behavior: HitTestBehavior.opaque,
+          onTap: onDismiss,
+          child: AnimatedBuilder(
+            animation: eased,
+            builder: (BuildContext context, Widget? _) {
+              final double t = eased.value.clamp(0.0, 1.0);
+              return BackdropFilter(
+                filter: ImageFilter.blur(
+                  sigmaX: ClientServiceSpeedDial.blurSigma * t,
+                  sigmaY: ClientServiceSpeedDial.blurSigma * t,
+                ),
+                child: ColoredBox(
+                  color: Colors.black.withValues(
+                    alpha: ClientServiceSpeedDial.dimOpacity * t,
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -187,114 +238,119 @@ class _DialOptionView extends StatelessWidget {
   const _DialOptionView({required this.option, required this.progress});
 
   final _DialOption option;
-  final double progress;
+  final Animation<double> progress;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final double eased = Curves.easeOutCubic.transform(progress);
     final Color ink = option.disabled ? AppPalette.darkGray : AppPalette.navy;
     final String spoken = option.caption == null
         ? option.label
         : '${option.label}, ${option.caption}';
-    return Opacity(
-      opacity: eased,
-      child: Transform.translate(
-        offset: Offset(0, 16 * (1 - eased)),
-        child: Semantics(
-          button: !option.disabled,
-          enabled: !option.disabled,
-          label: spoken,
-          excludeSemantics: true,
-          child: Opacity(
-            key: Key(option.keyName),
-            opacity: option.disabled ? 0.6 : 1,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: <Widget>[
-                Flexible(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: option.disabled ? null : option.onTap,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppPalette.white.withValues(alpha: 0.78),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: <Widget>[
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: AlignmentDirectional.centerEnd,
-                            child: Text(
-                              option.label,
-                              maxLines: 1,
-                              softWrap: false,
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                color: ink,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
+    return AnimatedBuilder(
+      animation: progress,
+      builder: (BuildContext context, Widget? child) {
+        final double eased = progress.value.clamp(0.0, 1.0);
+        return Opacity(
+          opacity: eased,
+          child: Transform.translate(
+            offset: Offset(0, ClientServiceSpeedDial.rise * (1 - eased)),
+            child: Semantics(
+              button: !option.disabled,
+              enabled: !option.disabled,
+              label: spoken,
+              excludeSemantics: true,
+              child: Opacity(
+                key: Key(option.keyName),
+                opacity: option.disabled ? 0.6 : 1,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: <Widget>[
+                    Flexible(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: option.disabled ? null : option.onTap,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
                           ),
-                          if (option.caption != null)
-                            Text(
-                              option.caption!,
-                              key: const Key('service-fan-coming-soon'),
-                              maxLines: 1,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: ink,
-                                fontSize: 10,
+                          decoration: BoxDecoration(
+                            color: AppPalette.white.withValues(alpha: 0.78),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: <Widget>[
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: AlignmentDirectional.centerEnd,
+                                child: Text(
+                                  option.label,
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    color: ink,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
                               ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    boxShadow: <BoxShadow>[
-                      BoxShadow(
-                        color: AppPalette.navy.withValues(alpha: 0.16),
-                        blurRadius: 14,
-                        offset: const Offset(0, 6),
-                      ),
-                    ],
-                  ),
-                  child: Material(
-                    color: option.disabled
-                        ? const Color(0xFFE6E9EE)
-                        : AppPalette.white,
-                    shape: const CircleBorder(),
-                    child: InkWell(
-                      customBorder: const CircleBorder(),
-                      onTap: option.disabled ? null : option.onTap,
-                      child: SizedBox.square(
-                        dimension: ClientServiceSpeedDial.optionSize,
-                        child: Icon(
-                          option.icon,
-                          size: 22,
-                          color: option.disabled
-                              ? const Color(0xFF6B7280)
-                              : theme.colorScheme.primary,
+                              if (option.caption != null)
+                                Text(
+                                  option.caption!,
+                                  key: const Key('service-fan-coming-soon'),
+                                  maxLines: 1,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: ink,
+                                    fontSize: 10,
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
+                    const SizedBox(width: 12),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        boxShadow: <BoxShadow>[
+                          BoxShadow(
+                            color: AppPalette.navy.withValues(alpha: 0.16),
+                            blurRadius: 14,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
+                      ),
+                      child: Material(
+                        color: option.disabled
+                            ? const Color(0xFFE6E9EE)
+                            : AppPalette.white,
+                        shape: const CircleBorder(),
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: option.disabled ? null : option.onTap,
+                          child: SizedBox.square(
+                            dimension: ClientServiceSpeedDial.optionSize,
+                            child: Icon(
+                              option.icon,
+                              size: 22,
+                              color: option.disabled
+                                  ? const Color(0xFF6B7280)
+                                  : theme.colorScheme.primary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
