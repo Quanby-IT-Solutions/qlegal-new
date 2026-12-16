@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
@@ -125,34 +127,37 @@ class EnpToolsError extends StatelessWidget {
   final Future<void> Function() onRetry;
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          const Icon(
-            Icons.error_outline,
-            size: 40,
-            color: AppSurfaces.formError,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            enpError(error),
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: AppSpacing.md),
-          QButton.secondary(
-            key: const Key('enp-tools-retry'),
-            label: EnpToolsStrings.retry,
-            fullWidth: false,
-            onPressed: onRetry,
-          ),
-        ],
+  Widget build(BuildContext context) {
+    final AppL10n l10n = context.l10n;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            const Icon(
+              Icons.error_outline,
+              size: 40,
+              color: AppSurfaces.formError,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              enpError(error),
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            QButton.secondary(
+              key: const Key('enp-tools-retry'),
+              label: EnpToolsStrings.retry(l10n),
+              fullWidth: false,
+              onPressed: onRetry,
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Empty or no-match state: icon tile, one sentence, optional action.
