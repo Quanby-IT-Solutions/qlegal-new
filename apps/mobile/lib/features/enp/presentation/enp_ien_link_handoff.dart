@@ -419,18 +419,39 @@ class _IenLinkHandoffScreenState extends ConsumerState<IenLinkHandoffScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.title ?? l10n.enpIenHandoffTitle)),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: QReadableWidth(
-          child: IenLinkHandoff(
-            links: _links,
-            title: widget.title,
-            qrLabel: widget.qrLabel,
-            lockedText: widget.lockedText,
-            subtitle: widget.subtitle,
-            showHeading: false,
-          ),
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.xs,
+                AppSpacing.xs,
+                AppSpacing.md,
+                AppSpacing.xs,
+              ),
+              child: QPageHeader.pushed(
+                title: widget.title ?? l10n.enpIenHandoffTitle,
+                onBack: () => Navigator.of(context).maybePop(),
+              ),
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: QReadableWidth(
+                  child: IenLinkHandoff(
+                    links: _links,
+                    title: widget.title,
+                    qrLabel: widget.qrLabel,
+                    lockedText: widget.lockedText,
+                    subtitle: widget.subtitle,
+                    showHeading: false,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
