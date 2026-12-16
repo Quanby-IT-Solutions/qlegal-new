@@ -48,6 +48,8 @@ import 'package:mobile/features/enp/presentation/tools/enp_invite_qr_screen.dart
 import 'package:mobile/features/enp/presentation/tools/enp_qredits_screen.dart';
 import 'package:mobile/features/enp/presentation/tools/enp_recordings_screen.dart';
 import 'package:mobile/features/enp/presentation/more/enp_more_screen.dart';
+import 'package:mobile/features/enp/presentation/stats/enp_activity_stats_screen.dart';
+import 'package:mobile/features/enp/presentation/whats_new/enp_whats_new_screen.dart';
 import 'package:mobile/features/session/presentation/ien_sign/ien_sign_route.dart';
 import 'package:mobile/features/auth/presentation/screens/recovery_route.dart';
 import 'package:mobile/features/invitation/presentation/screens/invitation_route.dart';
@@ -391,6 +393,12 @@ class AppRoutes {
 
   /// The notary's client invite QR.
   static const enpInviteQr = '/enp-invite-qr';
+
+  /// Practice charts and former Home activity tiles (More → Practice).
+  static const enpActivityStats = '/enp-activity-stats';
+
+  /// What's new changelog (same static entries as web WhatsNewMenu).
+  static const enpWhatsNew = '/enp-whats-new';
 }
 
 /// Settings and Profile's "Verify my identity" (PAL-111): the address is confirmed first.
@@ -1374,6 +1382,24 @@ GoRouter appRouter(Ref ref) {
           context,
           state,
           child: const EnpInviteQrScreen(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.enpActivityStats,
+        name: AppRoutes.enpActivityStats,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: const EnpActivityStatsScreen(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.enpWhatsNew,
+        name: AppRoutes.enpWhatsNew,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: const EnpWhatsNewScreen(),
         ),
       ),
       // NAV-1 — the tabbed app. The bar and FND-4's support affordance are inherited by
