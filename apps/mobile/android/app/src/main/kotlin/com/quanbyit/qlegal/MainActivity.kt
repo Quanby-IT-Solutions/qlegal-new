@@ -62,6 +62,9 @@ class MainActivity : FlutterFragmentActivity() {
          * rejected the `__Secure-` session cookie; this sets it with a real URL.
          */
         const val WEBVIEW_COOKIES_CHANNEL = "ph.qlegal.mobile/webview_cookies"
+
+        /** Invite QR (spec §4.13): raise/restore window brightness while the QR is shown. */
+        const val BRIGHTNESS_CHANNEL = "ph.notario/screen_brightness"
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -166,6 +169,30 @@ class MainActivity : FlutterFragmentActivity() {
                             // Never echo the arguments: the cookie is the session.
                             result.error("cookie_failed", error.javaClass.simpleName, null)
                         }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, BRIGHTNESS_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "raise" -> {
+                        runOnUiThread {
+                            val params = window.attributes
+                            params.screenBrightness = 1f
+                            window.attributes = params
+                        }
+                        result.success(null)
+                    }
+                    "restore" -> {
+                        runOnUiThread {
+                            val params = window.attributes
+                            params.screenBrightness =
+                                WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                            window.attributes = params
+                        }
+                        result.success(null)
                     }
                     else -> result.notImplemented()
                 }

@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_colors.dart';
@@ -98,15 +101,19 @@ class _EnpRecordingsScreenState extends ConsumerState<EnpRecordingsScreen> {
         useSafeArea: true,
         isScrollControlled: true,
         showDragHandle: true,
+        backgroundColor: Theme.of(context).colorScheme.surface,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(
             top: Radius.circular(AppRadius.sheet),
           ),
         ),
-        builder: (BuildContext sheet) => _PlayerSheet(
-          title: group.title,
-          queue: group.latestRunParts,
-          client: ref.read(enpToolsClientProvider),
+        builder: (BuildContext sheet) => SizedBox(
+          height: MediaQuery.sizeOf(context).height * 0.9,
+          child: _PlayerSheet(
+            title: group.title,
+            queue: group.latestRunParts,
+            client: ref.read(enpToolsClientProvider),
+          ),
         ),
       );
 
@@ -505,9 +512,9 @@ class _ExtensionsList extends ConsumerWidget {
   }
 }
 
-/// Plays one recording or a meeting's parts in order. The video opens in the system
-/// player through the signed URL (no in-app video engine in the app's dependencies);
-/// Previous / Next move through the queue by hand (web `RecordingPreviewDialog`).
+/// In-app recording player (spec §4.5). Uses `webview_flutter` (already in pubspec) with
+/// an HTML5 `<video>` for the signed URL — there is no `video_player` package. Previous /
+/// Next move through the queue (web `RecordingPreviewDialog`).
 class _PlayerSheet extends StatefulWidget {
   const _PlayerSheet({
     required this.title,
@@ -527,26 +534,75 @@ class _PlayerSheetState extends State<_PlayerSheet> {
   int _index = 0;
   String? _error;
   bool _busy = false;
+  bool _autoPlayAll = false;
+  WebViewController? _web;
 
-  Future<void> _play() async {
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadPart(autoplay: true));
+  }
+
+  Future<void> _loadPart({required bool autoplay}) async {
     setState(() {
       _busy = true;
       _error = null;
+      _web = null;
     });
     try {
       final String url = await widget.client.recordingUrl(
         widget.queue[_index].fileObjectId,
       );
-      final bool ok = await launchUrl(
-        Uri.parse(url),
-        mode: LaunchMode.externalApplication,
-      );
-      if (!ok) throw StateError(EnpToolsStrings.recOpenFailed);
+      final String html =
+          '''
+<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<style>html,body{margin:0;background:#000;height:100%;}video{width:100%;height:100%;object-fit:contain;}</style>
+</head><body>
+<video id="v" controls playsinline ${autoplay ? 'autoplay' : ''} src="${url.replaceAll('"', '&quot;')}"></video>
+<script>
+var v=document.getElementById('v');
+v.addEventListener('ended',function(){RecordingPlayer.postMessage('ended');});
+v.addEventListener('error',function(){RecordingPlayer.postMessage('error');});
+</script>
+</body></html>''';
+      final WebViewController web = WebViewController()
+        ..setJavaScriptMode(JavaScriptMode.unrestricted)
+        ..setBackgroundColor(const Color(0xFF000000))
+        ..addJavaScriptChannel(
+          'RecordingPlayer',
+          onMessageReceived: (JavaScriptMessage msg) {
+            if (msg.message == 'ended' && _autoPlayAll) {
+              if (_index < widget.queue.length - 1) {
+                setState(() => _index++);
+                unawaited(_loadPart(autoplay: true));
+              }
+            } else if (msg.message == 'error' && mounted) {
+              setState(() => _error = EnpToolsStrings.recOpenFailed);
+            }
+          },
+        )
+        ..loadHtmlString(html, baseUrl: Uri.parse(url).origin);
+      if (!mounted) return;
+      setState(() {
+        _web = web;
+        _busy = false;
+      });
     } catch (e) {
-      if (mounted) setState(() => _error = enpError(e));
-    } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _error = enpError(e);
+          _busy = false;
+        });
+      }
     }
+  }
+
+  Future<void> _go(int next, {required bool autoplay}) async {
+    setState(() {
+      _index = next;
+      _autoPlayAll = autoplay && next == 0 && widget.queue.length > 1;
+    });
+    await _loadPart(autoplay: autoplay);
   }
 
   @override
@@ -563,7 +619,6 @@ class _PlayerSheetState extends State<_PlayerSheet> {
       ),
       child: Column(
         key: const Key('enp-rec-player'),
-        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Text(
@@ -580,17 +635,46 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                 : enpShortDate(current.linkedAt),
             key: const Key('enp-rec-player-part'),
           ),
-          const SizedBox(height: AppSpacing.md),
-          QButton.primary(
-            key: const Key('enp-rec-play'),
-            label: n > 1 && _index == 0
-                ? EnpToolsStrings.recPlayAll
-                : EnpToolsStrings.recPlay,
-            icon: Icons.play_arrow,
-            isLoading: _busy,
-            loadingLabel: EnpToolsStrings.recPlay,
-            onPressed: _play,
+          const SizedBox(height: AppSpacing.sm),
+          Expanded(
+            child: ClipRRect(
+              borderRadius: AppRadius.mdAll,
+              child: ColoredBox(
+                color: Colors.black,
+                child: _busy
+                    ? const Center(child: CircularProgressIndicator())
+                    : _web == null
+                    ? Center(
+                        child: Text(
+                          _error ?? EnpToolsStrings.recOpenFailed,
+                          style: const TextStyle(color: Colors.white),
+                          textAlign: TextAlign.center,
+                        ),
+                      )
+                    : WebViewWidget(
+                        key: ValueKey<String>('rec-web-$_index'),
+                        controller: _web!,
+                      ),
+              ),
+            ),
           ),
+          const SizedBox(height: AppSpacing.sm),
+          if (n > 1)
+            QButton.primary(
+              key: const Key('enp-rec-play'),
+              label: EnpToolsStrings.recPlayAll,
+              icon: Icons.playlist_play,
+              onPressed: () => _go(0, autoplay: true),
+            )
+          else
+            QButton.primary(
+              key: const Key('enp-rec-play'),
+              label: EnpToolsStrings.recPlay,
+              icon: Icons.play_arrow,
+              isLoading: _busy,
+              loadingLabel: EnpToolsStrings.recPlay,
+              onPressed: () => _loadPart(autoplay: true),
+            ),
           if (n > 1) ...<Widget>[
             const SizedBox(height: AppSpacing.xs),
             Row(
@@ -601,7 +685,7 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                     label: EnpToolsStrings.recPrevious,
                     onPressed: _index == 0
                         ? null
-                        : () => setState(() => _index--),
+                        : () => _go(_index - 1, autoplay: true),
                     disabledReason: 'This is the first part',
                   ),
                 ),
@@ -612,7 +696,7 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                     label: EnpToolsStrings.recNext,
                     onPressed: _index >= n - 1
                         ? null
-                        : () => setState(() => _index++),
+                        : () => _go(_index + 1, autoplay: true),
                     disabledReason: 'This is the last part',
                   ),
                 ),

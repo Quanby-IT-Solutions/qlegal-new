@@ -13,9 +13,8 @@ import 'package:mobile/features/enp/presentation/tools/enp_tools_strings.dart';
 import 'package:mobile/features/enp/presentation/tools/enp_tools_widgets.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
-/// The platform channel a host app may answer to raise and restore the screen brightness.
-/// Absent on a host that does not implement it: the call is then a no-op and the QR
-/// (black on white, large) still scans.
+/// Platform channel for screen brightness while the invite QR is shown.
+/// Handled natively in MainActivity / AppDelegate (`raise` / `restore`).
 const MethodChannel enpBrightnessChannel = MethodChannel(
   'ph.notario/screen_brightness',
 );

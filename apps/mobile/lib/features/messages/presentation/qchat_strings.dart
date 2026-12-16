@@ -6,10 +6,12 @@ class QChatStrings {
   static const String searchHint = 'Search conversations';
   static const String segmentAll = 'All';
 
-  /// Web archives a conversation only for Superadmins, and the mobile conversation model
-  /// carries no archive flag, so the second segment is the one a notary can use.
-  static const String segmentUnread = 'Unread';
+  /// Matches web's Archived filter (same `superAdminArchivedAt` field from
+  /// `GET /messages/conversations`). Non-superadmins typically see an empty Archived list.
+  static const String segmentArchived = 'Archived';
   static const String noMatch = 'No conversations match';
-  static const String noUnread = 'No unread conversations';
+  static const String noArchived = 'No archived conversations';
   static const String clearFilters = 'Clear filters';
+  static const String newMessageSearchHint = 'Search people';
+  static const String newMessageTitle = 'New message';
 }
