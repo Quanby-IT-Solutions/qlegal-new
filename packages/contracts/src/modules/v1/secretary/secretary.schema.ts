@@ -165,6 +165,10 @@ export const SecretaryFirmClientSchema = z.object({
 	id: z.string(),
 	name: z.string(),
 	email: z.string().email(),
+	firstName: z.string().optional(),
+	middleName: z.string().optional(),
+	lastName: z.string().optional(),
+	suffix: z.string().optional(),
 })
 
 export const SecretaryFirmClientsInputSchema = z.object({

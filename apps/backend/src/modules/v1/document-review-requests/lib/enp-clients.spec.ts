@@ -105,6 +105,8 @@ describe("enp clients (open name/email search)", () => {
 				id: "client-1",
 				name: "ERIK KEN MANDANE",
 				email: "erikkennmandane@gmail.com",
+				firstName: "ERIK KEN",
+				lastName: "MANDANE",
 			},
 		])
 		const nodes = flatten(where.mock.calls[0]?.[0])
@@ -141,6 +143,8 @@ describe("enp clients (open name/email search)", () => {
 				id: "analyn",
 				name: "Analyn Quitalig",
 				email: "analyn0929@gmail.com",
+				firstName: "Analyn",
+				lastName: "Quitalig",
 			},
 		])
 	})
