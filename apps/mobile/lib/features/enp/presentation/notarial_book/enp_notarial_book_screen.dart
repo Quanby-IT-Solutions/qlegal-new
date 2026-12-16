@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/navigation/page_transitions.dart';
 import 'package:mobile/core/theme/app_colors.dart';
@@ -14,8 +17,10 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/enp/presentation/notarial_book/notarial_book_client.dart';
 import 'package:mobile/features/enp/presentation/notarial_book/notarial_book_entry_screen.dart';
 import 'package:mobile/features/enp/presentation/notarial_book/notarial_book_model.dart';
+import 'package:mobile/features/enp/presentation/notarial_book/notarial_book_register_html.dart';
 import 'package:mobile/features/enp/presentation/notarial_book/notarial_book_sheets.dart';
 import 'package:mobile/features/enp/presentation/notarial_book/notarial_book_strings.dart';
+import 'package:mobile/features/enp/presentation/notarial_book/notarial_book_tour.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -44,6 +49,16 @@ class _EnpNotarialBookScreenState extends ConsumerState<EnpNotarialBookScreen> {
   EnbFilter _filter = const EnbFilter();
   int _shown = kNotarialBookPageSize;
   final TextEditingController _search = TextEditingController();
+  bool _tourScheduled = false;
+
+  final GlobalKey _kpiTotalKey = GlobalKey();
+  final GlobalKey _kpiPendingKey = GlobalKey();
+  final GlobalKey _monthNavKey = GlobalKey();
+  final GlobalKey _submitKey = GlobalKey();
+  final GlobalKey _searchKey = GlobalKey();
+  final GlobalKey _filterKey = GlobalKey();
+  final GlobalKey _entryRowKey = GlobalKey();
+  final GlobalKey _syncKey = GlobalKey();
 
   @override
   void dispose() {
@@ -52,6 +67,14 @@ class _EnpNotarialBookScreenState extends ConsumerState<EnpNotarialBookScreen> {
   }
 
   NotarialBookClient get _client => ref.read(notarialBookClientProvider);
+
+  /// Secretaries are view-only on the book (web `registry-content.tsx`:
+  /// `readOnly = role === "secretary" || Boolean(actingEnpUserId)`). Mobile has no
+  /// acting-ENP picker, so only the profile role is checked.
+  bool get _readOnly {
+    final UserProfile? profile = ref.watch(currentProfileProvider).value;
+    return profile?.role == 'secretary';
+  }
 
   Future<void> _refresh() async {
     ref.invalidate(enbLedgerSignatureProvider);
@@ -71,12 +94,47 @@ class _EnpNotarialBookScreenState extends ConsumerState<EnpNotarialBookScreen> {
   Future<void> _openEntry(EnbAct act) async {
     await Navigator.of(context).push<void>(
       QPage.imperative<void>(
-        builder: (BuildContext _) => NotarialBookEntryScreen(actId: act.id),
+        builder: (BuildContext _) => NotarialBookEntryScreen(
+          actId: act.id,
+          readOnly: _readOnly,
+        ),
       ),
     );
   }
 
+  Future<void> _startTour({bool markComplete = true}) async {
+    if (!mounted) return;
+    await showNotarialBookTour(
+      context,
+      markComplete: markComplete,
+      steps: notarialBookTourSteps(
+        kpiTotal: _kpiTotalKey,
+        kpiPending: _kpiPendingKey,
+        monthNav: _monthNavKey,
+        submit: _submitKey,
+        search: _searchKey,
+        filter: _filterKey,
+        entryRow: _entryRowKey,
+        sync: _syncKey,
+      ),
+    );
+  }
+
+  void _maybeAutoTour() {
+    if (_tourScheduled || _readOnly) return;
+    _tourScheduled = true;
+    unawaited(() async {
+      final bool done = await hasCompletedNotarialBookTour();
+      if (done || !mounted) return;
+      // Let the first frame paint KPI / month nav so anchors resolve.
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      if (!mounted) return;
+      await _startTour();
+    }());
+  }
+
   Future<void> _submitBook(List<EnbAct> monthActs) async {
+    if (_readOnly) return;
     final String? key = _bookKey;
     if (key == null) return;
     UserProfile? profile;
@@ -98,6 +156,7 @@ class _EnpNotarialBookScreenState extends ConsumerState<EnpNotarialBookScreen> {
   }
 
   Future<void> _bulkSync(List<EnbAct> pending) async {
+    if (_readOnly) return;
     final bool? done = await showBulkSyncSheet(
       context,
       client: _client,
@@ -107,11 +166,13 @@ class _EnpNotarialBookScreenState extends ConsumerState<EnpNotarialBookScreen> {
   }
 
   Future<void> _incomplete() async {
+    if (_readOnly) return;
     final bool? done = await showIncompleteActSheet(context, client: _client);
     if (done == true) await _refresh();
   }
 
   Future<void> _signature() async {
+    if (_readOnly) return;
     EnbLedgerSignature current = const EnbLedgerSignature();
     try {
       current = await ref.read(enbLedgerSignatureProvider.future);
@@ -148,6 +209,67 @@ class _EnpNotarialBookScreenState extends ConsumerState<EnpNotarialBookScreen> {
               ? null
               : box.localToGlobal(Offset.zero) & box.size,
         ),
+      );
+      if (mounted) _snack(NbStrings.exportDone);
+    } catch (_) {
+      if (mounted) _snack(NbStrings.exportFailed);
+    }
+  }
+
+  /// Same generation approach as web Export PDF: build the printable register HTML
+  /// (`buildNotarialRegisterHtml`), then share the file (mobile has no print dialog).
+  Future<void> _exportPdf(List<EnbAct> visible) async {
+    try {
+      UserProfile? profile;
+      try {
+        profile = await ref.read(currentProfileProvider.future);
+      } catch (_) {}
+      final EnbRegisterExportProfile exportProfile = await _client.exportProfile(
+        fallbackName: profile?.name ?? '',
+      );
+      String? enf;
+      try {
+        enf = await _client.exportContext();
+      } catch (_) {}
+      String? signature;
+      try {
+        signature = (await ref.read(enbLedgerSignatureProvider.future)).resolved;
+      } catch (_) {}
+      if (!mounted) return;
+      final String html = buildNotarialRegisterHtml(
+        acts: visible,
+        profile: exportProfile,
+        enfAccreditationNo: enf,
+        enpSignatureImageData: signature,
+        bookYearKey: _bookKey,
+        assetOrigin: Uri.parse(ApiConstants.baseUrl).origin,
+      );
+      final DateTime now = DateTime.now();
+      final String day =
+          '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+      final String name = _bookKey == null
+          ? 'notarial-register-$day.html'
+          : 'notarial-register-$_bookKey.html';
+      final Directory dir = await getTemporaryDirectory();
+      final File file = File('${dir.path}/$name');
+      await file.writeAsString(html, encoding: utf8);
+      if (!mounted) return;
+      final RenderBox? box = context.findRenderObject() as RenderBox?;
+      await SharePlus.instance.share(
+        ShareParams(
+          files: <XFile>[
+            XFile(file.path, mimeType: 'text/html', name: name),
+          ],
+          sharePositionOrigin: box == null
+              ? null
+              : box.localToGlobal(Offset.zero) & box.size,
+        ),
+      );
+      if (!mounted) return;
+      _snack(
+        signature == null || signature.isEmpty
+            ? NbStrings.noSignatureSnack
+            : NbStrings.exportPdfDone,
       );
     } catch (_) {
       if (mounted) _snack(NbStrings.exportFailed);
@@ -280,6 +402,8 @@ class _EnpNotarialBookScreenState extends ConsumerState<EnpNotarialBookScreen> {
         .where((EnbAct a) => a.needsSync)
         .toList();
 
+    if (acts.hasValue) _maybeAutoTour();
+
     return Scaffold(
       backgroundColor: theme.colorScheme.surface,
       body: SafeArea(
@@ -288,16 +412,21 @@ class _EnpNotarialBookScreenState extends ConsumerState<EnpNotarialBookScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             _Header(
+              readOnly: _readOnly,
               onSelected: (_Menu m) async {
                 switch (m) {
                   case _Menu.csv:
                     await _exportCsv(visible);
+                  case _Menu.pdf:
+                    await _exportPdf(visible);
                   case _Menu.signature:
                     await _signature();
                   case _Menu.incomplete:
                     await _incomplete();
                   case _Menu.bulk:
                     await _bulkSync(pendingAll);
+                  case _Menu.tour:
+                    await _startTour(markComplete: true);
                 }
               },
             ),
@@ -371,11 +500,16 @@ class _EnpNotarialBookScreenState extends ConsumerState<EnpNotarialBookScreen> {
         .where((EnbAct a) => a.storageStatus == 'expiring')
         .length;
     final List<EnbAct> page = visible.take(_shown).toList();
+    final bool readOnly = _readOnly;
 
     return ListView(
       key: const Key('nb-scroll'),
       padding: pad,
       children: <Widget>[
+        if (readOnly) ...<Widget>[
+          _ViewOnlyBanner(key: const Key('nb-view-only')),
+          const SizedBox(height: AppSpacing.sm),
+        ],
         if (_bookKey != null &&
             _bookKey!.compareTo(_activeKey) <= 0) ...<Widget>[
           _complianceBanner(_bookKey!),
@@ -393,25 +527,33 @@ class _EnpNotarialBookScreenState extends ConsumerState<EnpNotarialBookScreen> {
           ),
           const SizedBox(height: AppSpacing.sm),
         ],
-        _MonthNavigator(
-          bookKey: _bookKey,
-          activeKey: _activeKey,
-          entryCount: month.length,
-          onSelect: _setBook,
+        KeyedSubtree(
+          key: _monthNavKey,
+          child: _MonthNavigator(
+            bookKey: _bookKey,
+            activeKey: _activeKey,
+            entryCount: month.length,
+            onSelect: _setBook,
+          ),
         ),
         const SizedBox(height: AppSpacing.sm),
-        _kpiCard(counts, pendingMonth, month),
+        _kpiCard(counts, pendingMonth, month, readOnly: readOnly),
         const SizedBox(height: AppSpacing.sm),
-        QSearchFilterBar(
-          hint: NbStrings.searchHint,
-          controller: _search,
-          onChanged: (String v) => setState(() {
-            _query = v;
-            _shown = kNotarialBookPageSize;
-          }),
-          onFilter: () => _openFilter(all),
-          activeFilters: _filter.activeCount + (_bookKey == null ? 1 : 0),
+        KeyedSubtree(
+          key: _searchKey,
+          child: QSearchFilterBar(
+            hint: NbStrings.searchHint,
+            controller: _search,
+            onChanged: (String v) => setState(() {
+              _query = v;
+              _shown = kNotarialBookPageSize;
+            }),
+            onFilter: () => _openFilter(all),
+            activeFilters: _filter.activeCount + (_bookKey == null ? 1 : 0),
+          ),
         ),
+        // Filter button lives inside QSearchFilterBar; keep a silent key for the tour.
+        SizedBox(key: _filterKey, height: 0),
         const SizedBox(height: AppSpacing.md),
         if (page.isEmpty)
           Padding(
@@ -430,12 +572,14 @@ class _EnpNotarialBookScreenState extends ConsumerState<EnpNotarialBookScreen> {
             ),
           )
         else
-          for (final ({String day, List<EnbAct> acts}) g in groupByDay(
-            page,
-          )) ...<Widget>[
+          for (final (int gi, ({String day, List<EnbAct> acts}) g)
+              in groupByDay(page).indexed) ...<Widget>[
             _DayHeading(day: g.day, count: g.acts.length),
-            for (final EnbAct a in g.acts) ...<Widget>[
-              _EntryRow(act: a, onTap: () => _openEntry(a)),
+            for (final (int ai, EnbAct a) in g.acts.indexed) ...<Widget>[
+              KeyedSubtree(
+                key: gi == 0 && ai == 0 ? _entryRowKey : ValueKey<String>(a.id),
+                child: _EntryRow(act: a, onTap: () => _openEntry(a)),
+              ),
               const SizedBox(height: AppSpacing.xs),
             ],
             const SizedBox(height: AppSpacing.sm),
@@ -453,56 +597,78 @@ class _EnpNotarialBookScreenState extends ConsumerState<EnpNotarialBookScreen> {
   }
 
   /// KPI card 2x2 with the Sync and Submit actions in its footer (mockup 05).
-  Widget _kpiCard(EnbCounts c, List<EnbAct> pendingMonth, List<EnbAct> month) {
+  Widget _kpiCard(
+    EnbCounts c,
+    List<EnbAct> pendingMonth,
+    List<EnbAct> month, {
+    required bool readOnly,
+  }) {
     final ThemeData theme = Theme.of(context);
-    final bool canSubmit = _bookKey != null;
+    final bool canSubmit = _bookKey != null && !readOnly;
     return QSoftCard(
       padding: EdgeInsets.zero,
       child: Column(
         children: <Widget>[
-          QKpiCard(
-            cells: <QKpiCell>[
-              QKpiCell(label: NbStrings.kpiTotal, value: '${c.total}'),
-              QKpiCell(label: NbStrings.kpiPending, value: '${c.pendingSync}'),
-              QKpiCell(
-                label: NbStrings.kpiIncomplete,
-                value: '${c.incomplete}',
+          KeyedSubtree(
+            key: _kpiTotalKey,
+            child: KeyedSubtree(
+              key: _kpiPendingKey,
+              child: QKpiCard(
+                cells: <QKpiCell>[
+                  QKpiCell(label: NbStrings.kpiTotal, value: '${c.total}'),
+                  QKpiCell(
+                    label: NbStrings.kpiPending,
+                    value: '${c.pendingSync}',
+                  ),
+                  QKpiCell(
+                    label: NbStrings.kpiIncomplete,
+                    value: '${c.incomplete}',
+                  ),
+                  QKpiCell(label: NbStrings.kpiVoid, value: '${c.voided}'),
+                ],
               ),
-              QKpiCell(label: NbStrings.kpiVoid, value: '${c.voided}'),
-            ],
-          ),
-          Divider(height: 1, color: theme.colorScheme.outlineVariant),
-          Padding(
-            padding: const EdgeInsets.all(AppSpacing.sm),
-            child: Row(
-              children: <Widget>[
-                Expanded(
-                  child: QButton.primary(
-                    key: const Key('nb-sync-pending'),
-                    label: pendingMonth.isEmpty
-                        ? NbStrings.syncAction
-                        : 'Sync ${pendingMonth.length} pending',
-                    icon: Icons.sync,
-                    onPressed: pendingMonth.isEmpty
-                        ? null
-                        : () => _bulkSync(pendingMonth),
-                    disabledReason: NbStrings.syncNoneToDo,
-                    analyticsAction: 'enb_sync_pending',
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                Expanded(
-                  child: QButton.secondary(
-                    key: const Key('nb-submit-book'),
-                    label: NbStrings.submitBook,
-                    onPressed: canSubmit ? () => _submitBook(month) : null,
-                    disabledReason: NbStrings.filterMonthlyBook,
-                    analyticsAction: 'enb_submit_book',
-                  ),
-                ),
-              ],
             ),
           ),
+          if (!readOnly) ...<Widget>[
+            Divider(height: 1, color: theme.colorScheme.outlineVariant),
+            Padding(
+              padding: const EdgeInsets.all(AppSpacing.sm),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: KeyedSubtree(
+                      key: _syncKey,
+                      child: QButton.primary(
+                        key: const Key('nb-sync-pending'),
+                        label: pendingMonth.isEmpty
+                            ? NbStrings.syncAction
+                            : 'Sync ${pendingMonth.length} pending',
+                        icon: Icons.sync,
+                        onPressed: pendingMonth.isEmpty
+                            ? null
+                            : () => _bulkSync(pendingMonth),
+                        disabledReason: NbStrings.syncNoneToDo,
+                        analyticsAction: 'enb_sync_pending',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  Expanded(
+                    child: KeyedSubtree(
+                      key: _submitKey,
+                      child: QButton.secondary(
+                        key: const Key('nb-submit-book'),
+                        label: NbStrings.submitBook,
+                        onPressed: canSubmit ? () => _submitBook(month) : null,
+                        disabledReason: NbStrings.filterMonthlyBook,
+                        analyticsAction: 'enb_submit_book',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -536,13 +702,14 @@ class _EnpNotarialBookScreenState extends ConsumerState<EnpNotarialBookScreen> {
   }
 }
 
-enum _Menu { csv, signature, incomplete, bulk }
+enum _Menu { csv, pdf, signature, incomplete, bulk, tour }
 
 /// Back, the page title and the round grey overflow button (mockup 05).
 class _Header extends StatelessWidget {
-  const _Header({required this.onSelected});
+  const _Header({required this.onSelected, required this.readOnly});
 
   final Future<void> Function(_Menu) onSelected;
+  final bool readOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -589,24 +756,65 @@ class _Header extends StatelessWidget {
               ),
               child: const Icon(Icons.more_horiz, color: AppPalette.navy),
             ),
-            itemBuilder: (BuildContext _) => const <PopupMenuEntry<_Menu>>[
-              PopupMenuItem<_Menu>(
+            itemBuilder: (BuildContext _) => <PopupMenuEntry<_Menu>>[
+              const PopupMenuItem<_Menu>(
                 value: _Menu.csv,
                 child: Text(NbStrings.menuExportCsv),
               ),
-              PopupMenuItem<_Menu>(
-                value: _Menu.signature,
-                child: Text(NbStrings.menuSignature),
+              const PopupMenuItem<_Menu>(
+                value: _Menu.pdf,
+                child: Text(NbStrings.menuExportPdf),
               ),
-              PopupMenuItem<_Menu>(
-                value: _Menu.incomplete,
-                child: Text(NbStrings.menuIncomplete),
-              ),
-              PopupMenuItem<_Menu>(
-                value: _Menu.bulk,
-                child: Text(NbStrings.menuBulkSync),
+              if (!readOnly) ...<PopupMenuEntry<_Menu>>[
+                const PopupMenuItem<_Menu>(
+                  value: _Menu.signature,
+                  child: Text(NbStrings.menuSignature),
+                ),
+                const PopupMenuItem<_Menu>(
+                  value: _Menu.incomplete,
+                  child: Text(NbStrings.menuIncomplete),
+                ),
+                const PopupMenuItem<_Menu>(
+                  value: _Menu.bulk,
+                  child: Text(NbStrings.menuBulkSync),
+                ),
+              ],
+              const PopupMenuItem<_Menu>(
+                value: _Menu.tour,
+                child: Text(NbStrings.menuTour),
               ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Secretary banner (web `registry-read-only-notice`).
+class _ViewOnlyBanner extends StatelessWidget {
+  const _ViewOnlyBanner({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return QSoftCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            NbStrings.viewOnlyTitle,
+            style: theme.textTheme.titleSmall?.copyWith(
+              color: AppPalette.navy,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xxs),
+          Text(
+            NbStrings.viewOnlyBody,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: AppSemanticColors.textSecondary,
+            ),
           ),
         ],
       ),
