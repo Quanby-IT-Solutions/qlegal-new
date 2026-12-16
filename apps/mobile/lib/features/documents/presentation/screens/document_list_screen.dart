@@ -349,17 +349,11 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       if (widget.onBack != null) ...<Widget>[
-                        QBackControl(
-                          label: l10n.commonBack,
-                          onPressed: widget.onBack!,
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                        Semantics(
-                          header: true,
-                          child: QWordSafeText(
-                            widget.pageTitle ?? l10n.docListTitle,
-                            style: theme.textTheme.headlineMedium,
-                          ),
+                        // N-14: ENP Transactions uses the pushed-page header (not client
+                        // "Back" text + headline).
+                        QPageHeader.pushed(
+                          title: widget.pageTitle ?? l10n.docListTitle,
+                          onBack: widget.onBack!,
                         ),
                       ] else ...<Widget>[
                         // **The mark comes from one place or the other, never both.**

@@ -177,9 +177,18 @@ class SettingsScreen extends StatelessWidget {
             // `bottom: false` above (from when it was a tab) left Sign out under the pill
             // at the end of the page. Rows still scroll beneath the pill; the last one
             // stops clear of it.
+            // ENP-013 / N-11: ENP uses 16 dp gutters; client keeps pageGutter.
             padding:
-                AppLayout.pagePadding +
-                EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+                EdgeInsets.fromLTRB(
+                  enpChrome
+                      ? AppLayout.compactPageGutter
+                      : AppLayout.pageGutter,
+                  AppLayout.pagePadding.top,
+                  enpChrome
+                      ? AppLayout.compactPageGutter
+                      : AppLayout.pageGutter,
+                  MediaQuery.paddingOf(context).bottom,
+                ),
             child: QReadableWidth(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

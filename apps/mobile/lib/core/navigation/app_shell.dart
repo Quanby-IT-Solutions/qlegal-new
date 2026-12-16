@@ -122,7 +122,15 @@ class QAppShell extends ConsumerWidget {
         sheetOpen &&
         !ref.watch(serviceSheetDocumentsPhaseProvider) &&
         !ref.watch(serviceSheetDetailsPhaseProvider);
-    final bool navHidden = sheetOpen && !fanOpen;
+    // N-14: ENP pages pushed from More (Help, Notifications, QChat, Transactions)
+    // reuse shell tab routes — hide the bottom nav instead of showing More selected.
+    final bool enpPushedShellPage =
+        enpPortal &&
+        (location == AppRoutes.help ||
+            location == AppRoutes.notifications ||
+            location == AppRoutes.messages ||
+            location == AppRoutes.documents);
+    final bool navHidden = (sheetOpen && !fanOpen) || enpPushedShellPage;
     // The unread QChat count: the client's QChat tab, and the ENP More tab (ENP spec §2).
     final int unreadChats = ref.watch(unreadConversationsProvider).value ?? 0;
     clientDestinations[2] = QNavDestination(
@@ -226,7 +234,11 @@ class QAppShell extends ConsumerWidget {
           // Measured and published so FND-4's affordance can sit clear of it (`WN-098`).
           // The affordance is mounted above the Navigator and cannot see a bar a route puts
           // below it, so the bar reports its own height upwards instead.
-          bottomNavigationBar: QBottomObstructionReporter(
+          // N-14: omit the bar on ENP pushed shell pages so content is full-bleed (no
+          // reserved nav height). The + flow still keeps size via Visibility below.
+          bottomNavigationBar: enpPushedShellPage
+              ? null
+              : QBottomObstructionReporter(
             // VD-29 job C: the bottom nav is hidden on every step of the + flow. It
             // keeps its size, so the body's bottom padding (and Home under the sheet)
             // does not move, and the steps draw through to the bottom edge.

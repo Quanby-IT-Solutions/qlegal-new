@@ -69,9 +69,18 @@ class ProfileScreen extends StatelessWidget {
             // The bottom inset as end padding, as Settings has had since MQA-2 F4: the help
             // pill is drawn over pushed screens, and at 200% it covered the last control
             // with no scroll left to clear it (MQA-9, 10/29).
+            // ENP-013 / N-11: ENP uses 16 dp gutters; client keeps pageGutter.
             padding:
-                AppLayout.pagePadding +
-                EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+                EdgeInsets.fromLTRB(
+                  profile.isEnp
+                      ? AppLayout.compactPageGutter
+                      : AppLayout.pageGutter,
+                  AppLayout.pagePadding.top,
+                  profile.isEnp
+                      ? AppLayout.compactPageGutter
+                      : AppLayout.pageGutter,
+                  MediaQuery.paddingOf(context).bottom,
+                ),
             child: QReadableWidth(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

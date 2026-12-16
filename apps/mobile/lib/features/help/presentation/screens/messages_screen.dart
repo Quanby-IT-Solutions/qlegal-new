@@ -31,6 +31,7 @@ class MessagesScreen extends StatefulWidget {
     required this.onBack,
     this.onRefresh,
     this.onNewMessage,
+    this.onMarkAllRead,
     this.showBack = true,
     this.compactGutters = false,
   });
@@ -55,6 +56,9 @@ class MessagesScreen extends StatefulWidget {
 
   /// Starts a conversation with someone new (QC-1). Null draws no control.
   final VoidCallback? onNewMessage;
+
+  /// ENP moved-not-removed: Mark all read from the header ⋯ (All + Archived).
+  final VoidCallback? onMarkAllRead;
 
   @override
   State<MessagesScreen> createState() => _MessagesScreenState();
@@ -95,6 +99,8 @@ class _MessagesScreenState extends State<MessagesScreen> {
     final bool enpChrome = widget.compactGutters;
     final bool enpPushedHeader =
         showBack && enpChrome && onNewMessage != null;
+    final bool hasUnread = all.any((DmConversation c) => c.hasUnread);
+    final VoidCallback? onMarkAllRead = widget.onMarkAllRead;
 
     return QAnalyticsStep(
       flow: 'messages',
@@ -138,10 +144,33 @@ class _MessagesScreenState extends State<MessagesScreen> {
                           title: l10n.msgTitle,
                           onBack: onBack,
                           trailing: enpPushedHeader
-                              ? QHeaderIconButton(
-                                  icon: Icons.edit_outlined,
-                                  tooltip: l10n.enpChatNewMessageTooltip,
-                                  onPressed: onNewMessage,
+                              ? Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    if (onMarkAllRead != null)
+                                      QHeaderOverflowButton(
+                                        key: const Key('qchat-header-more'),
+                                        tooltip: l10n.enpNbMenuTooltip,
+                                        onSelected: (String value) {
+                                          if (value == 'mark_all') {
+                                            onMarkAllRead();
+                                          }
+                                        },
+                                        itemBuilder: (BuildContext _) =>
+                                            <PopupMenuEntry<String>>[
+                                          PopupMenuItem<String>(
+                                            value: 'mark_all',
+                                            enabled: hasUnread,
+                                            child: Text(l10n.enpPagesMarkAllRead),
+                                          ),
+                                        ],
+                                      ),
+                                    QHeaderIconButton(
+                                      icon: Icons.edit_outlined,
+                                      tooltip: l10n.enpChatNewMessageTooltip,
+                                      onPressed: onNewMessage,
+                                    ),
+                                  ],
                                 )
                               : null,
                         ),
@@ -243,6 +272,20 @@ class _MessagesScreenState extends State<MessagesScreen> {
   }
 }
 
+String _friendlyChatPreview(
+  String? raw, {
+  required String fallback,
+  required String attachmentLabel,
+}) {
+  final String preview = raw?.trim() ?? '';
+  if (preview.isEmpty) return fallback;
+  final String hex = preview.replaceAll(RegExp(r'[\s\-_]'), '');
+  if (hex.length >= 20 && RegExp(r'^[0-9a-fA-F]+$').hasMatch(hex)) {
+    return attachmentLabel;
+  }
+  return preview;
+}
+
 class _ConversationRow extends StatelessWidget {
   const _ConversationRow({
     required this.conversation,
@@ -263,7 +306,12 @@ class _ConversationRow extends StatelessWidget {
     final String peer =
         conversation.peerNameFor(selfId) ?? l10n.notMessageFromUnknown;
     // Masked (MQA-7 F1): a notarized document's message carries its PDF password.
-    final String preview = conversation.safePreview ?? l10n.msgNoPreview;
+    // N-09: never show a raw file-object id as the list preview.
+    final String preview = _friendlyChatPreview(
+      conversation.safePreview,
+      fallback: l10n.msgNoPreview,
+      attachmentLabel: l10n.msgAttachmentUnnamed,
+    );
     final String? stamp = conversation.lastMessageAt == null
         ? null
         : PhFormats.dateTime(conversation.lastMessageAt!);
