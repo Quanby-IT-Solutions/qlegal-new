@@ -161,7 +161,7 @@ abstract final class NbStrings {
 
   // Export.
   static const String exportDone = 'Book exported.';
-  static const String exportPdfDone = 'Printable register ready to share.';
+  static const String exportPdfDone = 'Notarial register PDF ready to share.';
   static const String exportEmpty = 'There are no entries to export.';
   static const String exportFailed = 'Could not export the book.';
 

@@ -9,7 +9,6 @@ import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
-import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/navigation/page_transitions.dart';
 import 'package:mobile/core/theme/app_colors.dart';
@@ -17,7 +16,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/enp/presentation/notarial_book/notarial_book_client.dart';
 import 'package:mobile/features/enp/presentation/notarial_book/notarial_book_entry_screen.dart';
 import 'package:mobile/features/enp/presentation/notarial_book/notarial_book_model.dart';
-import 'package:mobile/features/enp/presentation/notarial_book/notarial_book_register_html.dart';
+import 'package:mobile/features/enp/presentation/notarial_book/notarial_book_register_pdf.dart';
 import 'package:mobile/features/enp/presentation/notarial_book/notarial_book_sheets.dart';
 import 'package:mobile/features/enp/presentation/notarial_book/notarial_book_strings.dart';
 import 'package:mobile/features/enp/presentation/notarial_book/notarial_book_tour.dart';
@@ -216,8 +215,8 @@ class _EnpNotarialBookScreenState extends ConsumerState<EnpNotarialBookScreen> {
     }
   }
 
-  /// Same generation approach as web Export PDF: build the printable register HTML
-  /// (`buildNotarialRegisterHtml`), then share the file (mobile has no print dialog).
+  /// Same register content as web Export PDF, written as a real PDF (pure Dart,
+  /// no packages) and shared like CSV / other downloads.
   Future<void> _exportPdf(List<EnbAct> visible) async {
     try {
       UserProfile? profile;
@@ -236,29 +235,27 @@ class _EnpNotarialBookScreenState extends ConsumerState<EnpNotarialBookScreen> {
         signature = (await ref.read(enbLedgerSignatureProvider.future)).resolved;
       } catch (_) {}
       if (!mounted) return;
-      final String html = buildNotarialRegisterHtml(
+      final Uint8List bytes = buildNotarialRegisterPdf(
         acts: visible,
         profile: exportProfile,
         enfAccreditationNo: enf,
-        enpSignatureImageData: signature,
         bookYearKey: _bookKey,
-        assetOrigin: Uri.parse(ApiConstants.baseUrl).origin,
       );
       final DateTime now = DateTime.now();
       final String day =
           '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
       final String name = _bookKey == null
-          ? 'notarial-register-$day.html'
-          : 'notarial-register-$_bookKey.html';
+          ? 'notarial-register-$day.pdf'
+          : 'notarial-register-$_bookKey.pdf';
       final Directory dir = await getTemporaryDirectory();
       final File file = File('${dir.path}/$name');
-      await file.writeAsString(html, encoding: utf8);
+      await file.writeAsBytes(bytes, flush: true);
       if (!mounted) return;
       final RenderBox? box = context.findRenderObject() as RenderBox?;
       await SharePlus.instance.share(
         ShareParams(
           files: <XFile>[
-            XFile(file.path, mimeType: 'text/html', name: name),
+            XFile(file.path, mimeType: 'application/pdf', name: name),
           ],
           sharePositionOrigin: box == null
               ? null
