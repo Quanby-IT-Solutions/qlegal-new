@@ -33,6 +33,11 @@ import 'package:mobile/features/documents/data/upload_manager.dart';
 import 'package:mobile/features/documents/data/http_document_source.dart';
 import 'package:mobile/features/documents/data/resumable_uploader.dart';
 import 'package:mobile/features/documents/domain/document_summary.dart';
+import 'package:mobile/features/documents/presentation/screens/client_requests_screen.dart';
+import 'package:mobile/features/home/data/client_directory.dart';
+import 'package:mobile/features/notifications/domain/app_notification.dart';
+import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
+import 'package:mobile/features/request/domain/fee_breakdown.dart';
 import 'package:mobile/features/auth/presentation/providers/auth_provider.dart';
 import 'package:mobile/features/documents/domain/session_entry.dart';
 import 'package:mobile/features/enp/presentation/enp_appointments_screen.dart'
@@ -259,6 +264,12 @@ class DocumentListRoute extends ConsumerWidget {
       documentListControllerProvider,
     );
 
+    // Client redesign: a client's Requests tab is its own page. An ENP keeps the list
+    // below, which carries the notary's rows and upload action.
+    if (ref.watch(currentProfileProvider).value?.isEnp != true) {
+      return _clientRequests(context, ref, list);
+    }
+
     return list.when(
       // FR-GEN-09 — never an unexplained blank, even for the moment a vault read takes.
       loading: () => QLoadingView.standard(context),
@@ -329,6 +340,55 @@ class DocumentListRoute extends ConsumerWidget {
           onOpen: (DocumentSummary document) => openRow(context, ref, document),
           onGetHelp: (DocumentSummary _) => onGetHelp(),
         ),
+      ),
+    );
+  }
+
+  /// The client's Requests page (client redesign): the shared top bar, search, the
+  /// filter sheet, the Notarization | Consultation tab and compact cards. A row opens
+  /// exactly as the old list's did.
+  Widget _clientRequests(
+    BuildContext context,
+    WidgetRef ref,
+    AsyncValue<DocumentList> list,
+  ) {
+    // The notary's photo comes from the directory; the appointment list sends only
+    // their name.
+    final List<NotaryOption> people =
+        ref.watch(homeDirectoryProvider).value ?? const <NotaryOption>[];
+    return RefreshSigningsOnResume(
+      child: ClientRequestsScreen(
+        list:
+            list.value ??
+            // A failed cache read is not a failed list: the stale-empty state.
+            (list.hasError
+                ? const DocumentList(
+                    documents: <DocumentSummary>[],
+                    isStale: true,
+                  )
+                : const DocumentList.empty()),
+        loading: list.isLoading && !list.hasValue,
+        connectionNoticeShown: ref
+            .watch(connectivityStatusControllerProvider)
+            .isOffline,
+        notaries: <String, NotaryOption>{
+          for (final NotaryOption p in people) p.id: p,
+        },
+        onScanQr: () => context.push(AppRoutes.scan),
+        onOpenNotifications: () async => context.go(AppRoutes.notifications),
+        unreadNotifications: ref.watch(
+          notificationCentreProvider.select(
+            (AsyncValue<NotificationInbox> inbox) =>
+                inbox.value?.unreadCount ?? 0,
+          ),
+        ),
+        onRefresh: () async {
+          ref.invalidate(pendingIenSigningsProvider);
+          ref.invalidate(homeDirectoryProvider);
+          await ref.read(documentListControllerProvider.notifier).refresh();
+        },
+        onOpen: (DocumentSummary document) => openRow(context, ref, document),
+        onGetHelp: (DocumentSummary _) => onGetHelp(),
       ),
     );
   }

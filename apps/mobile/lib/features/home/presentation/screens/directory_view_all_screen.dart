@@ -5,6 +5,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/features/home/data/client_directory.dart';
 import 'package:mobile/features/home/presentation/widgets/book_sheet.dart';
+import 'package:mobile/features/home/presentation/widgets/client_filter_sheet.dart';
 import 'package:mobile/features/home/presentation/widgets/directory_cards.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/fee_breakdown.dart';
@@ -14,11 +15,14 @@ import 'package:mobile/features/request/domain/legal_field.dart';
 ///
 /// The query matches the name, the city or the province, ignoring case. With
 /// specializations selected, a person shows when they practise any of them (matched on
-/// the contract's wording, ignoring case).
+/// the contract's wording, ignoring case). With [roles] ([DirectoryRole]), only those
+/// roles show; with [onlineOnly], only people online now.
 List<NotaryOption> filterDirectory(
   List<NotaryOption> people, {
   String query = '',
   Set<LegalField> selected = const <LegalField>{},
+  Set<DirectoryRole> roles = const <DirectoryRole>{},
+  bool onlineOnly = false,
 }) {
   final String q = query.trim().toLowerCase();
   final Set<String> wanted = <String>{
@@ -33,10 +37,24 @@ List<NotaryOption> filterDirectory(
           (wanted.isEmpty ||
               p.legalSpecializations.any(
                 (String s) => wanted.contains(s.trim().toLowerCase()),
-              )))
+              )) &&
+          (roles.isEmpty || roles.contains(DirectoryRole.of(p))) &&
+          (!onlineOnly || p.isOnline))
         p,
   ];
 }
+
+/// The Role section of the Our ENPs filter.
+enum DirectoryRole {
+  enp,
+  lawyer;
+
+  static DirectoryRole of(NotaryOption person) =>
+      person.isLawyer ? DirectoryRole.lawyer : DirectoryRole.enp;
+}
+
+/// The Availability section's one chip.
+const String _online = 'online';
 
 /// Client home redesign: every ENP and lawyer, by purpose, with search and the
 /// specialization filter.
@@ -77,69 +95,101 @@ class _DirectoryViewAllScreenState
     _bubble = false;
   });
 
+  /// Role and availability, from the filter sheet. Specializations are [_selected].
+  final Set<DirectoryRole> _roles = <DirectoryRole>{};
+  bool _onlineOnly = false;
+
+  ClientFilterSelection get _selection => <String, Set<Object>>{
+    'role': <Object>{..._roles},
+    'availability': <Object>{if (_onlineOnly) _online},
+    'specializations': <Object>{..._selected},
+  };
+
+  List<NotaryOption> _matching(
+    List<NotaryOption> people,
+    ClientFilterSelection selection,
+  ) => filterDirectory(
+    people,
+    query: _query,
+    selected: <LegalField>{
+      ...?selection['specializations']?.whereType<LegalField>(),
+    },
+    roles: <DirectoryRole>{...?selection['role']?.whereType<DirectoryRole>()},
+    onlineOnly: selection['availability']?.contains(_online) ?? false,
+  );
+
+  /// The shared filter sheet: Role, Availability and Specializations, with the live
+  /// count of people the selection leaves in the open tab.
   Future<void> _openFilter() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      useRootNavigator: true,
-      isScrollControlled: true,
-      backgroundColor: AppPalette.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (BuildContext sheet) => StatefulBuilder(
-        builder: (BuildContext context, StateSetter setSheet) {
-          final AppL10n l10n = context.l10n;
-          return SafeArea(
-            child: Column(
-              key: const Key('directory-filter-sheet'),
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 6),
-                  child: Text(
-                    l10n.directoryFilterTitle,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: AppPalette.navy,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                Flexible(
-                  child: ListView(
-                    shrinkWrap: true,
-                    children: <Widget>[
-                      for (final LegalField field in LegalField.values)
-                        CheckboxListTile(
-                          key: Key('directory-filter-${field.name}'),
-                          value: _selected.contains(field),
-                          title: Text(field.labelOf(l10n)),
-                          onChanged: (_) {
-                            _toggle(field);
-                            setSheet(() {});
-                          },
-                        ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-                  child: FilledButton(
-                    key: const Key('directory-filter-done'),
-                    style: FilledButton.styleFrom(
-                      shape: const StadiumBorder(),
-                      minimumSize: const Size(0, 48),
-                    ),
-                    onPressed: () => Navigator.of(sheet).pop(),
-                    child: Text(l10n.directoryFilterDone),
-                  ),
-                ),
-              ],
+    final AppL10n l10n = context.l10n;
+    final List<NotaryOption> people =
+        ref.read(directoryListingProvider(_purpose)).value ??
+        const <NotaryOption>[];
+    final ClientFilterSelection? applied = await showClientFilterSheet(
+      context,
+      key: const Key('directory-filter-sheet'),
+      initial: _selection,
+      countFor: (ClientFilterSelection s) => _matching(people, s).length,
+      sections: <ClientFilterSection>[
+        ClientFilterSection(
+          id: 'role',
+          title: l10n.directoryFilterRole,
+          options: <ClientFilterOption>[
+            ClientFilterOption(
+              key: const Key('directory-filter-role-enp'),
+              value: DirectoryRole.enp,
+              label: l10n.directoryRoleEnp,
             ),
-          );
-        },
-      ),
+            ClientFilterOption(
+              key: const Key('directory-filter-role-lawyer'),
+              value: DirectoryRole.lawyer,
+              label: l10n.directoryRoleLawyer,
+            ),
+          ],
+        ),
+        ClientFilterSection(
+          id: 'availability',
+          title: l10n.directoryFilterAvailability,
+          options: <ClientFilterOption>[
+            ClientFilterOption(
+              key: const Key('directory-filter-online'),
+              value: _online,
+              label: l10n.directoryOnline,
+            ),
+          ],
+        ),
+        ClientFilterSection(
+          id: 'specializations',
+          title: l10n.directoryFilterTitle,
+          collapsedCount: 4,
+          options: <ClientFilterOption>[
+            for (final LegalField field in LegalField.values)
+              ClientFilterOption(
+                key: Key('directory-filter-${field.name}'),
+                value: field,
+                label: field.labelOf(l10n),
+              ),
+          ],
+        ),
+      ],
     );
+    if (applied == null || !mounted) return;
+    setState(() {
+      _roles
+        ..clear()
+        ..addAll(
+          applied['role']?.whereType<DirectoryRole>() ?? <DirectoryRole>[],
+        );
+      _onlineOnly = applied['availability']?.contains(_online) ?? false;
+      final Set<LegalField> picked = <LegalField>{
+        ...?applied['specializations']?.whereType<LegalField>(),
+      };
+      // Keep the order the client picked them in; new ones go last.
+      _selected
+        ..removeWhere((LegalField f) => !picked.contains(f))
+        ..addAll(picked.where((LegalField f) => !_selected.contains(f)));
+      if (_selected.isEmpty) _bubble = false;
+    });
   }
 
   void _book(NotaryOption person) {
@@ -305,10 +355,9 @@ class _DirectoryViewAllScreenState
                           ref.invalidate(directoryListingProvider(_purpose)),
                     ),
                     data: (List<NotaryOption> people) {
-                      final List<NotaryOption> shown = filterDirectory(
+                      final List<NotaryOption> shown = _matching(
                         onlineFirst(people),
-                        query: _query,
-                        selected: _selected.toSet(),
+                        _selection,
                       );
                       if (shown.isEmpty) {
                         return _Message(

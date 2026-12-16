@@ -19,6 +19,7 @@ import 'package:mobile/features/home/presentation/screens/directory_view_all_scr
 import 'package:mobile/features/home/presentation/screens/home_dashboard.dart';
 import 'package:mobile/features/home/presentation/screens/qr_content_screen.dart';
 import 'package:mobile/features/home/presentation/widgets/book_sheet.dart';
+import 'package:mobile/features/home/presentation/widgets/client_filter_sheet.dart';
 import 'package:mobile/features/home/presentation/widgets/directory_cards.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/fee_breakdown.dart';
@@ -405,38 +406,191 @@ void main() {
       expect(row('enp-2'), findsOneWidget);
     });
 
-    testWidgets('the filter button lists every specialization to pick from', (
+    testWidgets('the filter button opens the shared filter sheet', (
       WidgetTester tester,
     ) async {
       await pumpViewAll(tester);
       await tester.tap(find.byKey(const Key('directory-filter-button')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('directory-filter-sheet')), findsOneWidget);
-      final Finder sheetList = find.descendant(
-        of: find.byKey(const Key('directory-filter-sheet')),
-        matching: find.byType(Scrollable),
+      final Finder sheet = find.byKey(const Key('directory-filter-sheet'));
+      expect(sheet, findsOneWidget);
+      expect(
+        find.descendant(of: sheet, matching: find.text('Filter')),
+        findsOneWidget,
       );
-      for (final LegalField field in LegalField.values) {
-        await tester.scrollUntilVisible(
-          find.byKey(Key('directory-filter-${field.name}')),
-          60,
-          scrollable: sheetList,
+      expect(find.byKey(ClientFilterSheet.closeKey), findsOneWidget);
+      for (final String section in <String>[
+        'Role',
+        'Availability',
+        'Specializations',
+      ]) {
+        expect(
+          find.descendant(of: sheet, matching: find.text(section)),
+          findsOneWidget,
         );
       }
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('directory-filter-laborEmployment')),
-        -60,
-        scrollable: sheetList,
+      expect(
+        find.byKey(const Key('directory-filter-role-enp')),
+        findsOneWidget,
       );
+      expect(
+        find.byKey(const Key('directory-filter-role-lawyer')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('directory-filter-online')), findsOneWidget);
+
+      // Specializations: four, then See more for the rest, and See less again.
+      final List<LegalField> fields = LegalField.values;
+      for (final LegalField f in fields.take(4)) {
+        expect(find.byKey(Key('directory-filter-${f.name}')), findsOneWidget);
+      }
+      for (final LegalField f in fields.skip(4)) {
+        expect(find.byKey(Key('directory-filter-${f.name}')), findsNothing);
+      }
+      final Finder more = find.byKey(
+        ClientFilterSheet.moreKey('specializations'),
+      );
+      expect(find.text('See more'), findsOneWidget);
+      await tester.ensureVisible(more);
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      for (final LegalField f in fields) {
+        expect(find.byKey(Key('directory-filter-${f.name}')), findsOneWidget);
+      }
+      expect(find.text('See less'), findsOneWidget);
+      await tester.ensureVisible(more);
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(Key('directory-filter-${fields.last.name}')),
+        findsNothing,
+      );
+
+      // The live count: two ENPs on the Notarization tab, one of them online.
+      final Finder apply = find.byKey(ClientFilterSheet.applyKey);
+      expect(find.text('See 2 results'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('directory-filter-online')));
+      await tester.pump();
+      expect(find.text('See 1 result'), findsOneWidget);
+
+      // Selected chip: light blue fill, blue border, blue text.
+      final Material chip = tester.widget<Material>(
+        find
+            .descendant(
+              of: find.byKey(const Key('directory-filter-online')),
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+      expect(chip.color, kClientFilterSelectedFill);
+      expect((chip.shape! as StadiumBorder).side.color, kClientHomeBrandBlue);
+      final Text chipText = tester.widget<Text>(
+        find.descendant(
+          of: find.byKey(const Key('directory-filter-online')),
+          matching: find.byType(Text),
+        ),
+      );
+      expect(chipText.style?.color, kClientHomeBrandBlue);
+
+      // Clear empties the sheet's selection.
+      await tester.tap(find.byKey(ClientFilterSheet.clearKey));
+      await tester.pump();
+      expect(find.text('See 2 results'), findsOneWidget);
+      final Material cleared = tester.widget<Material>(
+        find
+            .descendant(
+              of: find.byKey(const Key('directory-filter-online')),
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+      expect(cleared.color, kClientHomeRoundButton);
+
+      // The pill button: fully rounded, brand blue, white text, pinned to the bottom.
+      final ButtonStyle style = tester.widget<FilledButton>(apply).style!;
+      expect(style.shape!.resolve(<WidgetState>{}), isA<StadiumBorder>());
+      expect(
+        style.backgroundColor!.resolve(<WidgetState>{}),
+        kClientHomeBrandBlue,
+      );
+      expect(
+        tester.getRect(find.byKey(ClientFilterSheet.barKey)).bottom,
+        tester.view.physicalSize.height / tester.view.devicePixelRatio,
+      );
+
       await tester.tap(
         find.byKey(const Key('directory-filter-laborEmployment')),
       );
       await tester.pump();
-      await tester.tap(find.byKey(const Key('directory-filter-done')));
+      expect(find.text('See 1 result'), findsOneWidget);
+      await tester.tap(apply);
       await tester.pumpAndSettle();
+      expect(sheet, findsNothing);
+      // The inline chip row and "{n} selected" read the same selection.
       expect(find.text('1 selected'), findsOneWidget);
       expect(row('enp-2'), findsOneWidget);
       expect(row('enp-1'), findsNothing);
+
+      // Opening again starts from what is applied.
+      await tester.tap(find.byKey(const Key('directory-filter-button')));
+      await tester.pumpAndSettle();
+      expect(find.text('See 1 result'), findsOneWidget);
+    });
+
+    testWidgets('the X closes the filter without applying it', (
+      WidgetTester tester,
+    ) async {
+      await pumpViewAll(tester);
+      await tester.tap(find.byKey(const Key('directory-filter-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('directory-filter-online')));
+      await tester.pump();
+      await tester.tap(find.byKey(ClientFilterSheet.closeKey));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('directory-filter-sheet')), findsNothing);
+      expect(row('enp-1'), findsOneWidget);
+      expect(row('enp-2'), findsOneWidget);
+    });
+
+    testWidgets('Role and Availability narrow the list', (
+      WidgetTester tester,
+    ) async {
+      await pumpViewAll(tester);
+      await tester.tap(find.byKey(const Key('directory-tab-consultation')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('directory-filter-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('directory-filter-role-lawyer')));
+      await tester.pump();
+      expect(find.text('See 1 result'), findsOneWidget);
+      await tester.tap(find.byKey(ClientFilterSheet.applyKey));
+      await tester.pumpAndSettle();
+      expect(row('law-1'), findsOneWidget);
+      expect(row('enp-1'), findsNothing);
+      // Role is not a specialization: no "{n} selected" chip.
+      expect(find.byKey(const Key('directory-selected-count')), findsNothing);
+    });
+
+    test('filterDirectory narrows by role and by online now', () {
+      const List<NotaryOption> all = <NotaryOption>[_maria, _jose, _ana];
+      expect(
+        filterDirectory(
+          all,
+          roles: <DirectoryRole>{DirectoryRole.lawyer},
+        ).map((NotaryOption n) => n.id),
+        <String>['law-1'],
+      );
+      expect(
+        filterDirectory(
+          all,
+          roles: <DirectoryRole>{DirectoryRole.enp},
+        ).map((NotaryOption n) => n.id),
+        <String>['enp-1', 'enp-2'],
+      );
+      expect(
+        filterDirectory(all, onlineOnly: true).map((NotaryOption n) => n.id),
+        <String>['enp-1'],
+      );
     });
 
     test('filterDirectory matches case-insensitively and by any field', () {
