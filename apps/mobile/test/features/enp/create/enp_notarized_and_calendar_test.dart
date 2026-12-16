@@ -51,7 +51,6 @@ Widget _app(Widget home, {List<Override> overrides = const <Override>[]}) =>
     );
 
 void main() {
-
   testWidgets('notarized list: rows and the row actions, no certified copy', (
     WidgetTester tester,
   ) async {
