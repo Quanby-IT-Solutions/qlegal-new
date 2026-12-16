@@ -391,10 +391,8 @@ class _EnpNotarialBookScreenState extends ConsumerState<EnpNotarialBookScreen> {
     final List<EnbAct> pendingAll = all
         .where((EnbAct a) => a.needsSyncOrRetry)
         .toList();
-    // Pending KPI stays web-aligned (pending/not_started only); failed is separate.
-    final int pendingSyncKpi = syncCounts == null
-        ? month.where((EnbAct a) => a.needsSync).length
-        : monthSync.pending;
+    // Pending SC sync tile must match Sync button (failed counts as pending).
+    final int pendingSyncKpi = pendingMonth.length;
     final int failedSyncKpi = monthSync.failed;
 
     if (acts.hasValue) _maybeAutoTour();
