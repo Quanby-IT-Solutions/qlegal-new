@@ -76,7 +76,8 @@ abstract class AppL10n {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegates.
+  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
+  /// and GlobalWidgetsLocalizations.delegate.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -84,7 +85,9 @@ abstract class AppL10n {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        ...GlobalMaterialLocalizations.delegates,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -18740,6 +18743,6510 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Book {name}, {role}'**
   String clientHomeBookPerson(String name, String role);
+
+  /// ENP native UI — TemplatesStrings.title
+  ///
+  /// In en, this message translates to:
+  /// **'Templates'**
+  String get enpTplTitle;
+
+  /// ENP native UI — TemplatesStrings.tabTemplates
+  ///
+  /// In en, this message translates to:
+  /// **'Templates'**
+  String get enpTplTabTemplates;
+
+  /// ENP native UI — TemplatesStrings.tabMine
+  ///
+  /// In en, this message translates to:
+  /// **'My templates'**
+  String get enpTplTabMine;
+
+  /// ENP native UI — TemplatesStrings.tabSaved
+  ///
+  /// In en, this message translates to:
+  /// **'Saved'**
+  String get enpTplTabSaved;
+
+  /// ENP native UI — TemplatesStrings.uploadAction
+  ///
+  /// In en, this message translates to:
+  /// **'Upload Word template'**
+  String get enpTplUploadAction;
+
+  /// ENP native UI — TemplatesStrings.searchHint
+  ///
+  /// In en, this message translates to:
+  /// **'Search templates'**
+  String get enpTplSearchHint;
+
+  /// ENP native UI — TemplatesStrings.filterTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Filter templates'**
+  String get enpTplFilterTitle;
+
+  /// ENP native UI — TemplatesStrings.filterAct
+  ///
+  /// In en, this message translates to:
+  /// **'Notarial act'**
+  String get enpTplFilterAct;
+
+  /// ENP native UI — TemplatesStrings.filterSort
+  ///
+  /// In en, this message translates to:
+  /// **'Sort'**
+  String get enpTplFilterSort;
+
+  /// ENP native UI — TemplatesStrings.actAll
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get enpTplActAll;
+
+  /// ENP native UI — TemplatesStrings.sortDefault
+  ///
+  /// In en, this message translates to:
+  /// **'Default order'**
+  String get enpTplSortDefault;
+
+  /// ENP native UI — TemplatesStrings.sortName
+  ///
+  /// In en, this message translates to:
+  /// **'Name A–Z'**
+  String get enpTplSortName;
+
+  /// ENP native UI — TemplatesStrings.noMatch
+  ///
+  /// In en, this message translates to:
+  /// **'No templates match'**
+  String get enpTplNoMatch;
+
+  /// ENP native UI — TemplatesStrings.noMatchBody
+  ///
+  /// In en, this message translates to:
+  /// **'Try a different word or clear the filters.'**
+  String get enpTplNoMatchBody;
+
+  /// ENP native UI — TemplatesStrings.clearFilters
+  ///
+  /// In en, this message translates to:
+  /// **'Clear filters'**
+  String get enpTplClearFilters;
+
+  /// ENP native UI — TemplatesStrings.showAll
+  ///
+  /// In en, this message translates to:
+  /// **'Show all'**
+  String get enpTplShowAll;
+
+  /// ENP native UI — TemplatesStrings.showLess
+  ///
+  /// In en, this message translates to:
+  /// **'Show less'**
+  String get enpTplShowLess;
+
+  /// ENP native UI — TemplatesStrings.draftPill
+  ///
+  /// In en, this message translates to:
+  /// **'Draft'**
+  String get enpTplDraftPill;
+
+  /// ENP native UI — TemplatesStrings.continuePrefix
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get enpTplContinuePrefix;
+
+  /// ENP native UI — TemplatesStrings.retry
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get enpTplRetry;
+
+  /// ENP native UI — TemplatesStrings.needTitle
+  ///
+  /// In en, this message translates to:
+  /// **'What you\'ll need'**
+  String get enpTplNeedTitle;
+
+  /// ENP native UI — TemplatesStrings.startFilling
+  ///
+  /// In en, this message translates to:
+  /// **'Start filling'**
+  String get enpTplStartFilling;
+
+  /// ENP native UI — TemplatesStrings.resumeDraft
+  ///
+  /// In en, this message translates to:
+  /// **'Resume draft'**
+  String get enpTplResumeDraft;
+
+  /// ENP native UI — TemplatesStrings.startOver
+  ///
+  /// In en, this message translates to:
+  /// **'Start over'**
+  String get enpTplStartOver;
+
+  /// ENP native UI — TemplatesStrings.previewSample
+  ///
+  /// In en, this message translates to:
+  /// **'Preview sample'**
+  String get enpTplPreviewSample;
+
+  /// ENP native UI — TemplatesStrings.startOverTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Start over?'**
+  String get enpTplStartOverTitle;
+
+  /// ENP native UI — TemplatesStrings.startOverBody
+  ///
+  /// In en, this message translates to:
+  /// **'This clears the draft saved on this phone and opens a blank form.'**
+  String get enpTplStartOverBody;
+
+  /// ENP native UI — TemplatesStrings.webOnlyTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Fill-in is on the web for this template'**
+  String get enpTplWebOnlyTitle;
+
+  /// ENP native UI — TemplatesStrings.webOnlyBody
+  ///
+  /// In en, this message translates to:
+  /// **'This template cannot be filled in on the phone yet. Open Templates on the web to fill it in.'**
+  String get enpTplWebOnlyBody;
+
+  /// ENP native UI — TemplatesStrings.savedOnPhone
+  ///
+  /// In en, this message translates to:
+  /// **'Saved on this phone'**
+  String get enpTplSavedOnPhone;
+
+  /// ENP native UI — TemplatesStrings.savedDocUnsaved
+  ///
+  /// In en, this message translates to:
+  /// **'Unsaved changes'**
+  String get enpTplSavedDocUnsaved;
+
+  /// ENP native UI — TemplatesStrings.savedDocSaved
+  ///
+  /// In en, this message translates to:
+  /// **'All changes saved'**
+  String get enpTplSavedDocSaved;
+
+  /// ENP native UI — TemplatesStrings.saving
+  ///
+  /// In en, this message translates to:
+  /// **'Saving…'**
+  String get enpTplSaving;
+
+  /// ENP native UI — TemplatesStrings.notSaved
+  ///
+  /// In en, this message translates to:
+  /// **'Not saved — storage full'**
+  String get enpTplNotSaved;
+
+  /// ENP native UI — TemplatesStrings.back
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get enpTplBack;
+
+  /// ENP native UI — TemplatesStrings.previewLabel
+  ///
+  /// In en, this message translates to:
+  /// **'Preview'**
+  String get enpTplPreviewLabel;
+
+  /// ENP native UI — TemplatesStrings.previewTooltip
+  ///
+  /// In en, this message translates to:
+  /// **'Preview document'**
+  String get enpTplPreviewTooltip;
+
+  /// ENP native UI — TemplatesStrings.moreTooltip
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get enpTplMoreTooltip;
+
+  /// ENP native UI — TemplatesStrings.menuSaveAs
+  ///
+  /// In en, this message translates to:
+  /// **'Save as…'**
+  String get enpTplMenuSaveAs;
+
+  /// ENP native UI — TemplatesStrings.menuSaveChanges
+  ///
+  /// In en, this message translates to:
+  /// **'Save changes'**
+  String get enpTplMenuSaveChanges;
+
+  /// ENP native UI — TemplatesStrings.menuClear
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all fields'**
+  String get enpTplMenuClear;
+
+  /// ENP native UI — TemplatesStrings.menuExport
+  ///
+  /// In en, this message translates to:
+  /// **'Export'**
+  String get enpTplMenuExport;
+
+  /// ENP native UI — TemplatesStrings.clearTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all fields?'**
+  String get enpTplClearTitle;
+
+  /// ENP native UI — TemplatesStrings.clearBody
+  ///
+  /// In en, this message translates to:
+  /// **'Every answer in this document is removed. This cannot be undone.'**
+  String get enpTplClearBody;
+
+  /// ENP native UI — TemplatesStrings.clearConfirm
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all'**
+  String get enpTplClearConfirm;
+
+  /// ENP native UI — TemplatesStrings.cancel
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get enpTplCancel;
+
+  /// ENP native UI — TemplatesStrings.draftRestored
+  ///
+  /// In en, this message translates to:
+  /// **'Draft restored'**
+  String get enpTplDraftRestored;
+
+  /// ENP native UI — TemplatesStrings.undo
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get enpTplUndo;
+
+  /// ENP native UI — TemplatesStrings.leaveTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Leave this document?'**
+  String get enpTplLeaveTitle;
+
+  /// ENP native UI — TemplatesStrings.leaveBody
+  ///
+  /// In en, this message translates to:
+  /// **'Your draft stays on this phone.'**
+  String get enpTplLeaveBody;
+
+  /// ENP native UI — TemplatesStrings.keepEditing
+  ///
+  /// In en, this message translates to:
+  /// **'Keep editing'**
+  String get enpTplKeepEditing;
+
+  /// ENP native UI — TemplatesStrings.leave
+  ///
+  /// In en, this message translates to:
+  /// **'Leave'**
+  String get enpTplLeave;
+
+  /// ENP native UI — TemplatesStrings.saveBeforeLeavingTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Save changes before leaving?'**
+  String get enpTplSaveBeforeLeavingTitle;
+
+  /// ENP native UI — TemplatesStrings.saveChanges
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get enpTplSaveChanges;
+
+  /// ENP native UI — TemplatesStrings.dontSave
+  ///
+  /// In en, this message translates to:
+  /// **'Don\'t save'**
+  String get enpTplDontSave;
+
+  /// ENP native UI — TemplatesStrings.required
+  ///
+  /// In en, this message translates to:
+  /// **'This field is required.'**
+  String get enpTplRequired;
+
+  /// ENP native UI — TemplatesStrings.invalidDate
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid date.'**
+  String get enpTplInvalidDate;
+
+  /// ENP native UI — TemplatesStrings.pickDate
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a date'**
+  String get enpTplPickDate;
+
+  /// ENP native UI — TemplatesStrings.pickOption
+  ///
+  /// In en, this message translates to:
+  /// **'Choose one'**
+  String get enpTplPickOption;
+
+  /// ENP native UI — TemplatesStrings.typeCustom
+  ///
+  /// In en, this message translates to:
+  /// **'Or type custom'**
+  String get enpTplTypeCustom;
+
+  /// ENP native UI — TemplatesStrings.customHint
+  ///
+  /// In en, this message translates to:
+  /// **'Type your own'**
+  String get enpTplCustomHint;
+
+  /// ENP native UI — TemplatesStrings.useCustom
+  ///
+  /// In en, this message translates to:
+  /// **'Use this'**
+  String get enpTplUseCustom;
+
+  /// ENP native UI — TemplatesStrings.searchOptions
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get enpTplSearchOptions;
+
+  /// ENP native UI — TemplatesStrings.removeTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this entry?'**
+  String get enpTplRemoveTitle;
+
+  /// ENP native UI — TemplatesStrings.remove
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get enpTplRemove;
+
+  /// ENP native UI — TemplatesStrings.notarizationRen
+  ///
+  /// In en, this message translates to:
+  /// **'REN — Remote Electronic Notarization'**
+  String get enpTplNotarizationRen;
+
+  /// ENP native UI — TemplatesStrings.notarizationIen
+  ///
+  /// In en, this message translates to:
+  /// **'IEN — In-person Electronic Notarization'**
+  String get enpTplNotarizationIen;
+
+  /// ENP native UI — TemplatesStrings.previewTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Preview'**
+  String get enpTplPreviewTitle;
+
+  /// ENP native UI — TemplatesStrings.previewHeader
+  ///
+  /// In en, this message translates to:
+  /// **'Preview'**
+  String get enpTplPreviewHeader;
+
+  /// ENP native UI — TemplatesStrings.emptyFieldsHint
+  ///
+  /// In en, this message translates to:
+  /// **' Tap a highlighted blank to fill it.'**
+  String get enpTplEmptyFieldsHint;
+
+  /// ENP native UI — TemplatesStrings.showFullPage
+  ///
+  /// In en, this message translates to:
+  /// **'Show full page'**
+  String get enpTplShowFullPage;
+
+  /// ENP native UI — TemplatesStrings.fitWidth
+  ///
+  /// In en, this message translates to:
+  /// **'Fit width'**
+  String get enpTplFitWidth;
+
+  /// ENP native UI — TemplatesStrings.saveAndUse
+  ///
+  /// In en, this message translates to:
+  /// **'Save and use'**
+  String get enpTplSaveAndUse;
+
+  /// ENP native UI — TemplatesStrings.previewAlt
+  ///
+  /// In en, this message translates to:
+  /// **'Document text'**
+  String get enpTplPreviewAlt;
+
+  /// ENP native UI — TemplatesStrings.saveToSaved
+  ///
+  /// In en, this message translates to:
+  /// **'Save to Saved documents'**
+  String get enpTplSaveToSaved;
+
+  /// ENP native UI — TemplatesStrings.saveToSavedSub
+  ///
+  /// In en, this message translates to:
+  /// **'Name it; uses one saved slot'**
+  String get enpTplSaveToSavedSub;
+
+  /// ENP native UI — TemplatesStrings.saveToSavedEnpOnly
+  ///
+  /// In en, this message translates to:
+  /// **'Saving is for ENP accounts.'**
+  String get enpTplSaveToSavedEnpOnly;
+
+  /// ENP native UI — TemplatesStrings.exportPdf
+  ///
+  /// In en, this message translates to:
+  /// **'Export PDF'**
+  String get enpTplExportPdf;
+
+  /// ENP native UI — TemplatesStrings.exportPdfSub
+  ///
+  /// In en, this message translates to:
+  /// **'Print-ready. Share or keep'**
+  String get enpTplExportPdfSub;
+
+  /// ENP native UI — TemplatesStrings.exportDocx
+  ///
+  /// In en, this message translates to:
+  /// **'Export DOCX'**
+  String get enpTplExportDocx;
+
+  /// ENP native UI — TemplatesStrings.exportDocxSub
+  ///
+  /// In en, this message translates to:
+  /// **'Editable Word document'**
+  String get enpTplExportDocxSub;
+
+  /// ENP native UI — TemplatesStrings.exportPdfDone
+  ///
+  /// In en, this message translates to:
+  /// **'PDF ready to share.'**
+  String get enpTplExportPdfDone;
+
+  /// ENP native UI — TemplatesStrings.exportDocxDone
+  ///
+  /// In en, this message translates to:
+  /// **'DOCX ready to share.'**
+  String get enpTplExportDocxDone;
+
+  /// ENP native UI — TemplatesStrings.exportFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Could not export.'**
+  String get enpTplExportFailed;
+
+  /// ENP native UI — TemplatesStrings.useInUpload
+  ///
+  /// In en, this message translates to:
+  /// **'Use in Upload for client'**
+  String get enpTplUseInUpload;
+
+  /// ENP native UI — TemplatesStrings.useInUploadSub
+  ///
+  /// In en, this message translates to:
+  /// **'Attaches the filled PDF and opens Upload for client'**
+  String get enpTplUseInUploadSub;
+
+  /// ENP native UI — TemplatesStrings.useInUploadFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Could not prepare the filled document for upload.'**
+  String get enpTplUseInUploadFailed;
+
+  /// ENP native UI — TemplatesStrings.nameDialogTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Name this document'**
+  String get enpTplNameDialogTitle;
+
+  /// ENP native UI — TemplatesStrings.nameDialogBody
+  ///
+  /// In en, this message translates to:
+  /// **'Give it a title you\'ll recognise'**
+  String get enpTplNameDialogBody;
+
+  /// ENP native UI — TemplatesStrings.nameLabel
+  ///
+  /// In en, this message translates to:
+  /// **'Title'**
+  String get enpTplNameLabel;
+
+  /// ENP native UI — TemplatesStrings.nameRequired
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a title.'**
+  String get enpTplNameRequired;
+
+  /// ENP native UI — TemplatesStrings.saveButton
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get enpTplSaveButton;
+
+  /// ENP native UI — TemplatesStrings.savedToast
+  ///
+  /// In en, this message translates to:
+  /// **'Saved to Saved documents.'**
+  String get enpTplSavedToast;
+
+  /// ENP native UI — TemplatesStrings.changesSavedToast
+  ///
+  /// In en, this message translates to:
+  /// **'Changes saved.'**
+  String get enpTplChangesSavedToast;
+
+  /// ENP native UI — TemplatesStrings.saveFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save. Your draft is still on this phone.'**
+  String get enpTplSaveFailed;
+
+  /// ENP native UI — TemplatesStrings.uploadTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Upload Word template'**
+  String get enpTplUploadTitle;
+
+  /// ENP native UI — TemplatesStrings.uploadWordDoc
+  ///
+  /// In en, this message translates to:
+  /// **'Upload Word document'**
+  String get enpTplUploadWordDoc;
+
+  /// ENP native UI — TemplatesStrings.blankDoc
+  ///
+  /// In en, this message translates to:
+  /// **'Blank document'**
+  String get enpTplBlankDoc;
+
+  /// ENP native UI — TemplatesStrings.mineEmpty
+  ///
+  /// In en, this message translates to:
+  /// **'No templates yet. Upload a Word document or start a blank one.'**
+  String get enpTplMineEmpty;
+
+  /// ENP native UI — TemplatesStrings.savedEmpty
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing saved yet. Fill in a template and use Save to Saved documents.'**
+  String get enpTplSavedEmpty;
+
+  /// ENP native UI — TemplatesStrings.rename
+  ///
+  /// In en, this message translates to:
+  /// **'Rename'**
+  String get enpTplRename;
+
+  /// ENP native UI — TemplatesStrings.delete
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get enpTplDelete;
+
+  /// ENP native UI — TemplatesStrings.renameTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Rename'**
+  String get enpTplRenameTitle;
+
+  /// ENP native UI — TemplatesStrings.deleteBody
+  ///
+  /// In en, this message translates to:
+  /// **'This can\'t be undone.'**
+  String get enpTplDeleteBody;
+
+  /// ENP native UI — TemplatesStrings.renamedToast
+  ///
+  /// In en, this message translates to:
+  /// **'Renamed.'**
+  String get enpTplRenamedToast;
+
+  /// ENP native UI — TemplatesStrings.savedByEnpOnly
+  ///
+  /// In en, this message translates to:
+  /// **'My templates and Saved documents are for ENP accounts.'**
+  String get enpTplSavedByEnpOnly;
+
+  /// ENP native UI — TemplatesStrings.loadFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load this list.'**
+  String get enpTplLoadFailed;
+
+  /// ENP native UI — TemplatesStrings.updatedPrefix
+  ///
+  /// In en, this message translates to:
+  /// **'Updated'**
+  String get enpTplUpdatedPrefix;
+
+  /// ENP native UI — TemplatesStrings.openSaved
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get enpTplOpenSaved;
+
+  /// ENP native UI — TemplatesStrings.chooseDocx
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a .docx file'**
+  String get enpTplChooseDocx;
+
+  /// ENP native UI — TemplatesStrings.changeFile
+  ///
+  /// In en, this message translates to:
+  /// **'Change file'**
+  String get enpTplChangeFile;
+
+  /// ENP native UI — TemplatesStrings.fileLabel
+  ///
+  /// In en, this message translates to:
+  /// **'Word document'**
+  String get enpTplFileLabel;
+
+  /// ENP native UI — TemplatesStrings.titleLabel
+  ///
+  /// In en, this message translates to:
+  /// **'Title'**
+  String get enpTplTitleLabel;
+
+  /// ENP native UI — TemplatesStrings.descriptionLabel
+  ///
+  /// In en, this message translates to:
+  /// **'Description'**
+  String get enpTplDescriptionLabel;
+
+  /// ENP native UI — TemplatesStrings.optional
+  ///
+  /// In en, this message translates to:
+  /// **'optional'**
+  String get enpTplOptional;
+
+  /// ENP native UI — TemplatesStrings.uploadButton
+  ///
+  /// In en, this message translates to:
+  /// **'Upload'**
+  String get enpTplUploadButton;
+
+  /// ENP native UI — TemplatesStrings.uploading
+  ///
+  /// In en, this message translates to:
+  /// **'Uploading…'**
+  String get enpTplUploading;
+
+  /// ENP native UI — TemplatesStrings.docxOnly
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a Word document (.docx).'**
+  String get enpTplDocxOnly;
+
+  /// ENP native UI — TemplatesStrings.docOld
+  ///
+  /// In en, this message translates to:
+  /// **'Old .doc files aren\'t supported. Open it in Word and save as .docx.'**
+  String get enpTplDocOld;
+
+  /// ENP native UI — TemplatesStrings.tooBig
+  ///
+  /// In en, this message translates to:
+  /// **'That file is over 15 MB.'**
+  String get enpTplTooBig;
+
+  /// ENP native UI — TemplatesStrings.chooseFirst
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a Word document first.'**
+  String get enpTplChooseFirst;
+
+  /// ENP native UI — TemplatesStrings.limitReached
+  ///
+  /// In en, this message translates to:
+  /// **'You already have the maximum number of templates. Delete one first.'**
+  String get enpTplLimitReached;
+
+  /// ENP native UI — TemplatesStrings.createdToast
+  ///
+  /// In en, this message translates to:
+  /// **'Template added.'**
+  String get enpTplCreatedToast;
+
+  /// ENP native UI — TemplatesStrings.uploadFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Upload failed. Check the file and try again.'**
+  String get enpTplUploadFailed;
+
+  /// ENP native UI — TemplatesStrings.blankDialogTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Name the new document'**
+  String get enpTplBlankDialogTitle;
+
+  /// ENP native UI — TemplatesStrings.viewerTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Document'**
+  String get enpTplViewerTitle;
+
+  /// ENP native UI — TemplatesStrings.viewerEmpty
+  ///
+  /// In en, this message translates to:
+  /// **'This document is empty.'**
+  String get enpTplViewerEmpty;
+
+  /// ENP native UI — TemplatesStrings.editorBodyLabel
+  ///
+  /// In en, this message translates to:
+  /// **'Document text'**
+  String get enpTplEditorBodyLabel;
+
+  /// ENP native UI — TemplatesStrings.editorBodyHelper
+  ///
+  /// In en, this message translates to:
+  /// **'Plain text edits save as HTML. Tables, images and rich formatting stay on the web.'**
+  String get enpTplEditorBodyHelper;
+
+  /// ENP native UI — TemplatesStrings.editorSaved
+  ///
+  /// In en, this message translates to:
+  /// **'All changes saved'**
+  String get enpTplEditorSaved;
+
+  /// ENP native UI — TemplatesStrings.editorSaving
+  ///
+  /// In en, this message translates to:
+  /// **'Saving…'**
+  String get enpTplEditorSaving;
+
+  /// ENP native UI — TemplatesStrings.editorDirty
+  ///
+  /// In en, this message translates to:
+  /// **'Unsaved changes'**
+  String get enpTplEditorDirty;
+
+  /// ENP native UI — TemplatesStrings.editorSaveFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t save — retry on next change'**
+  String get enpTplEditorSaveFailed;
+
+  /// ENP native UI — TemplatesStrings.prepareOnWeb
+  ///
+  /// In en, this message translates to:
+  /// **'Prepare on the web'**
+  String get enpTplPrepareOnWeb;
+
+  /// ENP native UI — TemplatesStrings.openFailed
+  ///
+  /// In en, this message translates to:
+  /// **'This document could not be opened.'**
+  String get enpTplOpenFailed;
+
+  /// ENP native UI — TemplatesStrings.draftSavedLine
+  ///
+  /// In en, this message translates to:
+  /// **'Draft saved on this phone · {time} · step {step} of {steps}'**
+  String enpTplDraftSavedLine(String time, int step, int steps);
+
+  /// ENP native UI — TemplatesStrings.pagesLine
+  ///
+  /// In en, this message translates to:
+  /// **'{pages, plural, =1{1 page} other{{pages} pages}}'**
+  String enpTplPagesLine(num pages);
+
+  /// ENP native UI — TemplatesStrings.stepLine
+  ///
+  /// In en, this message translates to:
+  /// **'Step {n} of {m} · {section}'**
+  String enpTplStepLine(int n, int m, String section);
+
+  /// ENP native UI — TemplatesStrings.next
+  ///
+  /// In en, this message translates to:
+  /// **'Next: {section}'**
+  String enpTplNext(String section);
+
+  /// ENP native UI — TemplatesStrings.needAttention
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 field needs attention} other{{n} fields need attention}}'**
+  String enpTplNeedAttention(num n);
+
+  /// ENP native UI — TemplatesStrings.itemLabel
+  ///
+  /// In en, this message translates to:
+  /// **'{label} {n}'**
+  String enpTplItemLabel(String label, int n);
+
+  /// ENP native UI — TemplatesStrings.emptyFields
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =0{Every field is filled in.} =1{1 field is still empty.} other{{n} fields are still empty.}}'**
+  String enpTplEmptyFields(num n);
+
+  /// ENP native UI — TemplatesStrings.saveToSavedFull
+  ///
+  /// In en, this message translates to:
+  /// **'All {max} saved slots are used. Delete one to save another.'**
+  String enpTplSaveToSavedFull(int max);
+
+  /// ENP native UI — TemplatesStrings.slotsUsed
+  ///
+  /// In en, this message translates to:
+  /// **'{n} of {max} used'**
+  String enpTplSlotsUsed(int n, int max);
+
+  /// ENP native UI — TemplatesStrings.deleteTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Delete \"{name}\"?'**
+  String enpTplDeleteTitle(String name);
+
+  /// ENP native UI — TemplatesStrings.deletedToast
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted \"{name}\".'**
+  String enpTplDeletedToast(String name);
+
+  /// ENP native UI — DailyStrings.practiceReady
+  ///
+  /// In en, this message translates to:
+  /// **'Ready to notarize'**
+  String get enpDailyPracticeReady;
+
+  /// ENP native UI — DailyStrings.practiceReadyDetail
+  ///
+  /// In en, this message translates to:
+  /// **'Commission active · ID verified'**
+  String get enpDailyPracticeReadyDetail;
+
+  /// ENP native UI — DailyStrings.nextSession
+  ///
+  /// In en, this message translates to:
+  /// **'Next session'**
+  String get enpDailyNextSession;
+
+  /// ENP native UI — DailyStrings.nextSessionNow
+  ///
+  /// In en, this message translates to:
+  /// **'Happening now'**
+  String get enpDailyNextSessionNow;
+
+  /// ENP native UI — DailyStrings.openLobby
+  ///
+  /// In en, this message translates to:
+  /// **'Open lobby'**
+  String get enpDailyOpenLobby;
+
+  /// ENP native UI — DailyStrings.rejoin
+  ///
+  /// In en, this message translates to:
+  /// **'Rejoin session'**
+  String get enpDailyRejoin;
+
+  /// ENP native UI — DailyStrings.details
+  ///
+  /// In en, this message translates to:
+  /// **'Details'**
+  String get enpDailyDetails;
+
+  /// ENP native UI — DailyStrings.kpiAwaiting
+  ///
+  /// In en, this message translates to:
+  /// **'Awaiting action'**
+  String get enpDailyKpiAwaiting;
+
+  /// ENP native UI — DailyStrings.kpiUpcoming
+  ///
+  /// In en, this message translates to:
+  /// **'Upcoming'**
+  String get enpDailyKpiUpcoming;
+
+  /// ENP native UI — DailyStrings.kpiQredits
+  ///
+  /// In en, this message translates to:
+  /// **'Qredits'**
+  String get enpDailyKpiQredits;
+
+  /// ENP native UI — DailyStrings.kpiQuoted
+  ///
+  /// In en, this message translates to:
+  /// **'Quoted'**
+  String get enpDailyKpiQuoted;
+
+  /// ENP native UI — DailyStrings.availableDocuments
+  ///
+  /// In en, this message translates to:
+  /// **'Available documents'**
+  String get enpDailyAvailableDocuments;
+
+  /// ENP native UI — DailyStrings.upcomingSessions
+  ///
+  /// In en, this message translates to:
+  /// **'Upcoming sessions'**
+  String get enpDailyUpcomingSessions;
+
+  /// ENP native UI — DailyStrings.viewAll
+  ///
+  /// In en, this message translates to:
+  /// **'View all'**
+  String get enpDailyViewAll;
+
+  /// ENP native UI — DailyStrings.open
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get enpDailyOpen;
+
+  /// ENP native UI — DailyStrings.notarialBook
+  ///
+  /// In en, this message translates to:
+  /// **'Notarial book'**
+  String get enpDailyNotarialBook;
+
+  /// ENP native UI — DailyStrings.notarialBookRow
+  ///
+  /// In en, this message translates to:
+  /// **'Monthly book and SC sync'**
+  String get enpDailyNotarialBookRow;
+
+  /// ENP native UI — DailyStrings.practiceSection
+  ///
+  /// In en, this message translates to:
+  /// **'Practice'**
+  String get enpDailyPracticeSection;
+
+  /// ENP native UI — DailyStrings.noAvailable
+  ///
+  /// In en, this message translates to:
+  /// **'No uploads open for quotes right now.'**
+  String get enpDailyNoAvailable;
+
+  /// ENP native UI — DailyStrings.sectionUnavailable
+  ///
+  /// In en, this message translates to:
+  /// **'This section could not load.'**
+  String get enpDailySectionUnavailable;
+
+  /// ENP native UI — DailyStrings.searchHint
+  ///
+  /// In en, this message translates to:
+  /// **'Search client or document'**
+  String get enpDailySearchHint;
+
+  /// ENP native UI — DailyStrings.statTotal
+  ///
+  /// In en, this message translates to:
+  /// **'Total'**
+  String get enpDailyStatTotal;
+
+  /// ENP native UI — DailyStrings.statAwaiting
+  ///
+  /// In en, this message translates to:
+  /// **'Awaiting'**
+  String get enpDailyStatAwaiting;
+
+  /// ENP native UI — DailyStrings.statBooked
+  ///
+  /// In en, this message translates to:
+  /// **'Booked'**
+  String get enpDailyStatBooked;
+
+  /// ENP native UI — DailyStrings.today
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get enpDailyToday;
+
+  /// ENP native UI — DailyStrings.tomorrow
+  ///
+  /// In en, this message translates to:
+  /// **'Tomorrow'**
+  String get enpDailyTomorrow;
+
+  /// ENP native UI — DailyStrings.loadMore
+  ///
+  /// In en, this message translates to:
+  /// **'Load more'**
+  String get enpDailyLoadMore;
+
+  /// ENP native UI — DailyStrings.loading
+  ///
+  /// In en, this message translates to:
+  /// **'Loading…'**
+  String get enpDailyLoading;
+
+  /// ENP native UI — DailyStrings.refresh
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get enpDailyRefresh;
+
+  /// ENP native UI — DailyStrings.moreActions
+  ///
+  /// In en, this message translates to:
+  /// **'More actions'**
+  String get enpDailyMoreActions;
+
+  /// ENP native UI — DailyStrings.filtersTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Filters'**
+  String get enpDailyFiltersTitle;
+
+  /// ENP native UI — DailyStrings.statusSection
+  ///
+  /// In en, this message translates to:
+  /// **'Status'**
+  String get enpDailyStatusSection;
+
+  /// ENP native UI — DailyStrings.noMatch
+  ///
+  /// In en, this message translates to:
+  /// **'No results for these filters.'**
+  String get enpDailyNoMatch;
+
+  /// ENP native UI — DailyStrings.clearFilters
+  ///
+  /// In en, this message translates to:
+  /// **'Clear filters'**
+  String get enpDailyClearFilters;
+
+  /// ENP native UI — DailyStrings.download
+  ///
+  /// In en, this message translates to:
+  /// **'Download'**
+  String get enpDailyDownload;
+
+  /// ENP native UI — DailyStrings.share
+  ///
+  /// In en, this message translates to:
+  /// **'Share'**
+  String get enpDailyShare;
+
+  /// ENP native UI — DailyStrings.reschedule
+  ///
+  /// In en, this message translates to:
+  /// **'Reschedule'**
+  String get enpDailyReschedule;
+
+  /// ENP native UI — DailyStrings.reschedulePolicy
+  ///
+  /// In en, this message translates to:
+  /// **'Rescheduling debits 1 Qredit (PHP 50) from your Qredit wallet. That Qredit is non-refundable. The client pays nothing.'**
+  String get enpDailyReschedulePolicy;
+
+  /// ENP native UI — DailyStrings.rescheduleTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Reschedule meeting'**
+  String get enpDailyRescheduleTitle;
+
+  /// ENP native UI — DailyStrings.qchatClient
+  ///
+  /// In en, this message translates to:
+  /// **'Message client'**
+  String get enpDailyQchatClient;
+
+  /// ENP native UI — DailyStrings.rescheduleFailedParent
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load the parent appointment for rescheduling.'**
+  String get enpDailyRescheduleFailedParent;
+
+  /// ENP native UI — DailyStrings.saveSchedules
+  ///
+  /// In en, this message translates to:
+  /// **'Save schedules'**
+  String get enpDailySaveSchedules;
+
+  /// ENP native UI — DailyStrings.cancel
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get enpDailyCancel;
+
+  /// ENP native UI — DailyStrings.pastTime
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a time that has not passed.'**
+  String get enpDailyPastTime;
+
+  /// ENP native UI — DailyStrings.date
+  ///
+  /// In en, this message translates to:
+  /// **'Date'**
+  String get enpDailyDate;
+
+  /// ENP native UI — DailyStrings.time
+  ///
+  /// In en, this message translates to:
+  /// **'Time'**
+  String get enpDailyTime;
+
+  /// ENP native UI — DailyStrings.pickDate
+  ///
+  /// In en, this message translates to:
+  /// **'Select date'**
+  String get enpDailyPickDate;
+
+  /// ENP native UI — DailyStrings.pickTime
+  ///
+  /// In en, this message translates to:
+  /// **'Select time'**
+  String get enpDailyPickTime;
+
+  /// ENP native UI — DailyStrings.consultationReschedule
+  ///
+  /// In en, this message translates to:
+  /// **'Reschedule consultation'**
+  String get enpDailyConsultationReschedule;
+
+  /// ENP native UI — DailyStrings.availableSubtitle
+  ///
+  /// In en, this message translates to:
+  /// **'Uploads open for quotes. Approve to claim one, then send your quote.'**
+  String get enpDailyAvailableSubtitle;
+
+  /// ENP native UI — DailyStrings.availableSearchHint
+  ///
+  /// In en, this message translates to:
+  /// **'Search name, client, ref.'**
+  String get enpDailyAvailableSearchHint;
+
+  /// ENP native UI — DailyStrings.allDates
+  ///
+  /// In en, this message translates to:
+  /// **'All dates'**
+  String get enpDailyAllDates;
+
+  /// ENP native UI — DailyStrings.pastWeek
+  ///
+  /// In en, this message translates to:
+  /// **'Past week'**
+  String get enpDailyPastWeek;
+
+  /// ENP native UI — DailyStrings.yesterday
+  ///
+  /// In en, this message translates to:
+  /// **'Yesterday'**
+  String get enpDailyYesterday;
+
+  /// ENP native UI — DailyStrings.documentType
+  ///
+  /// In en, this message translates to:
+  /// **'Document type'**
+  String get enpDailyDocumentType;
+
+  /// ENP native UI — DailyStrings.allTypes
+  ///
+  /// In en, this message translates to:
+  /// **'All types'**
+  String get enpDailyAllTypes;
+
+  /// ENP native UI — DailyStrings.dateSection
+  ///
+  /// In en, this message translates to:
+  /// **'Date'**
+  String get enpDailyDateSection;
+
+  /// ENP native UI — DailyStrings.increaseQredits
+  ///
+  /// In en, this message translates to:
+  /// **'Increase Qredits'**
+  String get enpDailyIncreaseQredits;
+
+  /// ENP native UI — DailyStrings.balanceShort
+  ///
+  /// In en, this message translates to:
+  /// **'Your Qredit balance may not cover an approval.'**
+  String get enpDailyBalanceShort;
+
+  /// ENP native UI — DailyStrings.review
+  ///
+  /// In en, this message translates to:
+  /// **'Review'**
+  String get enpDailyReview;
+
+  /// ENP native UI — DailyStrings.pass
+  ///
+  /// In en, this message translates to:
+  /// **'Pass'**
+  String get enpDailyPass;
+
+  /// ENP native UI — DailyStrings.approve
+  ///
+  /// In en, this message translates to:
+  /// **'Approve'**
+  String get enpDailyApprove;
+
+  /// ENP native UI — DailyStrings.approving
+  ///
+  /// In en, this message translates to:
+  /// **'Approving'**
+  String get enpDailyApproving;
+
+  /// ENP native UI — DailyStrings.openForQuotes
+  ///
+  /// In en, this message translates to:
+  /// **'Open for quotes'**
+  String get enpDailyOpenForQuotes;
+
+  /// ENP native UI — DailyStrings.approvedOnce
+  ///
+  /// In en, this message translates to:
+  /// **'Approved once'**
+  String get enpDailyApprovedOnce;
+
+  /// ENP native UI — DailyStrings.messageClient
+  ///
+  /// In en, this message translates to:
+  /// **'Message client'**
+  String get enpDailyMessageClient;
+
+  /// ENP native UI — DailyStrings.guide
+  ///
+  /// In en, this message translates to:
+  /// **'Guide'**
+  String get enpDailyGuide;
+
+  /// ENP native UI — DailyStrings.alreadyApproved
+  ///
+  /// In en, this message translates to:
+  /// **'You have already approved this upload once.'**
+  String get enpDailyAlreadyApproved;
+
+  /// ENP native UI — DailyStrings.finishActive
+  ///
+  /// In en, this message translates to:
+  /// **'Finish or release an active approval before approving another.'**
+  String get enpDailyFinishActive;
+
+  /// ENP native UI — DailyStrings.commissionBlocked
+  ///
+  /// In en, this message translates to:
+  /// **'Your commission is not active, so you cannot approve uploads.'**
+  String get enpDailyCommissionBlocked;
+
+  /// ENP native UI — DailyStrings.retry
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get enpDailyRetry;
+
+  /// ENP native UI — DailyStrings.pendingScSync
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No pending SC sync} =1{1 pending SC sync} other{{count} pending SC sync}}'**
+  String enpDailyPendingScSync(num count);
+
+  /// ENP native UI — DailyStrings.statusChip
+  ///
+  /// In en, this message translates to:
+  /// **'Status: {label}'**
+  String enpDailyStatusChip(String label);
+
+  /// ENP native UI — DailyStrings.signed
+  ///
+  /// In en, this message translates to:
+  /// **'{done} of {total} signed'**
+  String enpDailySigned(int done, int total);
+
+  /// ENP native UI — DailyStrings.balanceBanner
+  ///
+  /// In en, this message translates to:
+  /// **'Approving uses Qredits. Balance {balance}'**
+  String enpDailyBalanceBanner(String balance);
+
+  /// ENP native UI — DailyStrings.estimateSuffix
+  ///
+  /// In en, this message translates to:
+  /// **' · est. {estimate} per session'**
+  String enpDailyEstimateSuffix(String estimate);
+
+  /// ENP native UI — DailyStrings.reviewFile
+  ///
+  /// In en, this message translates to:
+  /// **'Review {name}'**
+  String enpDailyReviewFile(String name);
+
+  /// ENP native UI — DailyStrings.pages
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 page} other{{n} pages}}'**
+  String enpDailyPages(num n);
+
+  /// ENP native UI — IenStrings.entryReady
+  ///
+  /// In en, this message translates to:
+  /// **'Ready'**
+  String get enpIenUiEntryReady;
+
+  /// ENP native UI — IenStrings.beforeYouStart
+  ///
+  /// In en, this message translates to:
+  /// **'Before you start'**
+  String get enpIenUiBeforeYouStart;
+
+  /// ENP native UI — IenStrings.edstSaved
+  ///
+  /// In en, this message translates to:
+  /// **'eDST details saved'**
+  String get enpIenUiEdstSaved;
+
+  /// ENP native UI — IenStrings.edstPending
+  ///
+  /// In en, this message translates to:
+  /// **'eDST details needed'**
+  String get enpIenUiEdstPending;
+
+  /// ENP native UI — IenStrings.edstUnknown
+  ///
+  /// In en, this message translates to:
+  /// **'eDST details'**
+  String get enpIenUiEdstUnknown;
+
+  /// ENP native UI — IenStrings.edstNone
+  ///
+  /// In en, this message translates to:
+  /// **'No stamped documents need eDST details.'**
+  String get enpIenUiEdstNone;
+
+  /// ENP native UI — IenStrings.livenessTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Today\'s liveness check'**
+  String get enpIenUiLivenessTitle;
+
+  /// ENP native UI — IenStrings.livenessDone
+  ///
+  /// In en, this message translates to:
+  /// **'Done today'**
+  String get enpIenUiLivenessDone;
+
+  /// ENP native UI — IenStrings.livenessPending
+  ///
+  /// In en, this message translates to:
+  /// **'Not done yet'**
+  String get enpIenUiLivenessPending;
+
+  /// ENP native UI — IenStrings.locationTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Signing location'**
+  String get enpIenUiLocationTitle;
+
+  /// ENP native UI — IenStrings.locationSet
+  ///
+  /// In en, this message translates to:
+  /// **'Set and still valid'**
+  String get enpIenUiLocationSet;
+
+  /// ENP native UI — IenStrings.locationPending
+  ///
+  /// In en, this message translates to:
+  /// **'Set it where the signing happens, once a document is prepared.'**
+  String get enpIenUiLocationPending;
+
+  /// ENP native UI — IenStrings.locationNeedsPrepare
+  ///
+  /// In en, this message translates to:
+  /// **'Available once a document is prepared.'**
+  String get enpIenUiLocationNeedsPrepare;
+
+  /// ENP native UI — IenStrings.actionSet
+  ///
+  /// In en, this message translates to:
+  /// **'Set'**
+  String get enpIenUiActionSet;
+
+  /// ENP native UI — IenStrings.actionStart
+  ///
+  /// In en, this message translates to:
+  /// **'Start'**
+  String get enpIenUiActionStart;
+
+  /// ENP native UI — IenStrings.actionAdd
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get enpIenUiActionAdd;
+
+  /// ENP native UI — IenStrings.hubFootnote
+  ///
+  /// In en, this message translates to:
+  /// **'Each document walks 7 steps. The app resumes where the server says you are.'**
+  String get enpIenUiHubFootnote;
+
+  /// ENP native UI — IenStrings.hubHelp
+  ///
+  /// In en, this message translates to:
+  /// **'About this session'**
+  String get enpIenUiHubHelp;
+
+  /// ENP native UI — IenStrings.hubLoading
+  ///
+  /// In en, this message translates to:
+  /// **'Loading the session'**
+  String get enpIenUiHubLoading;
+
+  /// ENP native UI — IenStrings.continueDone
+  ///
+  /// In en, this message translates to:
+  /// **'Review documents'**
+  String get enpIenUiContinueDone;
+
+  /// ENP native UI — IenStrings.prepareFirst
+  ///
+  /// In en, this message translates to:
+  /// **'Prepare the session first.'**
+  String get enpIenUiPrepareFirst;
+
+  /// ENP native UI — IenStrings.stepSigners
+  ///
+  /// In en, this message translates to:
+  /// **'Signers'**
+  String get enpIenUiStepSigners;
+
+  /// ENP native UI — IenStrings.stepPlot
+  ///
+  /// In en, this message translates to:
+  /// **'Signature fields'**
+  String get enpIenUiStepPlot;
+
+  /// ENP native UI — IenStrings.stepPrepare
+  ///
+  /// In en, this message translates to:
+  /// **'Prepare session'**
+  String get enpIenUiStepPrepare;
+
+  /// ENP native UI — IenStrings.stepLocation
+  ///
+  /// In en, this message translates to:
+  /// **'Signing location'**
+  String get enpIenUiStepLocation;
+
+  /// ENP native UI — IenStrings.stepSend
+  ///
+  /// In en, this message translates to:
+  /// **'Send sign links'**
+  String get enpIenUiStepSend;
+
+  /// ENP native UI — IenStrings.stepSeal
+  ///
+  /// In en, this message translates to:
+  /// **'Sign and seal'**
+  String get enpIenUiStepSeal;
+
+  /// ENP native UI — IenStrings.stepBook
+  ///
+  /// In en, this message translates to:
+  /// **'Notarial book'**
+  String get enpIenUiStepBook;
+
+  /// ENP native UI — IenStrings.stepsAllDone
+  ///
+  /// In en, this message translates to:
+  /// **'All steps done'**
+  String get enpIenUiStepsAllDone;
+
+  /// ENP native UI — IenStrings.signersSummaryNone
+  ///
+  /// In en, this message translates to:
+  /// **'No extra signers on this quote.'**
+  String get enpIenUiSignersSummaryNone;
+
+  /// ENP native UI — IenStrings.plotSummary
+  ///
+  /// In en, this message translates to:
+  /// **'Signature fields placed'**
+  String get enpIenUiPlotSummary;
+
+  /// ENP native UI — IenStrings.prepareSummary
+  ///
+  /// In en, this message translates to:
+  /// **'Session prepared'**
+  String get enpIenUiPrepareSummary;
+
+  /// ENP native UI — IenStrings.locationSummary
+  ///
+  /// In en, this message translates to:
+  /// **'Location captured'**
+  String get enpIenUiLocationSummary;
+
+  /// ENP native UI — IenStrings.sendSummary
+  ///
+  /// In en, this message translates to:
+  /// **'Sign links sent'**
+  String get enpIenUiSendSummary;
+
+  /// ENP native UI — IenStrings.sealSummary
+  ///
+  /// In en, this message translates to:
+  /// **'Signed and sealed'**
+  String get enpIenUiSealSummary;
+
+  /// ENP native UI — IenStrings.bookSummary
+  ///
+  /// In en, this message translates to:
+  /// **'Notarial book complete'**
+  String get enpIenUiBookSummary;
+
+  /// ENP native UI — IenStrings.plotWebHint
+  ///
+  /// In en, this message translates to:
+  /// **'Opens the QSign placement page (web view). Tap Plot signature fields, place them, then Complete.'**
+  String get enpIenUiPlotWebHint;
+
+  /// ENP native UI — IenStrings.plotChecking
+  ///
+  /// In en, this message translates to:
+  /// **'Checking the fields…'**
+  String get enpIenUiPlotChecking;
+
+  /// ENP native UI — IenStrings.plotFinished
+  ///
+  /// In en, this message translates to:
+  /// **'Signature fields placed. Checking the server.'**
+  String get enpIenUiPlotFinished;
+
+  /// ENP native UI — IenStrings.plotKept
+  ///
+  /// In en, this message translates to:
+  /// **'Fields saved so far are kept. Re-open plotter to finish.'**
+  String get enpIenUiPlotKept;
+
+  /// ENP native UI — IenStrings.plotLoadFailed
+  ///
+  /// In en, this message translates to:
+  /// **'The placement page didn\'t load. Check your connection and try again.'**
+  String get enpIenUiPlotLoadFailed;
+
+  /// ENP native UI — IenStrings.sealChecking
+  ///
+  /// In en, this message translates to:
+  /// **'Checking who has signed…'**
+  String get enpIenUiSealChecking;
+
+  /// ENP native UI — IenStrings.handoffScan
+  ///
+  /// In en, this message translates to:
+  /// **'Ask the client to scan this in the NotarioPH app.'**
+  String get enpIenUiHandoffScan;
+
+  /// ENP native UI — IenStrings.handoffWhoSigned
+  ///
+  /// In en, this message translates to:
+  /// **'Who has signed'**
+  String get enpIenUiHandoffWhoSigned;
+
+  /// ENP native UI — IenStrings.handoffWaitingToSign
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting to sign'**
+  String get enpIenUiHandoffWaitingToSign;
+
+  /// ENP native UI — IenStrings.handoffSignedPill
+  ///
+  /// In en, this message translates to:
+  /// **'Signed'**
+  String get enpIenUiHandoffSignedPill;
+
+  /// ENP native UI — IenStrings.handoffWaiting
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting'**
+  String get enpIenUiHandoffWaiting;
+
+  /// ENP native UI — IenStrings.handoffOpen
+  ///
+  /// In en, this message translates to:
+  /// **'Hand over the sign links'**
+  String get enpIenUiHandoffOpen;
+
+  /// ENP native UI — IenStrings.handoffBookOpen
+  ///
+  /// In en, this message translates to:
+  /// **'Show book QR'**
+  String get enpIenUiHandoffBookOpen;
+
+  /// ENP native UI — IenStrings.handoffClose
+  ///
+  /// In en, this message translates to:
+  /// **'Done handing over'**
+  String get enpIenUiHandoffClose;
+
+  /// ENP native UI — IenStrings.completedSealed
+  ///
+  /// In en, this message translates to:
+  /// **'Sealed'**
+  String get enpIenUiCompletedSealed;
+
+  /// ENP native UI — IenStrings.documentsHeading
+  ///
+  /// In en, this message translates to:
+  /// **'Documents · {n}'**
+  String enpIenUiDocumentsHeading(int n);
+
+  /// ENP native UI — IenStrings.stepOf
+  ///
+  /// In en, this message translates to:
+  /// **'Step {step} of {total} · {label}'**
+  String enpIenUiStepOf(int step, int total, String label);
+
+  /// ENP native UI — IenStrings.continueWith
+  ///
+  /// In en, this message translates to:
+  /// **'Continue: {title}'**
+  String enpIenUiContinueWith(String title);
+
+  /// ENP native UI — IenStrings.stepsHeader
+  ///
+  /// In en, this message translates to:
+  /// **'{when} · Step {step} of {total}'**
+  String enpIenUiStepsHeader(String when, int step, int total);
+
+  /// ENP native UI — IenStrings.signersSummary
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 extra signer saved} other{{count} extra signers saved}}'**
+  String enpIenUiSignersSummary(num count);
+
+  /// ENP native UI — IenStrings.handoffCopyTip
+  ///
+  /// In en, this message translates to:
+  /// **'Copy {what}'**
+  String enpIenUiHandoffCopyTip(String what);
+
+  /// ENP native UI — NbStrings.title
+  ///
+  /// In en, this message translates to:
+  /// **'Notarial Book'**
+  String get enpNbTitle;
+
+  /// ENP native UI — NbStrings.menuTooltip
+  ///
+  /// In en, this message translates to:
+  /// **'More actions'**
+  String get enpNbMenuTooltip;
+
+  /// ENP native UI — NbStrings.menuExportCsv
+  ///
+  /// In en, this message translates to:
+  /// **'Export CSV'**
+  String get enpNbMenuExportCsv;
+
+  /// ENP native UI — NbStrings.menuExportPdf
+  ///
+  /// In en, this message translates to:
+  /// **'Export PDF'**
+  String get enpNbMenuExportPdf;
+
+  /// ENP native UI — NbStrings.menuSignature
+  ///
+  /// In en, this message translates to:
+  /// **'ENB signature'**
+  String get enpNbMenuSignature;
+
+  /// ENP native UI — NbStrings.menuIncomplete
+  ///
+  /// In en, this message translates to:
+  /// **'Record incomplete act'**
+  String get enpNbMenuIncomplete;
+
+  /// ENP native UI — NbStrings.menuBulkSync
+  ///
+  /// In en, this message translates to:
+  /// **'Bulk SC sync'**
+  String get enpNbMenuBulkSync;
+
+  /// ENP native UI — NbStrings.menuSubmit
+  ///
+  /// In en, this message translates to:
+  /// **'Submit book'**
+  String get enpNbMenuSubmit;
+
+  /// ENP native UI — NbStrings.menuTour
+  ///
+  /// In en, this message translates to:
+  /// **'Tour'**
+  String get enpNbMenuTour;
+
+  /// ENP native UI — NbStrings.back
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get enpNbBack;
+
+  /// ENP native UI — NbStrings.viewOnlyTitle
+  ///
+  /// In en, this message translates to:
+  /// **'View only.'**
+  String get enpNbViewOnlyTitle;
+
+  /// ENP native UI — NbStrings.tourSkip
+  ///
+  /// In en, this message translates to:
+  /// **'Skip'**
+  String get enpNbTourSkip;
+
+  /// ENP native UI — NbStrings.tourBack
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get enpNbTourBack;
+
+  /// ENP native UI — NbStrings.tourNext
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get enpNbTourNext;
+
+  /// ENP native UI — NbStrings.tourDone
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get enpNbTourDone;
+
+  /// ENP native UI — NbStrings.tourClose
+  ///
+  /// In en, this message translates to:
+  /// **'Close tour'**
+  String get enpNbTourClose;
+
+  /// ENP native UI — NbStrings.noSignatureSnack
+  ///
+  /// In en, this message translates to:
+  /// **'No ENP signature on file — add one with ENB signature.'**
+  String get enpNbNoSignatureSnack;
+
+  /// ENP native UI — NbStrings.kpiTotal
+  ///
+  /// In en, this message translates to:
+  /// **'Total acts'**
+  String get enpNbKpiTotal;
+
+  /// ENP native UI — NbStrings.kpiPending
+  ///
+  /// In en, this message translates to:
+  /// **'Pending SC sync'**
+  String get enpNbKpiPending;
+
+  /// ENP native UI — NbStrings.kpiIncomplete
+  ///
+  /// In en, this message translates to:
+  /// **'Incomplete'**
+  String get enpNbKpiIncomplete;
+
+  /// ENP native UI — NbStrings.kpiVoid
+  ///
+  /// In en, this message translates to:
+  /// **'Void'**
+  String get enpNbKpiVoid;
+
+  /// ENP native UI — NbStrings.prevMonth
+  ///
+  /// In en, this message translates to:
+  /// **'Previous month'**
+  String get enpNbPrevMonth;
+
+  /// ENP native UI — NbStrings.nextMonth
+  ///
+  /// In en, this message translates to:
+  /// **'Next month'**
+  String get enpNbNextMonth;
+
+  /// ENP native UI — NbStrings.allBooksLine
+  ///
+  /// In en, this message translates to:
+  /// **'All monthly books'**
+  String get enpNbAllBooksLine;
+
+  /// ENP native UI — NbStrings.monthlyBookOpen
+  ///
+  /// In en, this message translates to:
+  /// **'Monthly book · open'**
+  String get enpNbMonthlyBookOpen;
+
+  /// ENP native UI — NbStrings.monthlyBookClosed
+  ///
+  /// In en, this message translates to:
+  /// **'Monthly book'**
+  String get enpNbMonthlyBookClosed;
+
+  /// ENP native UI — NbStrings.searchHint
+  ///
+  /// In en, this message translates to:
+  /// **'Doc no., entry no., NRID'**
+  String get enpNbSearchHint;
+
+  /// ENP native UI — NbStrings.filterTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Filter and sort'**
+  String get enpNbFilterTitle;
+
+  /// ENP native UI — NbStrings.filterMonthlyBook
+  ///
+  /// In en, this message translates to:
+  /// **'Monthly book'**
+  String get enpNbFilterMonthlyBook;
+
+  /// ENP native UI — NbStrings.filterAllBooks
+  ///
+  /// In en, this message translates to:
+  /// **'All monthly books'**
+  String get enpNbFilterAllBooks;
+
+  /// ENP native UI — NbStrings.filterActType
+  ///
+  /// In en, this message translates to:
+  /// **'Act type'**
+  String get enpNbFilterActType;
+
+  /// ENP native UI — NbStrings.filterAllActs
+  ///
+  /// In en, this message translates to:
+  /// **'All act types'**
+  String get enpNbFilterAllActs;
+
+  /// ENP native UI — NbStrings.filterSort
+  ///
+  /// In en, this message translates to:
+  /// **'Sort'**
+  String get enpNbFilterSort;
+
+  /// ENP native UI — NbStrings.sortBook
+  ///
+  /// In en, this message translates to:
+  /// **'Latest page first'**
+  String get enpNbSortBook;
+
+  /// ENP native UI — NbStrings.sortNewest
+  ///
+  /// In en, this message translates to:
+  /// **'Newest day first'**
+  String get enpNbSortNewest;
+
+  /// ENP native UI — NbStrings.syncPending
+  ///
+  /// In en, this message translates to:
+  /// **'Pending sync'**
+  String get enpNbSyncPending;
+
+  /// ENP native UI — NbStrings.syncSynced
+  ///
+  /// In en, this message translates to:
+  /// **'Synced'**
+  String get enpNbSyncSynced;
+
+  /// ENP native UI — NbStrings.syncFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Failed sync'**
+  String get enpNbSyncFailed;
+
+  /// ENP native UI — NbStrings.syncNotStarted
+  ///
+  /// In en, this message translates to:
+  /// **'Not started'**
+  String get enpNbSyncNotStarted;
+
+  /// ENP native UI — NbStrings.pillVoid
+  ///
+  /// In en, this message translates to:
+  /// **'Void'**
+  String get enpNbPillVoid;
+
+  /// ENP native UI — NbStrings.pillIncomplete
+  ///
+  /// In en, this message translates to:
+  /// **'Incomplete'**
+  String get enpNbPillIncomplete;
+
+  /// ENP native UI — NbStrings.pillCancelled
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get enpNbPillCancelled;
+
+  /// ENP native UI — NbStrings.pillPreSigned
+  ///
+  /// In en, this message translates to:
+  /// **'Pre-signed'**
+  String get enpNbPillPreSigned;
+
+  /// ENP native UI — NbStrings.pillVoidRequest
+  ///
+  /// In en, this message translates to:
+  /// **'Void request'**
+  String get enpNbPillVoidRequest;
+
+  /// ENP native UI — NbStrings.entry
+  ///
+  /// In en, this message translates to:
+  /// **'ENTRY'**
+  String get enpNbEntry;
+
+  /// ENP native UI — NbStrings.doc
+  ///
+  /// In en, this message translates to:
+  /// **'Doc'**
+  String get enpNbDoc;
+
+  /// ENP native UI — NbStrings.page
+  ///
+  /// In en, this message translates to:
+  /// **'Page'**
+  String get enpNbPage;
+
+  /// ENP native UI — NbStrings.book
+  ///
+  /// In en, this message translates to:
+  /// **'Book'**
+  String get enpNbBook;
+
+  /// ENP native UI — NbStrings.loadMore
+  ///
+  /// In en, this message translates to:
+  /// **'Load more'**
+  String get enpNbLoadMore;
+
+  /// ENP native UI — NbStrings.loadFailed
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t load your notarial book. Pull down to retry.'**
+  String get enpNbLoadFailed;
+
+  /// ENP native UI — NbStrings.retry
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get enpNbRetry;
+
+  /// ENP native UI — NbStrings.emptyBook
+  ///
+  /// In en, this message translates to:
+  /// **'No registry entries yet. Acts are added when you end a meeting, after the document is completed.'**
+  String get enpNbEmptyBook;
+
+  /// ENP native UI — NbStrings.emptyFiltered
+  ///
+  /// In en, this message translates to:
+  /// **'No entries match your search or filters.'**
+  String get enpNbEmptyFiltered;
+
+  /// ENP native UI — NbStrings.emptyMonth
+  ///
+  /// In en, this message translates to:
+  /// **'No entries notarized in this monthly book yet.'**
+  String get enpNbEmptyMonth;
+
+  /// ENP native UI — NbStrings.loading
+  ///
+  /// In en, this message translates to:
+  /// **'Loading notarial book…'**
+  String get enpNbLoading;
+
+  /// ENP native UI — NbStrings.syncAction
+  ///
+  /// In en, this message translates to:
+  /// **'Sync'**
+  String get enpNbSyncAction;
+
+  /// ENP native UI — NbStrings.syncRetry
+  ///
+  /// In en, this message translates to:
+  /// **'Retry sync'**
+  String get enpNbSyncRetry;
+
+  /// ENP native UI — NbStrings.syncSubmitted
+  ///
+  /// In en, this message translates to:
+  /// **'Sync submitted.'**
+  String get enpNbSyncSubmitted;
+
+  /// ENP native UI — NbStrings.syncFailedSnack
+  ///
+  /// In en, this message translates to:
+  /// **'SC sync failed.'**
+  String get enpNbSyncFailedSnack;
+
+  /// ENP native UI — NbStrings.syncNoneToDo
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to sync.'**
+  String get enpNbSyncNoneToDo;
+
+  /// ENP native UI — NbStrings.syncStorageExpired
+  ///
+  /// In en, this message translates to:
+  /// **'Storage expired. Upgrade storage before Supreme Court sync.'**
+  String get enpNbSyncStorageExpired;
+
+  /// ENP native UI — NbStrings.syncNeedsPdf
+  ///
+  /// In en, this message translates to:
+  /// **'Link a meeting document to this act before Supreme Court sync.'**
+  String get enpNbSyncNeedsPdf;
+
+  /// ENP native UI — NbStrings.submitBook
+  ///
+  /// In en, this message translates to:
+  /// **'Submit book'**
+  String get enpNbSubmitBook;
+
+  /// ENP native UI — NbStrings.storageExpiredBanner
+  ///
+  /// In en, this message translates to:
+  /// **'documents have expired free storage'**
+  String get enpNbStorageExpiredBanner;
+
+  /// ENP native UI — NbStrings.storageExpiringBanner
+  ///
+  /// In en, this message translates to:
+  /// **'documents expire within 14 days'**
+  String get enpNbStorageExpiringBanner;
+
+  /// ENP native UI — NbStrings.storageCost
+  ///
+  /// In en, this message translates to:
+  /// **'Upgrade Storage Period costs 1 token per document for 1 year.'**
+  String get enpNbStorageCost;
+
+  /// ENP native UI — NbStrings.dueLead
+  ///
+  /// In en, this message translates to:
+  /// **'Submit your'**
+  String get enpNbDueLead;
+
+  /// ENP native UI — NbStrings.dueBook
+  ///
+  /// In en, this message translates to:
+  /// **'book by'**
+  String get enpNbDueBook;
+
+  /// ENP native UI — NbStrings.dueRule
+  ///
+  /// In en, this message translates to:
+  /// **'Due within 10 days after month-end, even with no acts.'**
+  String get enpNbDueRule;
+
+  /// ENP native UI — NbStrings.overdueLead
+  ///
+  /// In en, this message translates to:
+  /// **'Overdue:'**
+  String get enpNbOverdueLead;
+
+  /// ENP native UI — NbStrings.overdueRule
+  ///
+  /// In en, this message translates to:
+  /// **'The book was due 10 days after month-end, even with no acts.'**
+  String get enpNbOverdueRule;
+
+  /// ENP native UI — NbStrings.submitTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Submit notarial book'**
+  String get enpNbSubmitTitle;
+
+  /// ENP native UI — NbStrings.submitIntro
+  ///
+  /// In en, this message translates to:
+  /// **'This emails the monthly book to ENF accreditation and uploads it to the Supreme Court.'**
+  String get enpNbSubmitIntro;
+
+  /// ENP native UI — NbStrings.submitTo
+  ///
+  /// In en, this message translates to:
+  /// **'Send to'**
+  String get enpNbSubmitTo;
+
+  /// ENP native UI — NbStrings.submitSubject
+  ///
+  /// In en, this message translates to:
+  /// **'Subject'**
+  String get enpNbSubmitSubject;
+
+  /// Default subject when submitting a monthly notarial book by email
+  ///
+  /// In en, this message translates to:
+  /// **'Electronic Notarial Book — {label}'**
+  String enpNbSubmitEmailSubject(String label);
+
+  /// ENP native UI — NbStrings.submitBody
+  ///
+  /// In en, this message translates to:
+  /// **'Body'**
+  String get enpNbSubmitBody;
+
+  /// ENP native UI — NbStrings.submitAttachment
+  ///
+  /// In en, this message translates to:
+  /// **'Attachment'**
+  String get enpNbSubmitAttachment;
+
+  /// ENP native UI — NbStrings.submitSend
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get enpNbSubmitSend;
+
+  /// ENP native UI — NbStrings.submitSending
+  ///
+  /// In en, this message translates to:
+  /// **'Submitting…'**
+  String get enpNbSubmitSending;
+
+  /// ENP native UI — NbStrings.submitNeedText
+  ///
+  /// In en, this message translates to:
+  /// **'Add a subject and a message before sending.'**
+  String get enpNbSubmitNeedText;
+
+  /// ENP native UI — NbStrings.submitFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Could not email the monthly notarial book.'**
+  String get enpNbSubmitFailed;
+
+  /// ENP native UI — NbStrings.enfEmail
+  ///
+  /// In en, this message translates to:
+  /// **'ens.enfaccreditation@judiciary.gov.ph'**
+  String get enpNbEnfEmail;
+
+  /// ENP native UI — NbStrings.bulkTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Bulk SC sync'**
+  String get enpNbBulkTitle;
+
+  /// ENP native UI — NbStrings.bulkIntro
+  ///
+  /// In en, this message translates to:
+  /// **'Submit every pending entry in your book to the Supreme Court.'**
+  String get enpNbBulkIntro;
+
+  /// ENP native UI — NbStrings.bulkNone
+  ///
+  /// In en, this message translates to:
+  /// **'No pending entries. Everything is synced.'**
+  String get enpNbBulkNone;
+
+  /// ENP native UI — NbStrings.bulkAction
+  ///
+  /// In en, this message translates to:
+  /// **'Sync'**
+  String get enpNbBulkAction;
+
+  /// ENP native UI — NbStrings.bulkRunning
+  ///
+  /// In en, this message translates to:
+  /// **'Syncing…'**
+  String get enpNbBulkRunning;
+
+  /// ENP native UI — NbStrings.incTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Record incomplete notarial act'**
+  String get enpNbIncTitle;
+
+  /// ENP native UI — NbStrings.incIntro
+  ///
+  /// In en, this message translates to:
+  /// **'Log the reasons and circumstances when an electronic notarial act was not completed (ENB rule b).'**
+  String get enpNbIncIntro;
+
+  /// ENP native UI — NbStrings.incDocTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Document / session title'**
+  String get enpNbIncDocTitle;
+
+  /// ENP native UI — NbStrings.incDocHint
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. Deed of Sale, session aborted'**
+  String get enpNbIncDocHint;
+
+  /// ENP native UI — NbStrings.incActType
+  ///
+  /// In en, this message translates to:
+  /// **'Intended notarial act type'**
+  String get enpNbIncActType;
+
+  /// ENP native UI — NbStrings.incPrincipal
+  ///
+  /// In en, this message translates to:
+  /// **'Principal name'**
+  String get enpNbIncPrincipal;
+
+  /// ENP native UI — NbStrings.incPrincipalHint
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. Juan Dela Cruz'**
+  String get enpNbIncPrincipalHint;
+
+  /// ENP native UI — NbStrings.incReason
+  ///
+  /// In en, this message translates to:
+  /// **'Reason not completed'**
+  String get enpNbIncReason;
+
+  /// ENP native UI — NbStrings.incCircumstances
+  ///
+  /// In en, this message translates to:
+  /// **'Circumstances'**
+  String get enpNbIncCircumstances;
+
+  /// ENP native UI — NbStrings.incRequired
+  ///
+  /// In en, this message translates to:
+  /// **'Title, principal name, reason and circumstances are required.'**
+  String get enpNbIncRequired;
+
+  /// ENP native UI — NbStrings.incSave
+  ///
+  /// In en, this message translates to:
+  /// **'Record in ENB'**
+  String get enpNbIncSave;
+
+  /// ENP native UI — NbStrings.incSaving
+  ///
+  /// In en, this message translates to:
+  /// **'Saving…'**
+  String get enpNbIncSaving;
+
+  /// ENP native UI — NbStrings.incDone
+  ///
+  /// In en, this message translates to:
+  /// **'Incomplete act recorded in the Electronic Notarial Book.'**
+  String get enpNbIncDone;
+
+  /// ENP native UI — NbStrings.incFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Could not record the incomplete act.'**
+  String get enpNbIncFailed;
+
+  /// ENP native UI — NbStrings.sigTitle
+  ///
+  /// In en, this message translates to:
+  /// **'ENB signature'**
+  String get enpNbSigTitle;
+
+  /// ENP native UI — NbStrings.sigIntro
+  ///
+  /// In en, this message translates to:
+  /// **'This is the signature printed on your notarial register certification.'**
+  String get enpNbSigIntro;
+
+  /// ENP native UI — NbStrings.sigNone
+  ///
+  /// In en, this message translates to:
+  /// **'No signature on file. Draw one below.'**
+  String get enpNbSigNone;
+
+  /// ENP native UI — NbStrings.sigCurrent
+  ///
+  /// In en, this message translates to:
+  /// **'Current signature'**
+  String get enpNbSigCurrent;
+
+  /// ENP native UI — NbStrings.sigDraw
+  ///
+  /// In en, this message translates to:
+  /// **'Draw your signature'**
+  String get enpNbSigDraw;
+
+  /// ENP native UI — NbStrings.sigClear
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get enpNbSigClear;
+
+  /// ENP native UI — NbStrings.sigSave
+  ///
+  /// In en, this message translates to:
+  /// **'Save signature'**
+  String get enpNbSigSave;
+
+  /// ENP native UI — NbStrings.sigRemove
+  ///
+  /// In en, this message translates to:
+  /// **'Remove saved signature'**
+  String get enpNbSigRemove;
+
+  /// ENP native UI — NbStrings.sigEmpty
+  ///
+  /// In en, this message translates to:
+  /// **'Draw your signature before saving.'**
+  String get enpNbSigEmpty;
+
+  /// ENP native UI — NbStrings.sigSaved
+  ///
+  /// In en, this message translates to:
+  /// **'Signature saved.'**
+  String get enpNbSigSaved;
+
+  /// ENP native UI — NbStrings.sigRemoved
+  ///
+  /// In en, this message translates to:
+  /// **'Signature removed.'**
+  String get enpNbSigRemoved;
+
+  /// ENP native UI — NbStrings.sigFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the signature.'**
+  String get enpNbSigFailed;
+
+  /// ENP native UI — NbStrings.exportDone
+  ///
+  /// In en, this message translates to:
+  /// **'Book exported.'**
+  String get enpNbExportDone;
+
+  /// ENP native UI — NbStrings.exportPdfDone
+  ///
+  /// In en, this message translates to:
+  /// **'Notarial register PDF ready to share.'**
+  String get enpNbExportPdfDone;
+
+  /// ENP native UI — NbStrings.exportEmpty
+  ///
+  /// In en, this message translates to:
+  /// **'There are no entries to export.'**
+  String get enpNbExportEmpty;
+
+  /// ENP native UI — NbStrings.exportFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Could not export the book.'**
+  String get enpNbExportFailed;
+
+  /// ENP native UI — NbStrings.detailTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Entry'**
+  String get enpNbDetailTitle;
+
+  /// ENP native UI — NbStrings.detailNotarialAct
+  ///
+  /// In en, this message translates to:
+  /// **'Notarial act'**
+  String get enpNbDetailNotarialAct;
+
+  /// ENP native UI — NbStrings.detailPrincipals
+  ///
+  /// In en, this message translates to:
+  /// **'Principals and witnesses'**
+  String get enpNbDetailPrincipals;
+
+  /// ENP native UI — NbStrings.detailLocation
+  ///
+  /// In en, this message translates to:
+  /// **'Location'**
+  String get enpNbDetailLocation;
+
+  /// ENP native UI — NbStrings.detailPurpose
+  ///
+  /// In en, this message translates to:
+  /// **'Purpose'**
+  String get enpNbDetailPurpose;
+
+  /// ENP native UI — NbStrings.detailFee
+  ///
+  /// In en, this message translates to:
+  /// **'Fee'**
+  String get enpNbDetailFee;
+
+  /// ENP native UI — NbStrings.detailRemarks
+  ///
+  /// In en, this message translates to:
+  /// **'Remarks'**
+  String get enpNbDetailRemarks;
+
+  /// ENP native UI — NbStrings.detailNrid
+  ///
+  /// In en, this message translates to:
+  /// **'Supreme Court registry'**
+  String get enpNbDetailNrid;
+
+  /// ENP native UI — NbStrings.detailDocument
+  ///
+  /// In en, this message translates to:
+  /// **'Notarized document'**
+  String get enpNbDetailDocument;
+
+  /// ENP native UI — NbStrings.detailTrail
+  ///
+  /// In en, this message translates to:
+  /// **'Verification trail'**
+  String get enpNbDetailTrail;
+
+  /// ENP native UI — NbStrings.detailSignatures
+  ///
+  /// In en, this message translates to:
+  /// **'ENB electronic signatures'**
+  String get enpNbDetailSignatures;
+
+  /// ENP native UI — NbStrings.detailAttestations
+  ///
+  /// In en, this message translates to:
+  /// **'Notarial acknowledgments'**
+  String get enpNbDetailAttestations;
+
+  /// ENP native UI — NbStrings.detailAccess
+  ///
+  /// In en, this message translates to:
+  /// **'ENB access requests'**
+  String get enpNbDetailAccess;
+
+  /// ENP native UI — NbStrings.detailPrincipalsLabel
+  ///
+  /// In en, this message translates to:
+  /// **'Principal(s)'**
+  String get enpNbDetailPrincipalsLabel;
+
+  /// ENP native UI — NbStrings.detailWitnessesLabel
+  ///
+  /// In en, this message translates to:
+  /// **'Witnesses'**
+  String get enpNbDetailWitnessesLabel;
+
+  /// ENP native UI — NbStrings.detailNone
+  ///
+  /// In en, this message translates to:
+  /// **'None'**
+  String get enpNbDetailNone;
+
+  /// ENP native UI — NbStrings.detailDateTime
+  ///
+  /// In en, this message translates to:
+  /// **'Date and time'**
+  String get enpNbDetailDateTime;
+
+  /// ENP native UI — NbStrings.detailDocPageBook
+  ///
+  /// In en, this message translates to:
+  /// **'Doc / page / book'**
+  String get enpNbDetailDocPageBook;
+
+  /// ENP native UI — NbStrings.detailMode
+  ///
+  /// In en, this message translates to:
+  /// **'Mode'**
+  String get enpNbDetailMode;
+
+  /// ENP native UI — NbStrings.detailPurposeNotarization
+  ///
+  /// In en, this message translates to:
+  /// **'Purpose of notarization'**
+  String get enpNbDetailPurposeNotarization;
+
+  /// ENP native UI — NbStrings.detailPurposeRequest
+  ///
+  /// In en, this message translates to:
+  /// **'Purpose of request'**
+  String get enpNbDetailPurposeRequest;
+
+  /// ENP native UI — NbStrings.detailSigningMode
+  ///
+  /// In en, this message translates to:
+  /// **'Signing mode'**
+  String get enpNbDetailSigningMode;
+
+  /// ENP native UI — NbStrings.detailPreSigned
+  ///
+  /// In en, this message translates to:
+  /// **'Pre-signed: the principal signed the uploaded PDF before the session; the ENP applied the notarial seal during the session.'**
+  String get enpNbDetailPreSigned;
+
+  /// ENP native UI — NbStrings.detailPrincipalId
+  ///
+  /// In en, this message translates to:
+  /// **'Principal ID'**
+  String get enpNbDetailPrincipalId;
+
+  /// ENP native UI — NbStrings.detailWitnessId
+  ///
+  /// In en, this message translates to:
+  /// **'Witness ID'**
+  String get enpNbDetailWitnessId;
+
+  /// ENP native UI — NbStrings.detailNridLabel
+  ///
+  /// In en, this message translates to:
+  /// **'NRID'**
+  String get enpNbDetailNridLabel;
+
+  /// ENP native UI — NbStrings.detailNrnLabel
+  ///
+  /// In en, this message translates to:
+  /// **'Registry entry (NRN)'**
+  String get enpNbDetailNrnLabel;
+
+  /// ENP native UI — NbStrings.detailEnvironment
+  ///
+  /// In en, this message translates to:
+  /// **'SC environment'**
+  String get enpNbDetailEnvironment;
+
+  /// ENP native UI — NbStrings.detailProjectUuid
+  ///
+  /// In en, this message translates to:
+  /// **'Project UUID'**
+  String get enpNbDetailProjectUuid;
+
+  /// ENP native UI — NbStrings.detailPassword
+  ///
+  /// In en, this message translates to:
+  /// **'Document password'**
+  String get enpNbDetailPassword;
+
+  /// ENP native UI — NbStrings.detailVerification
+  ///
+  /// In en, this message translates to:
+  /// **'Verification code'**
+  String get enpNbDetailVerification;
+
+  /// ENP native UI — NbStrings.detailCopy
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get enpNbDetailCopy;
+
+  /// ENP native UI — NbStrings.detailCopied
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get enpNbDetailCopied;
+
+  /// ENP native UI — NbStrings.detailLoadCode
+  ///
+  /// In en, this message translates to:
+  /// **'Load verification code'**
+  String get enpNbDetailLoadCode;
+
+  /// ENP native UI — NbStrings.detailCopyCode
+  ///
+  /// In en, this message translates to:
+  /// **'Copy verification code'**
+  String get enpNbDetailCopyCode;
+
+  /// ENP native UI — NbStrings.detailCodeLoaded
+  ///
+  /// In en, this message translates to:
+  /// **'Verification code loaded.'**
+  String get enpNbDetailCodeLoaded;
+
+  /// ENP native UI — NbStrings.detailNoCode
+  ///
+  /// In en, this message translates to:
+  /// **'No verification code is available for this document yet.'**
+  String get enpNbDetailNoCode;
+
+  /// ENP native UI — NbStrings.detailView
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get enpNbDetailView;
+
+  /// ENP native UI — NbStrings.detailDownload
+  ///
+  /// In en, this message translates to:
+  /// **'Download'**
+  String get enpNbDetailDownload;
+
+  /// ENP native UI — NbStrings.detailVerify
+  ///
+  /// In en, this message translates to:
+  /// **'Verify document'**
+  String get enpNbDetailVerify;
+
+  /// ENP native UI — NbStrings.detailRevised
+  ///
+  /// In en, this message translates to:
+  /// **'A corrected copy was issued; this is the current code.'**
+  String get enpNbDetailRevised;
+
+  /// ENP native UI — NbStrings.detailOpening
+  ///
+  /// In en, this message translates to:
+  /// **'Opening…'**
+  String get enpNbDetailOpening;
+
+  /// ENP native UI — NbStrings.detailPdfNotReady
+  ///
+  /// In en, this message translates to:
+  /// **'The notarized copy is still being prepared. Try again in a moment.'**
+  String get enpNbDetailPdfNotReady;
+
+  /// ENP native UI — NbStrings.detailPdfFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the notarized document.'**
+  String get enpNbDetailPdfFailed;
+
+  /// ENP native UI — NbStrings.detailNoSignatures
+  ///
+  /// In en, this message translates to:
+  /// **'No electronic signatures recorded for this entry yet.'**
+  String get enpNbDetailNoSignatures;
+
+  /// ENP native UI — NbStrings.detailSignaturesRule
+  ///
+  /// In en, this message translates to:
+  /// **'Rule 4 · live session · principal and witness e-signatures.'**
+  String get enpNbDetailSignaturesRule;
+
+  /// ENP native UI — NbStrings.detailTrailShow
+  ///
+  /// In en, this message translates to:
+  /// **'Show'**
+  String get enpNbDetailTrailShow;
+
+  /// ENP native UI — NbStrings.detailTrailHide
+  ///
+  /// In en, this message translates to:
+  /// **'Hide'**
+  String get enpNbDetailTrailHide;
+
+  /// ENP native UI — NbStrings.detailTrailEmpty
+  ///
+  /// In en, this message translates to:
+  /// **'No activity recorded yet.'**
+  String get enpNbDetailTrailEmpty;
+
+  /// ENP native UI — NbStrings.detailTrailFailed
+  ///
+  /// In en, this message translates to:
+  /// **'We could not load the verification trail.'**
+  String get enpNbDetailTrailFailed;
+
+  /// ENP native UI — NbStrings.detailCancelled
+  ///
+  /// In en, this message translates to:
+  /// **'This booking was cancelled.'**
+  String get enpNbDetailCancelled;
+
+  /// ENP native UI — NbStrings.detailReason
+  ///
+  /// In en, this message translates to:
+  /// **'Reason'**
+  String get enpNbDetailReason;
+
+  /// ENP native UI — NbStrings.detailCircumstances
+  ///
+  /// In en, this message translates to:
+  /// **'Circumstances'**
+  String get enpNbDetailCircumstances;
+
+  /// ENP native UI — NbStrings.detailIsVoid
+  ///
+  /// In en, this message translates to:
+  /// **'This notarial book entry is void.'**
+  String get enpNbDetailIsVoid;
+
+  /// ENP native UI — NbStrings.detailClientRequest
+  ///
+  /// In en, this message translates to:
+  /// **'Client request'**
+  String get enpNbDetailClientRequest;
+
+  /// ENP native UI — NbStrings.detailSyncFailedTitle
+  ///
+  /// In en, this message translates to:
+  /// **'SC sync failed'**
+  String get enpNbDetailSyncFailedTitle;
+
+  /// ENP native UI — NbStrings.detailAccessRequested
+  ///
+  /// In en, this message translates to:
+  /// **'Requested'**
+  String get enpNbDetailAccessRequested;
+
+  /// ENP native UI — NbStrings.detailReview
+  ///
+  /// In en, this message translates to:
+  /// **'Review request'**
+  String get enpNbDetailReview;
+
+  /// ENP native UI — NbStrings.detailUpgrade
+  ///
+  /// In en, this message translates to:
+  /// **'Upgrade storage'**
+  String get enpNbDetailUpgrade;
+
+  /// ENP native UI — NbStrings.detailUpgradeTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Upgrade storage period'**
+  String get enpNbDetailUpgradeTitle;
+
+  /// ENP native UI — NbStrings.detailUpgradeBody
+  ///
+  /// In en, this message translates to:
+  /// **'This keeps the notarized document for 1 more year and uses 1 token. Buy tokens on the web portal if you have none.'**
+  String get enpNbDetailUpgradeBody;
+
+  /// ENP native UI — NbStrings.detailUpgradeConfirm
+  ///
+  /// In en, this message translates to:
+  /// **'Use 1 token'**
+  String get enpNbDetailUpgradeConfirm;
+
+  /// ENP native UI — NbStrings.detailUpgraded
+  ///
+  /// In en, this message translates to:
+  /// **'Storage extended by 1 year.'**
+  String get enpNbDetailUpgraded;
+
+  /// ENP native UI — NbStrings.detailStorageExpired
+  ///
+  /// In en, this message translates to:
+  /// **'Storage expired'**
+  String get enpNbDetailStorageExpired;
+
+  /// ENP native UI — NbStrings.detailStorageExpiring
+  ///
+  /// In en, this message translates to:
+  /// **'Storage expiring'**
+  String get enpNbDetailStorageExpiring;
+
+  /// ENP native UI — NbStrings.detailMarkVoid
+  ///
+  /// In en, this message translates to:
+  /// **'Mark as void'**
+  String get enpNbDetailMarkVoid;
+
+  /// ENP native UI — NbStrings.detailReviewVoid
+  ///
+  /// In en, this message translates to:
+  /// **'Review and mark void'**
+  String get enpNbDetailReviewVoid;
+
+  /// ENP native UI — NbStrings.detailMore
+  ///
+  /// In en, this message translates to:
+  /// **'More actions'**
+  String get enpNbDetailMore;
+
+  /// ENP native UI — NbStrings.detailLoadFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load this entry.'**
+  String get enpNbDetailLoadFailed;
+
+  /// ENP native UI — NbStrings.voidTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Mark this entry as void?'**
+  String get enpNbVoidTitle;
+
+  /// ENP native UI — NbStrings.voidBody
+  ///
+  /// In en, this message translates to:
+  /// **'This marks the notarial book entry as void. Enter the void reason. You cannot undo this from the book list.'**
+  String get enpNbVoidBody;
+
+  /// ENP native UI — NbStrings.voidClientReason
+  ///
+  /// In en, this message translates to:
+  /// **'Client reason'**
+  String get enpNbVoidClientReason;
+
+  /// ENP native UI — NbStrings.voidReasonLabel
+  ///
+  /// In en, this message translates to:
+  /// **'Void reason'**
+  String get enpNbVoidReasonLabel;
+
+  /// ENP native UI — NbStrings.voidReasonHint
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the void reason…'**
+  String get enpNbVoidReasonHint;
+
+  /// ENP native UI — NbStrings.voidConfirm
+  ///
+  /// In en, this message translates to:
+  /// **'Mark as void'**
+  String get enpNbVoidConfirm;
+
+  /// ENP native UI — NbStrings.voidWorking
+  ///
+  /// In en, this message translates to:
+  /// **'Voiding…'**
+  String get enpNbVoidWorking;
+
+  /// ENP native UI — NbStrings.voidDone
+  ///
+  /// In en, this message translates to:
+  /// **'Entry marked as void.'**
+  String get enpNbVoidDone;
+
+  /// ENP native UI — NbStrings.voidFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Could not void this entry.'**
+  String get enpNbVoidFailed;
+
+  /// ENP native UI — NbStrings.voidNeedReason
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a void reason.'**
+  String get enpNbVoidNeedReason;
+
+  /// ENP native UI — NbStrings.decideTitle
+  ///
+  /// In en, this message translates to:
+  /// **'ENB access request'**
+  String get enpNbDecideTitle;
+
+  /// ENP native UI — NbStrings.decideGrant
+  ///
+  /// In en, this message translates to:
+  /// **'Grant'**
+  String get enpNbDecideGrant;
+
+  /// ENP native UI — NbStrings.decideRefuse
+  ///
+  /// In en, this message translates to:
+  /// **'Refuse'**
+  String get enpNbDecideRefuse;
+
+  /// ENP native UI — NbStrings.decideRefusalLabel
+  ///
+  /// In en, this message translates to:
+  /// **'Reason for refusing'**
+  String get enpNbDecideRefusalLabel;
+
+  /// ENP native UI — NbStrings.decideRefusalNeed
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a reason for refusing.'**
+  String get enpNbDecideRefusalNeed;
+
+  /// ENP native UI — NbStrings.decideSignatureNeed
+  ///
+  /// In en, this message translates to:
+  /// **'Your ENP signature is required to grant access. Add one under ENB signature.'**
+  String get enpNbDecideSignatureNeed;
+
+  /// ENP native UI — NbStrings.decideGranted
+  ///
+  /// In en, this message translates to:
+  /// **'Access granted.'**
+  String get enpNbDecideGranted;
+
+  /// ENP native UI — NbStrings.decideRefused
+  ///
+  /// In en, this message translates to:
+  /// **'Access refused.'**
+  String get enpNbDecideRefused;
+
+  /// ENP native UI — NbStrings.decideFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Could not record the decision.'**
+  String get enpNbDecideFailed;
+
+  /// ENP native UI — NbStrings.decideCtc
+  ///
+  /// In en, this message translates to:
+  /// **'Certified true copy requests are handled on the web portal.'**
+  String get enpNbDecideCtc;
+
+  /// ENP native UI — NbStrings.requestInspect
+  ///
+  /// In en, this message translates to:
+  /// **'Inspect'**
+  String get enpNbRequestInspect;
+
+  /// ENP native UI — NbStrings.requestCopy
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get enpNbRequestCopy;
+
+  /// ENP native UI — NbStrings.requestDisposal
+  ///
+  /// In en, this message translates to:
+  /// **'Disposal'**
+  String get enpNbRequestDisposal;
+
+  /// ENP native UI — NbStrings.outcomePending
+  ///
+  /// In en, this message translates to:
+  /// **'Pending'**
+  String get enpNbOutcomePending;
+
+  /// ENP native UI — NbStrings.outcomeGranted
+  ///
+  /// In en, this message translates to:
+  /// **'Granted'**
+  String get enpNbOutcomeGranted;
+
+  /// ENP native UI — NbStrings.outcomeRefused
+  ///
+  /// In en, this message translates to:
+  /// **'Refused'**
+  String get enpNbOutcomeRefused;
+
+  /// ENP native UI — NbStrings.cancel
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get enpNbCancel;
+
+  /// ENP native UI — NbStrings.close
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get enpNbClose;
+
+  /// ENP native UI — NbStrings.done
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get enpNbDone;
+
+  /// ENP native UI — EnpToolsStrings.retry
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get enpToolsRetry;
+
+  /// ENP native UI — EnpToolsStrings.cancel
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get enpToolsCancel;
+
+  /// ENP native UI — EnpToolsStrings.close
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get enpToolsClose;
+
+  /// ENP native UI — EnpToolsStrings.loadFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load this page.'**
+  String get enpToolsLoadFailed;
+
+  /// ENP native UI — EnpToolsStrings.noMatch
+  ///
+  /// In en, this message translates to:
+  /// **'No results for these filters'**
+  String get enpToolsNoMatch;
+
+  /// ENP native UI — EnpToolsStrings.clearFilters
+  ///
+  /// In en, this message translates to:
+  /// **'Clear filters'**
+  String get enpToolsClearFilters;
+
+  /// ENP native UI — EnpToolsStrings.all
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get enpToolsAll;
+
+  /// ENP native UI — EnpToolsStrings.recSearchHint
+  ///
+  /// In en, this message translates to:
+  /// **'Search by document name, ENP or date'**
+  String get enpToolsRecSearchHint;
+
+  /// ENP native UI — EnpToolsStrings.recFilterAvailable
+  ///
+  /// In en, this message translates to:
+  /// **'Available'**
+  String get enpToolsRecFilterAvailable;
+
+  /// ENP native UI — EnpToolsStrings.recFilterExpiring
+  ///
+  /// In en, this message translates to:
+  /// **'Expiring soon'**
+  String get enpToolsRecFilterExpiring;
+
+  /// ENP native UI — EnpToolsStrings.recFilterExpired
+  ///
+  /// In en, this message translates to:
+  /// **'Expired'**
+  String get enpToolsRecFilterExpired;
+
+  /// ENP native UI — EnpToolsStrings.recEmpty
+  ///
+  /// In en, this message translates to:
+  /// **'No recordings yet'**
+  String get enpToolsRecEmpty;
+
+  /// ENP native UI — EnpToolsStrings.recEmptyHint
+  ///
+  /// In en, this message translates to:
+  /// **'Recordings of your sessions appear here for 90 days.'**
+  String get enpToolsRecEmptyHint;
+
+  /// ENP native UI — EnpToolsStrings.recLatest
+  ///
+  /// In en, this message translates to:
+  /// **'Latest'**
+  String get enpToolsRecLatest;
+
+  /// ENP native UI — EnpToolsStrings.recAccessInfo
+  ///
+  /// In en, this message translates to:
+  /// **'Online access lasts 90 days from the session date. Extend an appointment’s recordings to 1 year for ₱50; one payment covers all of its recordings.'**
+  String get enpToolsRecAccessInfo;
+
+  /// ENP native UI — EnpToolsStrings.recChargesTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Qredit charges'**
+  String get enpToolsRecChargesTitle;
+
+  /// ENP native UI — EnpToolsStrings.recChargesBody
+  ///
+  /// In en, this message translates to:
+  /// **'+1 Qredit if the client opts in to recording\n+1 Qredit if the ENP opts in to recording\nRecording fees are fixed and do not depend on the length of the recording.'**
+  String get enpToolsRecChargesBody;
+
+  /// ENP native UI — EnpToolsStrings.recExtensionsTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Extension requests'**
+  String get enpToolsRecExtensionsTitle;
+
+  /// ENP native UI — EnpToolsStrings.recExtensionsEmpty
+  ///
+  /// In en, this message translates to:
+  /// **'No extension requests'**
+  String get enpToolsRecExtensionsEmpty;
+
+  /// ENP native UI — EnpToolsStrings.recPlay
+  ///
+  /// In en, this message translates to:
+  /// **'Play'**
+  String get enpToolsRecPlay;
+
+  /// ENP native UI — EnpToolsStrings.recPlayAll
+  ///
+  /// In en, this message translates to:
+  /// **'Play all'**
+  String get enpToolsRecPlayAll;
+
+  /// ENP native UI — EnpToolsStrings.recDownload
+  ///
+  /// In en, this message translates to:
+  /// **'Download'**
+  String get enpToolsRecDownload;
+
+  /// ENP native UI — EnpToolsStrings.recExtend
+  ///
+  /// In en, this message translates to:
+  /// **'Extend access (1 year)'**
+  String get enpToolsRecExtend;
+
+  /// ENP native UI — EnpToolsStrings.recDelete
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get enpToolsRecDelete;
+
+  /// ENP native UI — EnpToolsStrings.recDeleteTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this recording?'**
+  String get enpToolsRecDeleteTitle;
+
+  /// ENP native UI — EnpToolsStrings.recDeleteBody
+  ///
+  /// In en, this message translates to:
+  /// **'This cannot be undone.'**
+  String get enpToolsRecDeleteBody;
+
+  /// ENP native UI — EnpToolsStrings.recDeleted
+  ///
+  /// In en, this message translates to:
+  /// **'Recording deleted'**
+  String get enpToolsRecDeleted;
+
+  /// ENP native UI — EnpToolsStrings.recOpenFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the recording.'**
+  String get enpToolsRecOpenFailed;
+
+  /// ENP native UI — EnpToolsStrings.recPrevious
+  ///
+  /// In en, this message translates to:
+  /// **'Previous'**
+  String get enpToolsRecPrevious;
+
+  /// ENP native UI — EnpToolsStrings.recNext
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get enpToolsRecNext;
+
+  /// ENP native UI — EnpToolsStrings.recExtendTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Extend recording access'**
+  String get enpToolsRecExtendTitle;
+
+  /// ENP native UI — EnpToolsStrings.recStep1
+  ///
+  /// In en, this message translates to:
+  /// **'Pay ₱50 by bank transfer'**
+  String get enpToolsRecStep1;
+
+  /// ENP native UI — EnpToolsStrings.recStep2
+  ///
+  /// In en, this message translates to:
+  /// **'Upload your payment proof'**
+  String get enpToolsRecStep2;
+
+  /// ENP native UI — EnpToolsStrings.recStep3
+  ///
+  /// In en, this message translates to:
+  /// **'Wait for confirmation'**
+  String get enpToolsRecStep3;
+
+  /// ENP native UI — EnpToolsStrings.recRefLabel
+  ///
+  /// In en, this message translates to:
+  /// **'Reference number'**
+  String get enpToolsRecRefLabel;
+
+  /// ENP native UI — EnpToolsStrings.recRefHint
+  ///
+  /// In en, this message translates to:
+  /// **'From your bank transfer'**
+  String get enpToolsRecRefHint;
+
+  /// ENP native UI — EnpToolsStrings.recRefMissing
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the reference number from your bank transfer.'**
+  String get enpToolsRecRefMissing;
+
+  /// ENP native UI — EnpToolsStrings.recProofLabel
+  ///
+  /// In en, this message translates to:
+  /// **'Proof of payment'**
+  String get enpToolsRecProofLabel;
+
+  /// ENP native UI — EnpToolsStrings.recProofPick
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a file'**
+  String get enpToolsRecProofPick;
+
+  /// ENP native UI — EnpToolsStrings.recProofMissing
+  ///
+  /// In en, this message translates to:
+  /// **'Attach a screenshot or receipt of your bank transfer.'**
+  String get enpToolsRecProofMissing;
+
+  /// ENP native UI — EnpToolsStrings.recProofSend
+  ///
+  /// In en, this message translates to:
+  /// **'Send proof'**
+  String get enpToolsRecProofSend;
+
+  /// ENP native UI — EnpToolsStrings.recProofSent
+  ///
+  /// In en, this message translates to:
+  /// **'Proof of payment sent to Quanby'**
+  String get enpToolsRecProofSent;
+
+  /// ENP native UI — EnpToolsStrings.recCancelRequest
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel request'**
+  String get enpToolsRecCancelRequest;
+
+  /// ENP native UI — EnpToolsStrings.recStartFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Could not start the extension request.'**
+  String get enpToolsRecStartFailed;
+
+  /// ENP native UI — EnpToolsStrings.recExpired
+  ///
+  /// In en, this message translates to:
+  /// **'Expired'**
+  String get enpToolsRecExpired;
+
+  /// ENP native UI — EnpToolsStrings.billSearchHint
+  ///
+  /// In en, this message translates to:
+  /// **'Search companies'**
+  String get enpToolsBillSearchHint;
+
+  /// ENP native UI — EnpToolsStrings.billGrant
+  ///
+  /// In en, this message translates to:
+  /// **'Grant company'**
+  String get enpToolsBillGrant;
+
+  /// ENP native UI — EnpToolsStrings.billGrantTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Grant a billing company'**
+  String get enpToolsBillGrantTitle;
+
+  /// ENP native UI — EnpToolsStrings.billCompanyName
+  ///
+  /// In en, this message translates to:
+  /// **'Company name'**
+  String get enpToolsBillCompanyName;
+
+  /// ENP native UI — EnpToolsStrings.billNotes
+  ///
+  /// In en, this message translates to:
+  /// **'Notes'**
+  String get enpToolsBillNotes;
+
+  /// ENP native UI — EnpToolsStrings.billNotesHint
+  ///
+  /// In en, this message translates to:
+  /// **'Optional'**
+  String get enpToolsBillNotesHint;
+
+  /// ENP native UI — EnpToolsStrings.billCompanyMissing
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the company name.'**
+  String get enpToolsBillCompanyMissing;
+
+  /// ENP native UI — EnpToolsStrings.billGranted
+  ///
+  /// In en, this message translates to:
+  /// **'Company added'**
+  String get enpToolsBillGranted;
+
+  /// ENP native UI — EnpToolsStrings.billEmpty
+  ///
+  /// In en, this message translates to:
+  /// **'No billing accounts yet'**
+  String get enpToolsBillEmpty;
+
+  /// ENP native UI — EnpToolsStrings.billEmptyHint
+  ///
+  /// In en, this message translates to:
+  /// **'Grant a company so its fees can be billed on a monthly retainer.'**
+  String get enpToolsBillEmptyHint;
+
+  /// ENP native UI — EnpToolsStrings.billFirmReadonly
+  ///
+  /// In en, this message translates to:
+  /// **'View firm billing companies and remaining retainer. Your firm admin sets retainers; you can use them when quoting.'**
+  String get enpToolsBillFirmReadonly;
+
+  /// ENP native UI — EnpToolsStrings.billFirmEmptyHint
+  ///
+  /// In en, this message translates to:
+  /// **'Your firm admin grants billing companies. You can select them when quoting.'**
+  String get enpToolsBillFirmEmptyHint;
+
+  /// ENP native UI — EnpToolsStrings.billUnbilled
+  ///
+  /// In en, this message translates to:
+  /// **'Unbilled fees'**
+  String get enpToolsBillUnbilled;
+
+  /// ENP native UI — EnpToolsStrings.billFilterTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Filter accounts'**
+  String get enpToolsBillFilterTitle;
+
+  /// ENP native UI — EnpToolsStrings.billStatus
+  ///
+  /// In en, this message translates to:
+  /// **'Status'**
+  String get enpToolsBillStatus;
+
+  /// ENP native UI — EnpToolsStrings.billRetainer
+  ///
+  /// In en, this message translates to:
+  /// **'Retainer'**
+  String get enpToolsBillRetainer;
+
+  /// ENP native UI — EnpToolsStrings.billSort
+  ///
+  /// In en, this message translates to:
+  /// **'Sort'**
+  String get enpToolsBillSort;
+
+  /// ENP native UI — EnpToolsStrings.billSortName
+  ///
+  /// In en, this message translates to:
+  /// **'Name A–Z'**
+  String get enpToolsBillSortName;
+
+  /// ENP native UI — EnpToolsStrings.billSortUnbilled
+  ///
+  /// In en, this message translates to:
+  /// **'Most unbilled'**
+  String get enpToolsBillSortUnbilled;
+
+  /// ENP native UI — EnpToolsStrings.billRetWith
+  ///
+  /// In en, this message translates to:
+  /// **'With retainer'**
+  String get enpToolsBillRetWith;
+
+  /// ENP native UI — EnpToolsStrings.billRetWithout
+  ///
+  /// In en, this message translates to:
+  /// **'No retainer'**
+  String get enpToolsBillRetWithout;
+
+  /// ENP native UI — EnpToolsStrings.billNoRetainer
+  ///
+  /// In en, this message translates to:
+  /// **'No retainer'**
+  String get enpToolsBillNoRetainer;
+
+  /// ENP native UI — EnpToolsStrings.billRetainerCard
+  ///
+  /// In en, this message translates to:
+  /// **'Monthly retainer'**
+  String get enpToolsBillRetainerCard;
+
+  /// ENP native UI — EnpToolsStrings.billRemaining
+  ///
+  /// In en, this message translates to:
+  /// **'remaining'**
+  String get enpToolsBillRemaining;
+
+  /// ENP native UI — EnpToolsStrings.billMonthly
+  ///
+  /// In en, this message translates to:
+  /// **'Monthly amount'**
+  String get enpToolsBillMonthly;
+
+  /// ENP native UI — EnpToolsStrings.billPeriod
+  ///
+  /// In en, this message translates to:
+  /// **'Period'**
+  String get enpToolsBillPeriod;
+
+  /// ENP native UI — EnpToolsStrings.billCoverage
+  ///
+  /// In en, this message translates to:
+  /// **'Coverage'**
+  String get enpToolsBillCoverage;
+
+  /// ENP native UI — EnpToolsStrings.billSaveCoverage
+  ///
+  /// In en, this message translates to:
+  /// **'Save coverage'**
+  String get enpToolsBillSaveCoverage;
+
+  /// ENP native UI — EnpToolsStrings.billCoverageSaved
+  ///
+  /// In en, this message translates to:
+  /// **'Coverage saved'**
+  String get enpToolsBillCoverageSaved;
+
+  /// ENP native UI — EnpToolsStrings.billEndRetainer
+  ///
+  /// In en, this message translates to:
+  /// **'End retainer'**
+  String get enpToolsBillEndRetainer;
+
+  /// ENP native UI — EnpToolsStrings.billEndTitle
+  ///
+  /// In en, this message translates to:
+  /// **'End this retainer?'**
+  String get enpToolsBillEndTitle;
+
+  /// ENP native UI — EnpToolsStrings.billEndBody
+  ///
+  /// In en, this message translates to:
+  /// **'The company stays, but no more fees are drawn against a retainer.'**
+  String get enpToolsBillEndBody;
+
+  /// ENP native UI — EnpToolsStrings.billEnded
+  ///
+  /// In en, this message translates to:
+  /// **'Retainer ended'**
+  String get enpToolsBillEnded;
+
+  /// ENP native UI — EnpToolsStrings.billSetRetainer
+  ///
+  /// In en, this message translates to:
+  /// **'Set retainer'**
+  String get enpToolsBillSetRetainer;
+
+  /// ENP native UI — EnpToolsStrings.billSetTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Set monthly retainer'**
+  String get enpToolsBillSetTitle;
+
+  /// ENP native UI — EnpToolsStrings.billAmount
+  ///
+  /// In en, this message translates to:
+  /// **'Monthly amount (PHP)'**
+  String get enpToolsBillAmount;
+
+  /// ENP native UI — EnpToolsStrings.billAmountInvalid
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a whole amount above zero.'**
+  String get enpToolsBillAmountInvalid;
+
+  /// ENP native UI — EnpToolsStrings.billCoverageMissing
+  ///
+  /// In en, this message translates to:
+  /// **'Describe what the retainer covers.'**
+  String get enpToolsBillCoverageMissing;
+
+  /// ENP native UI — EnpToolsStrings.billRetainerSaved
+  ///
+  /// In en, this message translates to:
+  /// **'Retainer saved'**
+  String get enpToolsBillRetainerSaved;
+
+  /// ENP native UI — EnpToolsStrings.billUsage
+  ///
+  /// In en, this message translates to:
+  /// **'Retainer usage'**
+  String get enpToolsBillUsage;
+
+  /// ENP native UI — EnpToolsStrings.billUsageEmpty
+  ///
+  /// In en, this message translates to:
+  /// **'No usage yet'**
+  String get enpToolsBillUsageEmpty;
+
+  /// ENP native UI — EnpToolsStrings.billStatements
+  ///
+  /// In en, this message translates to:
+  /// **'Statements'**
+  String get enpToolsBillStatements;
+
+  /// ENP native UI — EnpToolsStrings.billStatementsEmpty
+  ///
+  /// In en, this message translates to:
+  /// **'No statements yet'**
+  String get enpToolsBillStatementsEmpty;
+
+  /// ENP native UI — EnpToolsStrings.billTerms
+  ///
+  /// In en, this message translates to:
+  /// **'Payment terms'**
+  String get enpToolsBillTerms;
+
+  /// ENP native UI — EnpToolsStrings.qrAvailable
+  ///
+  /// In en, this message translates to:
+  /// **'Available Qredits'**
+  String get enpToolsQrAvailable;
+
+  /// ENP native UI — EnpToolsStrings.qrPending
+  ///
+  /// In en, this message translates to:
+  /// **'Pending approval'**
+  String get enpToolsQrPending;
+
+  /// ENP native UI — EnpToolsStrings.qrDebt
+  ///
+  /// In en, this message translates to:
+  /// **'Outstanding debt'**
+  String get enpToolsQrDebt;
+
+  /// ENP native UI — EnpToolsStrings.qrPendingNote
+  ///
+  /// In en, this message translates to:
+  /// **'Paid and waiting for approval — not spendable yet.'**
+  String get enpToolsQrPendingNote;
+
+  /// ENP native UI — EnpToolsStrings.qrDebtNote
+  ///
+  /// In en, this message translates to:
+  /// **'Clear this debt before starting a session.'**
+  String get enpToolsQrDebtNote;
+
+  /// ENP native UI — EnpToolsStrings.qrBuy
+  ///
+  /// In en, this message translates to:
+  /// **'Buy / Request Qredits'**
+  String get enpToolsQrBuy;
+
+  /// ENP native UI — EnpToolsStrings.qrAvailableSoon
+  ///
+  /// In en, this message translates to:
+  /// **'Available soon'**
+  String get enpToolsQrAvailableSoon;
+
+  /// ENP native UI — EnpToolsStrings.qrRedeem
+  ///
+  /// In en, this message translates to:
+  /// **'Redeem voucher'**
+  String get enpToolsQrRedeem;
+
+  /// ENP native UI — EnpToolsStrings.qrRedeemSub
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a 6-character voucher code'**
+  String get enpToolsQrRedeemSub;
+
+  /// ENP native UI — EnpToolsStrings.qrCodeLabel
+  ///
+  /// In en, this message translates to:
+  /// **'Voucher code'**
+  String get enpToolsQrCodeLabel;
+
+  /// ENP native UI — EnpToolsStrings.qrCodeHint
+  ///
+  /// In en, this message translates to:
+  /// **'ABC123'**
+  String get enpToolsQrCodeHint;
+
+  /// ENP native UI — EnpToolsStrings.qrCodeInvalid
+  ///
+  /// In en, this message translates to:
+  /// **'Voucher codes are 6 letters and numbers.'**
+  String get enpToolsQrCodeInvalid;
+
+  /// ENP native UI — EnpToolsStrings.qrRedeemAction
+  ///
+  /// In en, this message translates to:
+  /// **'Redeem'**
+  String get enpToolsQrRedeemAction;
+
+  /// ENP native UI — EnpToolsStrings.inviteIntro
+  ///
+  /// In en, this message translates to:
+  /// **'Clients scan this QR to upload documents straight to you.'**
+  String get enpToolsInviteIntro;
+
+  /// ENP native UI — EnpToolsStrings.inviteShare
+  ///
+  /// In en, this message translates to:
+  /// **'Share link'**
+  String get enpToolsInviteShare;
+
+  /// ENP native UI — EnpToolsStrings.inviteCopy
+  ///
+  /// In en, this message translates to:
+  /// **'Copy link'**
+  String get enpToolsInviteCopy;
+
+  /// ENP native UI — EnpToolsStrings.inviteCopied
+  ///
+  /// In en, this message translates to:
+  /// **'Link copied'**
+  String get enpToolsInviteCopied;
+
+  /// ENP native UI — EnpToolsStrings.inviteLoadFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load your invite QR.'**
+  String get enpToolsInviteLoadFailed;
+
+  /// ENP native UI — EnpToolsStrings.recParts
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 part} other{{n} parts}}'**
+  String enpToolsRecParts(num n);
+
+  /// ENP native UI — EnpToolsStrings.recPartOf
+  ///
+  /// In en, this message translates to:
+  /// **'Part {i} of {n}'**
+  String enpToolsRecPartOf(int i, int n);
+
+  /// ENP native UI — EnpToolsStrings.recDaysLeft
+  ///
+  /// In en, this message translates to:
+  /// **'{d, plural, =1{1 day left} other{{d} days left}}'**
+  String enpToolsRecDaysLeft(num d);
+
+  /// ENP native UI — EnpToolsStrings.billTermsDays
+  ///
+  /// In en, this message translates to:
+  /// **'{d} days'**
+  String enpToolsBillTermsDays(int d);
+
+  /// ENP native UI — EnpToolsStrings.qrRedeemed
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 Qredit added} other{{n} Qredits added}}'**
+  String enpToolsQrRedeemed(num n);
+
+  /// ENP native UI — EnpToolsStrings.qrDebtRepaid
+  ///
+  /// In en, this message translates to:
+  /// **'{n} applied to your debt'**
+  String enpToolsQrDebtRepaid(int n);
+
+  /// ENP native UI — EnpToolsStrings.inviteQrLabel
+  ///
+  /// In en, this message translates to:
+  /// **'Client upload QR for {name}'**
+  String enpToolsInviteQrLabel(String name);
+
+  /// ENP native UI — EnpToolsStrings.inviteShareText
+  ///
+  /// In en, this message translates to:
+  /// **'Upload your documents to {name} for notarization: {url}'**
+  String enpToolsInviteShareText(String name, String url);
+
+  /// ENP native UI — UploadForClientStrings.stepClient
+  ///
+  /// In en, this message translates to:
+  /// **'Client and documents'**
+  String get enpUpClientStepClient;
+
+  /// ENP native UI — UploadForClientStrings.stepDetails
+  ///
+  /// In en, this message translates to:
+  /// **'Document details'**
+  String get enpUpClientStepDetails;
+
+  /// ENP native UI — UploadForClientStrings.stepQuote
+  ///
+  /// In en, this message translates to:
+  /// **'Set quote and send'**
+  String get enpUpClientStepQuote;
+
+  /// ENP native UI — UploadForClientStrings.intro
+  ///
+  /// In en, this message translates to:
+  /// **'Already have the correct document? Upload it for your client, fill in the document details, then send the quote. The client receives it ready to pay.'**
+  String get enpUpClientIntro;
+
+  /// ENP native UI — UploadForClientStrings.clientLabel
+  ///
+  /// In en, this message translates to:
+  /// **'Client'**
+  String get enpUpClientClientLabel;
+
+  /// ENP native UI — UploadForClientStrings.clientPlaceholder
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a client'**
+  String get enpUpClientClientPlaceholder;
+
+  /// ENP native UI — UploadForClientStrings.clientChange
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get enpUpClientClientChange;
+
+  /// ENP native UI — UploadForClientStrings.clientSearchHint
+  ///
+  /// In en, this message translates to:
+  /// **'Search clients by name or email'**
+  String get enpUpClientClientSearchHint;
+
+  /// ENP native UI — UploadForClientStrings.clientSearchPrompt
+  ///
+  /// In en, this message translates to:
+  /// **'Type a client name or email to search registered clients.'**
+  String get enpUpClientClientSearchPrompt;
+
+  /// ENP native UI — UploadForClientStrings.clientNoMatch
+  ///
+  /// In en, this message translates to:
+  /// **'No clients match that search.'**
+  String get enpUpClientClientNoMatch;
+
+  /// ENP native UI — UploadForClientStrings.clientLoading
+  ///
+  /// In en, this message translates to:
+  /// **'Loading clients'**
+  String get enpUpClientClientLoading;
+
+  /// ENP native UI — UploadForClientStrings.clientLoadFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load clients.'**
+  String get enpUpClientClientLoadFailed;
+
+  /// ENP native UI — UploadForClientStrings.clientSheetTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a client'**
+  String get enpUpClientClientSheetTitle;
+
+  /// ENP native UI — UploadForClientStrings.sessionModeLabel
+  ///
+  /// In en, this message translates to:
+  /// **'Session mode'**
+  String get enpUpClientSessionModeLabel;
+
+  /// ENP native UI — UploadForClientStrings.modeRemote
+  ///
+  /// In en, this message translates to:
+  /// **'Remote (online)'**
+  String get enpUpClientModeRemote;
+
+  /// ENP native UI — UploadForClientStrings.modeInPerson
+  ///
+  /// In en, this message translates to:
+  /// **'In person'**
+  String get enpUpClientModeInPerson;
+
+  /// ENP native UI — UploadForClientStrings.modeHybrid
+  ///
+  /// In en, this message translates to:
+  /// **'Hybrid'**
+  String get enpUpClientModeHybrid;
+
+  /// ENP native UI — UploadForClientStrings.appearanceLabel
+  ///
+  /// In en, this message translates to:
+  /// **'Client appearance'**
+  String get enpUpClientAppearanceLabel;
+
+  /// ENP native UI — UploadForClientStrings.appearanceInPerson
+  ///
+  /// In en, this message translates to:
+  /// **'In person'**
+  String get enpUpClientAppearanceInPerson;
+
+  /// ENP native UI — UploadForClientStrings.appearanceRemote
+  ///
+  /// In en, this message translates to:
+  /// **'Online'**
+  String get enpUpClientAppearanceRemote;
+
+  /// ENP native UI — UploadForClientStrings.titleLabel
+  ///
+  /// In en, this message translates to:
+  /// **'Title'**
+  String get enpUpClientTitleLabel;
+
+  /// ENP native UI — UploadForClientStrings.titleHint
+  ///
+  /// In en, this message translates to:
+  /// **'Defaults from file name'**
+  String get enpUpClientTitleHint;
+
+  /// ENP native UI — UploadForClientStrings.noteLabel
+  ///
+  /// In en, this message translates to:
+  /// **'Note'**
+  String get enpUpClientNoteLabel;
+
+  /// ENP native UI — UploadForClientStrings.noteHint
+  ///
+  /// In en, this message translates to:
+  /// **'Context for the client'**
+  String get enpUpClientNoteHint;
+
+  /// ENP native UI — UploadForClientStrings.optional
+  ///
+  /// In en, this message translates to:
+  /// **'optional'**
+  String get enpUpClientOptional;
+
+  /// ENP native UI — UploadForClientStrings.documentsHeading
+  ///
+  /// In en, this message translates to:
+  /// **'Documents'**
+  String get enpUpClientDocumentsHeading;
+
+  /// ENP native UI — UploadForClientStrings.documentsSelectClientFirst
+  ///
+  /// In en, this message translates to:
+  /// **'Select a client before attaching documents.'**
+  String get enpUpClientDocumentsSelectClientFirst;
+
+  /// ENP native UI — UploadForClientStrings.addDocuments
+  ///
+  /// In en, this message translates to:
+  /// **'Add documents'**
+  String get enpUpClientAddDocuments;
+
+  /// ENP native UI — UploadForClientStrings.addMore
+  ///
+  /// In en, this message translates to:
+  /// **'Add more'**
+  String get enpUpClientAddMore;
+
+  /// ENP native UI — UploadForClientStrings.uploading
+  ///
+  /// In en, this message translates to:
+  /// **'Uploading'**
+  String get enpUpClientUploading;
+
+  /// ENP native UI — UploadForClientStrings.uploadFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Upload failed'**
+  String get enpUpClientUploadFailed;
+
+  /// ENP native UI — UploadForClientStrings.retry
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get enpUpClientRetry;
+
+  /// ENP native UI — UploadForClientStrings.remove
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get enpUpClientRemove;
+
+  /// ENP native UI — UploadForClientStrings.uploaded
+  ///
+  /// In en, this message translates to:
+  /// **'Uploaded'**
+  String get enpUpClientUploaded;
+
+  /// ENP native UI — UploadForClientStrings.docTypeLabel
+  ///
+  /// In en, this message translates to:
+  /// **'Document type'**
+  String get enpUpClientDocTypeLabel;
+
+  /// ENP native UI — UploadForClientStrings.docTypeOtherLabel
+  ///
+  /// In en, this message translates to:
+  /// **'Name of the document type'**
+  String get enpUpClientDocTypeOtherLabel;
+
+  /// ENP native UI — UploadForClientStrings.actLabel
+  ///
+  /// In en, this message translates to:
+  /// **'Notarial act'**
+  String get enpUpClientActLabel;
+
+  /// ENP native UI — UploadForClientStrings.purposeLabel
+  ///
+  /// In en, this message translates to:
+  /// **'Purpose of notarization'**
+  String get enpUpClientPurposeLabel;
+
+  /// ENP native UI — UploadForClientStrings.purposeHint
+  ///
+  /// In en, this message translates to:
+  /// **'Why the client needs this notarized'**
+  String get enpUpClientPurposeHint;
+
+  /// ENP native UI — UploadForClientStrings.clientSignsLabel
+  ///
+  /// In en, this message translates to:
+  /// **'The client signs this document'**
+  String get enpUpClientClientSignsLabel;
+
+  /// ENP native UI — UploadForClientStrings.clientNotSigner
+  ///
+  /// In en, this message translates to:
+  /// **'The client is only the requester and does not sign'**
+  String get enpUpClientClientNotSigner;
+
+  /// ENP native UI — UploadForClientStrings.signerCountLabel
+  ///
+  /// In en, this message translates to:
+  /// **'Number of signers'**
+  String get enpUpClientSignerCountLabel;
+
+  /// ENP native UI — UploadForClientStrings.signerCountHelper
+  ///
+  /// In en, this message translates to:
+  /// **'You add each signer\'s name and email on the quote.'**
+  String get enpUpClientSignerCountHelper;
+
+  /// ENP native UI — UploadForClientStrings.back
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get enpUpClientBack;
+
+  /// ENP native UI — UploadForClientStrings.next
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get enpUpClientNext;
+
+  /// ENP native UI — UploadForClientStrings.cancel
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get enpUpClientCancel;
+
+  /// ENP native UI — UploadForClientStrings.leaveTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Discard this upload?'**
+  String get enpUpClientLeaveTitle;
+
+  /// ENP native UI — UploadForClientStrings.leaveBody
+  ///
+  /// In en, this message translates to:
+  /// **'The documents you attached stay with the client\'s account, but this request is not sent.'**
+  String get enpUpClientLeaveBody;
+
+  /// ENP native UI — UploadForClientStrings.leaveKeep
+  ///
+  /// In en, this message translates to:
+  /// **'Keep editing'**
+  String get enpUpClientLeaveKeep;
+
+  /// ENP native UI — UploadForClientStrings.leaveDiscard
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get enpUpClientLeaveDiscard;
+
+  /// ENP native UI — UploadForClientStrings.errSelectClient
+  ///
+  /// In en, this message translates to:
+  /// **'Select a client to continue.'**
+  String get enpUpClientErrSelectClient;
+
+  /// ENP native UI — UploadForClientStrings.errAttach
+  ///
+  /// In en, this message translates to:
+  /// **'Attach at least one document to continue.'**
+  String get enpUpClientErrAttach;
+
+  /// ENP native UI — UploadForClientStrings.errUploading
+  ///
+  /// In en, this message translates to:
+  /// **'Wait for the uploads to finish.'**
+  String get enpUpClientErrUploading;
+
+  /// ENP native UI — UploadForClientStrings.errSigners
+  ///
+  /// In en, this message translates to:
+  /// **'Set the number of signers (1 to 20).'**
+  String get enpUpClientErrSigners;
+
+  /// ENP native UI — UploadForClientStrings.errType
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the document type.'**
+  String get enpUpClientErrType;
+
+  /// ENP native UI — UploadForClientStrings.errTypeOther
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the name of the document type.'**
+  String get enpUpClientErrTypeOther;
+
+  /// ENP native UI — UploadForClientStrings.errAct
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the notarial act.'**
+  String get enpUpClientErrAct;
+
+  /// ENP native UI — UploadForClientStrings.errPurpose
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the purpose of notarization.'**
+  String get enpUpClientErrPurpose;
+
+  /// ENP native UI — UploadForClientStrings.errNotEnp
+  ///
+  /// In en, this message translates to:
+  /// **'This form is available to notaries.'**
+  String get enpUpClientErrNotEnp;
+
+  /// ENP native UI — UploadForClientStrings.errNoProfile
+  ///
+  /// In en, this message translates to:
+  /// **'Your profile is still loading. Try again.'**
+  String get enpUpClientErrNoProfile;
+
+  /// ENP native UI — UploadForClientStrings.quoteTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Set quote and send'**
+  String get enpUpClientQuoteTitle;
+
+  /// ENP native UI — UploadForClientStrings.stepOf
+  ///
+  /// In en, this message translates to:
+  /// **'Step {n} of 3'**
+  String enpUpClientStepOf(int n);
+
+  /// ENP native UI — UploadForClientStrings.uploadedCount
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 document attached} other{{n} documents attached}}'**
+  String enpUpClientUploadedCount(num n);
+
+  /// ENP native UI — UploadForClientStrings.sentTo
+  ///
+  /// In en, this message translates to:
+  /// **'Sent to {name}. They can pay the quote right away.'**
+  String enpUpClientSentTo(String name);
+
+  /// ENP native UI — UploadForClientStrings.quoteDescription
+  ///
+  /// In en, this message translates to:
+  /// **'{name} receives the document with this quote and can pay right away.'**
+  String enpUpClientQuoteDescription(String name);
+
+  /// ENP native UI — QChatStrings.searchHint
+  ///
+  /// In en, this message translates to:
+  /// **'Search conversations'**
+  String get qchatSearchHint;
+
+  /// ENP native UI — QChatStrings.segmentAll
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get qchatSegmentAll;
+
+  /// ENP native UI — QChatStrings.segmentArchived
+  ///
+  /// In en, this message translates to:
+  /// **'Archived'**
+  String get qchatSegmentArchived;
+
+  /// ENP native UI — QChatStrings.noMatch
+  ///
+  /// In en, this message translates to:
+  /// **'No conversations match'**
+  String get qchatNoMatch;
+
+  /// ENP native UI — QChatStrings.noArchived
+  ///
+  /// In en, this message translates to:
+  /// **'No archived conversations'**
+  String get qchatNoArchived;
+
+  /// ENP native UI — QChatStrings.clearFilters
+  ///
+  /// In en, this message translates to:
+  /// **'Clear filters'**
+  String get qchatClearFilters;
+
+  /// ENP native UI — QChatStrings.newMessageSearchHint
+  ///
+  /// In en, this message translates to:
+  /// **'Search people'**
+  String get qchatNewMessageSearchHint;
+
+  /// ENP native UI — QChatStrings.newMessageTitle
+  ///
+  /// In en, this message translates to:
+  /// **'New message'**
+  String get qchatNewMessageTitle;
+
+  /// ENP Home greeting before noon when name is empty
+  ///
+  /// In en, this message translates to:
+  /// **'Good morning'**
+  String get enpDailyGreetingMorning;
+
+  /// ENP Home greeting noon–18:00 when name is empty
+  ///
+  /// In en, this message translates to:
+  /// **'Good afternoon'**
+  String get enpDailyGreetingAfternoon;
+
+  /// ENP Home greeting after 18:00 when name is empty
+  ///
+  /// In en, this message translates to:
+  /// **'Good evening'**
+  String get enpDailyGreetingEvening;
+
+  /// ENP Home greeting before noon with attorney name
+  ///
+  /// In en, this message translates to:
+  /// **'Good morning, Atty. {name}'**
+  String enpDailyGreetingMorningNamed(String name);
+
+  /// ENP Home greeting noon–18:00 with attorney name
+  ///
+  /// In en, this message translates to:
+  /// **'Good afternoon, Atty. {name}'**
+  String enpDailyGreetingAfternoonNamed(String name);
+
+  /// ENP Home greeting after 18:00 with attorney name
+  ///
+  /// In en, this message translates to:
+  /// **'Good evening, Atty. {name}'**
+  String enpDailyGreetingEveningNamed(String name);
+
+  /// ENP Home next-session countdown under 60 minutes
+  ///
+  /// In en, this message translates to:
+  /// **'in {minutes} min'**
+  String enpDailyInMinutes(int minutes);
+
+  /// ENP Home next-session countdown under 24 hours
+  ///
+  /// In en, this message translates to:
+  /// **'in {hours} h'**
+  String enpDailyInHours(int hours);
+
+  /// ENP Home next-session countdown in days
+  ///
+  /// In en, this message translates to:
+  /// **'in {days} d'**
+  String enpDailyInDays(int days);
+
+  /// IEN hub summary: document count
+  ///
+  /// In en, this message translates to:
+  /// **'{documents, plural, =1{1 document} other{{documents} documents}}'**
+  String enpIenUiSummaryDocs(num documents);
+
+  /// IEN hub summary: one witness suffix
+  ///
+  /// In en, this message translates to:
+  /// **' · 1 witness'**
+  String get enpIenUiSummaryWitnessOne;
+
+  /// IEN hub summary: witness count suffix
+  ///
+  /// In en, this message translates to:
+  /// **' · {witnesses} witnesses'**
+  String enpIenUiSummaryWitnessMany(int witnesses);
+
+  /// IEN hub summary: mode suffix
+  ///
+  /// In en, this message translates to:
+  /// **' · In-person'**
+  String get enpIenUiSummaryInPerson;
+
+  /// IEN completed row without entry number
+  ///
+  /// In en, this message translates to:
+  /// **'{title} · sealed'**
+  String enpIenUiCompletedRowSealed(String title);
+
+  /// IEN completed row with entry number
+  ///
+  /// In en, this message translates to:
+  /// **'{title} · sealed · Entry {entry}'**
+  String enpIenUiCompletedSealedEntry(String title, String entry);
+
+  /// ENP native UI — NbStrings.viewOnlyBody
+  ///
+  /// In en, this message translates to:
+  /// **'You can view, search and export this notary\'s notarial book and open its documents. Only the notary can submit, sync, record, void or change entries.'**
+  String get enpNbViewOnlyBody;
+
+  /// Recording extension status default
+  ///
+  /// In en, this message translates to:
+  /// **'Awaiting proof'**
+  String get enpToolsExtAwaitingProof;
+
+  /// Recording extension status submitted
+  ///
+  /// In en, this message translates to:
+  /// **'Under review'**
+  String get enpToolsExtUnderReview;
+
+  /// Recording extension status rejected
+  ///
+  /// In en, this message translates to:
+  /// **'Rejected'**
+  String get enpToolsExtRejected;
+
+  /// Recording extension status confirmed
+  ///
+  /// In en, this message translates to:
+  /// **'Confirmed'**
+  String get enpToolsExtConfirmed;
+
+  /// Billing account status active
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get enpToolsBillStatusActive;
+
+  /// Billing account status suspended
+  ///
+  /// In en, this message translates to:
+  /// **'Suspended'**
+  String get enpToolsBillStatusSuspended;
+
+  /// Billing account status closed
+  ///
+  /// In en, this message translates to:
+  /// **'Closed'**
+  String get enpToolsBillStatusClosed;
+
+  /// Template fill-in: add repeating group item
+  ///
+  /// In en, this message translates to:
+  /// **'Add {label}'**
+  String enpTplAddItem(String label);
+
+  /// Template fill-in: remove repeating group item
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {label} {n}'**
+  String enpTplRemoveItem(String label, int n);
+
+  /// Upload for client: document heading with name
+  ///
+  /// In en, this message translates to:
+  /// **'Document {index} of {name}'**
+  String enpUpClientDocumentNumber(int index, String name);
+
+  /// Upload for client: document heading without name
+  ///
+  /// In en, this message translates to:
+  /// **'Document {index} of'**
+  String enpUpClientDocumentNumberOnly(int index);
+
+  /// Calendar appointment opener download tooltip
+  ///
+  /// In en, this message translates to:
+  /// **'Download'**
+  String get enpCalDownload;
+
+  /// Calendar load failure retry
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get enpCalRetry;
+
+  /// Calendar previous month tooltip
+  ///
+  /// In en, this message translates to:
+  /// **'Previous month'**
+  String get enpCalPrevMonth;
+
+  /// Calendar next month tooltip
+  ///
+  /// In en, this message translates to:
+  /// **'Next month'**
+  String get enpCalNextMonth;
+
+  /// Calendar empty day message
+  ///
+  /// In en, this message translates to:
+  /// **'No sessions on this day.'**
+  String get enpCalEmptyDay;
+
+  /// Calendar day semantic singular
+  ///
+  /// In en, this message translates to:
+  /// **'{count} session'**
+  String enpCalSessionOne(int count);
+
+  /// Calendar day semantic plural
+  ///
+  /// In en, this message translates to:
+  /// **'{count} sessions'**
+  String enpCalSessionOther(int count);
+
+  /// Upload details fewer signers tooltip
+  ///
+  /// In en, this message translates to:
+  /// **'Fewer signers'**
+  String get enpUpFewerSigners;
+
+  /// Upload details more signers tooltip
+  ///
+  /// In en, this message translates to:
+  /// **'More signers'**
+  String get enpUpMoreSigners;
+
+  /// System Downloads snackbar Android (create + daily)
+  ///
+  /// In en, this message translates to:
+  /// **'Saved to Downloads: {path}'**
+  String enpUpSavedToDownloads(String path);
+
+  /// iOS Files app path hint (create + daily)
+  ///
+  /// In en, this message translates to:
+  /// **'Files → On My iPhone → NotarioPH'**
+  String get enpUpIosFilesPath;
+
+  /// System Downloads snackbar local (create + daily)
+  ///
+  /// In en, this message translates to:
+  /// **'Saved to your phone: {where}'**
+  String enpUpSavedToPhone(String where);
+
+  /// Upload attach notice
+  ///
+  /// In en, this message translates to:
+  /// **'Attached — choose a client to upload'**
+  String get enpUpAttachedChooseClient;
+
+  /// PH document type Affidavit
+  ///
+  /// In en, this message translates to:
+  /// **'Affidavit'**
+  String get enpUpDocTypeAffidavit;
+
+  /// PH document type PowerOfAttorney
+  ///
+  /// In en, this message translates to:
+  /// **'Special/General Power of Attorney'**
+  String get enpUpDocTypePowerOfAttorney;
+
+  /// PH document type Deed
+  ///
+  /// In en, this message translates to:
+  /// **'Deed (Sale, Donation, Assignment, Extrajudicial Settlement)'**
+  String get enpUpDocTypeDeed;
+
+  /// PH document type Contract
+  ///
+  /// In en, this message translates to:
+  /// **'Contract/Agreement (Lease, Loan, Employment, MOA/MOU)'**
+  String get enpUpDocTypeContract;
+
+  /// PH document type Mortgage
+  ///
+  /// In en, this message translates to:
+  /// **'Mortgage/Security document (and releases)'**
+  String get enpUpDocTypeMortgage;
+
+  /// PH document type Waiver
+  ///
+  /// In en, this message translates to:
+  /// **'Waiver/Release/Quitclaim'**
+  String get enpUpDocTypeWaiver;
+
+  /// PH document type Consent
+  ///
+  /// In en, this message translates to:
+  /// **'Consent/Authorization (e.g. parental travel consent)'**
+  String get enpUpDocTypeConsent;
+
+  /// PH document type Certification
+  ///
+  /// In en, this message translates to:
+  /// **'Certification/Sworn declaration'**
+  String get enpUpDocTypeCertification;
+
+  /// PH document type Promissory
+  ///
+  /// In en, this message translates to:
+  /// **'Promissory note/Acknowledgment of debt'**
+  String get enpUpDocTypePromissory;
+
+  /// PH document type NotarialWill
+  ///
+  /// In en, this message translates to:
+  /// **'Notarial will'**
+  String get enpUpDocTypeNotarialWill;
+
+  /// PH document type Other
+  ///
+  /// In en, this message translates to:
+  /// **'Other (free text)'**
+  String get enpUpDocTypeOther;
+
+  /// Upload notarial act Acknowledgment
+  ///
+  /// In en, this message translates to:
+  /// **'Acknowledgment'**
+  String get enpUpActAcknowledgment;
+
+  /// Upload notarial act Jurat
+  ///
+  /// In en, this message translates to:
+  /// **'Jurat'**
+  String get enpUpActJurat;
+
+  /// Upload notarial act OathAffirmation
+  ///
+  /// In en, this message translates to:
+  /// **'Oath or affirmation'**
+  String get enpUpActOathAffirmation;
+
+  /// Upload notarial act CopyCertification
+  ///
+  /// In en, this message translates to:
+  /// **'Copy certification'**
+  String get enpUpActCopyCertification;
+
+  /// Upload notarial act SignatureWitnessing
+  ///
+  /// In en, this message translates to:
+  /// **'Signature witnessing'**
+  String get enpUpActSignatureWitnessing;
+
+  /// Upload party name fallback
+  ///
+  /// In en, this message translates to:
+  /// **'Client'**
+  String get enpUpClientFallback;
+
+  /// Upload title fallback singular
+  ///
+  /// In en, this message translates to:
+  /// **'Document'**
+  String get enpUpDocumentFallback;
+
+  /// Upload title fallback multi
+  ///
+  /// In en, this message translates to:
+  /// **'Document upload ({count} files)'**
+  String enpUpDocumentUploadTitle(int count);
+
+  /// Notarized list View action
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get enpNotarizedView;
+
+  /// Notarized list Download action
+  ///
+  /// In en, this message translates to:
+  /// **'Download'**
+  String get enpNotarizedDownload;
+
+  /// Notarized list Share action
+  ///
+  /// In en, this message translates to:
+  /// **'Share'**
+  String get enpNotarizedShare;
+
+  /// Notarized list Verify action
+  ///
+  /// In en, this message translates to:
+  /// **'Verify'**
+  String get enpNotarizedVerify;
+
+  /// Notarized list Request void action
+  ///
+  /// In en, this message translates to:
+  /// **'Request void'**
+  String get enpNotarizedRequestVoid;
+
+  /// Notarized list search hint
+  ///
+  /// In en, this message translates to:
+  /// **'Search notarized documents'**
+  String get enpNotarizedSearchHint;
+
+  /// Notarized list empty
+  ///
+  /// In en, this message translates to:
+  /// **'No notarized documents yet.'**
+  String get enpNotarizedEmpty;
+
+  /// Notarized list no match
+  ///
+  /// In en, this message translates to:
+  /// **'No documents match your search.'**
+  String get enpNotarizedNoMatch;
+
+  /// Notarized status voided
+  ///
+  /// In en, this message translates to:
+  /// **'Voided'**
+  String get enpNotarizedStatusVoided;
+
+  /// Notarized status void requested
+  ///
+  /// In en, this message translates to:
+  /// **'Void requested'**
+  String get enpNotarizedStatusVoidRequested;
+
+  /// Notarized status default
+  ///
+  /// In en, this message translates to:
+  /// **'Notarized'**
+  String get enpNotarizedStatusNotarized;
+
+  /// Notarized row semantic
+  ///
+  /// In en, this message translates to:
+  /// **'{title}, actions'**
+  String enpNotarizedActionsSemantic(String title);
+
+  /// Notarial book tour TotalActs title
+  ///
+  /// In en, this message translates to:
+  /// **'Total acts'**
+  String get enpNbTourTotalActsTitle;
+
+  /// Notarial book tour TotalActs body
+  ///
+  /// In en, this message translates to:
+  /// **'A running count of every notarial act recorded in your electronic notarial book across all monthly books.'**
+  String get enpNbTourTotalActsBody;
+
+  /// Notarial book tour PendingSc title
+  ///
+  /// In en, this message translates to:
+  /// **'Pending SC sync'**
+  String get enpNbTourPendingScTitle;
+
+  /// Notarial book tour PendingSc body
+  ///
+  /// In en, this message translates to:
+  /// **'How many acts still need to be synced to the Supreme Court registry. Aim to keep this at zero.'**
+  String get enpNbTourPendingScBody;
+
+  /// Notarial book tour MonthNav title
+  ///
+  /// In en, this message translates to:
+  /// **'Monthly book navigator'**
+  String get enpNbTourMonthNavTitle;
+
+  /// Notarial book tour MonthNav body
+  ///
+  /// In en, this message translates to:
+  /// **'Move between monthly books with Previous / Next month, and see how many entries each book holds.'**
+  String get enpNbTourMonthNavBody;
+
+  /// Notarial book tour Submit title
+  ///
+  /// In en, this message translates to:
+  /// **'Submit book to SCP / ENA'**
+  String get enpNbTourSubmitTitle;
+
+  /// Notarial book tour Submit body
+  ///
+  /// In en, this message translates to:
+  /// **'When a monthly book is complete, submit it to the Supreme Court Portal / Electronic Notarial Archive for filing.'**
+  String get enpNbTourSubmitBody;
+
+  /// Notarial book tour Search title
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get enpNbTourSearchTitle;
+
+  /// Notarial book tour Search body
+  ///
+  /// In en, this message translates to:
+  /// **'Quickly find an act by document title, document number, entry number, or NRID.'**
+  String get enpNbTourSearchBody;
+
+  /// Notarial book tour Filter title
+  ///
+  /// In en, this message translates to:
+  /// **'Filter and sort'**
+  String get enpNbTourFilterTitle;
+
+  /// Notarial book tour Filter body
+  ///
+  /// In en, this message translates to:
+  /// **'Jump to a specific monthly book, narrow by act type, and order by latest page first or newest day first.'**
+  String get enpNbTourFilterBody;
+
+  /// Notarial book tour Incomplete title
+  ///
+  /// In en, this message translates to:
+  /// **'Record incomplete act'**
+  String get enpNbTourIncompleteTitle;
+
+  /// Notarial book tour Incomplete body
+  ///
+  /// In en, this message translates to:
+  /// **'Manually log an act that couldn\'t be completed in-app, so your register stays accurate and complete. Open it from the ··· menu.'**
+  String get enpNbTourIncompleteBody;
+
+  /// Notarial book tour ExportCsv title
+  ///
+  /// In en, this message translates to:
+  /// **'Export CSV'**
+  String get enpNbTourExportCsvTitle;
+
+  /// Notarial book tour ExportCsv body
+  ///
+  /// In en, this message translates to:
+  /// **'Download the currently filtered entries as a spreadsheet for your own records. Open it from the ··· menu.'**
+  String get enpNbTourExportCsvBody;
+
+  /// Notarial book tour ExportPdf title
+  ///
+  /// In en, this message translates to:
+  /// **'Export PDF'**
+  String get enpNbTourExportPdfTitle;
+
+  /// Notarial book tour ExportPdf body
+  ///
+  /// In en, this message translates to:
+  /// **'Generate a printable notarial register PDF (same columns as the web Export PDF). Open it from the ··· menu.'**
+  String get enpNbTourExportPdfBody;
+
+  /// Notarial book tour ActDetails title
+  ///
+  /// In en, this message translates to:
+  /// **'Act details'**
+  String get enpNbTourActDetailsTitle;
+
+  /// Notarial book tour ActDetails body
+  ///
+  /// In en, this message translates to:
+  /// **'Tap any row to open the full details of that act, including signers, acknowledgments, and access requests.'**
+  String get enpNbTourActDetailsBody;
+
+  /// Notarial book tour Sync title
+  ///
+  /// In en, this message translates to:
+  /// **'Sync'**
+  String get enpNbTourSyncTitle;
+
+  /// Notarial book tour Sync body
+  ///
+  /// In en, this message translates to:
+  /// **'If an act isn\'t synced yet, use Sync pending to push it to the Supreme Court registry (or retry a failed sync).'**
+  String get enpNbTourSyncBody;
+
+  /// Submit email who fallback
+  ///
+  /// In en, this message translates to:
+  /// **'the electronic notary public'**
+  String get enpNbSubmitWhoFallback;
+
+  /// Notarial book one entry
+  ///
+  /// In en, this message translates to:
+  /// **'1 entry'**
+  String get enpNbEntryOne;
+
+  /// Notarial book many entries
+  ///
+  /// In en, this message translates to:
+  /// **'{count} entries'**
+  String enpNbEntryMany(int count);
+
+  /// Submit email body template
+  ///
+  /// In en, this message translates to:
+  /// **'Good day,\n\nAttached is the Electronic Notarial Book of {who} for {label}, containing {entries}.\n\nRespectfully,'**
+  String enpNbSubmitBodyTemplate(String who, String label, String entries);
+
+  /// Submit attachment meta
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} entry in this monthly book} other{{count} entries in this monthly book}}'**
+  String enpNbSubmitAttachmentMeta(num count);
+
+  /// Sync pending button with count
+  ///
+  /// In en, this message translates to:
+  /// **'Sync {count} pending'**
+  String enpNbSyncPendingCount(int count);
+
+  /// Singular entry word
+  ///
+  /// In en, this message translates to:
+  /// **'entry'**
+  String get enpNbEntryWord;
+
+  /// Plural entries word
+  ///
+  /// In en, this message translates to:
+  /// **'entries'**
+  String get enpNbEntriesWord;
+
+  /// Singular ACT word
+  ///
+  /// In en, this message translates to:
+  /// **'ACT'**
+  String get enpNbActWord;
+
+  /// Plural ACTS word
+  ///
+  /// In en, this message translates to:
+  /// **'ACTS'**
+  String get enpNbActsWord;
+
+  /// Principal prefix label
+  ///
+  /// In en, this message translates to:
+  /// **'Principal {name}'**
+  String enpNbPrincipalPrefix(String name);
+
+  /// Fee status completed
+  ///
+  /// In en, this message translates to:
+  /// **'Completed'**
+  String get enpNbFeeCompleted;
+
+  /// SC env production
+  ///
+  /// In en, this message translates to:
+  /// **'SC Production'**
+  String get enpNbEnvProduction;
+
+  /// SC env staging
+  ///
+  /// In en, this message translates to:
+  /// **'SC Staging'**
+  String get enpNbEnvStaging;
+
+  /// SC env legacy
+  ///
+  /// In en, this message translates to:
+  /// **'SC Legacy test'**
+  String get enpNbEnvLegacy;
+
+  /// SC env stub
+  ///
+  /// In en, this message translates to:
+  /// **'Stub (not sent)'**
+  String get enpNbEnvStub;
+
+  /// Parties location in PH
+  ///
+  /// In en, this message translates to:
+  /// **'All parties are within the Philippines'**
+  String get enpNbPartiesInPh;
+
+  /// Address missing fallback
+  ///
+  /// In en, this message translates to:
+  /// **'Address not on file'**
+  String get enpNbAddressMissing;
+
+  /// ID type missing fallback
+  ///
+  /// In en, this message translates to:
+  /// **'ID type not recorded'**
+  String get enpNbIdTypeMissing;
+
+  /// Month full name January
+  ///
+  /// In en, this message translates to:
+  /// **'January'**
+  String get enpNbMonthFullJanuary;
+
+  /// Month short name Jan
+  ///
+  /// In en, this message translates to:
+  /// **'Jan'**
+  String get enpNbMonthShortJan;
+
+  /// Month full name February
+  ///
+  /// In en, this message translates to:
+  /// **'February'**
+  String get enpNbMonthFullFebruary;
+
+  /// Month short name Feb
+  ///
+  /// In en, this message translates to:
+  /// **'Feb'**
+  String get enpNbMonthShortFeb;
+
+  /// Month full name March
+  ///
+  /// In en, this message translates to:
+  /// **'March'**
+  String get enpNbMonthFullMarch;
+
+  /// Month short name Mar
+  ///
+  /// In en, this message translates to:
+  /// **'Mar'**
+  String get enpNbMonthShortMar;
+
+  /// Month full name April
+  ///
+  /// In en, this message translates to:
+  /// **'April'**
+  String get enpNbMonthFullApril;
+
+  /// Month short name Apr
+  ///
+  /// In en, this message translates to:
+  /// **'Apr'**
+  String get enpNbMonthShortApr;
+
+  /// Month full name May
+  ///
+  /// In en, this message translates to:
+  /// **'May'**
+  String get enpNbMonthFullMay;
+
+  /// Month short name May
+  ///
+  /// In en, this message translates to:
+  /// **'May'**
+  String get enpNbMonthShortMay;
+
+  /// Month full name June
+  ///
+  /// In en, this message translates to:
+  /// **'June'**
+  String get enpNbMonthFullJune;
+
+  /// Month short name Jun
+  ///
+  /// In en, this message translates to:
+  /// **'Jun'**
+  String get enpNbMonthShortJun;
+
+  /// Month full name July
+  ///
+  /// In en, this message translates to:
+  /// **'July'**
+  String get enpNbMonthFullJuly;
+
+  /// Month short name Jul
+  ///
+  /// In en, this message translates to:
+  /// **'Jul'**
+  String get enpNbMonthShortJul;
+
+  /// Month full name August
+  ///
+  /// In en, this message translates to:
+  /// **'August'**
+  String get enpNbMonthFullAugust;
+
+  /// Month short name Aug
+  ///
+  /// In en, this message translates to:
+  /// **'Aug'**
+  String get enpNbMonthShortAug;
+
+  /// Month full name September
+  ///
+  /// In en, this message translates to:
+  /// **'September'**
+  String get enpNbMonthFullSeptember;
+
+  /// Month short name Sep
+  ///
+  /// In en, this message translates to:
+  /// **'Sep'**
+  String get enpNbMonthShortSep;
+
+  /// Month full name October
+  ///
+  /// In en, this message translates to:
+  /// **'October'**
+  String get enpNbMonthFullOctober;
+
+  /// Month short name Oct
+  ///
+  /// In en, this message translates to:
+  /// **'Oct'**
+  String get enpNbMonthShortOct;
+
+  /// Month full name November
+  ///
+  /// In en, this message translates to:
+  /// **'November'**
+  String get enpNbMonthFullNovember;
+
+  /// Month short name Nov
+  ///
+  /// In en, this message translates to:
+  /// **'Nov'**
+  String get enpNbMonthShortNov;
+
+  /// Month full name December
+  ///
+  /// In en, this message translates to:
+  /// **'December'**
+  String get enpNbMonthFullDecember;
+
+  /// Month short name Dec
+  ///
+  /// In en, this message translates to:
+  /// **'Dec'**
+  String get enpNbMonthShortDec;
+
+  /// SC act type Jurat
+  ///
+  /// In en, this message translates to:
+  /// **'Jurat'**
+  String get enpNbScActJurat;
+
+  /// SC act type Affirmation
+  ///
+  /// In en, this message translates to:
+  /// **'Affirmation or Oath'**
+  String get enpNbScActAffirmation;
+
+  /// SC act type Copy Certification
+  ///
+  /// In en, this message translates to:
+  /// **'Copy Certification'**
+  String get enpNbScActCopyCert;
+
+  /// SC act type Acknowledgment
+  ///
+  /// In en, this message translates to:
+  /// **'Acknowledgment'**
+  String get enpNbScActAcknowledgment;
+
+  /// Notarial book act type DeedOfSale
+  ///
+  /// In en, this message translates to:
+  /// **'Deed of Sale'**
+  String get enpNbActTypeDeedOfSale;
+
+  /// Notarial book act type Affidavit
+  ///
+  /// In en, this message translates to:
+  /// **'Affidavit'**
+  String get enpNbActTypeAffidavit;
+
+  /// Notarial book act type SpecialPowerOfAttorney
+  ///
+  /// In en, this message translates to:
+  /// **'Special Power of Attorney'**
+  String get enpNbActTypeSpecialPowerOfAttorney;
+
+  /// Notarial book act type GeneralPowerOfAttorney
+  ///
+  /// In en, this message translates to:
+  /// **'General Power of Attorney'**
+  String get enpNbActTypeGeneralPowerOfAttorney;
+
+  /// Notarial book act type Acknowledgment
+  ///
+  /// In en, this message translates to:
+  /// **'Acknowledgment'**
+  String get enpNbActTypeAcknowledgment;
+
+  /// Notarial book act type Jurat
+  ///
+  /// In en, this message translates to:
+  /// **'Jurat'**
+  String get enpNbActTypeJurat;
+
+  /// Notarial book act type Oath
+  ///
+  /// In en, this message translates to:
+  /// **'Oath / Affirmation'**
+  String get enpNbActTypeOath;
+
+  /// Notarial book act type CopyCertification
+  ///
+  /// In en, this message translates to:
+  /// **'Copy Certification'**
+  String get enpNbActTypeCopyCertification;
+
+  /// Notarial book act type Protest
+  ///
+  /// In en, this message translates to:
+  /// **'Protest'**
+  String get enpNbActTypeProtest;
+
+  /// Notarial book act type Deposition
+  ///
+  /// In en, this message translates to:
+  /// **'Deposition'**
+  String get enpNbActTypeDeposition;
+
+  /// Notarial book act type Other
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get enpNbActTypeOther;
+
+  /// Notarial mode IEN
+  ///
+  /// In en, this message translates to:
+  /// **'IEN'**
+  String get enpNbModeIen;
+
+  /// Notarial mode Hybrid
+  ///
+  /// In en, this message translates to:
+  /// **'Hybrid'**
+  String get enpNbModeHybrid;
+
+  /// Notarial mode REN
+  ///
+  /// In en, this message translates to:
+  /// **'REN'**
+  String get enpNbModeRen;
+
+  /// Record requests filter sheet title
+  ///
+  /// In en, this message translates to:
+  /// **'Filter requests'**
+  String get enpRrFilterTitle;
+
+  /// Record requests filter type
+  ///
+  /// In en, this message translates to:
+  /// **'Type'**
+  String get enpRrFilterType;
+
+  /// Record requests all types
+  ///
+  /// In en, this message translates to:
+  /// **'All types'**
+  String get enpRrAllTypes;
+
+  /// Record requests filter status
+  ///
+  /// In en, this message translates to:
+  /// **'Status'**
+  String get enpRrFilterStatus;
+
+  /// Record requests all statuses
+  ///
+  /// In en, this message translates to:
+  /// **'All statuses'**
+  String get enpRrAllStatuses;
+
+  /// Record requests retry
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get enpRrRetry;
+
+  /// Record request detail retry
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get enpRrDetailRetry;
+
+  /// Record requests KPI total
+  ///
+  /// In en, this message translates to:
+  /// **'Total'**
+  String get enpRrKpiTotal;
+
+  /// Record requests KPI open
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get enpRrKpiOpen;
+
+  /// Record requests KPI closed
+  ///
+  /// In en, this message translates to:
+  /// **'Closed'**
+  String get enpRrKpiClosed;
+
+  /// Record requests search hint
+  ///
+  /// In en, this message translates to:
+  /// **'Search by title, reference or requester'**
+  String get enpRrSearchHint;
+
+  /// Record requests empty
+  ///
+  /// In en, this message translates to:
+  /// **'No record requests yet. Inspection and reproduction requests about your notarial book appear here.'**
+  String get enpRrEmpty;
+
+  /// Record requests no match
+  ///
+  /// In en, this message translates to:
+  /// **'No requests match your search.'**
+  String get enpRrNoMatch;
+
+  /// Join video inspection button
+  ///
+  /// In en, this message translates to:
+  /// **'Join video inspection'**
+  String get enpRrJoinVideo;
+
+  /// Detail heading details
+  ///
+  /// In en, this message translates to:
+  /// **'Request details'**
+  String get enpRrHeadingDetails;
+
+  /// Detail heading fee
+  ///
+  /// In en, this message translates to:
+  /// **'Fee'**
+  String get enpRrHeadingFee;
+
+  /// Fee amount label
+  ///
+  /// In en, this message translates to:
+  /// **'Amount'**
+  String get enpRrFeeAmount;
+
+  /// How to pay label
+  ///
+  /// In en, this message translates to:
+  /// **'How to pay'**
+  String get enpRrHowToPay;
+
+  /// Payment reference label
+  ///
+  /// In en, this message translates to:
+  /// **'Payment reference'**
+  String get enpRrPaymentRef;
+
+  /// Payment confirmed label
+  ///
+  /// In en, this message translates to:
+  /// **'Payment confirmed'**
+  String get enpRrPaymentConfirmed;
+
+  /// Documents heading
+  ///
+  /// In en, this message translates to:
+  /// **'Documents'**
+  String get enpRrHeadingDocs;
+
+  /// Document fallback title
+  ///
+  /// In en, this message translates to:
+  /// **'Document'**
+  String get enpRrDocumentFallback;
+
+  /// Open document semantic
+  ///
+  /// In en, this message translates to:
+  /// **'Open document'**
+  String get enpRrOpenDocument;
+
+  /// Document download tooltip
+  ///
+  /// In en, this message translates to:
+  /// **'Download'**
+  String get enpRrDownload;
+
+  /// Other actions heading
+  ///
+  /// In en, this message translates to:
+  /// **'Other actions'**
+  String get enpRrOtherActions;
+
+  /// History heading
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
+  String get enpRrHistory;
+
+  /// Inspection meeting title
+  ///
+  /// In en, this message translates to:
+  /// **'Virtual inspection'**
+  String get enpRrVirtualInspection;
+
+  /// Inspection role ENP
+  ///
+  /// In en, this message translates to:
+  /// **'ENP'**
+  String get enpRrRoleEnp;
+
+  /// Inspection role requester
+  ///
+  /// In en, this message translates to:
+  /// **'Requesting party'**
+  String get enpRrRoleRequester;
+
+  /// Leave inspection
+  ///
+  /// In en, this message translates to:
+  /// **'Leave'**
+  String get enpRrLeave;
+
+  /// Mute mic
+  ///
+  /// In en, this message translates to:
+  /// **'Mute microphone'**
+  String get enpRrMute;
+
+  /// Unmute mic
+  ///
+  /// In en, this message translates to:
+  /// **'Unmute microphone'**
+  String get enpRrUnmute;
+
+  /// Camera off
+  ///
+  /// In en, this message translates to:
+  /// **'Turn camera off'**
+  String get enpRrCameraOff;
+
+  /// Camera on
+  ///
+  /// In en, this message translates to:
+  /// **'Turn camera on'**
+  String get enpRrCameraOn;
+
+  /// Joining inspection
+  ///
+  /// In en, this message translates to:
+  /// **'Joining the inspection room…'**
+  String get enpRrJoining;
+
+  /// Meeting retry
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get enpRrMeetingRetry;
+
+  /// Back to request
+  ///
+  /// In en, this message translates to:
+  /// **'Back to the request'**
+  String get enpRrBackToRequest;
+
+  /// Connecting status
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting…'**
+  String get enpRrConnecting;
+
+  /// Participant you
+  ///
+  /// In en, this message translates to:
+  /// **'You'**
+  String get enpRrYou;
+
+  /// Participant guest
+  ///
+  /// In en, this message translates to:
+  /// **'Guest'**
+  String get enpRrGuest;
+
+  /// Participant default
+  ///
+  /// In en, this message translates to:
+  /// **'Participant'**
+  String get enpRrParticipant;
+
+  /// Action field required
+  ///
+  /// In en, this message translates to:
+  /// **'Required'**
+  String get enpRrFieldRequired;
+
+  /// Peso range validation
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a whole peso amount from 1 to 1,000,000'**
+  String get enpRrPesoRange;
+
+  /// Choice required
+  ///
+  /// In en, this message translates to:
+  /// **'Choose one'**
+  String get enpRrChooseOne;
+
+  /// Checks required
+  ///
+  /// In en, this message translates to:
+  /// **'Tick at least one'**
+  String get enpRrTickOne;
+
+  /// Action sheet cancel
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get enpRrCancel;
+
+  /// Fallback request title
+  ///
+  /// In en, this message translates to:
+  /// **'Record request'**
+  String get enpRrFallbackTitle;
+
+  /// Record status received
+  ///
+  /// In en, this message translates to:
+  /// **'Received'**
+  String get enpRrStatusReceived;
+
+  /// Record status cancelled
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get enpRrStatusCancelled;
+
+  /// Record status under_review
+  ///
+  /// In en, this message translates to:
+  /// **'Under Review'**
+  String get enpRrStatusUnderReview;
+
+  /// Record status pending_requirements
+  ///
+  /// In en, this message translates to:
+  /// **'Pending Additional Requirements'**
+  String get enpRrStatusPendingRequirements;
+
+  /// Record status approved_scheduled
+  ///
+  /// In en, this message translates to:
+  /// **'Approved – Scheduled'**
+  String get enpRrStatusApprovedScheduled;
+
+  /// Record status declined
+  ///
+  /// In en, this message translates to:
+  /// **'Declined'**
+  String get enpRrStatusDeclined;
+
+  /// Record status completed
+  ///
+  /// In en, this message translates to:
+  /// **'Completed'**
+  String get enpRrStatusCompleted;
+
+  /// Record status no_show
+  ///
+  /// In en, this message translates to:
+  /// **'No-show'**
+  String get enpRrStatusNoShow;
+
+  /// Record status accepted
+  ///
+  /// In en, this message translates to:
+  /// **'Accepted'**
+  String get enpRrStatusAccepted;
+
+  /// Record status awaiting_payment
+  ///
+  /// In en, this message translates to:
+  /// **'Awaiting Payment'**
+  String get enpRrStatusAwaitingPayment;
+
+  /// Record status paid
+  ///
+  /// In en, this message translates to:
+  /// **'Paid'**
+  String get enpRrStatusPaid;
+
+  /// Record status under_verification
+  ///
+  /// In en, this message translates to:
+  /// **'Under Verification'**
+  String get enpRrStatusUnderVerification;
+
+  /// Record status approved
+  ///
+  /// In en, this message translates to:
+  /// **'Approved'**
+  String get enpRrStatusApproved;
+
+  /// Record status released
+  ///
+  /// In en, this message translates to:
+  /// **'Released'**
+  String get enpRrStatusReleased;
+
+  /// Record status unable_to_verify
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to Verify'**
+  String get enpRrStatusUnableToVerify;
+
+  /// Record kind inspection
+  ///
+  /// In en, this message translates to:
+  /// **'Inspection'**
+  String get enpRrKindInspection;
+
+  /// Record kind reproduction
+  ///
+  /// In en, this message translates to:
+  /// **'Reproduction'**
+  String get enpRrKindReproduction;
+
+  /// Inspection nature physical
+  ///
+  /// In en, this message translates to:
+  /// **'Physical inspection of the specified ENB entry'**
+  String get enpRrNaturePhysical;
+
+  /// Inspection nature physical+repro
+  ///
+  /// In en, this message translates to:
+  /// **'Physical inspection and reproduction (a copy of the entry)'**
+  String get enpRrNaturePhysicalRepro;
+
+  /// Inspection nature virtual
+  ///
+  /// In en, this message translates to:
+  /// **'Virtual inspection of the specified ENB entry'**
+  String get enpRrNatureVirtual;
+
+  /// Inspection nature virtual+repro
+  ///
+  /// In en, this message translates to:
+  /// **'Virtual inspection and reproduction (a copy of the entry)'**
+  String get enpRrNatureVirtualRepro;
+
+  /// Inspection nature CTC
+  ///
+  /// In en, this message translates to:
+  /// **'Certified true copy of the notarial record or a part of it'**
+  String get enpRrNatureCtc;
+
+  /// Arrangement physical
+  ///
+  /// In en, this message translates to:
+  /// **'Physical, before the ENP'**
+  String get enpRrArrangePhysical;
+
+  /// Arrangement virtual
+  ///
+  /// In en, this message translates to:
+  /// **'Virtual, through the ENF'**
+  String get enpRrArrangeVirtual;
+
+  /// Denial reason
+  ///
+  /// In en, this message translates to:
+  /// **'Insufficient proof of identity'**
+  String get enpRrDenyInsufficientIdentity;
+
+  /// Denial reason
+  ///
+  /// In en, this message translates to:
+  /// **'Insufficient proof of authority'**
+  String get enpRrDenyInsufficientAuthority;
+
+  /// Denial reason
+  ///
+  /// In en, this message translates to:
+  /// **'Lawful purpose not established'**
+  String get enpRrDenyLawfulPurpose;
+
+  /// Denial reason
+  ///
+  /// In en, this message translates to:
+  /// **'Requested entries not sufficiently identified'**
+  String get enpRrDenyEntriesNotIdentified;
+
+  /// Denial reason
+  ///
+  /// In en, this message translates to:
+  /// **'Request is overly broad'**
+  String get enpRrDenyOverlyBroad;
+
+  /// Denial reason
+  ///
+  /// In en, this message translates to:
+  /// **'Access is restricted under the applicable rules or data privacy laws'**
+  String get enpRrDenyAccessRestricted;
+
+  /// Denial reason
+  ///
+  /// In en, this message translates to:
+  /// **'Reasonable grounds to believe the request is for an unlawful or improper purpose'**
+  String get enpRrDenyImproperPurpose;
+
+  /// Denial reason
+  ///
+  /// In en, this message translates to:
+  /// **'Required supporting documents were not submitted'**
+  String get enpRrDenySupportingDocsMissing;
+
+  /// Denial reason other
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get enpRrDenyOther;
+
+  /// Identity verified
+  ///
+  /// In en, this message translates to:
+  /// **'Verified'**
+  String get enpRrIdVerified;
+
+  /// Identity pending
+  ///
+  /// In en, this message translates to:
+  /// **'Pending'**
+  String get enpRrIdPending;
+
+  /// Identity insufficient
+  ///
+  /// In en, this message translates to:
+  /// **'Insufficient'**
+  String get enpRrIdInsufficient;
+
+  /// Assessment approved
+  ///
+  /// In en, this message translates to:
+  /// **'Approved'**
+  String get enpRrAssessApproved;
+
+  /// Assessment pending
+  ///
+  /// In en, this message translates to:
+  /// **'Pending Additional Requirements'**
+  String get enpRrAssessPendingRequirements;
+
+  /// Assessment declined
+  ///
+  /// In en, this message translates to:
+  /// **'Declined'**
+  String get enpRrAssessDeclined;
+
+  /// Outcome completed
+  ///
+  /// In en, this message translates to:
+  /// **'Inspection Completed'**
+  String get enpRrOutcomeCompleted;
+
+  /// Outcome copy
+  ///
+  /// In en, this message translates to:
+  /// **'Copy Provided'**
+  String get enpRrOutcomeCopyProvided;
+
+  /// Outcome CTC
+  ///
+  /// In en, this message translates to:
+  /// **'CTC Issued if authorized'**
+  String get enpRrOutcomeCtcIssued;
+
+  /// Outcome declined
+  ///
+  /// In en, this message translates to:
+  /// **'Inspection Declined'**
+  String get enpRrOutcomeDeclined;
+
+  /// Outcome rescheduled
+  ///
+  /// In en, this message translates to:
+  /// **'Rescheduled'**
+  String get enpRrOutcomeRescheduled;
+
+  /// Repro item ENB
+  ///
+  /// In en, this message translates to:
+  /// **'Reproduction of the ENB entry'**
+  String get enpRrReproEnbEntry;
+
+  /// Repro item record
+  ///
+  /// In en, this message translates to:
+  /// **'Copy of the electronic notarial record'**
+  String get enpRrReproNotarialRecord;
+
+  /// Repro item verification
+  ///
+  /// In en, this message translates to:
+  /// **'Verification of the notarization'**
+  String get enpRrReproVerification;
+
+  /// Release electronic
+  ///
+  /// In en, this message translates to:
+  /// **'Delivered electronically'**
+  String get enpRrReleaseElectronic;
+
+  /// Release inspection
+  ///
+  /// In en, this message translates to:
+  /// **'Made available for inspection'**
+  String get enpRrReleaseInspection;
+
+  /// Release other
+  ///
+  /// In en, this message translates to:
+  /// **'Other arrangement'**
+  String get enpRrReleaseOther;
+
+  /// Unable reason
+  ///
+  /// In en, this message translates to:
+  /// **'No matching ENB entry was found'**
+  String get enpRrUnableNoMatch;
+
+  /// Unable reason
+  ///
+  /// In en, this message translates to:
+  /// **'The details provided are incomplete or inaccurate'**
+  String get enpRrUnableIncomplete;
+
+  /// Unable reason
+  ///
+  /// In en, this message translates to:
+  /// **'The ENB entry number or date of notarization is missing'**
+  String get enpRrUnableMissingEntry;
+
+  /// Unable reason
+  ///
+  /// In en, this message translates to:
+  /// **'The records are unavailable or inaccessible'**
+  String get enpRrUnableUnavailable;
+
+  /// Unable reason
+  ///
+  /// In en, this message translates to:
+  /// **'Additional supporting documents are required'**
+  String get enpRrUnableAdditionalDocs;
+
+  /// Unable reason
+  ///
+  /// In en, this message translates to:
+  /// **'The commission details need confirmation from the appropriate authority'**
+  String get enpRrUnableCommission;
+
+  /// Unable reason other
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get enpRrUnableOther;
+
+  /// Record request next step RequesterSigned
+  ///
+  /// In en, this message translates to:
+  /// **'The requester signed the inspection entry. Record the outcome.'**
+  String get enpRrNextRequesterSigned;
+
+  /// Record request next step RequesterAttended
+  ///
+  /// In en, this message translates to:
+  /// **'The requester confirmed attendance. Hold the inspection, then record the outcome.'**
+  String get enpRrNextRequesterAttended;
+
+  /// Record request next step InspectionScheduled
+  ///
+  /// In en, this message translates to:
+  /// **'Inspection is scheduled. Waiting for the requester to confirm attendance.'**
+  String get enpRrNextInspectionScheduled;
+
+  /// Record request next step OpenReview
+  ///
+  /// In en, this message translates to:
+  /// **'Open the request to start the review.'**
+  String get enpRrNextOpenReview;
+
+  /// Record request next step ApproveDeclineRequirements
+  ///
+  /// In en, this message translates to:
+  /// **'Approve, decline, or ask for additional requirements.'**
+  String get enpRrNextApproveDeclineRequirements;
+
+  /// Record request next step WaitingRequirements
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the principal to submit the missing requirements.'**
+  String get enpRrNextWaitingRequirements;
+
+  /// Record request next step PaymentSubmittedInspect
+  ///
+  /// In en, this message translates to:
+  /// **'The principal sent a payment for the inspection fee. Check it and confirm.'**
+  String get enpRrNextPaymentSubmittedInspect;
+
+  /// Record request next step WaitingInspectionFee
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the principal to pay the inspection fee.'**
+  String get enpRrNextWaitingInspectionFee;
+
+  /// Record request next step FeePaidSchedule
+  ///
+  /// In en, this message translates to:
+  /// **'Inspection fee paid. Approve and schedule the inspection, or decline.'**
+  String get enpRrNextFeePaidSchedule;
+
+  /// Record request next step AcceptOrReturn
+  ///
+  /// In en, this message translates to:
+  /// **'Accept the request (1 Qredit is charged to you) or return it.'**
+  String get enpRrNextAcceptOrReturn;
+
+  /// Record request next step SendReproductionFee
+  ///
+  /// In en, this message translates to:
+  /// **'Send the reproduction fee and payment instructions.'**
+  String get enpRrNextSendReproductionFee;
+
+  /// Record request next step PaymentSubmitted
+  ///
+  /// In en, this message translates to:
+  /// **'The principal sent a payment. Check it and confirm.'**
+  String get enpRrNextPaymentSubmitted;
+
+  /// Record request next step WaitingPay
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the principal to pay.'**
+  String get enpRrNextWaitingPay;
+
+  /// Record request next step StartVerifying
+  ///
+  /// In en, this message translates to:
+  /// **'Payment confirmed. Start verifying the record.'**
+  String get enpRrNextStartVerifying;
+
+  /// Record request next step ApproveOrUnable
+  ///
+  /// In en, this message translates to:
+  /// **'Approve the reproduction or send a Notice of Unable to Verify.'**
+  String get enpRrNextApproveOrUnable;
+
+  /// Record request next step WaitingAdditionalInfo
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the principal to send the additional information.'**
+  String get enpRrNextWaitingAdditionalInfo;
+
+  /// Record request next step ApprovedScheduleInspection
+  ///
+  /// In en, this message translates to:
+  /// **'Approved and made available for inspection. Schedule the inspection.'**
+  String get enpRrNextApprovedScheduleInspection;
+
+  /// Record request next step ApprovedRelease
+  ///
+  /// In en, this message translates to:
+  /// **'Approved. Release the reproduction to the principal.'**
+  String get enpRrNextApprovedRelease;
+
+  /// Action fee quote
+  ///
+  /// In en, this message translates to:
+  /// **'Send fee quote'**
+  String get enpRrActionFeeQuote;
+
+  /// Action reschedule
+  ///
+  /// In en, this message translates to:
+  /// **'Reschedule'**
+  String get enpRrActionReschedule;
+
+  /// Action schedule
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule inspection'**
+  String get enpRrActionSchedule;
+
+  /// Action approve schedule
+  ///
+  /// In en, this message translates to:
+  /// **'Approve and schedule'**
+  String get enpRrActionApproveSchedule;
+
+  /// Action decline
+  ///
+  /// In en, this message translates to:
+  /// **'Decline'**
+  String get enpRrActionDecline;
+
+  /// Action requirements
+  ///
+  /// In en, this message translates to:
+  /// **'Request requirements'**
+  String get enpRrActionRequestRequirements;
+
+  /// Action save notes
+  ///
+  /// In en, this message translates to:
+  /// **'Save ENP-use-only notes'**
+  String get enpRrActionSaveNotes;
+
+  /// Action accept
+  ///
+  /// In en, this message translates to:
+  /// **'Accept request'**
+  String get enpRrActionAccept;
+
+  /// Action return
+  ///
+  /// In en, this message translates to:
+  /// **'Return request'**
+  String get enpRrActionReturn;
+
+  /// Action confirm payment
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm payment'**
+  String get enpRrActionConfirmPayment;
+
+  /// Action start verification
+  ///
+  /// In en, this message translates to:
+  /// **'Start verification'**
+  String get enpRrActionStartVerification;
+
+  /// Action approve repro
+  ///
+  /// In en, this message translates to:
+  /// **'Approve reproduction'**
+  String get enpRrActionApproveReproduction;
+
+  /// Action unable
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to verify'**
+  String get enpRrActionUnableToVerify;
+
+  /// Action record release
+  ///
+  /// In en, this message translates to:
+  /// **'Record release'**
+  String get enpRrActionRecordRelease;
+
+  /// Action record outcome
+  ///
+  /// In en, this message translates to:
+  /// **'Record outcome'**
+  String get enpRrActionRecordOutcome;
+
+  /// Action no-show
+  ///
+  /// In en, this message translates to:
+  /// **'Mark no-show'**
+  String get enpRrActionMarkNoShow;
+
+  /// Action description fee quote
+  ///
+  /// In en, this message translates to:
+  /// **'The principal pays directly. Give the fee and how to pay (account or e-wallet details and the reference to use).'**
+  String get enpRrActionDescFeeQuote;
+
+  /// Action description reschedule
+  ///
+  /// In en, this message translates to:
+  /// **'Sets a new inspection and re-issues the Notice of Approval.'**
+  String get enpRrActionDescReschedule;
+
+  /// Action description approve schedule
+  ///
+  /// In en, this message translates to:
+  /// **'Issues the Notice of Approval to the requester.'**
+  String get enpRrActionDescApproveSchedule;
+
+  /// Action description decline
+  ///
+  /// In en, this message translates to:
+  /// **'Issues the Notice of Denial to the requester.'**
+  String get enpRrActionDescDecline;
+
+  /// Action description request requirements
+  ///
+  /// In en, this message translates to:
+  /// **'Tells the principal what is still missing.'**
+  String get enpRrActionDescRequestRequirements;
+
+  /// Action description accept
+  ///
+  /// In en, this message translates to:
+  /// **'Accepting charges 1 Qredit to you and lets you send the fee.'**
+  String get enpRrActionDescAccept;
+
+  /// Action description return
+  ///
+  /// In en, this message translates to:
+  /// **'Returns the request without a charge. The principal is told by email.'**
+  String get enpRrActionDescReturn;
+
+  /// Action description confirm payment
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm only once the payment reached you. The request moves to Paid.'**
+  String get enpRrActionDescConfirmPayment;
+
+  /// Action description start verification
+  ///
+  /// In en, this message translates to:
+  /// **'Moves the request to Under Verification.'**
+  String get enpRrActionDescStartVerification;
+
+  /// Action description unable to verify
+  ///
+  /// In en, this message translates to:
+  /// **'Sends the Notice of Unable to Verify.'**
+  String get enpRrActionDescUnableToVerify;
+
+  /// Action description release electronic
+  ///
+  /// In en, this message translates to:
+  /// **'The copy is delivered electronically.'**
+  String get enpRrActionDescReleaseElectronic;
+
+  /// Action description release other
+  ///
+  /// In en, this message translates to:
+  /// **'Say how the copy was released.'**
+  String get enpRrActionDescReleaseOther;
+
+  /// Action description mark no-show
+  ///
+  /// In en, this message translates to:
+  /// **'Closes the request as a no-show.'**
+  String get enpRrActionDescMarkNoShow;
+
+  /// Field method
+  ///
+  /// In en, this message translates to:
+  /// **'Inspection method'**
+  String get enpRrFieldMethod;
+
+  /// Field date
+  ///
+  /// In en, this message translates to:
+  /// **'Inspection date'**
+  String get enpRrFieldDate;
+
+  /// Field time
+  ///
+  /// In en, this message translates to:
+  /// **'Inspection time'**
+  String get enpRrFieldTime;
+
+  /// Field venue
+  ///
+  /// In en, this message translates to:
+  /// **'Venue or virtual meeting details'**
+  String get enpRrFieldVenue;
+
+  /// Field authorized rep
+  ///
+  /// In en, this message translates to:
+  /// **'Authorized representative'**
+  String get enpRrFieldAuthorizedRep;
+
+  /// Field approved items
+  ///
+  /// In en, this message translates to:
+  /// **'Approved items'**
+  String get enpRrFieldApprovedItems;
+
+  /// Field copy authorized
+  ///
+  /// In en, this message translates to:
+  /// **'Copy authorized'**
+  String get enpRrFieldCopyAuthorized;
+
+  /// Field additional docs
+  ///
+  /// In en, this message translates to:
+  /// **'Additional documents to bring'**
+  String get enpRrFieldAdditionalDocs;
+
+  /// Field fee PHP
+  ///
+  /// In en, this message translates to:
+  /// **'Fee (PHP, whole pesos)'**
+  String get enpRrFieldFeePhp;
+
+  /// Field notes
+  ///
+  /// In en, this message translates to:
+  /// **'Notes'**
+  String get enpRrFieldNotes;
+
+  /// Field payment instructions
+  ///
+  /// In en, this message translates to:
+  /// **'How to pay'**
+  String get enpRrFieldPaymentInstructions;
+
+  /// Field reasons
+  ///
+  /// In en, this message translates to:
+  /// **'Reasons'**
+  String get enpRrFieldReasons;
+
+  /// Field other reason
+  ///
+  /// In en, this message translates to:
+  /// **'Other reason'**
+  String get enpRrFieldOtherReason;
+
+  /// Field explanation of the decision
+  ///
+  /// In en, this message translates to:
+  /// **'Explanation of the decision'**
+  String get enpRrFieldExplanation;
+
+  /// Field reconsideration
+  ///
+  /// In en, this message translates to:
+  /// **'Reconsideration'**
+  String get enpRrFieldReconsideration;
+
+  /// Field what missing
+  ///
+  /// In en, this message translates to:
+  /// **'What is missing'**
+  String get enpRrFieldWhatMissing;
+
+  /// Field identity
+  ///
+  /// In en, this message translates to:
+  /// **'Identity verification'**
+  String get enpRrFieldIdentity;
+
+  /// Field assessment
+  ///
+  /// In en, this message translates to:
+  /// **'Request assessment'**
+  String get enpRrFieldAssessment;
+
+  /// Field remarks
+  ///
+  /// In en, this message translates to:
+  /// **'Remarks'**
+  String get enpRrFieldRemarks;
+
+  /// Field reason
+  ///
+  /// In en, this message translates to:
+  /// **'Reason'**
+  String get enpRrFieldReason;
+
+  /// Field release
+  ///
+  /// In en, this message translates to:
+  /// **'Release instructions'**
+  String get enpRrFieldReleaseInstructions;
+
+  /// Field other arrangement
+  ///
+  /// In en, this message translates to:
+  /// **'Other arrangement'**
+  String get enpRrFieldOtherArrangement;
+
+  /// Field additional info
+  ///
+  /// In en, this message translates to:
+  /// **'Additional information required'**
+  String get enpRrFieldAdditionalInfo;
+
+  /// Field outcome
+  ///
+  /// In en, this message translates to:
+  /// **'Inspection outcome'**
+  String get enpRrFieldOutcome;
+
+  /// Field ENP signature
+  ///
+  /// In en, this message translates to:
+  /// **'Your name as the ENP signature'**
+  String get enpRrFieldEnpSignature;
+
+  /// Field note
+  ///
+  /// In en, this message translates to:
+  /// **'Note'**
+  String get enpRrFieldNote;
+
+  /// Template catalog affidavit-of-loss title
+  ///
+  /// In en, this message translates to:
+  /// **'Affidavit of Loss'**
+  String get enpTplCatAffidavitOfLossTitle;
+
+  /// Template catalog affidavit-of-loss description
+  ///
+  /// In en, this message translates to:
+  /// **'Used to declare the loss of an important document or item and to report it to the appropriate authority.'**
+  String get enpTplCatAffidavitOfLossDesc;
+
+  /// Template catalog affidavit-of-discrepancy title
+  ///
+  /// In en, this message translates to:
+  /// **'Affidavit of Discrepancy'**
+  String get enpTplCatAffidavitOfDiscrepancyTitle;
+
+  /// Template catalog affidavit-of-discrepancy description
+  ///
+  /// In en, this message translates to:
+  /// **'Declares that two documents with discrepant information pertain to one and the same person.'**
+  String get enpTplCatAffidavitOfDiscrepancyDesc;
+
+  /// Template catalog sworn-affidavit-name-discrepancy title
+  ///
+  /// In en, this message translates to:
+  /// **'Affidavit of Name Discrepancy (Stocks)'**
+  String get enpTplCatSwornAffidavitNameDiscrepancyTitle;
+
+  /// Template catalog sworn-affidavit-name-discrepancy description
+  ///
+  /// In en, this message translates to:
+  /// **'Attests that different name variations in records and stock documents refer to one and the same person.'**
+  String get enpTplCatSwornAffidavitNameDiscrepancyDesc;
+
+  /// Template catalog judicial-affidavit title
+  ///
+  /// In en, this message translates to:
+  /// **'Judicial Affidavit (Affirmation or Oath)'**
+  String get enpTplCatJudicialAffidavitTitle;
+
+  /// Template catalog judicial-affidavit description
+  ///
+  /// In en, this message translates to:
+  /// **'Judicial affidavit format with witness attestation, lawyer attestation, and oath section for court submission.'**
+  String get enpTplCatJudicialAffidavitDesc;
+
+  /// Template catalog affidavit-of-undertaking title
+  ///
+  /// In en, this message translates to:
+  /// **'Affidavit of Undertaking (LUC Form No. 2)'**
+  String get enpTplCatAffidavitOfUndertakingTitle;
+
+  /// Template catalog affidavit-of-undertaking description
+  ///
+  /// In en, this message translates to:
+  /// **'Template for land conversion undertaking with dynamic occupant lines and compensation schedule rows.'**
+  String get enpTplCatAffidavitOfUndertakingDesc;
+
+  /// Template catalog affidavit-of-undertaking-with-minor title
+  ///
+  /// In en, this message translates to:
+  /// **'Affidavit of Undertaking with Minor'**
+  String get enpTplCatAffidavitOfUndertakingWithMinorTitle;
+
+  /// Template catalog affidavit-of-undertaking-with-minor description
+  ///
+  /// In en, this message translates to:
+  /// **'Affidavit for a companion undertaking responsibility for a minor during travel.'**
+  String get enpTplCatAffidavitOfUndertakingWithMinorDesc;
+
+  /// Template catalog affidavit-of-undertaking-psa-birth-marriage-certificate title
+  ///
+  /// In en, this message translates to:
+  /// **'Affidavit of Undertaking to Submit PSA Copy of Birth/Marriage Certificate'**
+  String get enpTplCatAffidavitOfUndertakingPsaBirthMarriageCertificateTitle;
+
+  /// Template catalog affidavit-of-undertaking-psa-birth-marriage-certificate description
+  ///
+  /// In en, this message translates to:
+  /// **'Affidavit for bar examinees who need to explain PSA birth or marriage certificate deficiencies and commit to submit corrected documents.'**
+  String get enpTplCatAffidavitOfUndertakingPsaBirthMarriageCertificateDesc;
+
+  /// Template catalog omnibus-sworn-statement title
+  ///
+  /// In en, this message translates to:
+  /// **'Omnibus Sworn Statement'**
+  String get enpTplCatOmnibusSwornStatementTitle;
+
+  /// Template catalog omnibus-sworn-statement description
+  ///
+  /// In en, this message translates to:
+  /// **'Procurement omnibus sworn statement template with bidder declarations and authorized signatory section.'**
+  String get enpTplCatOmnibusSwornStatementDesc;
+
+  /// Template catalog copy-certification title
+  ///
+  /// In en, this message translates to:
+  /// **'Copy Certification'**
+  String get enpTplCatCopyCertificationTitle;
+
+  /// Template catalog copy-certification description
+  ///
+  /// In en, this message translates to:
+  /// **'Standard copy certification template for notarial attestation of conformity with an original document.'**
+  String get enpTplCatCopyCertificationDesc;
+
+  /// Template catalog copy-request-verification title
+  ///
+  /// In en, this message translates to:
+  /// **'Copy Request'**
+  String get enpTplCatCopyRequestVerificationTitle;
+
+  /// Template catalog copy-request-verification description
+  ///
+  /// In en, this message translates to:
+  /// **'Request letter to the Office of the Electronic Notary Administrator for verification of an electronic notarial commission and/or electronic notarization.'**
+  String get enpTplCatCopyRequestVerificationDesc;
+
+  /// Template catalog verification-and-certification-against-forum-shopping title
+  ///
+  /// In en, this message translates to:
+  /// **'Verification and Certification Against Forum Shopping'**
+  String get enpTplCatVerificationAndCertificationAgainstForumShoppingTitle;
+
+  /// Template catalog verification-and-certification-against-forum-shopping description
+  ///
+  /// In en, this message translates to:
+  /// **'Verification and certification for administrative complaints confirming truthfulness and non-forum shopping.'**
+  String get enpTplCatVerificationAndCertificationAgainstForumShoppingDesc;
+
+  /// Template catalog petition-for-voluntary-confinement-treatment title
+  ///
+  /// In en, this message translates to:
+  /// **'Petition for Voluntary Confinement for Treatment'**
+  String get enpTplCatPetitionForVoluntaryConfinementTreatmentTitle;
+
+  /// Template catalog petition-for-voluntary-confinement-treatment description
+  ///
+  /// In en, this message translates to:
+  /// **'Annex D petition for voluntary submission of a drug dependent to confinement, treatment, and rehabilitation with verification page.'**
+  String get enpTplCatPetitionForVoluntaryConfinementTreatmentDesc;
+
+  /// Template catalog gsis-board-of-trustees-petition title
+  ///
+  /// In en, this message translates to:
+  /// **'GSIS Board of Trustees Petition'**
+  String get enpTplCatGsisBoardOfTrusteesPetitionTitle;
+
+  /// Template catalog gsis-board-of-trustees-petition description
+  ///
+  /// In en, this message translates to:
+  /// **'Petition template for GSIS Board of Trustees review with statement of facts, arguments, prayer, and verification/certification page.'**
+  String get enpTplCatGsisBoardOfTrusteesPetitionDesc;
+
+  /// Template catalog sworn-statement-assets-liabilities-net-worth title
+  ///
+  /// In en, this message translates to:
+  /// **'Sworn Statement of Assets, Liabilities and Net Worth'**
+  String get enpTplCatSwornStatementAssetsLiabilitiesNetWorthTitle;
+
+  /// Template catalog sworn-statement-assets-liabilities-net-worth description
+  ///
+  /// In en, this message translates to:
+  /// **'Required statement of assets, liabilities, net worth, business interests, and relatives in government service.'**
+  String get enpTplCatSwornStatementAssetsLiabilitiesNetWorthDesc;
+
+  /// Template catalog affidavit-of-desistance title
+  ///
+  /// In en, this message translates to:
+  /// **'Affidavit of Desistance'**
+  String get enpTplCatAffidavitOfDesistanceTitle;
+
+  /// Template catalog affidavit-of-desistance description
+  ///
+  /// In en, this message translates to:
+  /// **'Affidavit for voluntary withdrawal of a criminal complaint and request for dismissal.'**
+  String get enpTplCatAffidavitOfDesistanceDesc;
+
+  /// Template catalog deed-of-absolute-sale title
+  ///
+  /// In en, this message translates to:
+  /// **'Deed of Absolute Sale'**
+  String get enpTplCatDeedOfAbsoluteSaleTitle;
+
+  /// Template catalog deed-of-absolute-sale description
+  ///
+  /// In en, this message translates to:
+  /// **'Deed for the absolute sale and transfer of land covered by a TCT, with seller and buyer details, technical description, marital consent, and witnesses.'**
+  String get enpTplCatDeedOfAbsoluteSaleDesc;
+
+  /// Template catalog deed-of-absolute-sale-land title
+  ///
+  /// In en, this message translates to:
+  /// **'Deed of Absolute Sale (Contract Affecting Land)'**
+  String get enpTplCatDeedOfAbsoluteSaleLandTitle;
+
+  /// Template catalog deed-of-absolute-sale-land description
+  ///
+  /// In en, this message translates to:
+  /// **'Deed of absolute sale for a contract affecting land, with seller, buyer and spouse details, technical description, and every party signing the left margin of each page.'**
+  String get enpTplCatDeedOfAbsoluteSaleLandDesc;
+
+  /// Template catalog deed-of-absolute-sale-motor-vehicle title
+  ///
+  /// In en, this message translates to:
+  /// **'Deed of Absolute Sale of Motor Vehicle'**
+  String get enpTplCatDeedOfAbsoluteSaleMotorVehicleTitle;
+
+  /// Template catalog deed-of-absolute-sale-motor-vehicle description
+  ///
+  /// In en, this message translates to:
+  /// **'Deed for the absolute sale and transfer of a motor vehicle with seller and buyer details, vehicle particulars, and witnesses.'**
+  String get enpTplCatDeedOfAbsoluteSaleMotorVehicleDesc;
+
+  /// Template catalog special-power-of-attorney title
+  ///
+  /// In en, this message translates to:
+  /// **'Special Power of Attorney'**
+  String get enpTplCatSpecialPowerOfAttorneyTitle;
+
+  /// Template catalog special-power-of-attorney description
+  ///
+  /// In en, this message translates to:
+  /// **'SPA document granting specific powers to an agent/attorney-in-fact to act on behalf of the principal for designated purposes.'**
+  String get enpTplCatSpecialPowerOfAttorneyDesc;
+
+  /// Template catalog deed-of-donation title
+  ///
+  /// In en, this message translates to:
+  /// **'Deed of Donation'**
+  String get enpTplCatDeedOfDonationTitle;
+
+  /// Template catalog deed-of-donation description
+  ///
+  /// In en, this message translates to:
+  /// **'Deed for the donation of real property with donor and donee information, property details, love and affection consideration, and notarial acknowledgment.'**
+  String get enpTplCatDeedOfDonationDesc;
+
+  /// Template catalog contract-of-lease title
+  ///
+  /// In en, this message translates to:
+  /// **'Contract of Lease'**
+  String get enpTplCatContractOfLeaseTitle;
+
+  /// Template catalog contract-of-lease description
+  ///
+  /// In en, this message translates to:
+  /// **'Lease agreement for residential property with lessor/lessee details, rental terms, conditions, and acknowledgment.'**
+  String get enpTplCatContractOfLeaseDesc;
+
+  /// Template catalog real-estate-mortgage title
+  ///
+  /// In en, this message translates to:
+  /// **'Real Estate Mortgage'**
+  String get enpTplCatRealEstateMortgageTitle;
+
+  /// Template catalog real-estate-mortgage description
+  ///
+  /// In en, this message translates to:
+  /// **'Mortgage agreement template covering mortgagor/mortgagee details, loan terms, collateral property description, and acknowledgment.'**
+  String get enpTplCatRealEstateMortgageDesc;
+
+  /// Template catalog contract-of-services title
+  ///
+  /// In en, this message translates to:
+  /// **'Contract of Services'**
+  String get enpTplCatContractOfServicesTitle;
+
+  /// Template catalog contract-of-services description
+  ///
+  /// In en, this message translates to:
+  /// **'Service contract template for client-provider engagements with scope, billing terms, compliance clauses, and acknowledgment.'**
+  String get enpTplCatContractOfServicesDesc;
+
+  /// Template act Jurat
+  ///
+  /// In en, this message translates to:
+  /// **'Jurat'**
+  String get enpTplActJurat;
+
+  /// Template act Acknowledgment
+  ///
+  /// In en, this message translates to:
+  /// **'Acknowledgment'**
+  String get enpTplActAcknowledgment;
+
+  /// Template act Oath and Affirmation
+  ///
+  /// In en, this message translates to:
+  /// **'Oath and Affirmation'**
+  String get enpTplActOathAffirmation;
+
+  /// Template act Copy Certification
+  ///
+  /// In en, this message translates to:
+  /// **'Copy Certification'**
+  String get enpTplActCopyCertification;
+
+  /// Templates offline banner
+  ///
+  /// In en, this message translates to:
+  /// **'You are offline. Templates still work; saving and uploading need a connection.'**
+  String get enpTplOfflineBanner;
+
+  /// Recording reference label
+  ///
+  /// In en, this message translates to:
+  /// **'Ref {ref}'**
+  String enpToolsRecRef(String ref);
+
+  /// Recording first part
+  ///
+  /// In en, this message translates to:
+  /// **'This is the first part'**
+  String get enpToolsRecFirstPart;
+
+  /// Recording last part
+  ///
+  /// In en, this message translates to:
+  /// **'This is the last part'**
+  String get enpToolsRecLastPart;
+
+  /// Recording proof helper
+  ///
+  /// In en, this message translates to:
+  /// **'PDF, PNG, JPG or WEBP, up to 10MB'**
+  String get enpToolsRecProofHelper;
+
+  /// Recording request not ready
+  ///
+  /// In en, this message translates to:
+  /// **'The request is not ready yet'**
+  String get enpToolsRecNotReady;
+
+  /// Billing account fallback title
+  ///
+  /// In en, this message translates to:
+  /// **'Billing account'**
+  String get enpToolsBillAccountFallback;
+
+  /// Proof upload type error
+  ///
+  /// In en, this message translates to:
+  /// **'Upload a PDF, PNG, JPG, or WEBP file.'**
+  String get enpToolsProofType;
+
+  /// Proof upload empty
+  ///
+  /// In en, this message translates to:
+  /// **'File is empty.'**
+  String get enpToolsProofEmpty;
+
+  /// Proof upload too large
+  ///
+  /// In en, this message translates to:
+  /// **'File must be 10MB or smaller.'**
+  String get enpToolsProofTooLarge;
+
+  /// Appointment detail confirmed line
+  ///
+  /// In en, this message translates to:
+  /// **'Confirmed {date}.'**
+  String enpApptDetailConfirmedAt(String date);
+
+  /// Appointment mode REN
+  ///
+  /// In en, this message translates to:
+  /// **'REN'**
+  String get enpApptModeRen;
+
+  /// Appointment mode hybrid
+  ///
+  /// In en, this message translates to:
+  /// **'REN · IEN'**
+  String get enpApptModeHybrid;
+
+  /// Appointment mode IEN
+  ///
+  /// In en, this message translates to:
+  /// **'IEN'**
+  String get enpApptModeIen;
+
+  /// Quote duration minutes
+  ///
+  /// In en, this message translates to:
+  /// **'{count} minutes'**
+  String enpQuoteDurationMinutes(int count);
+
+  /// Dashboard open portal failed
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the web portal.'**
+  String get enpDashOpenPortalFailed;
+
+  /// Dashboard commission ID
+  ///
+  /// In en, this message translates to:
+  /// **'ID: {id}'**
+  String enpDashCommissionId(String id);
+
+  /// Dashboard cert issued line
+  ///
+  /// In en, this message translates to:
+  /// **'Issued {date} · {certNo}'**
+  String enpDashCertIssued(String date, String certNo);
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {
