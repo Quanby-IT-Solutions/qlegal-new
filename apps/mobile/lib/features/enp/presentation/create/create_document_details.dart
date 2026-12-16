@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'package:mobile/core/l10n/l10n.dart';
+
 import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/enp/presentation/create/create_strings.dart';
@@ -68,6 +70,7 @@ class _DocumentSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final ThemeData theme = Theme.of(context);
     final String id = draft.file.fileObjectId;
     return Column(
@@ -100,7 +103,7 @@ class _DocumentSection extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.md),
         QFormField(
-          label: UploadForClientStrings.docTypeLabel,
+          label: UploadForClientStrings.docTypeLabel(l10n),
           required: true,
           error: errors['type'],
           child: DropdownButtonFormField<String>(
@@ -109,7 +112,7 @@ class _DocumentSection extends StatelessWidget {
             isExpanded: true,
             decoration: QFormField.decoration(
               context,
-              hint: UploadForClientStrings.docTypeLabel,
+              hint: UploadForClientStrings.docTypeLabel(l10n),
               hasError: errors.containsKey('type'),
             ),
             items: <DropdownMenuItem<String>>[
@@ -128,7 +131,7 @@ class _DocumentSection extends StatelessWidget {
         if (draft.phType == 'other') ...<Widget>[
           const SizedBox(height: AppSpacing.md),
           QFormField(
-            label: UploadForClientStrings.docTypeOtherLabel,
+            label: UploadForClientStrings.docTypeOtherLabel(l10n),
             required: true,
             error: errors['typeOther'],
             child: TextFormField(
@@ -148,7 +151,7 @@ class _DocumentSection extends StatelessWidget {
         ],
         const SizedBox(height: AppSpacing.md),
         QFormField(
-          label: UploadForClientStrings.actLabel,
+          label: UploadForClientStrings.actLabel(l10n),
           required: true,
           error: errors['act'],
           child: DropdownButtonFormField<String>(
@@ -157,7 +160,7 @@ class _DocumentSection extends StatelessWidget {
             isExpanded: true,
             decoration: QFormField.decoration(
               context,
-              hint: UploadForClientStrings.actLabel,
+              hint: UploadForClientStrings.actLabel(l10n),
               hasError: errors.containsKey('act'),
             ),
             items: <DropdownMenuItem<String>>[
@@ -172,7 +175,7 @@ class _DocumentSection extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.md),
         QFormField(
-          label: UploadForClientStrings.purposeLabel,
+          label: UploadForClientStrings.purposeLabel(l10n),
           required: true,
           error: errors['purpose'],
           child: TextFormField(
@@ -183,7 +186,7 @@ class _DocumentSection extends StatelessWidget {
             maxLength: 500,
             decoration: QFormField.decoration(
               context,
-              hint: UploadForClientStrings.purposeHint,
+              hint: UploadForClientStrings.purposeHint(l10n),
               hasError: errors.containsKey('purpose'),
             ).copyWith(counterText: ''),
             onChanged: (String v) {
@@ -196,10 +199,10 @@ class _DocumentSection extends StatelessWidget {
         SwitchListTile(
           key: Key('enp-doc-client-signs-$id'),
           contentPadding: EdgeInsets.zero,
-          title: const Text(UploadForClientStrings.clientSignsLabel),
+          title: Text(UploadForClientStrings.clientSignsLabel(l10n)),
           subtitle: draft.clientSigns
               ? null
-              : const Text(UploadForClientStrings.clientNotSigner),
+              : Text(UploadForClientStrings.clientNotSigner(l10n)),
           value: draft.clientSigns,
           onChanged: (bool v) {
             draft.clientSigns = v;
@@ -208,9 +211,9 @@ class _DocumentSection extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.xs),
         QFormField(
-          label: UploadForClientStrings.signerCountLabel,
+          label: UploadForClientStrings.signerCountLabel(l10n),
           required: true,
-          helper: UploadForClientStrings.signerCountHelper,
+          helper: UploadForClientStrings.signerCountHelper(l10n),
           error: errors['signers'],
           child: _Stepper(
             id: id,

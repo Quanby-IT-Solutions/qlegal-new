@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:mobile/core/theme/app_colors.dart';
@@ -28,6 +30,8 @@ class EnpBillingAccountDetailScreen extends ConsumerStatefulWidget {
 
 class _EnpBillingAccountDetailScreenState
     extends ConsumerState<EnpBillingAccountDetailScreen> {
+  AppL10n get l10n => context.l10n;
+
   final TextEditingController _coverage = TextEditingController();
   String? _loadedCoverage;
   String? _coverageError;
@@ -70,7 +74,7 @@ class _EnpBillingAccountDetailScreenState
     if (_readOnly) return;
     final String text = _coverage.text.trim();
     if (text.isEmpty) {
-      setState(() => _coverageError = EnpToolsStrings.billCoverageMissing);
+      setState(() => _coverageError = EnpToolsStrings.billCoverageMissing(l10n));
       return;
     }
     setState(() {
@@ -87,7 +91,7 @@ class _EnpBillingAccountDetailScreenState
           );
       _loadedCoverage = null;
       await _refresh();
-      _toast(EnpToolsStrings.billCoverageSaved);
+      _toast(EnpToolsStrings.billCoverageSaved(l10n));
     } catch (e) {
       _toast(enpError(e));
     } finally {
@@ -100,17 +104,17 @@ class _EnpBillingAccountDetailScreenState
     final bool? yes = await showDialog<bool>(
       context: context,
       builder: (BuildContext d) => AlertDialog(
-        title: const Text(EnpToolsStrings.billEndTitle),
-        content: const Text(EnpToolsStrings.billEndBody),
+        title: Text(EnpToolsStrings.billEndTitle(l10n)),
+        content: Text(EnpToolsStrings.billEndBody(l10n)),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(d).pop(false),
-            child: const Text(EnpToolsStrings.cancel),
+            child: Text(EnpToolsStrings.cancel(l10n)),
           ),
           TextButton(
             key: const Key('enp-bill-end-confirm'),
             onPressed: () => Navigator.of(d).pop(true),
-            child: const Text(EnpToolsStrings.billEndRetainer),
+            child: Text(EnpToolsStrings.billEndRetainer(l10n)),
           ),
         ],
       ),
@@ -123,7 +127,7 @@ class _EnpBillingAccountDetailScreenState
       _loadedCoverage = null;
       ref.invalidate(enpBillingAccountsProvider);
       await _refresh();
-      _toast(EnpToolsStrings.billEnded);
+      _toast(EnpToolsStrings.billEnded(l10n));
     } catch (e) {
       _toast(enpError(e));
     }
@@ -152,12 +156,13 @@ class _EnpBillingAccountDetailScreenState
       _loadedCoverage = null;
       ref.invalidate(enpBillingAccountsProvider);
       await _refresh();
-      _toast(EnpToolsStrings.billRetainerSaved);
+      _toast(EnpToolsStrings.billRetainerSaved(l10n));
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final AsyncValue<EnpBillingAccountDetail> detail = ref.watch(
       enpBillingAccountProvider(widget.accountId),
     );
@@ -171,7 +176,7 @@ class _EnpBillingAccountDetailScreenState
               children: <Widget>[
                 QButton.secondary(
                   key: const Key('enp-bill-coverage-discard'),
-                  label: EnpToolsStrings.cancel,
+                  label: EnpToolsStrings.cancel(l10n),
                   onPressed: () async => setState(() {
                     _coverage.text = _loadedCoverage ?? '';
                     _coverageError = null;
@@ -179,9 +184,9 @@ class _EnpBillingAccountDetailScreenState
                 ),
                 QButton.primary(
                   key: const Key('enp-bill-coverage-save'),
-                  label: EnpToolsStrings.billSaveCoverage,
+                  label: EnpToolsStrings.billSaveCoverage(l10n),
                   isLoading: _busy,
-                  loadingLabel: EnpToolsStrings.billSaveCoverage,
+                  loadingLabel: EnpToolsStrings.billSaveCoverage(l10n),
                   onPressed: _saveCoverage,
                 ),
               ],
@@ -214,6 +219,7 @@ class _EnpBillingAccountDetailScreenState
     EnpBillingAccountDetail d, {
     required bool readOnly,
   }) {
+    final l10n = context.l10n;
     final ThemeData theme = Theme.of(context);
     final EnpBillingRetainer? ret = d.account.activeRetainer;
     return ListView(
@@ -223,7 +229,7 @@ class _EnpBillingAccountDetailScreenState
       children: <Widget>[
         if (readOnly) ...<Widget>[
           Text(
-            EnpToolsStrings.billFirmReadonly,
+            EnpToolsStrings.billFirmReadonly(l10n),
             key: const Key('enp-bill-detail-firm-note'),
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
@@ -240,7 +246,7 @@ class _EnpBillingAccountDetailScreenState
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      EnpToolsStrings.billUnbilled,
+                      EnpToolsStrings.billUnbilled(l10n),
                       style: theme.textTheme.bodySmall,
                     ),
                     Text(
@@ -254,7 +260,7 @@ class _EnpBillingAccountDetailScreenState
                 ),
               ),
               QStatusBadge(
-                label: EnpToolsStrings.billStatusLabel(d.account.status),
+                label: EnpToolsStrings.billStatusLabel(l10n, d.account.status),
                 tone: d.account.status == 'active'
                     ? QStatusTone.success
                     : QStatusTone.warning,
@@ -262,19 +268,19 @@ class _EnpBillingAccountDetailScreenState
             ],
           ),
         ),
-        const EnpToolsHeading(EnpToolsStrings.billRetainerCard),
+        EnpToolsHeading(EnpToolsStrings.billRetainerCard(l10n)),
         if (ret == null)
           QSoftCard(
             key: const Key('enp-bill-no-retainer'),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                const Text(EnpToolsStrings.billNoRetainer),
+                Text(EnpToolsStrings.billNoRetainer(l10n)),
                 if (!readOnly) ...<Widget>[
                   const SizedBox(height: AppSpacing.sm),
                   QButton.primary(
                     key: const Key('enp-bill-set-retainer'),
-                    label: EnpToolsStrings.billSetRetainer,
+                    label: EnpToolsStrings.billSetRetainer(l10n),
                     onPressed: () => _setRetainer(d.account),
                   ),
                 ],
@@ -288,24 +294,24 @@ class _EnpBillingAccountDetailScreenState
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 _Fact(
-                  EnpToolsStrings.billMonthly,
+                  EnpToolsStrings.billMonthly(l10n),
                   enpPeso(ret.monthlyAmountPhp),
                 ),
                 _Fact(
-                  EnpToolsStrings.billRemaining[0].toUpperCase() +
-                      EnpToolsStrings.billRemaining.substring(1),
+                  EnpToolsStrings.billRemaining(l10n)[0].toUpperCase() +
+                      EnpToolsStrings.billRemaining(l10n).substring(1),
                   enpPeso(ret.remainingPhp),
                 ),
                 if (ret.startsAt != null)
                   _Fact(
-                    EnpToolsStrings.billPeriod,
+                    EnpToolsStrings.billPeriod(l10n),
                     ret.endsAt == null
                         ? enpShortDate(ret.startsAt!)
                         : '${enpShortDate(ret.startsAt!)} – ${enpShortDate(ret.endsAt!)}',
                   ),
                 if (readOnly && ret.coverage.isNotEmpty) ...<Widget>[
                   const SizedBox(height: AppSpacing.xs),
-                  _Fact(EnpToolsStrings.billCoverage, ret.coverage),
+                  _Fact(EnpToolsStrings.billCoverage(l10n), ret.coverage),
                 ],
               ],
             ),
@@ -313,7 +319,7 @@ class _EnpBillingAccountDetailScreenState
           if (!readOnly) ...<Widget>[
             const SizedBox(height: AppSpacing.md),
             QFormField(
-              label: EnpToolsStrings.billCoverage,
+              label: EnpToolsStrings.billCoverage(l10n),
               error: _coverageError,
               child: TextField(
                 key: const Key('enp-bill-coverage'),
@@ -331,14 +337,14 @@ class _EnpBillingAccountDetailScreenState
             const SizedBox(height: AppSpacing.xs),
             QButton.secondary(
               key: const Key('enp-bill-end'),
-              label: EnpToolsStrings.billEndRetainer,
+              label: EnpToolsStrings.billEndRetainer(l10n),
               onPressed: _end,
             ),
           ],
         ],
-        const EnpToolsHeading(EnpToolsStrings.billUsage),
+        EnpToolsHeading(EnpToolsStrings.billUsage(l10n)),
         if (d.retainerUsage.isEmpty)
-          const QSoftCard(child: Text(EnpToolsStrings.billUsageEmpty))
+          QSoftCard(child: Text(EnpToolsStrings.billUsageEmpty(l10n)))
         else
           QSoftGroup(
             dividerInset: AppSpacing.md,
@@ -356,9 +362,9 @@ class _EnpBillingAccountDetailScreenState
                 ),
             ],
           ),
-        const EnpToolsHeading(EnpToolsStrings.billStatements),
+        EnpToolsHeading(EnpToolsStrings.billStatements(l10n)),
         if (d.statements.isEmpty)
-          const QSoftCard(child: Text(EnpToolsStrings.billStatementsEmpty))
+          QSoftCard(child: Text(EnpToolsStrings.billStatementsEmpty(l10n)))
         else
           QSoftGroup(
             dividerInset: AppSpacing.md,
@@ -416,6 +422,8 @@ class _RetainerSheet extends StatefulWidget {
 }
 
 class _RetainerSheetState extends State<_RetainerSheet> {
+  AppL10n get l10n => context.l10n;
+
   final TextEditingController _amount = TextEditingController();
   final TextEditingController _coverage = TextEditingController();
   DateTime _start = DateTime.now();
@@ -448,10 +456,10 @@ class _RetainerSheetState extends State<_RetainerSheet> {
     final int? amount = int.tryParse(_amount.text.trim());
     setState(() {
       _amountError = amount == null || amount < 1
-          ? EnpToolsStrings.billAmountInvalid
+          ? EnpToolsStrings.billAmountInvalid(l10n)
           : null;
       _coverageError = _coverage.text.trim().isEmpty
-          ? EnpToolsStrings.billCoverageMissing
+          ? EnpToolsStrings.billCoverageMissing(l10n)
           : null;
     });
     if (_amountError != null || _coverageError != null) return;
@@ -490,14 +498,14 @@ class _RetainerSheetState extends State<_RetainerSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Text(
-            EnpToolsStrings.billSetTitle,
+            EnpToolsStrings.billSetTitle(l10n),
             style: Theme.of(
               context,
             ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: AppSpacing.md),
           QFormField(
-            label: EnpToolsStrings.billAmount,
+            label: EnpToolsStrings.billAmount(l10n),
             required: true,
             error: _amountError,
             child: TextField(
@@ -512,7 +520,7 @@ class _RetainerSheetState extends State<_RetainerSheet> {
           ),
           const SizedBox(height: AppSpacing.sm),
           QFormField(
-            label: EnpToolsStrings.billCoverage,
+            label: EnpToolsStrings.billCoverage(l10n),
             required: true,
             error: _coverageError,
             child: TextField(
@@ -529,7 +537,7 @@ class _RetainerSheetState extends State<_RetainerSheet> {
           ),
           const SizedBox(height: AppSpacing.sm),
           QFormField(
-            label: EnpToolsStrings.billPeriod,
+            label: EnpToolsStrings.billPeriod(l10n),
             child: QButton.secondary(
               key: const Key('enp-bill-start'),
               label: _startsOn,
@@ -544,9 +552,9 @@ class _RetainerSheetState extends State<_RetainerSheet> {
           const SizedBox(height: AppSpacing.md),
           QButton.primary(
             key: const Key('enp-bill-retainer-submit'),
-            label: EnpToolsStrings.billSetRetainer,
+            label: EnpToolsStrings.billSetRetainer(l10n),
             isLoading: _busy,
-            loadingLabel: EnpToolsStrings.billSetRetainer,
+            loadingLabel: EnpToolsStrings.billSetRetainer(l10n),
             onPressed: _submit,
           ),
         ],

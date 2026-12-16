@@ -31,6 +31,8 @@ class EnpRecordingsScreen extends ConsumerStatefulWidget {
 }
 
 class _EnpRecordingsScreenState extends ConsumerState<EnpRecordingsScreen> {
+  AppL10n get l10n => context.l10n;
+
   String _query = '';
   EnpRecordingAccess? _access;
   bool _extensionsTab = false;
@@ -58,9 +60,9 @@ class _EnpRecordingsScreenState extends ConsumerState<EnpRecordingsScreen> {
   }
 
   String _accessLabel(EnpRecordingAccess a) => switch (a) {
-    EnpRecordingAccess.available => EnpToolsStrings.recFilterAvailable,
-    EnpRecordingAccess.expiring => EnpToolsStrings.recFilterExpiring,
-    EnpRecordingAccess.expired => EnpToolsStrings.recFilterExpired,
+    EnpRecordingAccess.available => EnpToolsStrings.recFilterAvailable(l10n),
+    EnpRecordingAccess.expiring => EnpToolsStrings.recFilterExpiring(l10n),
+    EnpRecordingAccess.expired => EnpToolsStrings.recFilterExpired(l10n),
   };
 
   Future<void> _openFilter() async {
@@ -75,7 +77,7 @@ class _EnpRecordingsScreenState extends ConsumerState<EnpRecordingsScreen> {
           children: <Widget>[
             ChoiceChip(
               key: const Key('enp-rec-filter-all'),
-              label: const Text(EnpToolsStrings.all),
+              label: Text(EnpToolsStrings.all(l10n)),
               selected: draft == null,
               onSelected: (_) => set(() => draft = null),
             ),
@@ -127,7 +129,7 @@ class _EnpRecordingsScreenState extends ConsumerState<EnpRecordingsScreen> {
         Uri.parse(url),
         mode: LaunchMode.externalApplication,
       );
-      if (!ok) throw StateError(EnpToolsStrings.recOpenFailed);
+      if (!ok) throw StateError(EnpToolsStrings.recOpenFailed(l10n));
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(enpError(e))));
     }
@@ -152,7 +154,7 @@ class _EnpRecordingsScreenState extends ConsumerState<EnpRecordingsScreen> {
     ref.invalidate(enpRecordingExtensionsProvider);
     if (sent == true && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text(EnpToolsStrings.recProofSent)),
+        SnackBar(content: Text(EnpToolsStrings.recProofSent(l10n))),
       );
     }
   }
@@ -162,17 +164,17 @@ class _EnpRecordingsScreenState extends ConsumerState<EnpRecordingsScreen> {
     final bool? yes = await showDialog<bool>(
       context: context,
       builder: (BuildContext d) => AlertDialog(
-        title: const Text(EnpToolsStrings.recDeleteTitle),
-        content: const Text(EnpToolsStrings.recDeleteBody),
+        title: Text(EnpToolsStrings.recDeleteTitle(l10n)),
+        content: Text(EnpToolsStrings.recDeleteBody(l10n)),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(d).pop(false),
-            child: const Text(EnpToolsStrings.cancel),
+            child: Text(EnpToolsStrings.cancel(l10n)),
           ),
           TextButton(
             key: const Key('enp-rec-delete-confirm'),
             onPressed: () => Navigator.of(d).pop(true),
-            child: const Text(EnpToolsStrings.recDelete),
+            child: Text(EnpToolsStrings.recDelete(l10n)),
           ),
         ],
       ),
@@ -184,7 +186,7 @@ class _EnpRecordingsScreenState extends ConsumerState<EnpRecordingsScreen> {
           .deleteRecording(r.appointmentId, r.fileObjectId);
       ref.invalidate(enpRecordingsProvider);
       messenger.showSnackBar(
-        const SnackBar(content: Text(EnpToolsStrings.recDeleted)),
+        SnackBar(content: Text(EnpToolsStrings.recDeleted(l10n))),
       );
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(enpError(e))));
@@ -193,6 +195,7 @@ class _EnpRecordingsScreenState extends ConsumerState<EnpRecordingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final AsyncValue<List<EnpRecording>> recordings = ref.watch(
       enpRecordingsProvider,
     );
@@ -213,9 +216,9 @@ class _EnpRecordingsScreenState extends ConsumerState<EnpRecordingsScreen> {
                   value: false,
                   label: Text(context.l10n.enpMoreRecordings),
                 ),
-                const ButtonSegment<bool>(
+                ButtonSegment<bool>(
                   value: true,
-                  label: Text(EnpToolsStrings.recExtensionsTitle),
+                  label: Text(EnpToolsStrings.recExtensionsTitle(l10n)),
                 ),
               ],
               selected: <bool>{_extensionsTab},
@@ -246,6 +249,7 @@ class _EnpRecordingsScreenState extends ConsumerState<EnpRecordingsScreen> {
   }
 
   Widget _list(BuildContext context, List<EnpRecording> all) {
+    final l10n = context.l10n;
     final List<EnpRecordingGroup> groups = _filtered(all);
     final bool filtering = _access != null || _query.trim().isNotEmpty;
     return ListView(
@@ -253,7 +257,7 @@ class _EnpRecordingsScreenState extends ConsumerState<EnpRecordingsScreen> {
       padding: enpToolsPagePadding,
       children: <Widget>[
         QSearchFilterBar(
-          hint: EnpToolsStrings.recSearchHint,
+          hint: EnpToolsStrings.recSearchHint(l10n),
           onChanged: (String v) => setState(() => _query = v),
           onFilter: _openFilter,
           activeFilters: _access == null ? 0 : 1,
@@ -270,13 +274,13 @@ class _EnpRecordingsScreenState extends ConsumerState<EnpRecordingsScreen> {
         const _InfoCard(),
         const SizedBox(height: AppSpacing.sm),
         if (all.isEmpty)
-          const SizedBox(
+          SizedBox(
             height: 280,
             child: EnpToolsEmpty(
               key: Key('enp-rec-empty'),
               icon: Icons.videocam_outlined,
-              title: EnpToolsStrings.recEmpty,
-              hint: EnpToolsStrings.recEmptyHint,
+              title: EnpToolsStrings.recEmpty(l10n),
+              hint: EnpToolsStrings.recEmptyHint(l10n),
             ),
           )
         else if (groups.isEmpty)
@@ -285,8 +289,8 @@ class _EnpRecordingsScreenState extends ConsumerState<EnpRecordingsScreen> {
             child: EnpToolsEmpty(
               key: const Key('enp-rec-no-match'),
               icon: Icons.search_off,
-              title: EnpToolsStrings.noMatch,
-              actionLabel: filtering ? EnpToolsStrings.clearFilters : null,
+              title: EnpToolsStrings.noMatch(l10n),
+              actionLabel: filtering ? EnpToolsStrings.clearFilters(l10n) : null,
               onAction: () async => setState(() {
                 _access = null;
                 _query = '';
@@ -305,10 +309,10 @@ class _EnpRecordingsScreenState extends ConsumerState<EnpRecordingsScreen> {
             ),
             const SizedBox(height: AppSpacing.xs),
           ],
-        const EnpToolsHeading(EnpToolsStrings.recChargesTitle),
-        const QSoftCard(
+        EnpToolsHeading(EnpToolsStrings.recChargesTitle(l10n)),
+        QSoftCard(
           key: Key('enp-rec-charges'),
-          child: Text(EnpToolsStrings.recChargesBody),
+          child: Text(EnpToolsStrings.recChargesBody(l10n)),
         ),
       ],
     );
@@ -322,7 +326,7 @@ class _Skeleton extends StatelessWidget {
   Widget build(BuildContext context) => ListView(
     physics: const AlwaysScrollableScrollPhysics(),
     padding: enpToolsPagePadding,
-    children: const <Widget>[QSkeletonRows(count: 4)],
+    children: <Widget>[QSkeletonRows(count: 4)],
   );
 }
 
@@ -330,22 +334,25 @@ class _InfoCard extends StatelessWidget {
   const _InfoCard();
 
   @override
-  Widget build(BuildContext context) => Container(
-    key: const Key('enp-rec-info'),
-    padding: const EdgeInsets.all(AppSpacing.sm),
-    decoration: BoxDecoration(
-      color: Theme.of(context).colorScheme.primaryContainer,
-      borderRadius: AppRadius.cardAll,
-    ),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Icon(Icons.info_outline, color: Theme.of(context).colorScheme.primary),
-        const SizedBox(width: AppSpacing.xs),
-        const Expanded(child: Text(EnpToolsStrings.recAccessInfo)),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final AppL10n l10n = context.l10n;
+    return Container(
+      key: const Key('enp-rec-info'),
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.primaryContainer,
+        borderRadius: AppRadius.cardAll,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Icon(Icons.info_outline, color: Theme.of(context).colorScheme.primary),
+          const SizedBox(width: AppSpacing.xs),
+          Expanded(child: Text(EnpToolsStrings.recAccessInfo(l10n))),
+        ],
+      ),
+    );
+  }
 }
 
 class _GroupRow extends StatelessWidget {
@@ -367,24 +374,25 @@ class _GroupRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final EnpRecording latest = group.latest;
     final EnpRecordingAccess access = latest.access(now);
     final (String, QStatusTone) status = switch (access) {
       EnpRecordingAccess.available => (
-        EnpToolsStrings.recDaysLeft(latest.daysLeft(now)),
+        EnpToolsStrings.recDaysLeft(l10n, latest.daysLeft(now)),
         QStatusTone.success,
       ),
       EnpRecordingAccess.expiring => (
-        EnpToolsStrings.recDaysLeft(latest.daysLeft(now).clamp(0, 9999)),
+        EnpToolsStrings.recDaysLeft(l10n, latest.daysLeft(now).clamp(0, 9999)),
         QStatusTone.warning,
       ),
       EnpRecordingAccess.expired => (
-        EnpToolsStrings.recExpired,
+        EnpToolsStrings.recExpired(l10n),
         QStatusTone.error,
       ),
     };
     final String detail =
-        '${EnpToolsStrings.recParts(group.parts.length)} · ${enpShortDate(latest.linkedAt)}';
+        '${EnpToolsStrings.recParts(l10n, group.parts.length)} · ${enpShortDate(latest.linkedAt)}';
     return QEntityRow(
       key: Key('enp-rec-row-${group.appointmentId}'),
       title: group.title,
@@ -396,9 +404,9 @@ class _GroupRow extends StatelessWidget {
       onTap: access == EnpRecordingAccess.expired
           ? () async => onExtend()
           : onPlay,
-      pills: const <Widget>[
+      pills: <Widget>[
         QStatusBadge(
-          label: EnpToolsStrings.recLatest,
+          label: EnpToolsStrings.recLatest(l10n),
           tone: QStatusTone.inProgress,
         ),
       ],
@@ -417,17 +425,17 @@ class _GroupRow extends StatelessWidget {
         },
         itemBuilder: (BuildContext c) => <PopupMenuEntry<String>>[
           if (access != EnpRecordingAccess.expired)
-            const PopupMenuItem<String>(
+            PopupMenuItem<String>(
               value: 'download',
-              child: Text(EnpToolsStrings.recDownload),
+              child: Text(EnpToolsStrings.recDownload(l10n)),
             ),
-          const PopupMenuItem<String>(
+          PopupMenuItem<String>(
             value: 'extend',
-            child: Text(EnpToolsStrings.recExtend),
+            child: Text(EnpToolsStrings.recExtend(l10n)),
           ),
-          const PopupMenuItem<String>(
+          PopupMenuItem<String>(
             value: 'delete',
-            child: Text(EnpToolsStrings.recDelete),
+            child: Text(EnpToolsStrings.recDelete(l10n)),
           ),
         ],
       ),
@@ -442,6 +450,7 @@ class _ExtensionsList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     final AsyncValue<List<EnpRecordingExtension>> ext = ref.watch(
       enpRecordingExtensionsProvider,
     );
@@ -454,13 +463,13 @@ class _ExtensionsList extends ConsumerWidget {
       data: (List<EnpRecordingExtension> items) => items.isEmpty
           ? ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              children: const <Widget>[
+              children: <Widget>[
                 SizedBox(
                   height: 320,
                   child: EnpToolsEmpty(
                     key: Key('enp-rec-ext-empty'),
                     icon: Icons.event_repeat,
-                    title: EnpToolsStrings.recExtensionsEmpty,
+                    title: EnpToolsStrings.recExtensionsEmpty(l10n),
                   ),
                 ),
               ],
@@ -478,7 +487,7 @@ class _ExtensionsList extends ConsumerWidget {
                       if (e.referenceNo != null) 'Ref ${e.referenceNo}',
                       if (e.createdAt != null) enpShortDate(e.createdAt!),
                     ].join(' · '),
-                    statusLabel: EnpToolsStrings.extStatus(e.proofStatus),
+                    statusLabel: EnpToolsStrings.extStatus(l10n, e.proofStatus),
                     statusTone: switch (e.proofStatus) {
                       'confirmed' => QStatusTone.success,
                       'rejected' => QStatusTone.error,
@@ -487,7 +496,7 @@ class _ExtensionsList extends ConsumerWidget {
                     },
                     leadingIcon: Icons.event_repeat,
                     semanticLabel:
-                        '${e.appointmentTitle}, ${EnpToolsStrings.extStatus(e.proofStatus)}',
+                        '${e.appointmentTitle}, ${EnpToolsStrings.extStatus(l10n, e.proofStatus)}',
                     onTap: () async {},
                     trailing: e.proofStatus == 'awaiting_proof'
                         ? TextButton(
@@ -500,7 +509,7 @@ class _ExtensionsList extends ConsumerWidget {
                               } catch (_) {}
                               await onChanged();
                             },
-                            child: const Text(EnpToolsStrings.recCancelRequest),
+                            child: Text(EnpToolsStrings.recCancelRequest(l10n)),
                           )
                         : const SizedBox.shrink(),
                   ),
@@ -531,6 +540,8 @@ class _PlayerSheet extends StatefulWidget {
 }
 
 class _PlayerSheetState extends State<_PlayerSheet> {
+  AppL10n get l10n => context.l10n;
+
   int _index = 0;
   String? _error;
   bool _busy = false;
@@ -577,7 +588,7 @@ v.addEventListener('error',function(){RecordingPlayer.postMessage('error');});
                 unawaited(_loadPart(autoplay: true));
               }
             } else if (msg.message == 'error' && mounted) {
-              setState(() => _error = EnpToolsStrings.recOpenFailed);
+              setState(() => _error = EnpToolsStrings.recOpenFailed(l10n));
             }
           },
         )
@@ -607,6 +618,7 @@ v.addEventListener('error',function(){RecordingPlayer.postMessage('error');});
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final ThemeData theme = Theme.of(context);
     final int n = widget.queue.length;
     final EnpRecording current = widget.queue[_index];
@@ -631,7 +643,7 @@ v.addEventListener('error',function(){RecordingPlayer.postMessage('error');});
           const SizedBox(height: AppSpacing.xxs),
           Text(
             n > 1
-                ? '${EnpToolsStrings.recPartOf(_index + 1, n)} · ${enpShortDate(current.linkedAt)}'
+                ? '${EnpToolsStrings.recPartOf(l10n, _index + 1, n)} · ${enpShortDate(current.linkedAt)}'
                 : enpShortDate(current.linkedAt),
             key: const Key('enp-rec-player-part'),
           ),
@@ -646,7 +658,7 @@ v.addEventListener('error',function(){RecordingPlayer.postMessage('error');});
                     : _web == null
                     ? Center(
                         child: Text(
-                          _error ?? EnpToolsStrings.recOpenFailed,
+                          _error ?? EnpToolsStrings.recOpenFailed(l10n),
                           style: const TextStyle(color: Colors.white),
                           textAlign: TextAlign.center,
                         ),
@@ -662,17 +674,17 @@ v.addEventListener('error',function(){RecordingPlayer.postMessage('error');});
           if (n > 1)
             QButton.primary(
               key: const Key('enp-rec-play'),
-              label: EnpToolsStrings.recPlayAll,
+              label: EnpToolsStrings.recPlayAll(l10n),
               icon: Icons.playlist_play,
               onPressed: () => _go(0, autoplay: true),
             )
           else
             QButton.primary(
               key: const Key('enp-rec-play'),
-              label: EnpToolsStrings.recPlay,
+              label: EnpToolsStrings.recPlay(l10n),
               icon: Icons.play_arrow,
               isLoading: _busy,
-              loadingLabel: EnpToolsStrings.recPlay,
+              loadingLabel: EnpToolsStrings.recPlay(l10n),
               onPressed: () => _loadPart(autoplay: true),
             ),
           if (n > 1) ...<Widget>[
@@ -682,7 +694,7 @@ v.addEventListener('error',function(){RecordingPlayer.postMessage('error');});
                 Expanded(
                   child: QButton.secondary(
                     key: const Key('enp-rec-prev'),
-                    label: EnpToolsStrings.recPrevious,
+                    label: EnpToolsStrings.recPrevious(l10n),
                     onPressed: _index == 0
                         ? null
                         : () => _go(_index - 1, autoplay: true),
@@ -693,7 +705,7 @@ v.addEventListener('error',function(){RecordingPlayer.postMessage('error');});
                 Expanded(
                   child: QButton.secondary(
                     key: const Key('enp-rec-next'),
-                    label: EnpToolsStrings.recNext,
+                    label: EnpToolsStrings.recNext(l10n),
                     onPressed: _index >= n - 1
                         ? null
                         : () => _go(_index + 1, autoplay: true),
@@ -741,6 +753,8 @@ class _ExtendSheet extends StatefulWidget {
 }
 
 class _ExtendSheetState extends State<_ExtendSheet> {
+  AppL10n get l10n => context.l10n;
+
   EnpRecordingExtension? _ext;
   bool _loading = true;
   bool _busy = false;
@@ -772,7 +786,7 @@ class _ExtendSheetState extends State<_ExtendSheet> {
     } catch (e) {
       if (mounted) {
         setState(
-          () => _error = '${EnpToolsStrings.recStartFailed} ${enpError(e)}',
+          () => _error = '${EnpToolsStrings.recStartFailed(l10n)} ${enpError(e)}',
         );
       }
     } finally {
@@ -797,9 +811,9 @@ class _ExtendSheetState extends State<_ExtendSheet> {
     if (ext == null) return;
     final String ref = _ref.text.trim();
     setState(() {
-      _refError = ref.isEmpty ? EnpToolsStrings.recRefMissing : null;
+      _refError = ref.isEmpty ? EnpToolsStrings.recRefMissing(l10n) : null;
       _fileError = _file == null
-          ? EnpToolsStrings.recProofMissing
+          ? EnpToolsStrings.recProofMissing(l10n)
           : validateEnpProofFile(_file!.name, enpPickedSize(_file!));
     });
     if (_refError != null || _fileError != null || _file!.path == null) return;
@@ -834,6 +848,7 @@ class _ExtendSheetState extends State<_ExtendSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final ThemeData theme = Theme.of(context);
     final String status = _ext?.proofStatus ?? 'awaiting_proof';
     final bool canSubmit = status == 'awaiting_proof' || status == 'rejected';
@@ -851,7 +866,7 @@ class _ExtendSheetState extends State<_ExtendSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Text(
-              EnpToolsStrings.recExtendTitle,
+              EnpToolsStrings.recExtendTitle(l10n),
               style: theme.textTheme.titleMedium?.copyWith(
                 color: AppPalette.navy,
                 fontWeight: FontWeight.w700,
@@ -866,22 +881,22 @@ class _ExtendSheetState extends State<_ExtendSheet> {
               QVerticalStepper(
                 steps: <QStepperStep>[
                   QStepperStep(
-                    title: EnpToolsStrings.recStep1,
+                    title: EnpToolsStrings.recStep1(l10n),
                     state: QStepState.done,
                     summary: enpPeso(
                       _ext?.amountPhp ?? enpRecordingExtensionPricePhp,
                     ),
                   ),
                   QStepperStep(
-                    title: EnpToolsStrings.recStep2,
+                    title: EnpToolsStrings.recStep2(l10n),
                     state: canSubmit ? QStepState.current : QStepState.done,
                   ),
                   QStepperStep(
-                    title: EnpToolsStrings.recStep3,
+                    title: EnpToolsStrings.recStep3(l10n),
                     state: canSubmit ? QStepState.locked : QStepState.current,
                     summary: canSubmit
                         ? null
-                        : EnpToolsStrings.extStatus(status),
+                        : EnpToolsStrings.extStatus(l10n, status),
                   ),
                 ],
               ),
@@ -895,7 +910,7 @@ class _ExtendSheetState extends State<_ExtendSheet> {
               if (canSubmit) ...<Widget>[
                 const SizedBox(height: AppSpacing.md),
                 QFormField(
-                  label: EnpToolsStrings.recRefLabel,
+                  label: EnpToolsStrings.recRefLabel(l10n),
                   required: true,
                   error: _refError,
                   child: TextField(
@@ -903,20 +918,20 @@ class _ExtendSheetState extends State<_ExtendSheet> {
                     controller: _ref,
                     decoration: QFormField.decoration(
                       context,
-                      hint: EnpToolsStrings.recRefHint,
+                      hint: EnpToolsStrings.recRefHint(l10n),
                       hasError: _refError != null,
                     ),
                   ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 QFormField(
-                  label: EnpToolsStrings.recProofLabel,
+                  label: EnpToolsStrings.recProofLabel(l10n),
                   required: true,
                   error: _fileError,
                   helper: 'PDF, PNG, JPG or WEBP, up to 10MB',
                   child: QButton.secondary(
                     key: const Key('enp-rec-pick'),
-                    label: _file?.name ?? EnpToolsStrings.recProofPick,
+                    label: _file?.name ?? EnpToolsStrings.recProofPick(l10n),
                     icon: Icons.attach_file,
                     onPressed: _pick,
                   ),
@@ -934,16 +949,16 @@ class _ExtendSheetState extends State<_ExtendSheet> {
             if (canSubmit && !_loading)
               QButton.primary(
                 key: const Key('enp-rec-submit'),
-                label: EnpToolsStrings.recProofSend,
+                label: EnpToolsStrings.recProofSend(l10n),
                 isLoading: _busy,
-                loadingLabel: EnpToolsStrings.recProofSend,
+                loadingLabel: EnpToolsStrings.recProofSend(l10n),
                 onPressed: _ext == null ? null : _submit,
                 disabledReason: 'The request is not ready yet',
               ),
             const SizedBox(height: AppSpacing.xs),
             QButton.tertiary(
               key: const Key('enp-rec-extend-close'),
-              label: canSubmit ? EnpToolsStrings.cancel : EnpToolsStrings.close,
+              label: canSubmit ? EnpToolsStrings.cancel(l10n) : EnpToolsStrings.close(l10n),
               onPressed: _cancel,
             ),
           ],

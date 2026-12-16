@@ -1,91 +1,74 @@
-/// Copy for the Upload for client flow (spec §4.14). Kept here because phases do not edit
-/// the shared ARB files. Wording follows the web `EnpUploadForClientDialog`.
+import 'package:mobile/core/l10n/l10n.dart';
+
+/// Thin l10n accessors for Upload for client. Prefer context.l10n keys directly when convenient.
 abstract final class UploadForClientStrings {
-  static const String stepClient = 'Client and documents';
-  static const String stepDetails = 'Document details';
-  static const String stepQuote = 'Set quote and send';
-  static String stepOf(int n) => 'Step $n of 3';
-
-  static const String intro =
-      'Already have the correct document? Upload it for your client, fill in the '
-      'document details, then send the quote. The client receives it ready to pay.';
-
-  static const String clientLabel = 'Client';
-  static const String clientPlaceholder = 'Choose a client';
-  static const String clientChange = 'Change';
-  static const String clientSearchHint = 'Search clients by name or email';
-  static const String clientSearchPrompt =
-      'Type a client name or email to search registered clients.';
-  static const String clientNoMatch = 'No clients match that search.';
-  static const String clientLoading = 'Loading clients';
-  static const String clientLoadFailed = 'Could not load clients.';
-  static const String clientSheetTitle = 'Choose a client';
-
-  static const String sessionModeLabel = 'Session mode';
-  static const String modeRemote = 'Remote (online)';
-  static const String modeInPerson = 'In person';
-  static const String modeHybrid = 'Hybrid';
-  static const String appearanceLabel = 'Client appearance';
-  static const String appearanceInPerson = 'In person';
-  static const String appearanceRemote = 'Online';
-  static const String titleLabel = 'Title';
-  static const String titleHint = 'Defaults from file name';
-  static const String noteLabel = 'Note';
-  static const String noteHint = 'Context for the client';
-  static const String optional = 'optional';
-
-  static const String documentsHeading = 'Documents';
-  static const String documentsSelectClientFirst =
-      'Select a client before attaching documents.';
-  static const String addDocuments = 'Add documents';
-  static const String addMore = 'Add more';
-  static const String uploading = 'Uploading';
-  static const String uploadFailed = 'Upload failed';
-  static const String retry = 'Retry';
-  static const String remove = 'Remove';
-  static const String uploaded = 'Uploaded';
-  static String uploadedCount(int n) =>
-      n == 1 ? '1 document attached' : '$n documents attached';
-
-  static const String docTypeLabel = 'Document type';
-  static const String docTypeOtherLabel = 'Name of the document type';
-  static const String actLabel = 'Notarial act';
-  static const String purposeLabel = 'Purpose of notarization';
-  static const String purposeHint = 'Why the client needs this notarized';
-  static const String clientSignsLabel = 'The client signs this document';
-  static const String clientNotSigner =
-      'The client is only the requester and does not sign';
-  static const String signerCountLabel = 'Number of signers';
-  static const String signerCountHelper =
-      'You add each signer\'s name and email on the quote.';
-  static String documentNumber(int index, String name) =>
-      'Document $index of ${name.isEmpty ? '' : name}'.trim();
-
-  static const String back = 'Back';
-  static const String next = 'Next';
-  static const String cancel = 'Cancel';
-  static const String leaveTitle = 'Discard this upload?';
-  static const String leaveBody =
-      'The documents you attached stay with the client\'s account, but this '
-      'request is not sent.';
-  static const String leaveKeep = 'Keep editing';
-  static const String leaveDiscard = 'Discard';
-
-  static const String errSelectClient = 'Select a client to continue.';
-  static const String errAttach = 'Attach at least one document to continue.';
-  static const String errUploading = 'Wait for the uploads to finish.';
-  static const String errSigners = 'Set the number of signers (1 to 20).';
-  static const String errType = 'Choose the document type.';
-  static const String errTypeOther = 'Enter the name of the document type.';
-  static const String errAct = 'Choose the notarial act.';
-  static const String errPurpose = 'Enter the purpose of notarization.';
-  static const String errNotEnp = 'This form is available to notaries.';
-  static const String errNoProfile =
-      'Your profile is still loading. Try again.';
-
-  static String sentTo(String name) =>
-      'Sent to $name. They can pay the quote right away.';
-  static const String quoteTitle = 'Set quote and send';
-  static String quoteDescription(String name) =>
-      '$name receives the document with this quote and can pay right away.';
+  static String stepClient(AppL10n l10n) => l10n.enpUpClientStepClient;
+  static String stepDetails(AppL10n l10n) => l10n.enpUpClientStepDetails;
+  static String stepQuote(AppL10n l10n) => l10n.enpUpClientStepQuote;
+  static String intro(AppL10n l10n) => l10n.enpUpClientIntro;
+  static String clientLabel(AppL10n l10n) => l10n.enpUpClientClientLabel;
+  static String clientPlaceholder(AppL10n l10n) => l10n.enpUpClientClientPlaceholder;
+  static String clientChange(AppL10n l10n) => l10n.enpUpClientClientChange;
+  static String clientSearchHint(AppL10n l10n) => l10n.enpUpClientClientSearchHint;
+  static String clientSearchPrompt(AppL10n l10n) => l10n.enpUpClientClientSearchPrompt;
+  static String clientNoMatch(AppL10n l10n) => l10n.enpUpClientClientNoMatch;
+  static String clientLoading(AppL10n l10n) => l10n.enpUpClientClientLoading;
+  static String clientLoadFailed(AppL10n l10n) => l10n.enpUpClientClientLoadFailed;
+  static String clientSheetTitle(AppL10n l10n) => l10n.enpUpClientClientSheetTitle;
+  static String sessionModeLabel(AppL10n l10n) => l10n.enpUpClientSessionModeLabel;
+  static String modeRemote(AppL10n l10n) => l10n.enpUpClientModeRemote;
+  static String modeInPerson(AppL10n l10n) => l10n.enpUpClientModeInPerson;
+  static String modeHybrid(AppL10n l10n) => l10n.enpUpClientModeHybrid;
+  static String appearanceLabel(AppL10n l10n) => l10n.enpUpClientAppearanceLabel;
+  static String appearanceInPerson(AppL10n l10n) => l10n.enpUpClientAppearanceInPerson;
+  static String appearanceRemote(AppL10n l10n) => l10n.enpUpClientAppearanceRemote;
+  static String titleLabel(AppL10n l10n) => l10n.enpUpClientTitleLabel;
+  static String titleHint(AppL10n l10n) => l10n.enpUpClientTitleHint;
+  static String noteLabel(AppL10n l10n) => l10n.enpUpClientNoteLabel;
+  static String noteHint(AppL10n l10n) => l10n.enpUpClientNoteHint;
+  static String optional(AppL10n l10n) => l10n.enpUpClientOptional;
+  static String documentsHeading(AppL10n l10n) => l10n.enpUpClientDocumentsHeading;
+  static String documentsSelectClientFirst(AppL10n l10n) => l10n.enpUpClientDocumentsSelectClientFirst;
+  static String addDocuments(AppL10n l10n) => l10n.enpUpClientAddDocuments;
+  static String addMore(AppL10n l10n) => l10n.enpUpClientAddMore;
+  static String uploading(AppL10n l10n) => l10n.enpUpClientUploading;
+  static String uploadFailed(AppL10n l10n) => l10n.enpUpClientUploadFailed;
+  static String retry(AppL10n l10n) => l10n.enpUpClientRetry;
+  static String remove(AppL10n l10n) => l10n.enpUpClientRemove;
+  static String uploaded(AppL10n l10n) => l10n.enpUpClientUploaded;
+  static String docTypeLabel(AppL10n l10n) => l10n.enpUpClientDocTypeLabel;
+  static String docTypeOtherLabel(AppL10n l10n) => l10n.enpUpClientDocTypeOtherLabel;
+  static String actLabel(AppL10n l10n) => l10n.enpUpClientActLabel;
+  static String purposeLabel(AppL10n l10n) => l10n.enpUpClientPurposeLabel;
+  static String purposeHint(AppL10n l10n) => l10n.enpUpClientPurposeHint;
+  static String clientSignsLabel(AppL10n l10n) => l10n.enpUpClientClientSignsLabel;
+  static String clientNotSigner(AppL10n l10n) => l10n.enpUpClientClientNotSigner;
+  static String signerCountLabel(AppL10n l10n) => l10n.enpUpClientSignerCountLabel;
+  static String signerCountHelper(AppL10n l10n) => l10n.enpUpClientSignerCountHelper;
+  static String back(AppL10n l10n) => l10n.enpUpClientBack;
+  static String next(AppL10n l10n) => l10n.enpUpClientNext;
+  static String cancel(AppL10n l10n) => l10n.enpUpClientCancel;
+  static String leaveTitle(AppL10n l10n) => l10n.enpUpClientLeaveTitle;
+  static String leaveBody(AppL10n l10n) => l10n.enpUpClientLeaveBody;
+  static String leaveKeep(AppL10n l10n) => l10n.enpUpClientLeaveKeep;
+  static String leaveDiscard(AppL10n l10n) => l10n.enpUpClientLeaveDiscard;
+  static String errSelectClient(AppL10n l10n) => l10n.enpUpClientErrSelectClient;
+  static String errAttach(AppL10n l10n) => l10n.enpUpClientErrAttach;
+  static String errUploading(AppL10n l10n) => l10n.enpUpClientErrUploading;
+  static String errSigners(AppL10n l10n) => l10n.enpUpClientErrSigners;
+  static String errType(AppL10n l10n) => l10n.enpUpClientErrType;
+  static String errTypeOther(AppL10n l10n) => l10n.enpUpClientErrTypeOther;
+  static String errAct(AppL10n l10n) => l10n.enpUpClientErrAct;
+  static String errPurpose(AppL10n l10n) => l10n.enpUpClientErrPurpose;
+  static String errNotEnp(AppL10n l10n) => l10n.enpUpClientErrNotEnp;
+  static String errNoProfile(AppL10n l10n) => l10n.enpUpClientErrNoProfile;
+  static String quoteTitle(AppL10n l10n) => l10n.enpUpClientQuoteTitle;
+  static String stepOf(AppL10n l10n, int n) => l10n.enpUpClientStepOf(n);
+  static String uploadedCount(AppL10n l10n, num n) => l10n.enpUpClientUploadedCount(n);
+  static String sentTo(AppL10n l10n, String name) => l10n.enpUpClientSentTo(name);
+  static String quoteDescription(AppL10n l10n, String name) => l10n.enpUpClientQuoteDescription(name);
+  static String documentNumber(AppL10n l10n, int index, String name) {
+    if (name.isEmpty) return l10n.enpUpClientDocumentNumberOnly(index);
+    return l10n.enpUpClientDocumentNumber(index, name);
+  }
 }
