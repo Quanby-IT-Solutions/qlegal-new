@@ -179,6 +179,13 @@ void main() {
     final calls = <RequestOptions>[];
     await _mount(tester, _dio(calls, edst: _edst(saved: false)), _detail());
     expect(_openButton(tester).onPressed, isNull);
+    // The entry card says why instead of "Ready" (spec section 4.17 screen 1).
+    expect(find.byKey(const Key('enp-ien-entry-card')), findsOneWidget);
+    expect(find.text('Ready'), findsNothing);
+    expect(
+      find.textContaining('Review details and EDST in View Details first'),
+      findsOneWidget,
+    );
     final add = find.widgetWithText(OutlinedButton, 'Add eDST details');
     await tester.ensureVisible(add);
     await tester.pumpAndSettle();
@@ -203,6 +210,7 @@ void main() {
     );
     expect(_openButton(tester).onPressed, isNotNull);
     expect(find.text('Edit eDST details'), findsOneWidget);
+    expect(find.text('Ready'), findsOneWidget);
   });
 
   testWidgets('the paid IEN booking offers it too', (tester) async {

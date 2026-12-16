@@ -186,6 +186,7 @@ Future<void> _pump(
   _Server server, {
   PlotterRunner? plotter,
   Widget? home,
+  bool open = true,
 }) async {
   tester.view.physicalSize = const Size(402, 874);
   tester.view.devicePixelRatio = 1;
@@ -221,6 +222,15 @@ Future<void> _pump(
     ),
   );
   await tester.pumpAndSettle();
+  if (open) await _openDoc(tester);
+}
+
+/// The hub lists the documents; the steps live on the document's own page.
+Future<void> _openDoc(WidgetTester tester) async {
+  final f = find.textContaining('Continue:');
+  if (f.evaluate().isEmpty) return;
+  await tester.tap(f);
+  await tester.pumpAndSettle();
 }
 
 Finder _text(String s) => find.text(s);
@@ -239,16 +249,14 @@ Future<void> _tap(WidgetTester tester, String label) async {
 bool _enabled(WidgetTester tester, String label) =>
     tester.widget<ButtonStyleButton>(_button(label)).onPressed != null;
 
+/// The signer form is on the FORM RULE: the label sits above the field, so the three
+/// fields are found in order (first name, last name, email).
+Finder _field(int i) => find.byType(TextField).at(i);
+
 Future<void> _fillWitness(WidgetTester tester) async {
-  await tester.enterText(find.widgetWithText(TextField, 'First name'), 'Wes');
-  await tester.enterText(
-    find.widgetWithText(TextField, 'Last name'),
-    'Witness',
-  );
-  await tester.enterText(
-    find.widgetWithText(TextField, 'Email'),
-    'wes@example.test',
-  );
+  await tester.enterText(_field(0), 'Wes');
+  await tester.enterText(_field(1), 'Witness');
+  await tester.enterText(_field(2), 'wes@example.test');
   await tester.pump();
 }
 
@@ -398,11 +406,11 @@ void main() {
       await _pump(tester, _Server());
       expect(_text('Affidavit'), findsOneWidget);
       expect(_text('Witness 1'), findsOneWidget);
-      expect(_text('Next'), findsOneWidget);
+      // One action at a time: the footer carries the current step's button.
       expect(_enabled(tester, 'Save signers'), isFalse);
       expect(_text('Save the signers first.'), findsOneWidget);
-      expect(_enabled(tester, 'Place signature fields'), isFalse);
-      expect(_enabled(tester, 'Prepare signing session'), isFalse);
+      expect(_button('Place signature fields'), findsNothing);
+      expect(_button('Prepare signing session'), findsNothing);
     });
 
     testWidgets('saving signers sends the PUT and persists on reload', (
@@ -439,12 +447,9 @@ void main() {
 
     testWidgets('an invalid email keeps save off', (tester) async {
       await _pump(tester, _Server());
-      await tester.enterText(
-        find.widgetWithText(TextField, 'First name'),
-        'Wes',
-      );
-      await tester.enterText(find.widgetWithText(TextField, 'Last name'), 'W');
-      await tester.enterText(find.widgetWithText(TextField, 'Email'), 'nope');
+      await tester.enterText(_field(0), 'Wes');
+      await tester.enterText(_field(1), 'W');
+      await tester.enterText(_field(2), 'nope');
       await tester.pump();
       expect(_enabled(tester, 'Save signers'), isFalse);
     });
@@ -460,15 +465,13 @@ void main() {
           'order': 3,
         });
       await _pump(tester, server);
-      expect(_text('Done'), findsOneWidget);
-      expect(_text('Next'), findsOneWidget);
-      expect(_text('Waiting'), findsOneWidget);
+      expect(_text('Witness 1: Wes Witness'), findsOneWidget);
       expect(
         _text('Place the signature fields on the document.'),
         findsOneWidget,
       );
       expect(_enabled(tester, 'Place signature fields'), isTrue);
-      expect(_enabled(tester, 'Prepare signing session'), isFalse);
+      expect(_button('Prepare signing session'), findsNothing);
       expect(_text('Place the signature fields first.'), findsOneWidget);
     });
 
@@ -586,7 +589,9 @@ void main() {
         expect(_text('Signing location'), findsOneWidget);
         expect(_text('Prepare signing session'), findsNothing);
         expect(
-          _text('Fields cannot change once the session is prepared.'),
+          find.textContaining(
+            'Fields cannot change once the session is prepared.',
+          ),
           findsOneWidget,
         );
         // IEN-8: nothing to sign until the links are out, so no dead action.
@@ -626,7 +631,8 @@ void main() {
           'order': 3,
         });
       await _pump(tester, server);
-      expect(_text('Done'), findsNWidgets(3));
+      // Signers, fields and prepare have collapsed to their one-line summaries.
+      expect(_text('Session prepared.'), findsOneWidget);
       expect(_text('Signing location'), findsOneWidget);
       expect(_text('Save signers'), findsNothing);
     });
@@ -832,8 +838,9 @@ void main() {
             'role': 'witness',
             'order': 3,
           });
-        await _pump(tester, server);
+        await _pump(tester, server, open: false);
         expect(_text('Prepare documents'), findsNWidgets(2));
+        await _openDoc(tester);
         expect(_enabled(tester, 'Place signature fields'), isFalse);
         expect(_text('The signing project is not ready yet.'), findsOneWidget);
       });
@@ -849,7 +856,7 @@ void main() {
             'role': 'witness',
             'order': 3,
           });
-        await _pump(tester, server);
+        await _pump(tester, server, open: false);
         await _tap(tester, 'Prepare documents');
         await tester.pumpAndSettle();
         final call = server.calls.singleWhere(
@@ -860,6 +867,7 @@ void main() {
         expect(call.method, 'POST');
         expect(call.data, {'scope': 'all'});
         expect(_text('Prepare documents'), findsNothing);
+        await _openDoc(tester);
         expect(_enabled(tester, 'Place signature fields'), isTrue);
       });
 
@@ -874,6 +882,7 @@ void main() {
               sessionEnpEmail: 'enp@example.test',
               projectId: 'other',
             ),
+            open: false,
           );
           await _tap(tester, 'Prepare documents');
           await tester.pumpAndSettle();
@@ -891,12 +900,12 @@ void main() {
         tester,
       ) async {
         // Seen on an iPhone 17 simulator 2026-10-14: the two cards touched.
-        await _pump(tester, _Server()..uuid = null);
-        final cards = find.byType(Card);
-        expect(cards, findsAtLeastNWidgets(2));
-        final stepBottom = tester.getBottomLeft(cards.at(0)).dy;
-        final docTop = tester.getTopLeft(cards.at(1)).dy;
-        expect(docTop - stepBottom, greaterThanOrEqualTo(AppSpacing.md));
+        await _pump(tester, _Server()..uuid = null, open: false);
+        final card = find.byKey(const Key('enp-ien-prepare-card'));
+        expect(card, findsOneWidget);
+        final stepBottom = tester.getBottomLeft(card).dy;
+        final nextTop = tester.getTopLeft(find.text('Before you start')).dy;
+        expect(nextTop - stepBottom, greaterThanOrEqualTo(AppSpacing.md));
       });
 
       testWidgets('a failure shows the server message and keeps the step', (
@@ -907,7 +916,7 @@ void main() {
           ..failures['/prepare-quicksign-signing'] = {
             'message': 'Signing provider is down.',
           };
-        await _pump(tester, server);
+        await _pump(tester, server, open: false);
         await _tap(tester, 'Prepare documents');
         await tester.pumpAndSettle();
         expect(_text('Signing provider is down.'), findsOneWidget);
@@ -922,7 +931,7 @@ void main() {
         final server = _Server()
           ..uuid = null
           ..failures['/prepare-quicksign-signing'] = {'message': message};
-        await _pump(tester, server);
+        await _pump(tester, server, open: false);
         await _tap(tester, 'Prepare documents');
         await tester.pumpAndSettle();
         final text = tester.widget<Text>(_text(message));
@@ -930,7 +939,7 @@ void main() {
       });
 
       testWidgets('an already-ready review hides the step', (tester) async {
-        await _pump(tester, _Server());
+        await _pump(tester, _Server(), open: false);
         expect(_text('Prepare documents'), findsNothing);
       });
 
@@ -942,6 +951,7 @@ void main() {
           _Server()
             ..uuid = null
             ..appointmentId = 'apt-1',
+          open: false,
         );
         expect(_text('Prepare documents'), findsNothing);
       });
@@ -1037,17 +1047,26 @@ void main() {
             'role': 'witness',
             'order': 3,
           });
-        await _pump(tester, server);
+        await _pump(tester, server, open: false);
         final release = server.gates['/prepare-quicksign-signing'] =
             Completer<void>();
         await _tap(tester, 'Prepare documents');
         await tester.pump();
         await tester.pump();
         expect(find.text('Preparing documents…'), findsOneWidget);
-        expect(_enabled(tester, 'Place signature fields'), isFalse);
+        // The hub's Continue waits while the documents are being prepared.
+        expect(
+          tester
+              .widget<FilledButton>(
+                find.widgetWithText(FilledButton, 'Continue: Affidavit'),
+              )
+              .onPressed,
+          isNull,
+        );
         release.complete();
         await tester.pumpAndSettle();
         expect(find.text('Preparing documents…'), findsNothing);
+        await _openDoc(tester);
         expect(_enabled(tester, 'Place signature fields'), isTrue);
       });
     });
