@@ -18183,18 +18183,6 @@ abstract class AppL10n {
   /// **'Available times'**
   String get bookSheetAvailableTimes;
 
-  /// Client home redesign: expands the time grid.
-  ///
-  /// In en, this message translates to:
-  /// **'Show all times'**
-  String get bookSheetShowAllTimes;
-
-  /// Client home redesign: collapses the time grid.
-  ///
-  /// In en, this message translates to:
-  /// **'Show fewer times'**
-  String get bookSheetShowFewerTimes;
-
   /// Client home redesign: the selected date has no open times.
   ///
   /// In en, this message translates to:

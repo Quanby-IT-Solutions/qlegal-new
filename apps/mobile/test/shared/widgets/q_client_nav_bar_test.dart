@@ -229,4 +229,73 @@ void main() {
     await tester.tap(find.text('QChat'));
     expect(tapped, <int>[3, 2]);
   });
+
+  group('fade behind the bar', () {
+    testWidgets(
+      'starts at the bar top edge, behind the bottom of the +, in the page colour',
+      (WidgetTester tester) async {
+        await pump(tester);
+        final Finder fade = find.byKey(QClientNavBar.fadeKey);
+        expect(fade, findsOneWidget);
+        final Rect fadeRect = tester.getRect(fade);
+        final Rect button = tester.getRect(find.byKey(QClientNavBar.createKey));
+        expect(
+          fadeRect.top,
+          closeTo(button.top + QClientNavBar.createOverhang, 0.01),
+        );
+        final DecoratedBox box = tester.widget<DecoratedBox>(fade);
+        final LinearGradient g =
+            (box.decoration as BoxDecoration).gradient! as LinearGradient;
+        expect(g.colors.first.a, 0);
+        expect(g.colors.last.withValues(alpha: 1), AppPalette.white);
+        expect(g.colors.last.a, greaterThanOrEqualTo(0.9));
+        expect(
+          find.ancestor(of: fade, matching: find.byType(IgnorePointer)),
+          findsWidgets,
+        );
+      },
+    );
+
+    testWidgets('does not block taps on content behind it', (
+      WidgetTester tester,
+    ) async {
+      int taps = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            extendBody: true,
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 56),
+                child: TextButton(
+                  key: const Key('behind'),
+                  onPressed: () => taps++,
+                  child: const Text('Behind'),
+                ),
+              ),
+            ),
+            bottomNavigationBar: QClientNavBar(
+              destinations: items,
+              selectedIndex: 0,
+              onDestinationSelected: (int _) {},
+              onCreate: () {},
+              createSemanticLabel: 'New request',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final Rect fadeRect = tester.getRect(find.byKey(QClientNavBar.fadeKey));
+      final Rect behind = tester.getRect(find.byKey(const Key('behind')));
+      expect(
+        behind.overlaps(fadeRect),
+        isTrue,
+        reason: 'the button is behind the fade',
+      );
+      await tester.tap(find.byKey(const Key('behind')));
+      expect(taps, 1);
+    });
+  });
 }

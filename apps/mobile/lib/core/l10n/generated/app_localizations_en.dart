@@ -10712,12 +10712,6 @@ class AppL10nEn extends AppL10n {
   String get bookSheetAvailableTimes => 'Available times';
 
   @override
-  String get bookSheetShowAllTimes => 'Show all times';
-
-  @override
-  String get bookSheetShowFewerTimes => 'Show fewer times';
-
-  @override
   String get bookSheetNoTimes => 'No open times on this day.';
 
   @override
@@ -21818,12 +21812,6 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get bookSheetAvailableTimes => '«Aváîláblé tîmés ng»';
-
-  @override
-  String get bookSheetShowAllTimes => '«Shôw áll tîmés ng»';
-
-  @override
-  String get bookSheetShowFewerTimes => '«Shôw féwér tîmés ng»';
 
   @override
   String get bookSheetNoTimes => '«Nô ôpén tîmés ôn thîs dáy. ng»';

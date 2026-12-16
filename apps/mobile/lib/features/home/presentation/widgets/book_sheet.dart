@@ -79,8 +79,8 @@ class BookSheet extends ConsumerStatefulWidget {
   /// Replaces popping the sheet (tests).
   final VoidCallback? onClose;
 
-  /// Times shown before "Show all times".
-  static const int collapsedTimes = 8;
+  /// Space between the status bar / notch and the back button.
+  static const double _backTopGap = 28;
 
   /// How many days ahead can be booked: the open-slots window is two weeks.
   static const int windowDays = 14;
@@ -93,6 +93,7 @@ class _BookSheetState extends ConsumerState<BookSheet> {
   AppointmentPurpose? _purpose;
   DateTime? _slot;
   int _monthOffset = 0;
+  DateTime? _selectedDay;
   bool _continuing = false;
 
   NotaryOption get _person => widget.person;
@@ -109,6 +110,7 @@ class _BookSheetState extends ConsumerState<BookSheet> {
     setState(() {
       _purpose = purpose;
       _slot = null;
+      _selectedDay = null;
       _monthOffset = 0;
     });
   }
@@ -124,6 +126,7 @@ class _BookSheetState extends ConsumerState<BookSheet> {
 
   /// Opens the day's times; a picked time becomes the selection.
   Future<void> _pickDay(DateTime day, List<DateTime> times) async {
+    setState(() => _selectedDay = day);
     final DateTime? picked = await showModalBottomSheet<DateTime>(
       context: context,
       useRootNavigator: true,
@@ -186,14 +189,21 @@ class _BookSheetState extends ConsumerState<BookSheet> {
     }
 
     const double photo = 96;
-    // The status bar / notch inset. A modal sheet can have its top padding removed, so
-    // the larger of padding and viewPadding is the real inset.
-    final double topInset = media.padding.top > media.viewPadding.top
-        ? media.padding.top
-        : media.viewPadding.top;
-    // Back button: below the inset plus spacing, and clear of the photo, whose top is
-    // cover - photo / 2. The button is 48 tall and starts at topInset + 16.
-    final double cover = topInset + 16 + 48 + 16 + photo / 2;
+    // The status bar / notch inset, read from the window itself. A modal bottom sheet
+    // with useSafeArea false (the default) wraps its content in
+    // MediaQuery.removePadding(removeTop: true), which zeroes both padding.top and
+    // viewPadding.top here, so the sheet's own MediaQuery cannot be trusted.
+    final double viewInset = MediaQueryData.fromView(
+      View.of(context),
+    ).viewPadding.top;
+    final double topInset = <double>[
+      viewInset,
+      media.padding.top,
+      media.viewPadding.top,
+    ].reduce((double a, double b) => a > b ? a : b);
+    // Back button: below the inset plus clear spacing, and clear of the photo, whose top
+    // is cover - photo / 2. The button is 48 tall and starts at topInset + 28.
+    final double cover = topInset + BookSheet._backTopGap + 48 + 16 + photo / 2;
 
     return Container(
       key: const Key('book-sheet'),
@@ -223,7 +233,7 @@ class _BookSheetState extends ConsumerState<BookSheet> {
                           ),
                         ),
                         Positioned(
-                          top: topInset + 16,
+                          top: topInset + BookSheet._backTopGap,
                           left: 12,
                           child: Material(
                             color: AppPalette.white,
@@ -298,6 +308,7 @@ class _BookSheetState extends ConsumerState<BookSheet> {
                           offered: offered,
                           purpose: purpose,
                           slot: _slot,
+                          selectedDay: _selectedDay,
                           monthOffset: _monthOffset,
                           onPurpose: _pickPurpose,
                           onMonth: (int offset) =>
@@ -428,6 +439,7 @@ class _AppointmentCard extends ConsumerWidget {
     required this.offered,
     required this.purpose,
     required this.slot,
+    required this.selectedDay,
     required this.monthOffset,
     required this.onPurpose,
     required this.onMonth,
@@ -438,6 +450,7 @@ class _AppointmentCard extends ConsumerWidget {
   final List<AppointmentPurpose> offered;
   final AppointmentPurpose? purpose;
   final DateTime? slot;
+  final DateTime? selectedDay;
   final int monthOffset;
   final ValueChanged<AppointmentPurpose> onPurpose;
   final ValueChanged<int> onMonth;
@@ -493,6 +506,7 @@ class _AppointmentCard extends ConsumerWidget {
               person: person,
               purpose: current,
               slot: slot,
+              selectedDay: selectedDay,
               monthOffset: monthOffset,
               onMonth: onMonth,
               onPick: onPick,
@@ -587,6 +601,7 @@ class _SlotPicker extends ConsumerWidget {
     required this.person,
     required this.purpose,
     required this.slot,
+    required this.selectedDay,
     required this.monthOffset,
     required this.onMonth,
     required this.onPick,
@@ -595,6 +610,9 @@ class _SlotPicker extends ConsumerWidget {
   final NotaryOption person;
   final AppointmentPurpose purpose;
   final DateTime? slot;
+
+  /// The day tapped last, highlighted even before a time is picked.
+  final DateTime? selectedDay;
 
   /// Months after the current one.
   final int monthOffset;
@@ -643,7 +661,7 @@ class _SlotPicker extends ConsumerWidget {
           byDay: byDay,
           today: today,
           lastDay: today.add(const Duration(days: BookSheet.windowDays - 1)),
-          selectedDay: slot == null ? null : manilaDay(slot!),
+          selectedDay: selectedDay ?? (slot == null ? null : manilaDay(slot!)),
           monthOffset: monthOffset,
           onMonth: onMonth,
           onPick: onPick,
@@ -765,6 +783,8 @@ class _MonthCalendar extends StatelessWidget {
   }
 }
 
+const Duration _selectionAnim = Duration(milliseconds: 200);
+
 class _DayCell extends StatelessWidget {
   const _DayCell({
     required this.day,
@@ -806,23 +826,60 @@ class _DayCell extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: <Widget>[
-              Container(
+              SizedBox(
                 width: 32,
                 height: 32,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: selected ? kClientHomeBrandBlue : null,
-                  border: day == today && !selected
-                      ? Border.all(color: kClientHomeBrandBlue)
-                      : null,
-                ),
-                child: Text(
-                  day.day.toString(),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: ink,
-                    fontWeight: open ? FontWeight.w700 : FontWeight.w400,
-                  ),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: <Widget>[
+                    // The selection circle scales and fades in; when the selection moves
+                    // on, the old day's circle scales and fades out.
+                    AnimatedScale(
+                      scale: selected ? 1 : 0.4,
+                      duration: _selectionAnim,
+                      curve: Curves.easeOut,
+                      child: AnimatedOpacity(
+                        opacity: selected ? 1 : 0,
+                        duration: _selectionAnim,
+                        curve: Curves.easeOut,
+                        child: Container(
+                          key: selected
+                              ? Key('book-sheet-day-selected-$key')
+                              : null,
+                          width: 32,
+                          height: 32,
+                          decoration: const BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: kClientHomeBrandBlue,
+                          ),
+                        ),
+                      ),
+                    ),
+                    Container(
+                      width: 32,
+                      height: 32,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: day == today && !selected
+                            ? Border.all(color: kClientHomeBrandBlue)
+                            : null,
+                      ),
+                      child: AnimatedDefaultTextStyle(
+                        duration: _selectionAnim,
+                        curve: Curves.easeOut,
+                        style:
+                            theme.textTheme.bodyMedium?.copyWith(
+                              color: ink,
+                              fontWeight: open
+                                  ? FontWeight.w700
+                                  : FontWeight.w400,
+                            ) ??
+                            const TextStyle(),
+                        child: Text(day.day.toString()),
+                      ),
+                    ),
+                  ],
                 ),
               ),
               SizedBox(
@@ -847,8 +904,9 @@ class _DayCell extends StatelessWidget {
   }
 }
 
-/// One day's open times, picked as the time grid picked them before.
-class _DayTimesSheet extends StatefulWidget {
+/// One day's open times, picked as the time grid picked them before. Every time is
+/// shown; the grid scrolls when the day has many.
+class _DayTimesSheet extends StatelessWidget {
   const _DayTimesSheet({
     required this.day,
     required this.times,
@@ -860,82 +918,72 @@ class _DayTimesSheet extends StatefulWidget {
   final DateTime? selected;
 
   @override
-  State<_DayTimesSheet> createState() => _DayTimesSheetState();
-}
-
-class _DayTimesSheetState extends State<_DayTimesSheet> {
-  bool _all = false;
-
-  @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
     final String locale = Localizations.localeOf(context).toLanguageTag();
-    final List<DateTime> times = widget.times;
-    final List<DateTime> shown =
-        _all || times.length <= BookSheet.collapsedTimes
-        ? times
-        : times.take(BookSheet.collapsedTimes).toList();
     return SafeArea(
       top: false,
-      child: Padding(
+      child: ConstrainedBox(
         key: const Key('book-sheet-day-sheet'),
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Row(
-              children: <Widget>[
-                Expanded(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.7,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Center(
+                child: Container(
+                  key: const Key('book-sheet-day-pill'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: kClientHomeBrandBlue,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
                   child: Text(
-                    DateFormat.yMMMMEEEEd(locale).format(widget.day),
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      color: AppPalette.navy,
+                    DateFormat.MMMEd(locale).format(day),
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: AppPalette.white,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
-                if (times.length > BookSheet.collapsedTimes)
-                  TextButton.icon(
-                    key: const Key('book-sheet-show-all'),
-                    onPressed: () => setState(() => _all = !_all),
-                    icon: const Icon(Icons.schedule, size: 16),
-                    label: Text(
-                      _all
-                          ? l10n.bookSheetShowFewerTimes
-                          : l10n.bookSheetShowAllTimes,
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              l10n.bookSheetAvailableTimes,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: AppSemanticColors.textSecondary,
               ),
-            ),
-            const SizedBox(height: 8),
-            GridView.count(
-              key: const Key('book-sheet-times'),
-              crossAxisCount: 4,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
-              childAspectRatio: 2.1,
-              children: <Widget>[
-                for (final (int i, DateTime at) in shown.indexed)
-                  _TimePill(
-                    key: Key('book-sheet-time-$i'),
-                    label: PhFormats.time(at),
-                    selected: at == widget.selected,
-                    onTap: () => Navigator.of(context).pop(at),
-                  ),
-              ],
-            ),
-          ],
+              const SizedBox(height: 12),
+              Text(
+                l10n.bookSheetAvailableTimes,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: AppSemanticColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Flexible(
+                child: GridView.count(
+                  key: const Key('book-sheet-times'),
+                  crossAxisCount: 4,
+                  shrinkWrap: true,
+                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 8,
+                  childAspectRatio: 2.1,
+                  children: <Widget>[
+                    for (final (int i, DateTime at) in times.indexed)
+                      _TimePill(
+                        key: Key('book-sheet-time-$i'),
+                        label: PhFormats.time(at),
+                        selected: at == selected,
+                        onTap: () => Navigator.of(context).pop(at),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
