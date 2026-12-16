@@ -5,14 +5,14 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:path_provider/path_provider.dart';
-
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/page_transitions.dart';
 import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/delivery/presentation/screens/notarized_pdf_viewer_screen.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
+import 'package:mobile/features/enp/presentation/create/enp_system_downloads.dart';
+import 'package:mobile/features/enp/presentation/record_requests/enp_inspection_meeting_screen.dart';
 import 'package:mobile/features/enp/presentation/record_requests/enp_record_requests_api.dart';
 import 'package:mobile/features/enp/presentation/record_requests/record_page_header.dart';
 import 'package:mobile/features/enp/presentation/record_requests/record_request_action_sheet.dart';
@@ -68,21 +68,27 @@ class _EnpRecordRequestDetailScreenState
     setState(() => _notice = '${action.label}: done.');
   }
 
-  Future<void> _openDocument(Map<String, dynamic> doc) async {
+  Future<RecordRequestDocument?> _loadDocumentBytes(
+    Map<String, dynamic> doc,
+  ) async {
     final String? key = (doc['id'] ?? doc['key'] ?? doc['document']) as String?;
-    if (key == null) return;
+    if (key == null) return null;
+    return ref
+        .read(enpRecordRequestsApiProvider)
+        .document(widget.requestId, key);
+  }
+
+  Future<void> _openDocument(Map<String, dynamic> doc) async {
     try {
-      final RecordRequestDocument file = await ref
-          .read(enpRecordRequestsApiProvider)
-          .document(widget.requestId, key);
+      final RecordRequestDocument? file = await _loadDocumentBytes(doc);
+      if (file == null) return;
       final List<int> bytes = base64Decode(file.base64);
-      final Directory dir = await (await getTemporaryDirectory()).createTemp(
-        'record-request-',
+      final File local = await enpWriteTempPdf(
+        bytes: bytes,
+        prefix: 'record-request-',
       );
+      if (!mounted) return;
       try {
-        final File local = File('${dir.path}/document.pdf');
-        await local.writeAsBytes(bytes, flush: true);
-        if (!mounted) return;
         await Navigator.of(context).push<void>(
           QPage.imperative<void>(
             builder: (BuildContext ctx) => Scaffold(
@@ -95,12 +101,39 @@ class _EnpRecordRequestDetailScreenState
           ),
         );
       } finally {
-        await dir.delete(recursive: true);
+        await local.parent.delete(recursive: true);
       }
     } on Object catch (error) {
       if (!mounted) return;
       setState(() => _notice = enpError(error));
     }
+  }
+
+  Future<void> _downloadDocument(Map<String, dynamic> doc) async {
+    try {
+      final RecordRequestDocument? file = await _loadDocumentBytes(doc);
+      if (file == null) return;
+      final List<int> bytes = base64Decode(file.base64);
+      final EnpSavedDownload saved = await enpSaveToSystemDownloads(
+        bytes: bytes,
+        fileName: file.filename,
+      );
+      if (!mounted) return;
+      setState(() => _notice = saved.message);
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() => _notice = enpError(error));
+    }
+  }
+
+  Future<void> _joinInspection() async {
+    await Navigator.of(context).push<void>(
+      QPage.imperative<void>(
+        builder: (BuildContext _) => EnpInspectionMeetingScreen(
+          requestId: widget.requestId,
+        ),
+      ),
+    );
   }
 
   @override
@@ -288,6 +321,15 @@ class _EnpRecordRequestDetailScreenState
           ),
         ),
       ],
+      if (d.canJoinVirtualInspection) ...<Widget>[
+        const SizedBox(height: AppSpacing.md),
+        FilledButton.icon(
+          key: const Key('record-join-virtual-inspection'),
+          onPressed: _joinInspection,
+          icon: const Icon(Icons.videocam_outlined),
+          label: const Text('Join video inspection'),
+        ),
+      ],
       if (detailRows.isNotEmpty) ...<Widget>[
         const SizedBox(height: AppSpacing.lg),
         _Heading('Request details'),
@@ -340,6 +382,14 @@ class _EnpRecordRequestDetailScreenState
                   ),
             semanticLabel: 'Open document',
             onTap: () => _openDocument(doc),
+            trailing: IconButton(
+              key: Key(
+                'record-download-${_scalar(doc['id'] ?? doc['key'] ?? doc['document'])}',
+              ),
+              tooltip: 'Download',
+              onPressed: () => _downloadDocument(doc),
+              icon: const Icon(Icons.download_outlined),
+            ),
           ),
           const SizedBox(height: AppSpacing.xs),
         ],
