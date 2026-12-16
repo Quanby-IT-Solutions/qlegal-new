@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/settings/presentation/widgets/settings_group.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 class HelpActionItem {
@@ -26,7 +27,8 @@ class HelpActionItem {
   final QAction? onTap;
 }
 
-/// Compact, divided rows on one card surface for information-rich help menus.
+/// Grey grouped help cards (spec §4.16): `surfaceContainer`, radius 22, `#DCDCDC`
+/// dividers — same surface as Settings via [GuardedSoftCard].
 class HelpActionGroup extends StatelessWidget {
   const HelpActionGroup({super.key, required this.items});
 
@@ -37,16 +39,17 @@ class HelpActionGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) => items.isEmpty
       ? const SizedBox.shrink()
-      : QCard(
+      : GuardedSoftCard(
           padding: EdgeInsets.zero,
           child: Column(
             children: <Widget>[
               for (final (int index, HelpActionItem item)
                   in items.indexed) ...<Widget>[
                 if (index > 0)
-                  const Divider(
+                  Divider(
                     height: AppSizing.borderWidth,
                     thickness: AppSizing.borderWidth,
+                    color: Theme.of(context).colorScheme.outlineVariant,
                     indent: AppSpacing.huge,
                     endIndent: AppSpacing.md,
                   ),

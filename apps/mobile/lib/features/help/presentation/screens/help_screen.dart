@@ -7,6 +7,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/help/domain/help_entry.dart';
 import 'package:mobile/features/help/domain/published_faq.dart';
 import 'package:mobile/features/help/presentation/widgets/help_action_group.dart';
+import 'package:mobile/features/settings/presentation/widgets/settings_group.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// The Help tab (SUP-1, FR-SUP-04, FR-SUP-05), from the proposed design.
@@ -126,8 +127,8 @@ class HelpScreen extends StatelessWidget {
                   if (isOffline) ...<Widget>[
                     Semantics(
                       liveRegion: true,
-                      child: QCard(
-                        tone: QCardTone.tinted,
+                      child: GuardedSoftCard(
+                        tinted: true,
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
@@ -309,8 +310,8 @@ class _SupportHours extends StatelessWidget {
 
     return Semantics(
       container: true,
-      child: QCard(
-        tone: QCardTone.tinted,
+      child: GuardedSoftCard(
+        tinted: true,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
