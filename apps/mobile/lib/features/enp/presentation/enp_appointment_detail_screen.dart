@@ -16,10 +16,13 @@ import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/core/theme/app_typography.dart';
+import 'package:mobile/features/enp/presentation/daily/all_documents_signed.dart';
 import 'package:mobile/features/enp/presentation/daily/daily_strings.dart';
 import 'package:mobile/features/enp/presentation/daily/enp_reschedule.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart'
     show qChatProvider;
+import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart'
+    show ienSigningClientProvider;
 import 'package:mobile/shared/widgets/q_sticky_footer.dart';
 
 /// Native counterpart of the web upload and appointment detail pages.
@@ -52,6 +55,10 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
 
   /// The open record is a CTC request, or the appointment a CTC quote created.
   bool _ctc = false;
+
+  /// Web `allDocumentsSigned`: every attachment's signers are complete. Hides
+  /// Reschedule when true (same as `canEnpRescheduleRenAppointment`).
+  bool _allDocumentsSigned = false;
   bool _fetching = false, _busy = false, _foreground = true;
   Timer? _timer;
   EnpAppointmentsClient get api => ref.read(enpAppointmentsClientProvider);
@@ -105,6 +112,23 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
       final ctc = widget.review
           ? row.isCtc
           : mayBeCtc(row) && ctcLinkedIds(await api.reviews()).contains(row.id);
+      // Live "all signed" gate for Reschedule (attachments + per-doc signers),
+      // matching web — not the sealed `notarizationComplete` flag alone.
+      var allSigned = false;
+      if (meeting != null &&
+          !ctc &&
+          ['remote', 'hybrid'].contains(meeting.text('sessionMode')) &&
+          ['confirmed', 'in_session'].contains(meeting.status)) {
+        try {
+          allSigned = await appointmentAllDocumentsSigned(
+            appointments: api,
+            signing: ref.read(ienSigningClientProvider),
+            appointmentId: meeting.id,
+          );
+        } on Object {
+          allSigned = false;
+        }
+      }
       if (mounted) {
         setState(() {
           _ctc = ctc;
@@ -112,6 +136,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
           _meeting = meeting;
           _ienReview = ienReview;
           _children = {for (final child in children) child.id: child};
+          _allDocumentsSigned = allSigned;
           _error = null;
         });
       }
@@ -464,15 +489,15 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
   }
 
   /// Whether the notary can reschedule [m]: the web's `canEnpRescheduleRenAppointment`
-  /// (video meeting, confirmed or live) for the notary who owns it. Once the notarization
-  /// is sealed the web hides it too (`allDocumentsSigned`).
+  /// (video meeting, confirmed or live) for the notary who owns it. Hidden when every
+  /// attachment is signed (`allDocumentsSigned` from listMeetingDocumentSigners).
   bool _canReschedule(EnpRecord m) =>
       !_ctc &&
       m.ownedBy(widget.profile.id) &&
       allowedFor(m) &&
       ['remote', 'hybrid'].contains(m.text('sessionMode')) &&
       ['confirmed', 'in_session'].contains(m.status) &&
-      !m.flag('notarizationComplete');
+      !_allDocumentsSigned;
 
   Future<void> _messageClient(EnpRecord r) => _act(() async {
     final conversation = await ref.read(qChatProvider).open(r.text('clientId'));
