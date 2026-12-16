@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/features/delivery/data/sealed_pdf_fetch.dart';
 import 'package:mobile/features/enp/presentation/notarial_book/notarial_book_model.dart';
-import 'package:mobile/features/enp/presentation/notarial_book/notarial_book_register_html.dart';
+import 'package:mobile/features/enp/presentation/notarial_book/notarial_book_register_pdf.dart';
 import 'package:mobile/services/api/api_client.dart';
 
 /// The notarial book's API (`/v1/registry/*`, the routes the web registry hooks call).

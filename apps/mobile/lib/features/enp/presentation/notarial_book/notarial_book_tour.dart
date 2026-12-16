@@ -94,7 +94,7 @@ List<NbTourStep> notarialBookTourSteps({
   const NbTourStep(
     title: 'Export PDF',
     content:
-        'Generate a printable notarial register (the same HTML register the web opens for Export PDF). Open it from the ··· menu, then print or save as PDF.',
+        'Generate a printable notarial register PDF (same columns as the web Export PDF). Open it from the ··· menu.',
   ),
   NbTourStep(
     title: 'Act details',
