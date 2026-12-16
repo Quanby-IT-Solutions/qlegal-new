@@ -15,8 +15,30 @@ const enpAppointmentEventNames = [
   'appointments:payment-updated',
 ];
 
+/// Broadcast bus for open-pool upload ids (`document-review:open`).
+///
+/// Kept alive so the shell-level incoming card can subscribe without changing
+/// the existing [enpAppointmentEventsProvider] `int` contract other screens rely on.
+final enpOpenReviewBusProvider = Provider<StreamController<String>>((ref) {
+  final StreamController<String> controller =
+      StreamController<String>.broadcast();
+  ref.onDispose(() {
+    unawaited(controller.close());
+  });
+  return controller;
+});
+
+/// Open-pool upload ids as they arrive over the socket.
+final enpOpenReviewEventsProvider = StreamProvider.autoDispose<String>((ref) {
+  final StreamController<String> bus = ref.watch(enpOpenReviewBusProvider);
+  // Keep the shared socket connection alive while anyone listens for opens.
+  ref.watch(enpAppointmentEventsProvider);
+  return bus.stream;
+});
+
 final enpAppointmentEventsProvider = StreamProvider.autoDispose<int>((ref) {
   final updates = StreamController<int>();
+  final StreamController<String> openBus = ref.read(enpOpenReviewBusProvider);
   io.Socket? socket;
   var disposed = false;
   var revision = 0;
@@ -27,6 +49,14 @@ final enpAppointmentEventsProvider = StreamProvider.autoDispose<int>((ref) {
   });
   void changed(dynamic _) {
     if (!disposed) updates.add(++revision);
+  }
+
+  void onOpen(dynamic data) {
+    changed(data);
+    final String? id = _reviewRequestId(data);
+    if (id != null && id.isNotEmpty && !openBus.isClosed) {
+      openBus.add(id);
+    }
   }
 
   final store = ref.watch(tokenStoreProvider);
@@ -53,7 +83,11 @@ final enpAppointmentEventsProvider = StreamProvider.autoDispose<int>((ref) {
       // Refresh after reconnect too, since events may have been missed offline.
       connection.onConnect(changed);
       for (final event in enpAppointmentEventNames) {
-        connection.on(event, changed);
+        if (event == 'document-review:open') {
+          connection.on(event, onOpen);
+        } else {
+          connection.on(event, changed);
+        }
       }
       connection.connect();
     } catch (_) {
@@ -62,3 +96,11 @@ final enpAppointmentEventsProvider = StreamProvider.autoDispose<int>((ref) {
   }());
   return updates.stream;
 });
+
+String? _reviewRequestId(dynamic data) {
+  if (data is Map) {
+    final Object? id = data['reviewRequestId'] ?? data['id'];
+    if (id is String && id.trim().isNotEmpty) return id.trim();
+  }
+  return null;
+}

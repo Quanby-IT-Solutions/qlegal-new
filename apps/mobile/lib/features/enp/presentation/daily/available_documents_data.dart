@@ -48,14 +48,9 @@ bool quoteWindowOpen(EnpRecord r, DateTime now) {
   return until == null || until.isAfter(now);
 }
 
-/// The first file's name, or the request title.
+/// The first file's name, or the request title (no raw file id; no .pdf suffix).
 String availableDocumentName(EnpRecord r) {
-  final List<Map<String, dynamic>> files = r.objects('files');
-  for (final Map<String, dynamic> f in files) {
-    final Object? name = f['displayName'] ?? f['documentName'];
-    if (name is String && name.trim().isNotEmpty) return name.trim();
-  }
-  return r.title;
+  return r.displayTitle(documentFallback: 'Document');
 }
 
 /// "Affidavit · 2 pages"-style type line, from the first file's `documentType`.

@@ -119,23 +119,33 @@ class EnpRecord {
       !flag('alreadyApprovedByViewer') &&
       !flag('viewerBusyWithExclusiveUpload');
 
-  /// Decking: the pool offers each upload to one notary at a time. True while
-  /// this upload is reserved exclusively for the viewer; everyone else cannot
-  /// see or approve it until the window ends or they pass.
-  bool get deckOfferedToViewer => flag('deckOfferedToViewer');
+  /// When the open-pool upload stops accepting claims (server `offersOpenUntil`,
+  /// else createdAt + 24 h). Used for the "Open for {time left}" line.
+  DateTime? get poolOpenUntil {
+    final DateTime? until = date('offersOpenUntil');
+    if (until != null) return until;
+    final DateTime? created = date('createdAt');
+    return created?.add(const Duration(hours: 24));
+  }
 
-  /// When the viewer's exclusive window lapses and the deck moves on.
-  DateTime? get deckOfferExpiresAt => date('deckOfferExpiresAt');
+  /// True while the upload still has time left in the shared pool and that
+  /// remaining window is at most 24 h (spec §2.8 / §12).
+  bool poolOpenVisible([DateTime? now]) {
+    final DateTime? until = poolOpenUntil;
+    if (until == null) return false;
+    final Duration left = until.difference(now ?? DateTime.now());
+    return left > Duration.zero && left <= const Duration(hours: 24);
+  }
 
-  /// True only while the viewer's window is actually live. The server flag is
-  /// as fresh as the last fetch, so gating the UI on it alone left the badge,
-  /// countdown, and Pass button on screen after the timer ended until a manual
-  /// refresh. [now] is injectable for tests.
-  bool deckTurnActive([DateTime? now]) {
-    if (!deckOfferedToViewer) return false;
-    final DateTime? expiresAt = deckOfferExpiresAt;
-    if (expiresAt == null) return false;
-    return expiresAt.isAfter(now ?? DateTime.now());
+  /// First name + last initial for the incoming-request card (spec §9.3).
+  String get clientShortName {
+    final String raw = clientName.trim();
+    if (raw.isEmpty) return '';
+    final List<String> parts = raw.split(RegExp(r'\s+'));
+    if (parts.length == 1) return parts.first;
+    final String last = parts.last;
+    final String initial = last.isEmpty ? '' : '${last[0].toUpperCase()}.';
+    return '${parts.first} $initial'.trim();
   }
 
   bool ownedBy(String id) => text('enpId') == id;
@@ -416,9 +426,6 @@ class EnpAppointmentsClient {
   );
   Future<EnpRecord> claim(String id) => reviewAction(id, 'claim', {});
 
-  /// Decline the viewer's exclusive deck turn; the server advances the rotation.
-  Future<EnpRecord> passDeckOffer(String id) =>
-      reviewAction(id, 'pass-deck-offer', {});
   Future<EnpRecord> reviewAction(
     String id,
     String action,

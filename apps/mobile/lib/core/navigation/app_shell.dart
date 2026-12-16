@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/features/enp/presentation/incoming/incoming_request_card.dart';
 import 'package:mobile/features/help/presentation/screens/messages_route.dart';
 import 'package:mobile/features/home/presentation/screens/home_route.dart'
     show startRequest;
@@ -199,96 +200,104 @@ class QAppShell extends ConsumerWidget {
       context.go(route);
     }
 
-    return Scaffold(
-      // VD-26 round 3: the bar's + sticks up above the notched top edge, and the area
-      // beside it must show the page, not the scaffold background. Drawing the body
-      // behind the bar leaves only the frosted pill and the button painted there; the
-      // Scaffold reports the bar's height as the body's bottom padding so pages can keep
-      // their last items clear of it (AppLayout.behindBottomBar). Client and ENP both
-      // extend — ENP tab pages pad with behindBottomBar the same way.
-      extendBody: true,
-      // VD-29: the service sheet slides down over the tabs; the bottom nav is the
-      // Scaffold's own bar, so it stays visible and unchanged above nothing. The notary
-      // opens it from the + too (Upload for client / Upload for yourself).
-      body: sheetOpen
-          ? Stack(
+    // Incoming-request card sits in an outer Stack so it floats above the frosted
+    // nav (spec §9). Home + Appointments only; never over the + sheet.
+    return Stack(
+      children: <Widget>[
+        Scaffold(
+          // VD-26 round 3: the bar's + sticks up above the notched top edge, and the area
+          // beside it must show the page, not the scaffold background. Drawing the body
+          // behind the bar leaves only the frosted pill and the button painted there; the
+          // Scaffold reports the bar's height as the body's bottom padding so pages can keep
+          // their last items clear of it (AppLayout.behindBottomBar). Client and ENP both
+          // extend — ENP tab pages pad with behindBottomBar the same way.
+          extendBody: true,
+          // VD-29: the service sheet slides down over the tabs; the bottom nav is the
+          // Scaffold's own bar, so it stays visible and unchanged above nothing. The notary
+          // opens it from the + too (Upload for client / Upload for yourself).
+          body: sheetOpen
+              ? Stack(
+                  children: <Widget>[
+                    child,
+                    const Positioned.fill(child: ServiceSelectSheet()),
+                  ],
+                )
+              : child,
+          // Measured and published so FND-4's affordance can sit clear of it (`WN-098`).
+          // The affordance is mounted above the Navigator and cannot see a bar a route puts
+          // below it, so the bar reports its own height upwards instead.
+          bottomNavigationBar: QBottomObstructionReporter(
+            // VD-29 job C: the bottom nav is hidden on every step of the + flow. It
+            // keeps its size, so the body's bottom padding (and Home under the sheet)
+            // does not move, and the steps draw through to the bottom edge.
+            child: Stack(
               children: <Widget>[
-                child,
-                const Positioned.fill(child: ServiceSelectSheet()),
+                // Hidden, the bar stops taking taps, and a tap there would fall
+                // through to the + flow's tap-outside area and close it.
+                // A lawyer opens the + flow from Documents too, so the bar hides there as well.
+                // VD-29: the hidden bar lets taps through to the step below it, whose
+                // sticky button now sits at the bottom edge. Each step handles its own
+                // background taps.
+                if (navHidden)
+                  const Positioned.fill(
+                    child: IgnorePointer(child: SizedBox.expand()),
+                  ),
+                Visibility(
+                  visible: !navHidden,
+                  maintainSize: true,
+                  maintainAnimation: true,
+                  maintainState: true,
+                  // Client and ENP both use QClientNavBar; ENP tabs/routes are set above.
+                  child: QClientNavBar(
+                    destinations: clientDestinations,
+                    // VD-29 v6: while the + flow is showing, no tab is highlighted.
+                    selectedIndex: sheetOpen && !fanOpen ? -1 : clientIndex,
+                    onDestinationSelected: (int selected) {
+                      const List<String> routes = <String>[
+                        AppRoutes.home,
+                        AppRoutes.documents,
+                        AppRoutes.messages,
+                        AppRoutes.others,
+                      ];
+                      go(routes[selected]);
+                    },
+                    createIsClose: fanOpen,
+                    // Vencent's speed dial: the + turns into the X with the dial's own
+                    // animation, and back as it closes.
+                    createTurn:
+                        fanOpen ||
+                            ref.watch(serviceDialAnimationProvider) != null
+                        ? ref.watch(serviceDialAnimationProvider)
+                        : null,
+                    onCreate: fanOpen
+                        ? () => ref
+                              .read(serviceSheetExitRequestProvider.notifier)
+                              .request(location)
+                        : () => unawaited(
+                            startRequest(
+                              context,
+                              ref,
+                              isVerified:
+                                  ref
+                                      .read(currentProfileProvider)
+                                      .value
+                                      ?.identityStatus
+                                      .isVerified ??
+                                  false,
+                            ),
+                          ),
+                    createSemanticLabel: fanOpen
+                        ? l10n.serviceFanClose
+                        : l10n.navCreateRequest,
+                  ),
+                ),
               ],
-            )
-          : child,
-      // Measured and published so FND-4's affordance can sit clear of it (`WN-098`).
-      // The affordance is mounted above the Navigator and cannot see a bar a route puts
-      // below it, so the bar reports its own height upwards instead.
-      bottomNavigationBar: QBottomObstructionReporter(
-        // VD-29 job C: the bottom nav is hidden on every step of the + flow. It
-        // keeps its size, so the body's bottom padding (and Home under the sheet)
-        // does not move, and the steps draw through to the bottom edge.
-        child: Stack(
-          children: <Widget>[
-            // Hidden, the bar stops taking taps, and a tap there would fall
-            // through to the + flow's tap-outside area and close it.
-            // A lawyer opens the + flow from Documents too, so the bar hides there as well.
-            // VD-29: the hidden bar lets taps through to the step below it, whose
-            // sticky button now sits at the bottom edge. Each step handles its own
-            // background taps.
-            if (navHidden)
-              const Positioned.fill(
-                child: IgnorePointer(child: SizedBox.expand()),
-              ),
-            Visibility(
-              visible: !navHidden,
-              maintainSize: true,
-              maintainAnimation: true,
-              maintainState: true,
-              // Client and ENP both use QClientNavBar; ENP tabs/routes are set above.
-              child: QClientNavBar(
-                destinations: clientDestinations,
-                // VD-29 v6: while the + flow is showing, no tab is highlighted.
-                selectedIndex: sheetOpen && !fanOpen ? -1 : clientIndex,
-                onDestinationSelected: (int selected) {
-                  const List<String> routes = <String>[
-                    AppRoutes.home,
-                    AppRoutes.documents,
-                    AppRoutes.messages,
-                    AppRoutes.others,
-                  ];
-                  go(routes[selected]);
-                },
-                createIsClose: fanOpen,
-                // Vencent's speed dial: the + turns into the X with the dial's own
-                // animation, and back as it closes.
-                createTurn:
-                    fanOpen ||
-                        ref.watch(serviceDialAnimationProvider) != null
-                    ? ref.watch(serviceDialAnimationProvider)
-                    : null,
-                onCreate: fanOpen
-                    ? () => ref
-                          .read(serviceSheetExitRequestProvider.notifier)
-                          .request(location)
-                    : () => unawaited(
-                        startRequest(
-                          context,
-                          ref,
-                          isVerified:
-                              ref
-                                  .read(currentProfileProvider)
-                                  .value
-                                  ?.identityStatus
-                                  .isVerified ??
-                              false,
-                        ),
-                      ),
-                createSemanticLabel: fanOpen
-                    ? l10n.serviceFanClose
-                    : l10n.navCreateRequest,
-              ),
             ),
-          ],
+          ),
         ),
-      ),
+        if (enpPortal && !sheetOpen)
+          IncomingRequestHost(location: location, enabled: enpPortal),
+      ],
     );
   }
 }
