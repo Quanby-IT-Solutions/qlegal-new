@@ -38,6 +38,7 @@ Map<String, dynamic> _parent({String status = 'confirmed'}) => {
 };
 
 void main() {
+  final AppL10n l10n = lookupAppL10n(AppLocale.english);
   test('a split child is rescheduled through its parent', () {
     expect(rescheduleTargetId('child', 'parent'), 'parent');
     expect(rescheduleTargetId('child', ''), 'child');
@@ -82,7 +83,7 @@ void main() {
                   onPressed: () async => onResult(
                     await showRescheduleSheet(
                       context,
-                      title: DailyStrings.rescheduleTitle,
+                      title: DailyStrings.rescheduleTitle(l10n),
                       liveWarning: liveWarning,
                       entries: [
                         RescheduleEntry(
@@ -96,7 +97,7 @@ void main() {
                       ],
                     ),
                   ),
-                  child: const Text('open'),
+                  child: Text('open'),
                 ),
               ),
             ),

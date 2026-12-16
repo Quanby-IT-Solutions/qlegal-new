@@ -96,6 +96,7 @@ Future<List<RequestOptions>> _mount(
 }
 
 void main() {
+  final AppL10n l10n = lookupAppL10n(AppLocale.english);
   final today = DateTime.now().add(const Duration(minutes: 5));
   final later = DateTime.now().add(const Duration(days: 3));
 
@@ -109,9 +110,9 @@ void main() {
       final strip = find.byKey(const Key('enp-appts-stats'));
       expect(strip, findsOneWidget);
       for (final label in [
-        DailyStrings.statTotal,
-        DailyStrings.statAwaiting,
-        DailyStrings.statBooked,
+        DailyStrings.statTotal(l10n),
+        DailyStrings.statAwaiting(l10n),
+        DailyStrings.statBooked(l10n),
       ]) {
         expect(
           find.descendant(of: strip, matching: find.text(label)),
@@ -132,7 +133,7 @@ void main() {
       _session('b', 'Ben', later, 'confirmed'),
       _session('a', 'Ana', today, 'confirmed'),
     ]);
-    expect(find.textContaining(DailyStrings.today.toUpperCase()), findsWidgets);
+    expect(find.textContaining(DailyStrings.today(l10n).toUpperCase()), findsWidgets);
     final ana = tester.getTopLeft(find.textContaining('Ana').first).dy;
     final ben = tester.getTopLeft(find.textContaining('Ben').first).dy;
     // Sessions list newest schedule first (MQA-10), so the later day sits above today.
@@ -182,10 +183,10 @@ void main() {
             .queryParameters['status'],
         'confirmed',
       );
-      expect(find.text(DailyStrings.statusChip('Confirmed')), findsOneWidget);
+      expect(find.text(DailyStrings.statusChip(l10n, 'Confirmed')), findsOneWidget);
       await tester.tap(find.text('Clear all'));
       await tester.pumpAndSettle();
-      expect(find.text(DailyStrings.statusChip('Confirmed')), findsNothing);
+      expect(find.text(DailyStrings.statusChip(l10n, 'Confirmed')), findsNothing);
     },
   );
 

@@ -130,12 +130,12 @@ Future<void> _mount(
   await tester.pumpAndSettle();
 }
 
-Finder _approve(String id) => find.descendant(
-  of: find.byKey(Key('enp-available-$id')),
-  matching: find.widgetWithText(FilledButton, DailyStrings.approve),
-);
-
 void main() {
+  final AppL10n l10n = lookupAppL10n(AppLocale.english);
+  Finder approve(String id) => find.descendant(
+    of: find.byKey(Key('enp-available-$id')),
+    matching: find.widgetWithText(FilledButton, DailyStrings.approve(l10n)),
+  );
   testWidgets('lists only uploads open for quotes, with type and pages', (
     tester,
   ) async {
@@ -152,14 +152,14 @@ void main() {
     expect(find.byKey(const Key('enp-available-4')), findsNothing);
     expect(find.text('Doc 1.pdf'), findsOneWidget);
     expect(find.text('Affidavit · 2 pages'), findsOneWidget);
-    expect(find.text(DailyStrings.openForQuotes), findsOneWidget);
+    expect(find.text(DailyStrings.openForQuotes(l10n)), findsOneWidget);
     expect(api.calls.where((o) => o.method != 'GET'), isEmpty);
   });
 
   testWidgets('an empty pool says so', (tester) async {
     await _mount(tester, _Api([]));
     expect(find.byKey(const Key('enp-available-empty')), findsOneWidget);
-    expect(find.text(DailyStrings.noAvailable), findsOneWidget);
+    expect(find.text(DailyStrings.noAvailable(l10n)), findsOneWidget);
   });
 
   testWidgets('a failed read offers Retry and does not read as empty', (
@@ -167,10 +167,10 @@ void main() {
   ) async {
     final api = _Api([_row('1')], failList: true);
     await _mount(tester, api);
-    expect(find.text(DailyStrings.retry), findsOneWidget);
+    expect(find.text(DailyStrings.retry(l10n)), findsOneWidget);
     expect(find.byKey(const Key('enp-available-empty')), findsNothing);
     api.failList = false;
-    await tester.tap(find.text(DailyStrings.retry));
+    await tester.tap(find.text(DailyStrings.retry(l10n)));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('enp-available-1')), findsOneWidget);
   });
@@ -183,8 +183,8 @@ void main() {
     expect(find.byKey(const Key('enp-available-2')), findsOneWidget);
     await tester.enterText(find.byKey(const Key('q-search-field')), 'zzz');
     await tester.pumpAndSettle();
-    expect(find.text(DailyStrings.noMatch), findsOneWidget);
-    await tester.tap(find.text(DailyStrings.clearFilters));
+    expect(find.text(DailyStrings.noMatch(l10n)), findsOneWidget);
+    await tester.tap(find.text(DailyStrings.clearFilters(l10n)));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('enp-available-1')), findsOneWidget);
   });
@@ -209,7 +209,7 @@ void main() {
   ) async {
     final api = _Api([_row('1')]);
     await _mount(tester, api);
-    await tester.tap(_approve('1'));
+    await tester.tap(approve('1'));
     await tester.pumpAndSettle();
     final claims = api.calls.where((o) => o.path.endsWith('/claim'));
     expect(claims, hasLength(1));
@@ -221,7 +221,7 @@ void main() {
   testWidgets('too few Qredits stops Approve before it claims', (tester) async {
     final api = _Api([_row('1')], balance: 0);
     await _mount(tester, api);
-    await tester.tap(_approve('1'));
+    await tester.tap(approve('1'));
     await tester.pumpAndSettle();
     expect(api.calls.where((o) => o.path.endsWith('/claim')), isEmpty);
     expect(
@@ -229,7 +229,7 @@ void main() {
       findsOneWidget,
     );
     // The banner warns and offers a way to buy more.
-    expect(find.text(DailyStrings.increaseQredits), findsOneWidget);
+    expect(find.text(DailyStrings.increaseQredits(l10n)), findsOneWidget);
   });
 
   testWidgets('an upload already approved once cannot be approved again', (
@@ -241,9 +241,9 @@ void main() {
         _row('1', {'alreadyApprovedByViewer': true}),
       ]),
     );
-    expect(tester.widget<FilledButton>(_approve('1')).onPressed, isNull);
-    expect(find.text(DailyStrings.alreadyApproved), findsOneWidget);
-    expect(find.text(DailyStrings.approvedOnce), findsOneWidget);
+    expect(tester.widget<FilledButton>(approve('1')).onPressed, isNull);
+    expect(find.text(DailyStrings.alreadyApproved(l10n)), findsOneWidget);
+    expect(find.text(DailyStrings.approvedOnce(l10n)), findsOneWidget);
   });
 
   testWidgets('an active exclusive upload blocks a second approval', (
@@ -255,8 +255,8 @@ void main() {
         _row('1', {'viewerBusyWithExclusiveUpload': true}),
       ]),
     );
-    expect(tester.widget<FilledButton>(_approve('1')).onPressed, isNull);
-    expect(find.text(DailyStrings.finishActive), findsOneWidget);
+    expect(tester.widget<FilledButton>(approve('1')).onPressed, isNull);
+    expect(find.text(DailyStrings.finishActive(l10n)), findsOneWidget);
   });
 
   testWidgets('a commission-blocked notary cannot approve a notarization', (
@@ -275,8 +275,8 @@ void main() {
         identityStatus: IdentityStatus.verified,
       ),
     );
-    expect(tester.widget<FilledButton>(_approve('1')).onPressed, isNull);
-    expect(find.text(DailyStrings.commissionBlocked), findsOneWidget);
+    expect(tester.widget<FilledButton>(approve('1')).onPressed, isNull);
+    expect(find.text(DailyStrings.commissionBlocked(l10n)), findsOneWidget);
   });
 
   testWidgets(
@@ -293,7 +293,7 @@ void main() {
       await _mount(tester, api);
       Finder pass(String id) => find.descendant(
         of: find.byKey(Key('enp-available-$id')),
-        matching: find.widgetWithText(OutlinedButton, DailyStrings.pass),
+        matching: find.widgetWithText(OutlinedButton, DailyStrings.pass(l10n)),
       );
       expect(pass('1'), findsOneWidget);
       expect(pass('2'), findsNothing);
@@ -316,7 +316,7 @@ void main() {
     await _mount(tester, api);
     final review = find.descendant(
       of: find.byKey(const Key('enp-available-1')),
-      matching: find.widgetWithText(OutlinedButton, DailyStrings.review),
+      matching: find.widgetWithText(OutlinedButton, DailyStrings.review(l10n)),
     );
     expect(tester.widget<OutlinedButton>(review).onPressed, isNotNull);
   });
