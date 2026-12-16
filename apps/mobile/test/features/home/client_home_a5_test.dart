@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -35,6 +36,7 @@ void main() {
     DateTime? at,
     List<HomeDocument> documents = docs,
     ValueChanged<HomeDocument>? onOpen,
+    double? width,
   }) async {
     await tester.binding.setSurfaceSize(const Size(390, 1400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -45,16 +47,24 @@ void main() {
         localizationsDelegates: AppL10n.localizationsDelegates,
         supportedLocales: AppLocale.supported,
         home: Scaffold(
-          body: HomeDashboard(
-            summary: HomeSummary(
-              firstName: firstName,
-              isVerified: true,
-              documents: documents,
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: width,
+              child: HomeDashboard(
+                summary: HomeSummary(
+                  firstName: firstName,
+                  isVerified: true,
+                  documents: documents,
+                ),
+                now: at ?? DateTime(2026, 12, 16, 9),
+                enps: const AsyncValue<List<NotaryOption>>.data(
+                  <NotaryOption>[],
+                ),
+                onSeeAllDocuments: () {},
+                onOpenDocument: onOpen ?? (HomeDocument _) {},
+              ),
             ),
-            now: at ?? DateTime(2026, 12, 16, 9),
-            enps: const AsyncValue<List<NotaryOption>>.data(<NotaryOption>[]),
-            onSeeAllDocuments: () {},
-            onOpenDocument: onOpen ?? (HomeDocument _) {},
           ),
         ),
       ),
@@ -81,6 +91,96 @@ void main() {
       expect(card.width, closeTo(390 - 40, 1));
       expect(find.byKey(const Key('home-greeting-icon')), findsOneWidget);
     });
+
+    testWidgets(
+      'restyle: waving hand above the greeting, radius 28, blue glow',
+      (WidgetTester tester) async {
+        await pump(tester);
+        final Finder wave = find.byKey(const Key('home-greeting-wave'));
+        expect(wave, findsOneWidget);
+        expect(tester.widget<Text>(wave).data, '👋');
+        expect(
+          tester.getBottomLeft(wave).dy,
+          lessThanOrEqualTo(
+            tester.getTopLeft(find.byKey(const Key('home-greeting-line'))).dy,
+          ),
+        );
+        final DecoratedBox card = tester.widget<DecoratedBox>(
+          find.byKey(const Key('home-greeting')),
+        );
+        final BoxDecoration deco = card.decoration as BoxDecoration;
+        expect(deco.borderRadius, BorderRadius.circular(28));
+        final BoxShadow glow = deco.boxShadow!.single;
+        expect(glow.color.b, greaterThan(glow.color.r));
+        expect(glow.color.a, lessThan(0.5));
+        expect(glow.blurRadius, greaterThanOrEqualTo(20));
+        expect(glow.offset.dy, greaterThan(0));
+        final Text line = tester.widget<Text>(
+          find.descendant(
+            of: find.byKey(const Key('home-greeting-line')),
+            matching: find.byType(Text),
+          ),
+        );
+        expect(line.style!.fontWeight, FontWeight.w400);
+      },
+    );
+
+    testWidgets('restyle: illustration and blobs are decorative only, and the '
+        'text stays clear of the illustration', (WidgetTester tester) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      await pump(tester);
+      final Finder art = find.byKey(const Key('home-greeting-icon'));
+      expect(art, findsOneWidget);
+      expect(find.byKey(const Key('home-greeting-blobs')), findsOneWidget);
+      for (final String key in <String>[
+        'home-greeting-icon',
+        'home-greeting-blobs',
+        'home-greeting-wave',
+      ]) {
+        expect(
+          find.ancestor(
+            of: find.byKey(Key(key)),
+            matching: find.byType(ExcludeSemantics),
+          ),
+          findsWidgets,
+          reason: key,
+        );
+      }
+      final Rect artRect = tester.getRect(art);
+      for (final String key in <String>[
+        'home-greeting-line',
+        'home-greeting-name',
+      ]) {
+        expect(
+          tester.getRect(find.byKey(Key(key))).right,
+          lessThanOrEqualTo(artRect.left),
+          reason: key,
+        );
+      }
+      semantics.dispose();
+    });
+
+    testWidgets(
+      'restyle: large text scales down without overflow or ellipsis',
+      (WidgetTester tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await pump(tester, firstName: 'Maria');
+        expect(tester.takeException(), isNull);
+        for (final String key in <String>[
+          'home-greeting-line',
+          'home-greeting-name',
+        ]) {
+          final RenderParagraph p = tester.renderObject<RenderParagraph>(
+            find.descendant(
+              of: find.byKey(Key(key)),
+              matching: find.byType(Text),
+            ),
+          );
+          expect(p.didExceedMaxLines, isFalse, reason: key);
+        }
+      },
+    );
 
     testWidgets('morning, afternoon and evening follow the local time', (
       WidgetTester tester,

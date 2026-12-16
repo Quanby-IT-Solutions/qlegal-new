@@ -118,7 +118,7 @@ void main() {
     await tester.pump();
   });
 
-  testWidgets('the Book button on an ENP card opens one sheet', (
+  testWidgets('tapping an ENP card opens one sheet', (
     WidgetTester tester,
   ) async {
     final Completer<void> gate = Completer<void>();
@@ -132,7 +132,8 @@ void main() {
       },
     );
 
-    await spam(tester, find.byKey(const Key('directory-book')));
+    // The whole carousel card is the tap target (carousel redesign).
+    await spam(tester, find.byKey(const Key('home-enp-enp-1')));
     expect(calls, 1, reason: 'each tap would stack another Book sheet');
     gate.complete();
     await tester.pump();

@@ -33,6 +33,22 @@ class ServiceSelectSheetVisibility extends Notifier<bool> {
   void close() => state = false;
 }
 
+/// Vencent's speed dial: the client step-1 animation (0 closed, 1 open), published so the
+/// nav's + can rotate into the X in step with it. The object is stable; only its value
+/// changes, so listeners rebuild just the icon.
+class ServiceDialAnimation extends Notifier<Animation<double>?> {
+  @override
+  Animation<double>? build() => null;
+
+  void publish(Animation<double>? animation) => state = animation;
+}
+
+final NotifierProvider<ServiceDialAnimation, Animation<double>?>
+serviceDialAnimationProvider =
+    NotifierProvider<ServiceDialAnimation, Animation<double>?>(
+      ServiceDialAnimation.new,
+    );
+
 final NotifierProvider<ServiceSelectSheetVisibility, bool>
 serviceSelectSheetVisibilityProvider =
     NotifierProvider<ServiceSelectSheetVisibility, bool>(
@@ -138,8 +154,10 @@ serviceSheetDetailsPhaseProvider =
 class ServiceSelectSheet extends ConsumerStatefulWidget {
   const ServiceSelectSheet({super.key});
 
-  static const Duration enterDuration = Duration(milliseconds: 300);
-  static const Duration exitDuration = Duration(milliseconds: 280);
+  static const Duration enterDuration = Duration(milliseconds: 320);
+
+  /// Closing is the reverse of opening, over the same time.
+  static const Duration exitDuration = Duration(milliseconds: 320);
 
   static const double sheetFraction = 0.55;
 
@@ -165,10 +183,46 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
   void initState() {
     super.initState();
     unawaited(_controller.forward());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(serviceDialAnimationProvider.notifier).publish(_controller);
+    });
+  }
+
+  ProviderContainer? _container;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _container = ProviderScope.containerOf(context, listen: false);
+  }
+
+  static void _clearDial(
+    ProviderContainer container,
+    AnimationController controller,
+  ) {
+    final ServiceDialAnimation notifier = container.read(
+      serviceDialAnimationProvider.notifier,
+    );
+    if (container.read(serviceDialAnimationProvider) == controller) {
+      notifier.publish(null);
+    }
   }
 
   @override
   void dispose() {
+    final ProviderContainer? container = _container;
+    final AnimationController controller = _controller;
+    if (container != null) {
+      // After this frame: the tree is locked while elements unmount.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        try {
+          _clearDial(container, controller);
+        } on StateError {
+          // The whole scope went away with the sheet; nothing left to clear.
+        }
+      });
+    }
     _controller.dispose();
     super.dispose();
   }
@@ -191,6 +245,14 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
   /// VD-29: tapping a service card acts at once; there is no Continue button.
   Future<void> _choose(AppointmentPurpose purpose) async {
     if (_closing || _pickingMode) return;
+    if (_dialShown) {
+      // Vencent: an option plays the close animation first, then runs its action, so
+      // the dial never vanishes in one frame under the next screen or sheet.
+      _pickingMode = true;
+      await _controller.reverse();
+      _pickingMode = false;
+      if (!mounted) return;
+    }
     final RequestDraft draft = await ref.read(
       requestDraftControllerProvider.future,
     );
@@ -212,12 +274,16 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
     if (!mounted) return;
     if (mode == null) {
       // Closed without choosing: stay on step 1, with Notarization deselected.
-      // Closed without choosing: stay on step 1.
+      // Closed without choosing: stay on step 1. The client dial plays open again.
+      if (_dialShown) unawaited(_controller.forward());
       return;
     }
     ref.read(serviceSheetDocumentsDoneProvider.notifier).clear();
     ref.read(serviceSheetModeDoneProvider.notifier).mark();
     ref.read(serviceSheetDocumentsPhaseProvider.notifier).show();
+    // The client dial closed before the mode sheet; the documents step slides in with
+    // the same controller, so bring it back.
+    if (_controller.value < 1) unawaited(_controller.forward());
   }
 
   bool _pickingMode = false;
