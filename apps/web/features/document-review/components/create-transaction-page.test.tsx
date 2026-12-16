@@ -88,14 +88,14 @@ describe("create transaction page header on mobile", () => {
 		act(() => props.onBackToUploadChange(null))
 		expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument()
 	})
-	it("moves the start guide into the header and hides the subtitle", () => {
+	it("moves the start guide into the header and has no page subtitle", () => {
 		render(<CreateTransactionPage />)
 		const header = document.querySelector("header")
 		expect(header?.querySelector('[aria-label="Start onboarding guide"]')).not.toBeNull()
 		expect(
-			screen.getByText(
+			screen.queryByText(
 				"Upload your documents, review the preview and complete your request details."
 			)
-		).toHaveClass("max-md:hidden")
+		).toBeNull()
 	})
 })

@@ -43,6 +43,7 @@ import {
 	dmFileUrlFromObjectId,
 	uploadDmAttachmentFile,
 } from "@/features/messages/lib/upload-dm-attachment"
+import { registerViewedChatConversation } from "@/features/messages/lib/chat-notification-sound"
 
 type MessagesContextValue = {
 	loadingConversations: boolean
@@ -254,6 +255,12 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			typingTimeoutsRef.current = {}
 		}
 	}, [queryClient, userId])
+
+	// Notification sound: this conversation is on screen while it is selected.
+	React.useEffect(() => {
+		if (!selectedId) return
+		return registerViewedChatConversation(selectedId)
+	}, [selectedId])
 
 	React.useEffect(() => {
 		if (!selectedId || !userId) return

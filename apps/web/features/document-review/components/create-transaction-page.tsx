@@ -75,9 +75,6 @@ export function CreateTransactionPage() {
 					>
 						Create transaction
 					</h1>
-					<p className="text-muted-foreground mt-1 text-sm leading-relaxed max-md:hidden sm:text-base">
-						Upload your documents, review the preview and complete your request details.
-					</p>
 				</div>
 				<div className="flex shrink-0 items-center gap-2 max-md:[&_button]:size-11">
 					{/* Mobile: the start guide sits in the header; desktop keeps it beside Cancel and Next. */}

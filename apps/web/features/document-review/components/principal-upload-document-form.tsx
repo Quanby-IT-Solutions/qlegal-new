@@ -1668,7 +1668,7 @@ export function PrincipalUploadDocumentForm({
 					isConsultation
 						? "You can request a consultation without files. Attach PDFs if they help the lawyer prepare."
 						: pageLayout
-							? "Upload files, then continue to document details."
+							? "Upload your documents, review the preview and complete your request details."
 							: "Upload your PDF first. For notarial requests such as Certified True Copy, use the already notarized document, then fill out the form details on the next step."
 				}
 			/>
@@ -1739,19 +1739,16 @@ export function PrincipalUploadDocumentForm({
 		detailsAttempted && !isConsultation && wizardStep === "details"
 			? collectDocumentDetailErrors()
 			: []
-	// Mobile step 1 has no details content once the stepper and panel hint are gone,
-	// so drop the empty details card and leave only the floating Next.
+	// Single card: the documents panel sits inside the card, under the stepper.
 	// Mobile details with no document picked yet shows only the instruction and the sheet.
-	// Left column (documents panel) is gone on the details step unless the notary card is there.
-	const pageLeftColumn =
+	const pageFilesInCard =
 		pageLayout && (Boolean(notarySection) || wizardStep === "request" || isConsultation)
+	const showUploadedList =
+		uploadedDocs.length > 0 &&
+		!mobileSheetLayout &&
+		(wizardStep === "request" || isConsultation)
 	const mobileDetailsEmpty =
-		(mobileSheetLayout &&
-			wizardStep === "request" &&
-			!isConsultation &&
-			!showCompanyRetainerField &&
-			!guide.enabled) ||
-		(mobileDetailsStep && !mobileDocumentPicked && !guide.enabled)
+		mobileDetailsStep && !mobileDocumentPicked && !guide.enabled
 
 	return (
 		<form
@@ -1765,26 +1762,11 @@ export function PrincipalUploadDocumentForm({
 			}}
 			className={cn(
 				"flex min-h-0 flex-1 flex-col",
-				pageLeftColumn &&
-					"min-w-0 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(380px,520px)] lg:items-start lg:gap-6 [&_input]:min-h-11 [&_input]:text-base lg:[&_input]:text-sm [&_select]:min-h-11 [&_select]:text-base lg:[&_select]:text-sm [&_textarea]:text-base lg:[&_textarea]:text-sm"
+				pageLayout &&
+					"min-w-0 [&_input]:min-h-11 [&_input]:text-base lg:[&_input]:text-sm [&_select]:min-h-11 [&_select]:text-base lg:[&_select]:text-sm [&_textarea]:text-base lg:[&_textarea]:text-sm"
 			)}
 			{...(guide.enabled ? guide.handlers : {})}
 		>
-			{pageLeftColumn && (
-				<div data-create-guide="files" className="min-w-0 space-y-4 lg:self-stretch">
-					{notarySection && (
-						<div className="bg-card space-y-5 rounded-2xl border p-4 sm:p-5">{notarySection}</div>
-					)}
-					{(wizardStep === "request" || isConsultation) && (
-						<div className="bg-card rounded-2xl border p-4 sm:p-5">{uploadSection}</div>
-					)}
-					{uploadedDocs.length > 0 &&
-						!mobileSheetLayout &&
-						(wizardStep === "request" || isConsultation) && (
-							<UploadedDocumentsOpenList documents={uploadedDocs} />
-						)}
-				</div>
-			)}
 			{mobileDetailsStep && !mobileDocumentPicked ? (
 				<p
 					className={cn(
@@ -1827,10 +1809,18 @@ export function PrincipalUploadDocumentForm({
 			<div
 				className={cn(
 					"flex min-h-0 flex-1 flex-col",
-					pageLayout && !mobileDetailsEmpty && "bg-card min-w-0 rounded-2xl border",
+					pageLayout &&
+						(!mobileDetailsEmpty || Boolean(notarySection)) &&
+						"bg-card min-w-0 rounded-2xl border",
 					mobileDetailsStep && "max-md:rounded-none max-md:border-0 max-md:bg-transparent"
 				)}
 			>
+				{/* Mobile details with no document picked hides the scroll area; keep the notary visible. */}
+				{pageLayout && mobileDetailsEmpty && notarySection && (
+					<div data-create-guide="files" className="min-w-0 px-3 pt-3">
+						{notarySection}
+					</div>
+				)}
 				<div
 					data-create-guide="details"
 					ref={detailsScrollRef}
@@ -1890,16 +1880,21 @@ export function PrincipalUploadDocumentForm({
 							))}
 						</ol>
 					</nav>
+					{pageFilesInCard && !(mobileDetailsEmpty && notarySection) && (
+						<div data-create-guide="files" className="min-w-0 space-y-6">
+							{notarySection}
+							{(wizardStep === "request" || isConsultation) && uploadSection}
+							{showUploadedList && (
+								<div className="[&>section]:rounded-xl [&>section]:p-3 sm:[&>section]:p-4">
+									<UploadedDocumentsOpenList documents={uploadedDocs} />
+								</div>
+							)}
+						</div>
+					)}
 					{wizardStep === "request" || isConsultation ? (
 						<>
 							{/* Step 1 holds only the files (plus the firm notary they go to). */}
 
-							{pageLayout && (
-								<p className="text-muted-foreground text-sm max-md:hidden">
-									Manage files and the upload limit in the documents panel, then continue when
-									ready.
-								</p>
-							)}
 							{!pageLayout && (
 								<>
 									{uploadSection}

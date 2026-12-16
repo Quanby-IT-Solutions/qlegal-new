@@ -45,3 +45,26 @@ self.addEventListener("notificationclick", event => {
 		})
 	)
 })
+
+self.addEventListener("push", event => {
+	let data = {}
+	try {
+		data = event.data ? event.data.json() : {}
+	} catch {
+		data = { body: event.data ? event.data.text() : "" }
+	}
+	const title = typeof data.title === "string" && data.title ? data.title : "New message"
+	const body = typeof data.body === "string" ? data.body : ""
+	const tag = typeof data.tag === "string" && data.tag ? data.tag : "qchat-message"
+	const url = resolveNotificationUrl(typeof data.url === "string" ? data.url : "/qchat")
+
+	event.waitUntil(
+		self.registration.showNotification(title, {
+			body,
+			tag,
+			icon: "/apple-touch-icon.png",
+			badge: "/apple-touch-icon.png",
+			data: { url },
+		})
+	)
+})

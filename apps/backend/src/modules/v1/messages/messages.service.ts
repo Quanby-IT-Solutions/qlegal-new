@@ -55,6 +55,7 @@ import { EnpPresenceService } from "../events/enp-presence.service"
 import { EventsService } from "../events/events.service"
 import { isOnlineInWorkspace } from "../events/lib/enp-presence"
 import { FilesService } from "../files/files.service"
+import { PushSubscriptionsService } from "../push-subscriptions/push-subscriptions.service"
 import { dmFileUrlObjectId, dmFileUrlSqlPattern } from "../files/lib/dm-file-url"
 import {
 	assertClientEnaDmAllowed,
@@ -177,7 +178,9 @@ export class MessagesService {
 		private readonly contentFilter: ContentFilterService,
 		@Optional() private readonly enpPresence?: EnpPresenceService,
 		/** Shared-document attachments: whether the sender may open the file (reviewer MED). */
-		@Optional() private readonly files?: FilesService
+		@Optional() private readonly files?: FilesService,
+		/** Closed-tab Web Push for new messages (off when the VAPID env vars are unset). */
+		@Optional() private readonly push?: PushSubscriptionsService
 	) {}
 
 	getFilterTerms() {
@@ -2275,6 +2278,22 @@ export class MessagesService {
 					error instanceof Error ? error.message : String(error)
 				}`
 			)
+		}
+
+		// Closed-tab Web Push to the recipient (never the sender). Not awaited: a push failure
+		// never breaks sending, and the service itself never throws.
+		if (this.push && !isQuanbyLegalSystemUserId(peerId)) {
+			void this.push.sendChatMessagePush({
+				recipientUserIds: [peerId],
+				senderUserId,
+				payload: {
+					title: dto.senderName || "New message",
+					body: String((isStaffRecipient(peerId) ? staffPreview : preview) ?? ""),
+					url: `/qchat?conversation=${encodeURIComponent(data.conversationId)}`,
+					tag: `qchat-${data.conversationId}`,
+					conversationId: data.conversationId,
+				},
+			})
 		}
 
 		if (isQuanbyLegalSystemUserId(peerId) || isTechTeamPeer) {

@@ -3405,6 +3405,33 @@ export const paymongoChildAccounts = createTable(
 	]
 )
 
+/**
+ * Web Push subscription (one per browser/device endpoint) for closed-tab QChat notifications.
+ */
+export const pushSubscriptions = createTable(
+	"push_subscriptions",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		endpoint: t.text("endpoint").notNull(),
+		p256dh: t.text("p256dh").notNull(),
+		auth: t.text("auth").notNull(),
+		userAgent: t.text("user_agent"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		lastUsedAt: t.timestamp("last_used_at"),
+	}),
+	t => [
+		uniqueIndex("push_subscriptions_endpoint_uidx").on(t.endpoint),
+		index("push_subscriptions_user_id_idx").on(t.userId),
+	]
+)
+
 export const paymentIntents = createTable(
 	"payment_intents",
 	t => ({

@@ -74,6 +74,8 @@ export const env = createEnv({
 		 * never a boot failure. Build-time, like every `NEXT_PUBLIC_` value.
 		 */
 		NEXT_PUBLIC_QSIGN_BACKDROP_TIMEOUT_MS: z.string().optional(),
+		/** Web Push VAPID public key (same as the backend's VAPID_PUBLIC_KEY). Unset: no closed-tab push. */
+		NEXT_PUBLIC_VAPID_PUBLIC_KEY: z.string().optional(),
 		/** Shows “Dev: auto-pass exam” when backend `CERT_EXAM_DEV_ASSIST=true`. */
 		NEXT_PUBLIC_CERT_EXAM_DEV_ASSIST: z.enum(["true", "false"]).optional(),
 		/** When `"true"`, the lobby location dialog renders technical details (request ID, etc.). */
@@ -170,6 +172,7 @@ export const env = createEnv({
 		NEXT_PUBLIC_WS_ORIGIN: process.env.NEXT_PUBLIC_WS_ORIGIN,
 		NEXT_PUBLIC_API_VERSION: process.env.NEXT_PUBLIC_API_VERSION,
 		NEXT_PUBLIC_QSIGN_BACKDROP_TIMEOUT_MS: process.env.NEXT_PUBLIC_QSIGN_BACKDROP_TIMEOUT_MS,
+		NEXT_PUBLIC_VAPID_PUBLIC_KEY: process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY,
 		NEXT_PUBLIC_CERT_EXAM_DEV_ASSIST: process.env.NEXT_PUBLIC_CERT_EXAM_DEV_ASSIST,
 		NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY,
 		NEXT_PUBLIC_LOCATION_VERIFICATION_DEBUG: process.env.NEXT_PUBLIC_LOCATION_VERIFICATION_DEBUG,

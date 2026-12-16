@@ -55,6 +55,7 @@ import {
 import { partnerConnectContract, partnerContract } from "./partner/partner.contract.js"
 import { paymentsContract } from "./payments/payments.contract.js"
 import { paymongoChildAccountContract } from "./paymongo/paymongo-child-account.contract.js"
+import { pushSubscriptionContract } from "./push/push-subscription.contract.js"
 import { platformModulesContract } from "./platform-modules/platform-modules.contract.js"
 import { publicProfileContract } from "./public-profile/public-profile.contract.js"
 import { qsignSigningContract } from "./qsign-signing/qsign-signing.contract.js"
@@ -157,6 +158,7 @@ export type V1Contract = {
 	vouchers: typeof vouchersContract
 	esnappedAccount: typeof esnappedAccountContract
 	paymongoChildAccount: typeof paymongoChildAccountContract
+	pushSubscription: typeof pushSubscriptionContract
 }
 
 export const v1Contract: V1Contract = oc.prefix("/v1").router(
@@ -236,5 +238,6 @@ export const v1Contract: V1Contract = oc.prefix("/v1").router(
 		vouchers: vouchersContract,
 		esnappedAccount: esnappedAccountContract,
 		paymongoChildAccount: paymongoChildAccountContract,
+		pushSubscription: pushSubscriptionContract,
 	})
 ) as unknown as V1Contract

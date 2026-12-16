@@ -278,6 +278,15 @@ export const env = createEnv({
 		 */
 		PAYMONGO_WEBHOOK_URL: z.string().url().optional(),
 
+		/**
+		 * Web Push (closed-tab QChat notifications). All three must be set, or push stays off.
+		 * Generate once with `npx web-push generate-vapid-keys`; the web app needs the same public key
+		 * as NEXT_PUBLIC_VAPID_PUBLIC_KEY. VAPID_SUBJECT is a contact URL, e.g. mailto:support@…
+		 */
+		VAPID_PUBLIC_KEY: optionalEnvText,
+		VAPID_PRIVATE_KEY: optionalEnvText,
+		VAPID_SUBJECT: optionalEnvText,
+
 		/** @deprecated Unused — meeting convenience fee is no longer charged (kept for env compatibility). */
 		MEETING_CONVENIENCE_FEE_BPS: z.coerce.number().int().nonnegative().default(0),
 		/** VAT on notarial + platform (Qredit ₱) + processing (basis points; 1200 = 12%). */

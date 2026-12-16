@@ -15,6 +15,7 @@ import {
 	SheetTrigger,
 } from "@/core/components/ui/sheet"
 import { cn } from "@/core/lib/utils"
+import { ChatNotificationSoundToggle } from "@/features/messages/components/chat-notification-sound-toggle"
 import { MessagesChatArea } from "@/features/messages/components/messages-chat-area"
 import { MessagesDetailsPanel } from "@/features/messages/components/messages-details-panel"
 import { MessagesNewChatDialog } from "@/features/messages/components/messages-new-chat-dialog"
@@ -68,6 +69,7 @@ function MessagesPageHeader({ showDirectory = false }: { showDirectory?: boolean
 				</p>
 			</div>
 			<div className="flex shrink-0 items-center gap-2">
+				<ChatNotificationSoundToggle />
 				{showDirectory ? <MessagesDirectorySheet /> : null}
 				<MessagesNewChatDialog />
 			</div>

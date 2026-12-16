@@ -85,6 +85,7 @@ import {
 	uploadDmAttachmentFile,
 	validateDmAttachmentFile,
 } from "@/features/messages/lib/upload-dm-attachment"
+import { registerViewedChatConversation } from "@/features/messages/lib/chat-notification-sound"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
@@ -337,6 +338,12 @@ export function DmPeerChatSheet({
 			if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current)
 		}
 	}, [open, conversationId, userId, queryClient])
+
+	// Notification sound: this conversation is on screen while the sheet is open.
+	React.useEffect(() => {
+		if (!open || !conversationId) return
+		return registerViewedChatConversation(conversationId)
+	}, [open, conversationId])
 
 	React.useEffect(() => {
 		if (!open || !conversationId || !userId) return

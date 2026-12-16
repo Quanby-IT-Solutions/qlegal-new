@@ -8,6 +8,7 @@ import { destroyQlegalSocket } from "@/services/ws/ws-client"
 import { clearBetterAuthBrowserState } from "@/features/auth/lib/clear-better-auth-cookies"
 import { logoutLoginHref, signupChannelFromBootstrapCache } from "@/features/auth/lib/logout-channel"
 import { clearUploadLocationVerification } from "@/features/document-review/lib/upload-location-cache"
+import { unsubscribeChatWebPush } from "@/features/messages/lib/chat-web-push"
 
 /**
  * Centralized query keys for session-related queries.
@@ -58,6 +59,12 @@ export function useSignOutMutation() {
 
 	return useMutation({
 		mutationFn: async () => {
+			// QChat push belongs to this account: drop this browser's subscription while the session
+			// is still valid. Capped at 2s so a slow push service never delays signing out.
+			await Promise.race([
+				unsubscribeChatWebPush(),
+				new Promise(resolve => setTimeout(resolve, 2_000)),
+			])
 			const result = await authClient.signOut()
 			if (result.error) {
 				// A 401/403 means the server session is already gone — which is the goal
