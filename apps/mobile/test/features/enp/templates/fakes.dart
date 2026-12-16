@@ -152,6 +152,7 @@ class FakeTemplatesClient extends TemplatesClient {
     String id, {
     String? title,
     String? description,
+    String? contentHtml,
   }) async {
     calls.add('updatePersonal:$id:${title ?? ''}');
     _maybeFail();
@@ -161,7 +162,8 @@ class FakeTemplatesClient extends TemplatesClient {
           PersonalTemplate(
             id: p.id,
             title: title ?? p.title,
-            description: p.description,
+            description: description ?? p.description,
+            contentHtml: contentHtml ?? p.contentHtml,
           )
         else
           p,
