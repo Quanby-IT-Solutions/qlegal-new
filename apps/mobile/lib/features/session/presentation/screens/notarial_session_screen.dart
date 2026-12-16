@@ -360,7 +360,7 @@ class NotarialSessionScreen extends StatelessWidget {
         for (final SessionSealedDocument document
             in sealedDocuments) ...<Widget>[
           const SizedBox(height: AppSpacing.sm),
-          QCard(
+          QSoftCard(
             key: Key('session-sealed-${document.fileObjectId}'),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
