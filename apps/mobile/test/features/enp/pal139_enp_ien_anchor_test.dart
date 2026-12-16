@@ -268,10 +268,19 @@ Future<_Probe> _pump(
     ),
   );
   await tester.pumpAndSettle();
+  await _openDoc(tester);
   addTearDown(() async {
     await tester.pumpWidget(const SizedBox());
   });
   return probe;
+}
+
+/// The hub lists the documents; the steps live on the document's own page.
+Future<void> _openDoc(WidgetTester tester) async {
+  final f = find.textContaining('Continue:');
+  if (f.evaluate().isEmpty) return;
+  await tester.tap(f);
+  await tester.pumpAndSettle();
 }
 
 Finder _text(String s) => find.text(s);
@@ -378,7 +387,8 @@ void main() {
       expect(_text('Complete today\'s liveness check first.'), findsOneWidget);
       expect(_text('Start today\'s check'), findsOneWidget);
       expect(_enabled(tester, 'Capture my location'), isFalse);
-      expect(_enabled(tester, 'Send sign links'), isFalse);
+      // Send is the footer action only once the location is fresh.
+      expect(_button('Send sign links'), findsNothing);
       expect(probe.calls, 0);
     });
 
@@ -411,7 +421,9 @@ void main() {
         'GET /sessions/liveness/daily/status',
         'GET /sessions/presence/enp-anchor/status',
       });
-      expect(paths.skip(2), [
+      // The session hub reads the same two statuses for its checklist, so the capture's own
+      // calls are what follows the first vpn check.
+      expect(paths.skipWhile((p) => !p.startsWith('POST')), [
         'POST /sessions/location/vpn-check',
         'POST /sessions/location/verify',
         'POST /sessions/presence/enp-anchor',
@@ -438,7 +450,8 @@ void main() {
         findsOneWidget,
       );
       expect(probe.calls, 0);
-      expect(_enabled(tester, 'Send sign links'), isFalse);
+      // Send is the footer action only once the location is fresh.
+      expect(_button('Send sign links'), findsNothing);
     });
 
     testWidgets('location blocked: permission, outside and a loose fix', (
@@ -498,7 +511,8 @@ void main() {
         _text('This location is older than 15 minutes. Capture it again.'),
         findsOneWidget,
       );
-      expect(_enabled(tester, 'Send sign links'), isFalse);
+      // Send is the footer action only once the location is fresh.
+      expect(_button('Send sign links'), findsNothing);
       expect(_enabled(tester, 'Capture again'), isTrue);
     });
 
@@ -571,6 +585,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await _openDoc(tester);
       await tester.ensureVisible(_button('Capture my location'));
       await tester.tap(_button('Capture my location'));
       await tester.pump();
@@ -587,7 +602,8 @@ void main() {
     testWidgets('without an anchor it says why and stays off', (tester) async {
       await _pump(tester, _Server());
       expect(_text('Set the signing location first.'), findsOneWidget);
-      expect(_enabled(tester, 'Send sign links'), isFalse);
+      // Send is the footer action only once the location is fresh.
+      expect(_button('Send sign links'), findsNothing);
     });
 
     testWidgets('with a fresh anchor it sends, then the QR handoff opens', (
@@ -643,6 +659,8 @@ void main() {
       final server = preSigned();
       await _pump(tester, server);
       expect(_button('Capture my location'), findsOneWidget);
+      // The QR is on the full-screen handoff, one tap from the step.
+      await _tap(tester, 'Hand over the sign links');
       // No send result here, so the origin is the API's own (the web host on staging).
       expect(
         _qrData(tester),
