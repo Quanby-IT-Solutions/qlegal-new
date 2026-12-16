@@ -1,5 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:intl/intl.dart';
 
 import 'package:mobile/core/constants/api_constants.dart';
@@ -76,6 +78,8 @@ class _RescheduleSheet extends StatefulWidget {
 }
 
 class _RescheduleSheetState extends State<_RescheduleSheet> {
+  AppL10n get l10n => context.l10n;
+
   late final List<DateTime?> _dates = [
     for (final e in widget.entries) e.current?.toLocal(),
   ];
@@ -156,9 +160,9 @@ class _RescheduleSheetState extends State<_RescheduleSheet> {
         ? DateFormat('MMM d, yyyy').format(d)
         : DateFormat('h:mm a').format(d);
     return QFormField(
-      label: isDate ? DailyStrings.date : DailyStrings.time,
+      label: isDate ? DailyStrings.date(l10n) : DailyStrings.time(l10n),
       required: true,
-      error: !isDate && _pastError.contains(i) ? DailyStrings.pastTime : null,
+      error: !isDate && _pastError.contains(i) ? DailyStrings.pastTime(l10n) : null,
       child: TextFormField(
         key: Key('reschedule-${isDate ? 'date' : 'time'}-$i'),
         readOnly: true,
@@ -166,7 +170,7 @@ class _RescheduleSheetState extends State<_RescheduleSheet> {
         onTap: () => isDate ? _pickDate(i) : _pickTime(i),
         decoration: QFormField.decoration(
           context,
-          hint: isDate ? DailyStrings.pickDate : DailyStrings.pickTime,
+          hint: isDate ? DailyStrings.pickDate(l10n) : DailyStrings.pickTime(l10n),
           hasError: !isDate && _pastError.contains(i),
           suffixIcon: Icon(
             isDate ? Icons.calendar_today_outlined : Icons.schedule,
@@ -183,6 +187,7 @@ class _RescheduleSheetState extends State<_RescheduleSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final ThemeData theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -205,7 +210,7 @@ class _RescheduleSheetState extends State<_RescheduleSheet> {
             padding: const EdgeInsets.all(AppSpacing.md),
             children: [
               Text(
-                DailyStrings.reschedulePolicy,
+                DailyStrings.reschedulePolicy(l10n),
                 key: const Key('reschedule-policy'),
                 style: theme.textTheme.bodyMedium,
               ),
@@ -244,7 +249,7 @@ class _RescheduleSheetState extends State<_RescheduleSheet> {
           children: [
             OutlinedButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: Text(DailyStrings.cancel),
+              child: Text(DailyStrings.cancel(l10n)),
             ),
             FilledButton(
               key: const Key('reschedule-save'),
@@ -253,7 +258,7 @@ class _RescheduleSheetState extends State<_RescheduleSheet> {
                       context,
                     ).pop({for (final i in _changed) i: _dates[i]!})
                   : null,
-              child: Text(DailyStrings.saveSchedules),
+              child: Text(DailyStrings.saveSchedules(l10n)),
             ),
           ],
         ),

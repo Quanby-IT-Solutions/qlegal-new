@@ -24,6 +24,7 @@ import 'package:mobile/features/enp/presentation/enp_dashboard_screen.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 
 void main() {
+  final AppL10n l10n = lookupAppL10n(AppLocale.english);
   TestWidgetsFlutterBinding.ensureInitialized();
 
   const UserProfile enp = UserProfile(
@@ -319,7 +320,7 @@ void main() {
     // in a circle: at 200% it must lay out without overflow and still read.
     expect(tester.takeException(), isNull);
     expect(find.byKey(const Key('enp-home-kpi')), findsOneWidget);
-    expect(find.text(DailyStrings.kpiQredits), findsWidgets);
+    expect(find.text(DailyStrings.kpiQredits(l10n)), findsWidgets);
   });
 
   group('Dashboard charts at 200%', () {
