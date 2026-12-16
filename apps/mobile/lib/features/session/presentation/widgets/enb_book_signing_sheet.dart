@@ -4,6 +4,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/security/q_protected_surface.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/session/data/enb_signing_client.dart';
+import 'package:mobile/features/session/presentation/widgets/session_sheet_chrome.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// Signing the Electronic Notarial Book entry, over the session (`WN-218`).
@@ -96,31 +97,12 @@ class _EnbBookSigningSheetState extends State<EnbBookSigningSheet> {
         child: SafeArea(
           child: Column(
             children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.md,
-                  vertical: AppSpacing.sm,
-                ),
-                child: Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Semantics(
-                        header: true,
-                        child: Text(
-                          l10n.enbTitle,
-                          style: theme.textTheme.titleMedium,
-                        ),
-                      ),
-                    ),
-                    QTapTarget(
-                      child: IconButton(
-                        onPressed: widget.onClose,
-                        icon: const Icon(Icons.close),
-                        tooltip: l10n.enbClose,
-                      ),
-                    ),
-                  ],
-                ),
+              SessionSheetHeader(
+                icon: QIcons.signature,
+                title: l10n.enbTitle,
+                onClose: widget.onClose,
+                closeTooltip: l10n.enbClose,
+                showHandle: false,
               ),
               Expanded(
                 child: entry == null
@@ -156,99 +138,93 @@ class _EnbBookSigningSheetState extends State<EnbBookSigningSheet> {
         ? l10n.enbNeedsSignature
         : null;
 
-    return SingleChildScrollView(
-      padding: AppLayout.pagePadding,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(
-            entry.isWitness ? l10n.enbRoleWitness : l10n.enbRolePrincipal,
-            style: theme.textTheme.labelLarge,
-          ),
-          const SizedBox(height: AppSpacing.xxs),
-          Text(
-            l10n.enbEntryOf(entry.entryNumber, entry.documentTitle),
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          // The statement itself. Shown in full rather than summarised: it is what the
-          // signer is about to file in their own name.
-          QSoftCard(
-            child: Text(
-              EnbAcknowledgment.text,
-              style: theme.textTheme.bodyMedium,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          // Signing one entry signs every entry this user owes — the server loops over
-          // their whole pending set. A signer with three documents deserves to be told
-          // that once rather than asked three times.
-          if (widget.status.coversMultipleEntries) ...<Widget>[
-            Text(
-              l10n.enbCoversAll(widget.status.myPending.length),
-              style: theme.textTheme.bodySmall,
-            ),
-            const SizedBox(height: AppSpacing.md),
-          ],
-
-          _AcknowledgeControl(
-            value: _acknowledged,
-            label: l10n.enbAcknowledge,
-            onChanged: widget.isBusy
-                ? null
-                : (bool? next) => setState(() => _acknowledged = next ?? false),
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          if (needsDrawing)
-            QSignaturePad(
-              controller: _controller,
-              instruction: l10n.vidSignInstruction,
-              clearLabel: l10n.vidSignClear,
-              confirmLabel: l10n.vidSignConfirm,
-              emptyConfirmReason: l10n.vidSignEmptyReason,
-              semanticLabel: l10n.vidSignSemantics,
-              // SF-14/SF-35 — offered from the start, not after a failure. The notary is
-              // on the call; a signer who cannot draw asks them.
-              tapAlternative: QTapEquivalent(
-                label: l10n.vidSignTapAlternative,
-                onTap: widget.onClose,
-              ),
-              onConfirmed: (QSignature signature) =>
-                  setState(() => _captured = signature),
-            )
-          else
-            // No pad, and the reason said out loud. A screen that simply omitted it would
-            // read as a missing step to someone who signed on the previous screen.
-            Text(
-              l10n.enbUsesDocumentSignature,
-              style: theme.textTheme.bodyMedium,
-            ),
-
-          if (widget.failure != null) ...<Widget>[
-            const SizedBox(height: AppSpacing.md),
-            QStatusBadge(label: widget.failure!, tone: QStatusTone.error),
-          ],
-
-          const SizedBox(height: AppSpacing.lg),
-          QButton.primary(
-            // As in the attestation sheet: `enbSubmitting` is the reason, not a second
-            // label, or the same sentence renders twice.
-            label: l10n.enbSubmit,
-            // SF-08 — a disabled control says why, and names the *next* thing to do
-            // rather than restating that it is disabled.
-            onPressed: blocked != null
-                ? null
-                : () => widget.onSign(entry.id, _captured),
-            disabledReason: blocked,
-            analyticsAction: 'enb_book_sign',
-          ),
-        ],
+    return QFormLayout(
+      primaryAction: QButton.primary(
+        // As in the attestation sheet: `enbSubmitting` is the reason, not a second
+        // label, or the same sentence renders twice.
+        label: l10n.enbSubmit,
+        // SF-08 — a disabled control says why, and names the *next* thing to do
+        // rather than restating that it is disabled.
+        onPressed: blocked != null
+            ? null
+            : () => widget.onSign(entry.id, _captured),
+        disabledReason: blocked,
+        analyticsAction: 'enb_book_sign',
       ),
+      children: <Widget>[
+        Text(
+          entry.isWitness ? l10n.enbRoleWitness : l10n.enbRolePrincipal,
+          style: theme.textTheme.labelLarge,
+        ),
+        const SizedBox(height: AppSpacing.xxs),
+        Text(
+          l10n.enbEntryOf(entry.entryNumber, entry.documentTitle),
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+
+        // The statement itself. Shown in full rather than summarised: it is what the
+        // signer is about to file in their own name.
+        QSoftCard(
+          child: Text(
+            EnbAcknowledgment.text,
+            style: theme.textTheme.bodyMedium,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+
+        // Signing one entry signs every entry this user owes — the server loops over
+        // their whole pending set. A signer with three documents deserves to be told
+        // that once rather than asked three times.
+        if (widget.status.coversMultipleEntries) ...<Widget>[
+          Text(
+            l10n.enbCoversAll(widget.status.myPending.length),
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ],
+
+        _AcknowledgeControl(
+          value: _acknowledged,
+          label: l10n.enbAcknowledge,
+          onChanged: widget.isBusy
+              ? null
+              : (bool? next) => setState(() => _acknowledged = next ?? false),
+        ),
+        const SizedBox(height: AppSpacing.md),
+
+        if (needsDrawing)
+          QSignaturePad(
+            controller: _controller,
+            instruction: l10n.vidSignInstruction,
+            clearLabel: l10n.vidSignClear,
+            confirmLabel: l10n.vidSignConfirm,
+            emptyConfirmReason: l10n.vidSignEmptyReason,
+            semanticLabel: l10n.vidSignSemantics,
+            // SF-14/SF-35 — offered from the start, not after a failure. The notary is
+            // on the call; a signer who cannot draw asks them.
+            tapAlternative: QTapEquivalent(
+              label: l10n.vidSignTapAlternative,
+              onTap: widget.onClose,
+            ),
+            onConfirmed: (QSignature signature) =>
+                setState(() => _captured = signature),
+          )
+        else
+          // No pad, and the reason said out loud. A screen that simply omitted it would
+          // read as a missing step to someone who signed on the previous screen.
+          Text(
+            l10n.enbUsesDocumentSignature,
+            style: theme.textTheme.bodyMedium,
+          ),
+
+        if (widget.failure != null) ...<Widget>[
+          const SizedBox(height: AppSpacing.md),
+          QStatusBadge(label: widget.failure!, tone: QStatusTone.error),
+        ],
+      ],
     );
   }
 

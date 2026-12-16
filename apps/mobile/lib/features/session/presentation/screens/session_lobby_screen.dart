@@ -403,7 +403,7 @@ class SessionLobbyScreen extends StatelessWidget {
         // the complete action/reason pair an opaque surface keeps that small copy at AA
         // contrast without duplicating the shared control or changing its semantics.
         decoration: BoxDecoration(
-          color: theme.colorScheme.surfaceContainerLowest,
+          color: theme.colorScheme.surface,
           border: Border(
             top: BorderSide(color: theme.colorScheme.outlineVariant),
           ),
@@ -461,6 +461,7 @@ class SessionLobbyScreen extends StatelessWidget {
           ),
         ),
       ),
+      secondaryAction: secondary,
       children: <Widget>[
         LobbyPageHeader(isGuest: isGuest),
         const SizedBox(height: AppSpacing.sm),
@@ -532,9 +533,6 @@ class SessionLobbyScreen extends StatelessWidget {
             ),
           ),
         ],
-
-        const SizedBox(height: AppSpacing.md),
-        secondary,
       ],
     );
   }
