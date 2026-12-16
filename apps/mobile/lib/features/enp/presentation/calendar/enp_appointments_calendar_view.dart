@@ -10,15 +10,13 @@ import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/features/enp/presentation/calendar/calendar_appointment_opener.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
-/// The most pages of sessions the calendar reads (20 per page).
-const int enpCalendarMaxPages = 5;
-
 /// The month calendar behind the Appointments list/calendar toggle (spec §3.2). Embedded,
 /// so it has no Scaffold of its own.
 ///
-/// Reads the same `GET /appointments` pages the list does, groups the sessions that have
-/// a `scheduledAt` by local day, marks days that have one and lists the picked day's
-/// sessions underneath. [onOpen] opens a session; without it the calendar opens the appointment detail itself.
+/// Reads every `GET /appointments` page the list would (20 per page, until
+/// `page >= totalPages`), groups the sessions that have a `scheduledAt` by local day,
+/// marks days that have one and lists the picked day's sessions underneath. [onOpen]
+/// opens a session; without it the calendar opens the appointment detail itself.
 class EnpAppointmentsCalendarView extends ConsumerStatefulWidget {
   const EnpAppointmentsCalendarView({
     super.key,
@@ -74,7 +72,8 @@ class _EnpAppointmentsCalendarViewState
       final Map<DateTime, List<EnpRecord>> grouped =
           <DateTime, List<EnpRecord>>{};
       int page = 1;
-      while (page <= enpCalendarMaxPages) {
+      // Walk every page — no hard session cap (was 5 × 20 = 100).
+      while (true) {
         final EnpSessionPage result = await read(page);
         for (final EnpRecord r in result.items) {
           final DateTime? at = DateTime.tryParse(
@@ -83,7 +82,7 @@ class _EnpAppointmentsCalendarViewState
           if (at == null) continue;
           grouped.putIfAbsent(_day(at), () => <EnpRecord>[]).add(r);
         }
-        if (page >= result.totalPages) break;
+        if (page >= result.totalPages || result.items.isEmpty) break;
         page++;
       }
       for (final List<EnpRecord> list in grouped.values) {

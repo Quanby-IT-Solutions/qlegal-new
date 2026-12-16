@@ -192,6 +192,20 @@ class RecordRequestDetail {
   bool get paymentSubmitted => fee['paymentSubmittedAt'] != null;
   String? get releaseMode => fulfilment['releaseMode'] as String?;
 
+  /// Inspection arrangement method (`physical` / `virtual`) from fulfilment.schedule.
+  String? get inspectionMethod {
+    final Object? schedule = fulfilment['schedule'];
+    if (schedule is! Map) return null;
+    final Object? method = schedule['method'];
+    return method is String && method.isNotEmpty ? method : null;
+  }
+
+  /// Web shows "Join video inspection" only when the scheduled method is virtual.
+  bool get canJoinVirtualInspection =>
+      inspectionMethod == 'virtual' &&
+      (panel == RecordPanel.inspectionFulfilment ||
+          status == 'approved_scheduled');
+
   RecordPanel get panel {
     if (kind == 'inspection') {
       if (status == 'approved_scheduled') {

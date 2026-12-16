@@ -12,6 +12,7 @@ import 'package:mobile/core/theme/enp_theme.dart';
 import 'package:intl/intl.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
+import 'package:mobile/shared/widgets/q_sticky_footer.dart';
 import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 import 'package:mobile/features/request/presentation/widgets/consultation_acknowledgment.dart';
 
@@ -64,9 +65,13 @@ class EnpQuoteSheet extends StatelessWidget {
   final Future<List<Map<String, dynamic>>> Function()? loadBillingCompanies;
   @override
   Widget build(BuildContext context) {
-    final theme = EnpTheme.compact(Theme.of(context));
-    final touchStyle = ButtonStyle(
-      minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
+    // Spec §1.1 / FORM RULE §1.2: retire EnpTheme.compact — same type scale and 48 dp
+    // targets as the rest of the app; white form page, no grey field cards.
+    final ThemeData theme = EnpTheme.from(Theme.of(context));
+    final ButtonStyle touchStyle = ButtonStyle(
+      minimumSize: const WidgetStatePropertyAll(
+        Size(AppSizing.minTouchTarget, AppSizing.minTouchTarget),
+      ),
       padding: const WidgetStatePropertyAll(
         EdgeInsets.symmetric(
           horizontal: AppSpacing.md,
@@ -77,8 +82,12 @@ class EnpQuoteSheet extends StatelessWidget {
     );
     return Theme(
       data: theme.copyWith(
+        scaffoldBackgroundColor: AppPalette.white,
         inputDecorationTheme: theme.inputDecorationTheme.copyWith(
+          // FORM RULE: label above via floatingLabel always (theme already outlined).
           floatingLabelBehavior: FloatingLabelBehavior.always,
+          filled: true,
+          fillColor: AppPalette.white,
         ),
         filledButtonTheme: FilledButtonThemeData(
           style: touchStyle.merge(theme.filledButtonTheme.style),
@@ -1103,22 +1112,35 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
     );
   }
 
-  /// One white section card on the muted page, as web's quote page lays them out.
-  ///
-  /// At large text the card's inset cuts field labels short, so the section drops the
-  /// card and keeps only the gap (SF-03, reflow).
-  Widget _section(List<Widget> children) {
-    final Widget column = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: children,
+  /// FORM RULE §1.2: plain white section — no grey card around fields. Sections are
+  /// separated by 24 dp + a `#DCDCDC` hairline.
+  Widget _section(List<Widget> children, {bool showHairline = true}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          ...children,
+          if (showHairline) ...<Widget>[
+            const SizedBox(height: AppSpacing.lg),
+            const Divider(height: 1, thickness: 1, color: AppSurfaces.hairline),
+          ],
+        ],
+      ),
     );
-    const EdgeInsets gap = EdgeInsets.only(bottom: AppSpacing.md);
-    if (_largeText) return Padding(padding: gap, child: column);
-    return Card(
-      margin: gap,
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: column,
+  }
+
+  /// One document's fields as a plain section (no Card), FORM RULE.
+  Widget _documentSection(Widget child) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          child,
+          const SizedBox(height: AppSpacing.lg),
+          const Divider(height: 1, thickness: 1, color: AppSurfaces.hairline),
+        ],
       ),
     );
   }
@@ -1129,7 +1151,7 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
   Widget build(BuildContext context) => PopScope(
     canPop: !_sending,
     child: Scaffold(
-      backgroundColor: AppPalette.warmGray,
+      backgroundColor: AppPalette.white,
       appBar: AppBar(
         backgroundColor: AppPalette.white,
         title: Text(context.l10n.enpQuoteTitle),
@@ -1142,13 +1164,16 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
             child: Form(
               key: _form,
               autovalidateMode: _autovalidate,
-              child: SingleChildScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
+              child: Column(
+                children: <Widget>[
+                  Expanded(
+                    child: SingleChildScrollView(
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
                     _section([
                       // Word-safe: at the largest text a long word in the client's title
                       // split mid-word ("cons / ultation"); it now shrinks to fit instead.
@@ -1243,22 +1268,16 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                       ),
                     ],
                     for (final l in _lines)
-                      Card(
-                        margin: const EdgeInsets.symmetric(
-                          vertical: AppSpacing.md,
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(AppSpacing.md),
-                          child: Column(
+                      _documentSection(
+                        Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             spacing: AppSpacing.md,
                             children: [
                               Text(
                                 l.file['displayName'] as String? ??
                                     context.l10n.enpQuoteDocument,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                ),
+                                style: Theme.of(context).textTheme.titleMedium
+                                    ?.copyWith(fontWeight: FontWeight.w700),
                               ),
                               // FLOW-5: the client's purpose, as web's quote dialog shows it.
                               if ((l.file['purposeOfNotarization'] as String?)
@@ -1494,7 +1513,6 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                                 _stampPicker(l),
                             ],
                           ),
-                        ),
                       ),
                     if (_asksMeetingAddress) ...[
                       _capped(
@@ -1605,9 +1623,7 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                         ),
                         child: Text(
                           _error!,
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
-                          ),
+                          style: const TextStyle(color: AppSurfaces.formError),
                         ),
                       ),
                     // Under the total and above Send, as on the web: the last thing read
@@ -1626,7 +1642,8 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                           padding: const EdgeInsets.only(top: AppSpacing.xs),
                           child: Text(
                             context.l10n.consultLawyerAckRequired,
-                            style: Theme.of(context).textTheme.bodySmall,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: AppSurfaces.formError),
                           ),
                         ),
                       const SizedBox(height: AppSpacing.md),
@@ -1640,53 +1657,40 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ),
-                    Flex(
-                      direction: _largeText ? Axis.vertical : Axis.horizontal,
-                      verticalDirection: _largeText
-                          ? VerticalDirection.up
-                          : VerticalDirection.down,
-                      crossAxisAlignment: _largeText
-                          ? CrossAxisAlignment.stretch
-                          : CrossAxisAlignment.center,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(
-                          flex: _largeText ? 0 : 1,
-                          fit: _largeText ? FlexFit.loose : FlexFit.tight,
-                          child: OutlinedButton(
-                            key: const Key('enp-quote-cancel'),
-                            onPressed: _sending
-                                ? null
-                                : () => Navigator.of(context).maybePop(),
-                            child: Text(context.l10n.commonCancel),
-                          ),
-                        ),
-                        const SizedBox.square(dimension: AppSpacing.sm),
-                        Flexible(
-                          flex: _largeText ? 0 : 2,
-                          fit: _largeText ? FlexFit.loose : FlexFit.tight,
-                          child: FilledButton(
-                            key: const Key('enp-quote-send'),
-                            onPressed:
-                                _sending ||
-                                    _loadingTypes ||
-                                    _typesError != null ||
-                                    _sendBlocker != null ||
-                                    (_needsAcknowledgment && !_acknowledged)
-                                ? null
-                                : _send,
-                            child: Text(
-                              _sending
-                                  ? context.l10n.enpQuoteSending
-                                  : context.l10n.enpQuoteSendQuoteToClient,
-                            ),
-                          ),
-                        ),
-                      ],
+                    const SizedBox(height: AppSpacing.md),
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: AppSpacing.xl),
-                  ],
-                ),
+                  ),
+                  QStickyFooter(
+                    axis: _largeText ? Axis.vertical : Axis.horizontal,
+                    children: <Widget>[
+                      OutlinedButton(
+                        key: const Key('enp-quote-cancel'),
+                        onPressed: _sending
+                            ? null
+                            : () => Navigator.of(context).maybePop(),
+                        child: Text(context.l10n.commonCancel),
+                      ),
+                      FilledButton(
+                        key: const Key('enp-quote-send'),
+                        onPressed:
+                            _sending ||
+                                _loadingTypes ||
+                                _typesError != null ||
+                                _sendBlocker != null ||
+                                (_needsAcknowledgment && !_acknowledged)
+                            ? null
+                            : _send,
+                        child: Text(
+                          _sending
+                              ? context.l10n.enpQuoteSending
+                              : context.l10n.enpQuoteSendQuoteToClient,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
           ),
