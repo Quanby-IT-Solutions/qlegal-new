@@ -15,6 +15,7 @@ import 'package:mobile/features/request/presentation/widgets/add_documents_sheet
 import 'package:mobile/features/request/presentation/widgets/document_details_step.dart';
 import 'package:mobile/features/documents/presentation/screens/request_detail_screen.dart';
 import 'package:mobile/features/request/presentation/widgets/preferred_appointment_sheet.dart';
+import 'package:mobile/features/request/presentation/widgets/client_service_speed_dial.dart';
 import 'package:mobile/features/request/presentation/widgets/service_fan_overlay.dart';
 import 'package:mobile/features/request/presentation/widgets/session_mode_sheet.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
@@ -221,6 +222,24 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
 
   bool _pickingMode = false;
 
+  /// Vencent's speed dial: on the client, step 1 is drawn in the root overlay, above the
+  /// bottom nav, so the blur covers the 4-tab capsule too. A lawyer keeps the card fan.
+  final OverlayPortalController _dial = OverlayPortalController();
+  bool _dialShown = false;
+
+  void _syncDial(bool show) {
+    if (show == _dialShown) return;
+    _dialShown = show;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || show != _dialShown) return;
+      if (show) {
+        _dial.show();
+      } else if (_dial.isShowing) {
+        _dial.hide();
+      }
+    });
+  }
+
   /// VD-29: documents Continue asks for the preferred appointment, then shows
   /// Document details. Cancelling the appointment sheet stays on documents.
   Future<void> _documentsContinue() async {
@@ -320,6 +339,12 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
     final double screenHeight = MediaQuery.sizeOf(context).height;
     final double topInset = MediaQuery.paddingOf(context).top;
     final double sheetHeight = screenHeight * ServiceSelectSheet.sheetFraction;
+    final bool stepOne =
+        !ref.watch(serviceSheetDetailsPhaseProvider) &&
+        !ref.watch(serviceSheetDocumentsPhaseProvider);
+    final bool clientDial =
+        stepOne && ref.watch(currentProfileProvider).value?.isEnp != true;
+    _syncDial(clientDial);
 
     return PopScope(
       canPop: false,
@@ -329,17 +354,24 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
       child: Stack(
         children: <Widget>[
           // VD-29 mockup v3: step 1 is the fan of service cards over the blurred page.
-          if (!ref.watch(serviceSheetDetailsPhaseProvider) &&
-              !ref.watch(serviceSheetDocumentsPhaseProvider))
+          // Vencent: the client gets the speed dial instead, drawn over the nav.
+          if (clientDial)
+            Positioned.fill(
+              child: OverlayPortal(
+                controller: _dial,
+                overlayLocation: OverlayChildLocation.rootOverlay,
+                overlayChildBuilder: (BuildContext context) =>
+                    Positioned.fill(child: _dialContent()),
+                child: const SizedBox.expand(),
+              ),
+            )
+          else if (stepOne)
             Positioned.fill(
               child: ServiceFanOverlay(
                 progress: _controller,
                 // Mockup v3: the scrim closes the cards and stays on the tab.
-                onDismiss: () => unawaited(
-                  _dismiss(
-                    to: GoRouterState.of(context).uri.path,
-                  ),
-                ),
+                onDismiss: () =>
+                    unawaited(_dismiss(to: GoRouterState.of(context).uri.path)),
                 onNotarize: () =>
                     unawaited(_choose(AppointmentPurpose.notarization)),
                 onConsultation: () =>
@@ -394,4 +426,13 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
       ),
     );
   }
+
+  Widget _dialContent() => ClientServiceSpeedDial(
+    progress: _controller,
+    // Mockup v3: the scrim closes step 1 and stays on the tab.
+    onDismiss: () =>
+        unawaited(_dismiss(to: GoRouterState.of(context).uri.path)),
+    onNotarize: () => unawaited(_choose(AppointmentPurpose.notarization)),
+    onConsultation: () => unawaited(_choose(AppointmentPurpose.consultation)),
+  );
 }

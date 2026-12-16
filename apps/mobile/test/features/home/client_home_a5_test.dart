@@ -1,0 +1,239 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/features/home/domain/home_summary.dart';
+import 'package:mobile/features/request/domain/fee_breakdown.dart';
+import 'package:mobile/features/home/presentation/screens/home_dashboard.dart';
+
+/// Option A5 — the greeting card under the top bar, and Recent transactions as one
+/// grouped card of single-line rows.
+void main() {
+  const List<HomeDocument> docs = <HomeDocument>[
+    HomeDocument(
+      id: '1',
+      title: 'Authorization Letter',
+      status: HomeDocumentStatus.inProgress,
+    ),
+    HomeDocument(
+      id: '2',
+      title: 'Affidavit of Loss with a very long file name that runs on',
+      status: HomeDocumentStatus.completed,
+    ),
+    HomeDocument(
+      id: '3',
+      title: 'Deed of Sale',
+      status: HomeDocumentStatus.inProgress,
+    ),
+  ];
+
+  Future<void> pump(
+    WidgetTester tester, {
+    String? firstName = 'Maria',
+    DateTime? at,
+    List<HomeDocument> documents = docs,
+    ValueChanged<HomeDocument>? onOpen,
+  }) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        locale: AppLocale.english,
+        localizationsDelegates: AppL10n.localizationsDelegates,
+        supportedLocales: AppLocale.supported,
+        home: Scaffold(
+          body: HomeDashboard(
+            summary: HomeSummary(
+              firstName: firstName,
+              isVerified: true,
+              documents: documents,
+            ),
+            now: at ?? DateTime(2026, 12, 16, 9),
+            enps: const AsyncValue<List<NotaryOption>>.data(<NotaryOption>[]),
+            onSeeAllDocuments: () {},
+            onOpenDocument: onOpen ?? (HomeDocument _) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+  }
+
+  AppL10n l10nOf(WidgetTester tester) =>
+      AppL10n.of(tester.element(find.byType(HomeDashboard)));
+
+  group('A5 — greeting card', () {
+    testWidgets('sits under the top bar and above Our ENPs', (
+      WidgetTester tester,
+    ) async {
+      await pump(tester);
+      final Rect bar = tester.getRect(find.byKey(const Key('home-logo')));
+      final Rect card = tester.getRect(find.byKey(const Key('home-greeting')));
+      final double enps = tester
+          .getTopLeft(find.byKey(const Key('home-enps-header')))
+          .dy;
+      expect(card.top, greaterThan(bar.bottom));
+      expect(card.bottom, lessThan(enps));
+      expect(card.height, greaterThanOrEqualTo(96));
+      expect(card.width, closeTo(390 - 40, 1));
+      expect(find.byKey(const Key('home-greeting-icon')), findsOneWidget);
+    });
+
+    testWidgets('morning, afternoon and evening follow the local time', (
+      WidgetTester tester,
+    ) async {
+      await pump(tester, at: DateTime(2026, 12, 16, 8));
+      final AppL10n l10n = l10nOf(tester);
+      expect(find.text(l10n.clientHomeGreetingMorning), findsOneWidget);
+
+      await pump(tester, at: DateTime(2026, 12, 16, 11, 59));
+      expect(find.text(l10n.clientHomeGreetingMorning), findsOneWidget);
+
+      await pump(tester, at: DateTime(2026, 12, 16, 12));
+      expect(find.text(l10n.clientHomeGreetingAfternoon), findsOneWidget);
+
+      await pump(tester, at: DateTime(2026, 12, 16, 17, 59));
+      expect(find.text(l10n.clientHomeGreetingAfternoon), findsOneWidget);
+
+      await pump(tester, at: DateTime(2026, 12, 16, 18));
+      expect(find.text(l10n.clientHomeGreetingEvening), findsOneWidget);
+
+      await pump(tester, at: DateTime(2026, 12, 16, 23));
+      expect(find.text(l10n.clientHomeGreetingEvening), findsOneWidget);
+    });
+
+    testWidgets('shows the first name, large and bold, under the greeting', (
+      WidgetTester tester,
+    ) async {
+      await pump(tester, firstName: 'Maria');
+      final Finder name = find.byKey(const Key('home-greeting-name'));
+      expect(name, findsOneWidget);
+      Text textOf(Finder keyed) => tester.widget<Text>(
+        find.descendant(of: keyed, matching: find.byType(Text)),
+      );
+      expect(textOf(name).data, 'Maria');
+      expect(
+        tester.getTopLeft(name).dy,
+        greaterThan(
+          tester.getTopLeft(find.byKey(const Key('home-greeting-line'))).dy,
+        ),
+      );
+      final TextStyle style = textOf(name).style!;
+      final TextStyle line = textOf(
+        find.byKey(const Key('home-greeting-line')),
+      ).style!;
+      expect(style.fontWeight!.value, greaterThan(line.fontWeight!.value));
+      expect(style.fontSize!, greaterThan(line.fontSize!));
+    });
+
+    testWidgets('with no name, only the greeting line', (
+      WidgetTester tester,
+    ) async {
+      for (final String? none in <String?>[null, '', '   ']) {
+        await pump(tester, firstName: none);
+        expect(find.byKey(const Key('home-greeting')), findsOneWidget);
+        expect(find.byKey(const Key('home-greeting-line')), findsOneWidget);
+        expect(find.byKey(const Key('home-greeting-name')), findsNothing);
+      }
+    });
+  });
+
+  group('A5 — Recent transactions as one grouped card', () {
+    testWidgets('one card holds the header and every row', (
+      WidgetTester tester,
+    ) async {
+      await pump(tester);
+      final Finder card = find.byKey(const Key('home-recent-card'));
+      expect(card, findsOneWidget);
+      expect(find.text('Recent transactions'), findsOneWidget);
+      for (final String key in <String>[
+        'home-transactions-header',
+        'home-transactions-view-all',
+        'home-recent-1',
+        'home-recent-2',
+        'home-recent-3',
+      ]) {
+        expect(
+          find.descendant(of: card, matching: find.byKey(Key(key))),
+          findsOneWidget,
+          reason: key,
+        );
+      }
+      final Container box = tester.widget<Container>(card);
+      final BoxDecoration deco = box.decoration! as BoxDecoration;
+      expect(deco.borderRadius, BorderRadius.circular(18));
+      expect(deco.border, isNotNull);
+    });
+
+    testWidgets('thin inset dividers separate the rows', (
+      WidgetTester tester,
+    ) async {
+      await pump(tester);
+      final Rect card = tester.getRect(
+        find.byKey(const Key('home-recent-card')),
+      );
+      for (final String id in <String>['1', '2', '3']) {
+        final Finder d = find.byKey(Key('home-recent-divider-$id'));
+        expect(d, findsOneWidget);
+        final Divider divider = tester.widget<Divider>(d);
+        expect(divider.indent, 58);
+        expect(divider.color!.a, closeTo(0.4, 0.01));
+        // The Divider box spans the card; its indent starts the line after the icon.
+        final Rect r = tester.getRect(d);
+        expect(
+          r.left + divider.indent!,
+          greaterThanOrEqualTo(card.left + 14 + 34),
+        );
+        expect(r.right, lessThanOrEqualTo(card.right));
+      }
+      // Each divider sits above its row.
+      expect(
+        tester.getTopLeft(find.byKey(const Key('home-recent-divider-2'))).dy,
+        greaterThanOrEqualTo(
+          tester.getBottomLeft(find.byKey(const Key('home-recent-1'))).dy - 1,
+        ),
+      );
+    });
+
+    testWidgets('rows are single line, about 56px, with no subtitle', (
+      WidgetTester tester,
+    ) async {
+      await pump(tester);
+      for (final String id in <String>['1', '2', '3']) {
+        final Finder row = find.byKey(Key('home-recent-$id'));
+        expect(tester.getSize(row).height, 56);
+        final List<Text> texts = tester
+            .widgetList<Text>(
+              find.descendant(of: row, matching: find.byType(Text)),
+            )
+            .toList();
+        expect(texts, hasLength(2), reason: 'file name and status pill only');
+        expect(texts.first.maxLines, 1);
+      }
+      final Text long = tester.widget<Text>(
+        find.text('Affidavit of Loss with a very long file name that runs on'),
+      );
+      expect(long.maxLines, 1);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('home-recent-2')),
+          matching: find.byIcon(Icons.chevron_right),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a row still opens its own document', (
+      WidgetTester tester,
+    ) async {
+      final List<String> opened = <String>[];
+      await pump(tester, onOpen: (HomeDocument d) => opened.add(d.id));
+      await tester.tap(find.byKey(const Key('home-recent-2')));
+      await tester.pumpAndSettle();
+      expect(opened, <String>['2']);
+    });
+  });
+}

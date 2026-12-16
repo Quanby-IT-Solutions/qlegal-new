@@ -177,8 +177,9 @@ void main() {
       await tester.pump();
     }
 
-    testWidgets('logo, QR scanner and bell; no sidebar, avatar, greeting or '
-        'search', (WidgetTester tester) async {
+    testWidgets('logo, QR scanner and bell; no sidebar, avatar or search', (
+      WidgetTester tester,
+    ) async {
       await pumpHome(tester, unread: 2);
 
       expect(find.byKey(const Key('home-logo')), findsOneWidget);
@@ -187,10 +188,11 @@ void main() {
       expect(find.byKey(const Key('home-notifications-dot')), findsOneWidget);
 
       expect(find.byKey(const Key('screen-header-menu')), findsNothing);
-      expect(find.byKey(const Key('home-greeting')), findsNothing);
+      // Option A5: the greeting card is back, under the top bar.
+      expect(find.byKey(const Key('home-greeting')), findsOneWidget);
       expect(find.byType(Drawer), findsNothing);
       expect(find.byType(TextField), findsNothing);
-      expect(find.textContaining('Good morning'), findsNothing);
+      expect(find.text('Good morning,'), findsOneWidget);
       expect(find.text('Anywhere in the Philippines'), findsNothing);
       final AppL10n l10n = AppL10n.of(
         tester.element(find.byType(HomeDashboard)),
@@ -439,40 +441,30 @@ void main() {
       );
       expect(find.byKey(const Key('directory-filter-online')), findsOneWidget);
 
-      // Specializations: four, then See more for the rest, and See less again.
+      // Specializations: every chip shows, no See more / See less.
       final List<LegalField> fields = LegalField.values;
-      for (final LegalField f in fields.take(4)) {
-        expect(find.byKey(Key('directory-filter-${f.name}')), findsOneWidget);
-      }
-      for (final LegalField f in fields.skip(4)) {
-        expect(find.byKey(Key('directory-filter-${f.name}')), findsNothing);
-      }
-      final Finder more = find.byKey(
-        ClientFilterSheet.moreKey('specializations'),
-      );
-      expect(find.text('See more'), findsOneWidget);
-      await tester.ensureVisible(more);
-      await tester.tap(more);
-      await tester.pumpAndSettle();
       for (final LegalField f in fields) {
         expect(find.byKey(Key('directory-filter-${f.name}')), findsOneWidget);
       }
-      expect(find.text('See less'), findsOneWidget);
-      await tester.ensureVisible(more);
-      await tester.tap(more);
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(Key('directory-filter-${fields.last.name}')),
-        findsNothing,
-      );
+      expect(find.text('See more'), findsNothing);
+      expect(find.text('See less'), findsNothing);
 
-      // The live count: two ENPs on the Notarization tab, one of them online.
+      // The apply button just says "Search", and no badge before anything is applied.
+      expect(find.byKey(const Key('directory-filter-badge')), findsNothing);
       final Finder apply = find.byKey(ClientFilterSheet.applyKey);
-      expect(find.text('See 2 results'), findsOneWidget);
+      expect(
+        find.descendant(of: apply, matching: find.text('Search')),
+        findsOneWidget,
+      );
       await tester.tap(find.byKey(const Key('directory-filter-online')));
       await tester.pump();
-      expect(find.text('See 1 result'), findsOneWidget);
+      expect(
+        find.descendant(of: apply, matching: find.text('Search')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('result'), findsNothing);
 
+      // Selected chip: light blue fill, blue border, blue text.
       // Selected chip: light blue fill, blue border, blue text.
       final Material chip = tester.widget<Material>(
         find
@@ -495,7 +487,10 @@ void main() {
       // Clear empties the sheet's selection.
       await tester.tap(find.byKey(ClientFilterSheet.clearKey));
       await tester.pump();
-      expect(find.text('See 2 results'), findsOneWidget);
+      expect(
+        find.descendant(of: apply, matching: find.text('Search')),
+        findsOneWidget,
+      );
       final Material cleared = tester.widget<Material>(
         find
             .descendant(
@@ -522,10 +517,16 @@ void main() {
         find.byKey(const Key('directory-filter-laborEmployment')),
       );
       await tester.pump();
-      expect(find.text('See 1 result'), findsOneWidget);
       await tester.tap(apply);
       await tester.pumpAndSettle();
       expect(sheet, findsNothing);
+      // One active filter: the badge shows 1.
+      final Finder badge = find.byKey(const Key('directory-filter-badge'));
+      expect(badge, findsOneWidget);
+      expect(
+        find.descendant(of: badge, matching: find.text('1')),
+        findsOneWidget,
+      );
       // The inline chip row and "{n} selected" read the same selection.
       expect(find.text('1 selected'), findsOneWidget);
       expect(row('enp-2'), findsOneWidget);
@@ -534,7 +535,10 @@ void main() {
       // Opening again starts from what is applied.
       await tester.tap(find.byKey(const Key('directory-filter-button')));
       await tester.pumpAndSettle();
-      expect(find.text('See 1 result'), findsOneWidget);
+      expect(
+        find.descendant(of: apply, matching: find.text('Search')),
+        findsOneWidget,
+      );
     });
 
     testWidgets('the X closes the filter without applying it', (
@@ -562,7 +566,6 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('directory-filter-role-lawyer')));
       await tester.pump();
-      expect(find.text('See 1 result'), findsOneWidget);
       await tester.tap(find.byKey(ClientFilterSheet.applyKey));
       await tester.pumpAndSettle();
       expect(row('law-1'), findsOneWidget);

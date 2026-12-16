@@ -1,15 +1,25 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 
 import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/shared/widgets/q_nav_bar.dart';
 
-/// The client bottom bar (VD-26): Home, Requests, a centre +, QChat and Others.
+/// Brand blue of the client redesign (#1E5BD8), the same as kClientHomeBrandBlue.
+const Color _brandBlue = Color(0xFF1E5BD8);
+
+/// Light grey of the active pill (#F1F3F7).
+const Color _lightGrey = Color(0xFFF1F3F7);
+
+/// The client bottom bar as a floating pill (client redesign, style D): a clear-glass
+/// capsule holding Home, Requests, QChat and Others, and a separate clear-glass circle
+/// with a blue + to its right.
 ///
-/// Compact white bar with a soft shadow above it. A concave notch is cut down into
-/// the bar's top edge around a solid brand-blue circle with a white +, which carries no
-/// label and sticks up slightly above the bar; nothing else rises above the top edge.
-/// Every item is drawn in navy, selected or not; the selected tab is marked by a short
-/// brand-blue line at the bar's top edge above it.
+/// The capsule and the circle are the same material: a background blur, a white fill at
+/// about 25% opacity, a thin white border at about 40% and a soft shadow. Page colours
+/// scroll behind them and show through, blurred, with no milky white. The active tab sits
+/// on a semi-transparent light grey pill, which slides between tabs; its icon and label
+/// are brand blue, the others dark grey.
 ///
 /// [destinations] holds the four labelled items in order (Home, Requests, QChat,
 /// Others). [selectedIndex] addresses that list, or is negative when none is selected.
@@ -30,156 +40,92 @@ class QClientNavBar extends StatelessWidget {
   final VoidCallback onCreate;
   final String createSemanticLabel;
 
-  /// VD-29 mockup v3: while the + fan is open the centre button shows an X.
+  /// VD-29 mockup v3: while the + fan is open the + button shows an X.
   final bool createIsClose;
 
-  /// How far the + button sticks up above the bar's top edge.
-  static const double createOverhang = 18;
+  /// The capsule's full height, which is also the + circle's diameter.
+  static const double capsuleHeight = 64;
 
-  /// Gap between the + button and the notch around it.
-  static const double notchGap = 6;
+  /// Gap between the active pill and the capsule edge.
+  static const double indicatorInset = 4;
 
-  /// The + button's diameter.
-  static const double createSize = 52;
+  /// Side margin between the screen edge and the capsule or the + circle.
+  static const double sideMargin = 16;
 
-  static Color _pageColour(ThemeData theme) =>
-      theme.brightness == Brightness.dark
-      ? theme.colorScheme.surfaceContainerLowest
-      : AppPalette.white;
+  /// Gap between the capsule and the + circle.
+  static const double createGap = 12;
 
-  static const double _barHeight = 58;
-  static const double _iconSize = 21;
+  /// Space above the capsule, and below it before the safe-area inset.
+  static const double floatGap = 10;
+
+  /// Background blur of the frosted material.
+  static const double blurSigma = 24;
+
+  /// White fill of the glass, at 25% opacity.
+  static const double glassFill = 0.25;
+
+  /// White border of the glass, at 40% opacity.
+  static const double glassBorder = 0.4;
+
+  /// Opacity of the light grey active pill.
+  static const double activePillOpacity = 0.65;
+
+  static const double _iconSize = 22;
   static const double _labelSize = 11;
 
-  /// Key of the active indicator, for tests.
+  /// Key of the active pill, for tests.
   static const Key indicatorKey = Key('client-nav-indicator');
 
-  /// Key of the centre + button, for tests.
+  /// Key of the + button, for tests.
   static const Key createKey = Key('client-nav-create');
 
-  /// Key of the notched bar background, for tests.
-  static const Key notchKey = Key('client-nav-notch');
-
-  /// Key of the fade behind the bar, for tests.
-  static const Key fadeKey = Key('client-nav-fade');
-
-  /// Where the fade starts: the bar's notched top edge. Above it, beside the raised +,
-  /// the page stays fully visible (VD-26); from there down the fade hides content
-  /// scrolling behind the bottom of the + and the notch.
+  /// Key of the capsule, for tests.
+  static const Key capsuleKey = Key('client-nav-capsule');
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
     final double bottomInset = MediaQuery.paddingOf(context).bottom;
-    final int slot = selectedIndex < 0
-        ? -1
-        : (selectedIndex < 2 ? selectedIndex : selectedIndex + 1);
-
     return Semantics(
       container: true,
       explicitChildNodes: true,
-      child: SizedBox(
-        height: createOverhang + _barHeight + bottomInset,
-        child: LayoutBuilder(
-          builder: (BuildContext context, BoxConstraints constraints) {
-            final double width = constraints.maxWidth;
-            final double cell = width / 5;
-            return Stack(
-              clipBehavior: Clip.none,
-              children: <Widget>[
-                // A soft fade of the page colour behind the bar and the + button, so
-                // content scrolling behind them is much less visible. Painted first, so
-                // it sits under the bar, and never takes a tap.
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  top: createOverhang,
-                  bottom: 0,
-                  child: IgnorePointer(
-                    child: DecoratedBox(
-                      key: fadeKey,
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: <Color>[
-                            _pageColour(theme).withValues(alpha: 0),
-                            _pageColour(theme).withValues(alpha: 0.9),
-                            _pageColour(theme).withValues(alpha: 0.9),
-                          ],
-                          stops: const <double>[0, 0.45, 1],
-                        ),
-                      ),
-                    ),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          sideMargin,
+          floatGap,
+          sideMargin,
+          floatGap + bottomInset,
+        ),
+        child: SizedBox(
+          height: capsuleHeight,
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: _Frosted(
+                  key: capsuleKey,
+                  radius: capsuleHeight / 2,
+                  child: _Tabs(
+                    destinations: destinations,
+                    selectedIndex: selectedIndex,
+                    onDestinationSelected: onDestinationSelected,
                   ),
                 ),
-                Positioned.fill(
-                  child: CustomPaint(
-                    key: notchKey,
-                    painter: QClientNavNotchPainter(
-                      color: theme.brightness == Brightness.dark
-                          ? theme.colorScheme.surfaceContainerLowest
-                          : AppPalette.white,
-                      shadow: AppPalette.navy.withValues(alpha: 0.10),
-                    ),
-                  ),
-                ),
-                if (slot >= 0)
-                  Positioned(
-                    key: indicatorKey,
-                    top: createOverhang,
-                    left: cell * slot + cell / 2 - 14,
-                    child: Container(
-                      width: 28,
-                      height: 3,
-                      decoration: const BoxDecoration(
-                        color: AppPalette.royalBlue,
-                        borderRadius: BorderRadius.vertical(
-                          bottom: Radius.circular(3),
-                        ),
-                      ),
-                    ),
-                  ),
-                Positioned(
-                  top: createOverhang,
-                  left: 0,
-                  right: 0,
-                  height: _barHeight,
-                  child: Row(
-                    children: <Widget>[
-                      for (int i = 0; i < 5; i++)
-                        Expanded(
-                          child: i == 2
-                              ? const SizedBox.shrink()
-                              : _Item(
-                                  destination: destinations[i < 2 ? i : i - 1],
-                                  selected:
-                                      (i < 2 ? i : i - 1) == selectedIndex,
-                                  onTap: () =>
-                                      onDestinationSelected(i < 2 ? i : i - 1),
-                                ),
-                        ),
-                    ],
-                  ),
-                ),
-                Positioned(
-                  top: 0,
-                  left: width / 2 - createSize / 2,
-                  child: Semantics(
-                    button: true,
-                    label: createSemanticLabel,
-                    excludeSemantics: true,
-                    child: Material(
-                      key: createKey,
-                      color: AppPalette.royalBlue,
-                      shape: const CircleBorder(),
-                      elevation: 3,
-                      shadowColor: AppPalette.navy.withValues(alpha: 0.3),
-                      child: InkWell(
-                        customBorder: const CircleBorder(),
-                        onTap: onCreate,
-                        child: SizedBox.square(
-                          dimension: createSize,
+              ),
+              const SizedBox(width: createGap),
+              Semantics(
+                button: true,
+                label: createSemanticLabel,
+                excludeSemantics: true,
+                child: _Frosted(
+                  radius: capsuleHeight / 2,
+                  child: Material(
+                    key: createKey,
+                    type: MaterialType.transparency,
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: onCreate,
+                      child: SizedBox.square(
+                        dimension: capsuleHeight,
+                        child: Center(
                           child: AnimatedSwitcher(
                             duration: const Duration(milliseconds: 200),
                             transitionBuilder:
@@ -197,7 +143,7 @@ class QClientNavBar extends StatelessWidget {
                             child: Icon(
                               createIsClose ? Icons.close : Icons.add,
                               key: ValueKey<bool>(createIsClose),
-                              color: AppPalette.white,
+                              color: _brandBlue,
                               size: 28,
                             ),
                           ),
@@ -206,13 +152,123 @@ class QClientNavBar extends StatelessWidget {
                     ),
                   ),
                 ),
-              ],
-            );
-          },
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
+}
+
+/// The glass material: blur of what is behind, a faint white fill, a thin white
+/// border and a soft shadow.
+class _Frosted extends StatelessWidget {
+  const _Frosted({super.key, required this.radius, required this.child});
+
+  final double radius;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final BorderRadius shape = BorderRadius.circular(radius);
+    final bool dark = Theme.of(context).brightness == Brightness.dark;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: shape,
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: AppPalette.navy.withValues(alpha: 0.12),
+            blurRadius: 20,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: shape,
+        child: BackdropFilter(
+          filter: ImageFilter.blur(
+            sigmaX: QClientNavBar.blurSigma,
+            sigmaY: QClientNavBar.blurSigma,
+          ),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color:
+                  (dark
+                          ? Theme.of(context).colorScheme.surfaceContainerLowest
+                          : AppPalette.white)
+                      .withValues(alpha: QClientNavBar.glassFill),
+              borderRadius: shape,
+              border: Border.all(
+                color: AppPalette.white.withValues(alpha: QClientNavBar.glassBorder),
+              ),
+            ),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Tabs extends StatelessWidget {
+  const _Tabs({
+    required this.destinations,
+    required this.selectedIndex,
+    required this.onDestinationSelected,
+  });
+
+  final List<QNavDestination> destinations;
+  final int selectedIndex;
+  final ValueChanged<int> onDestinationSelected;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (BuildContext context, BoxConstraints constraints) {
+      const double inset = QClientNavBar.indicatorInset;
+      final double cell = (constraints.maxWidth - inset * 2) / 4;
+      return Stack(
+        children: <Widget>[
+          if (selectedIndex >= 0)
+            AnimatedPositioned(
+              key: QClientNavBar.indicatorKey,
+              duration: const Duration(milliseconds: 240),
+              curve: Curves.easeOutCubic,
+              left: inset + cell * selectedIndex,
+              top: inset,
+              bottom: inset,
+              width: cell,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: _lightGrey.withValues(
+                    alpha: QClientNavBar.activePillOpacity,
+                  ),
+                  borderRadius: BorderRadius.circular(
+                    (QClientNavBar.capsuleHeight - inset * 2) / 2,
+                  ),
+                ),
+              ),
+            ),
+          Positioned.fill(
+            left: inset,
+            right: inset,
+            child: Row(
+              children: <Widget>[
+                for (int i = 0; i < destinations.length; i++)
+                  Expanded(
+                    child: _Item(
+                      destination: destinations[i],
+                      selected: i == selectedIndex,
+                      onTap: () => onDestinationSelected(i),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      );
+    },
+  );
 }
 
 class _Item extends StatelessWidget {
@@ -229,9 +285,7 @@ class _Item extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final Color colour = theme.brightness == Brightness.dark
-        ? theme.colorScheme.onSurface
-        : AppPalette.navy;
+    final Color colour = selected ? _brandBlue : AppPalette.darkGray;
     return Semantics(
       button: true,
       selected: selected,
@@ -239,10 +293,10 @@ class _Item extends StatelessWidget {
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
+        customBorder: const StadiumBorder(),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
-            const SizedBox(height: 4),
             Badge(
               isLabelVisible: destination.badgeCount > 0,
               label: Text(
@@ -251,8 +305,9 @@ class _Item extends StatelessWidget {
                     : destination.badgeCount.toString(),
                 textScaler: TextScaler.noScaling,
               ),
+              // Thin line icons, as the mockup.
               child: Icon(
-                selected ? destination.selectedIcon : destination.icon,
+                destination.icon,
                 size: QClientNavBar._iconSize,
                 color: colour,
               ),
@@ -268,7 +323,7 @@ class _Item extends StatelessWidget {
                   style: theme.textTheme.labelSmall?.copyWith(
                     fontSize: QClientNavBar._labelSize,
                     color: colour,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                   ),
                 ),
               ),
@@ -278,42 +333,4 @@ class _Item extends StatelessWidget {
       ),
     );
   }
-}
-
-/// The bar's background: a rectangle starting [QClientNavBar.createOverhang] below the
-/// top, with a concave notch cut down into its top edge around the + button. The notch
-/// is Material's [CircularNotchedRectangle], which gives it smooth shoulders; the shadow
-/// is cast from the same path, so it follows the notch.
-class QClientNavNotchPainter extends CustomPainter {
-  const QClientNavNotchPainter({required this.color, required this.shadow});
-
-  final Color color;
-  final Color shadow;
-
-  /// The button's rect within a bar of [size], in the same coordinates as [pathFor].
-  static Rect buttonRect(Size size) => Rect.fromLTWH(
-    size.width / 2 - QClientNavBar.createSize / 2,
-    0,
-    QClientNavBar.createSize,
-    QClientNavBar.createSize,
-  );
-
-  /// The notched outline of a bar of [size].
-  static Path pathFor(Size size) {
-    const double top = QClientNavBar.createOverhang;
-    final Rect host = Rect.fromLTRB(0, top, size.width, size.height);
-    final Rect guest = buttonRect(size).inflate(QClientNavBar.notchGap);
-    return const CircularNotchedRectangle().getOuterPath(host, guest);
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final Path path = pathFor(size);
-    canvas.drawShadow(path, shadow, 6, false);
-    canvas.drawPath(path, Paint()..color = color);
-  }
-
-  @override
-  bool shouldRepaint(QClientNavNotchPainter old) =>
-      old.color != color || old.shadow != shadow;
 }

@@ -31,20 +31,17 @@ class ClientFilterOption {
   final Key? key;
 }
 
-/// A bold heading over wrapping chips. With [collapsedCount], only that many chips show
-/// until "See more".
+/// A bold heading over wrapping chips. Every chip is shown.
 class ClientFilterSection {
   const ClientFilterSection({
     required this.id,
     required this.title,
     required this.options,
-    this.collapsedCount,
   });
 
   final String id;
   final String title;
   final List<ClientFilterOption> options;
-  final int? collapsedCount;
 }
 
 /// Light blue behind a selected chip.
@@ -52,14 +49,13 @@ const Color kClientFilterSelectedFill = Color(0xFFE6EEFC);
 
 /// Opens the filter sheet (client redesign, shared by Our ENPs and Requests).
 ///
-/// Answers the applied selection from "See {n} results", or null when the sheet is
+/// Answers the applied selection from "Search", or null when the sheet is
 /// closed with the X or dismissed, which leaves the page's filters as they were.
 Future<ClientFilterSelection?> showClientFilterSheet(
   BuildContext context, {
   Key? key,
   required List<ClientFilterSection> sections,
   required ClientFilterSelection initial,
-  required int Function(ClientFilterSelection selection) countFor,
 }) => showModalBottomSheet<ClientFilterSelection>(
   context: context,
   useRootNavigator: true,
@@ -69,36 +65,26 @@ Future<ClientFilterSelection?> showClientFilterSheet(
   shape: const RoundedRectangleBorder(
     borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
   ),
-  builder: (BuildContext _) => ClientFilterSheet(
-    key: key,
-    sections: sections,
-    initial: initial,
-    countFor: countFor,
-  ),
+  builder: (BuildContext _) =>
+      ClientFilterSheet(key: key, sections: sections, initial: initial),
 );
 
 /// The filter sheet: an X and a centred "Filter" title; sections of multi-select pill
-/// chips; and a bar pinned to the bottom with "Clear" and a pill "See {n} results",
-/// where n is the live count for the selection in the sheet.
+/// chips; and a bar pinned to the bottom with "Clear" and a pill "Search".
 class ClientFilterSheet extends StatefulWidget {
   const ClientFilterSheet({
     super.key,
     required this.sections,
     required this.initial,
-    required this.countFor,
   });
 
   final List<ClientFilterSection> sections;
   final ClientFilterSelection initial;
-  final int Function(ClientFilterSelection selection) countFor;
 
   static const Key closeKey = Key('client-filter-close');
   static const Key clearKey = Key('client-filter-clear');
   static const Key applyKey = Key('client-filter-apply');
   static const Key barKey = Key('client-filter-bar');
-
-  /// The "See more" / "See less" link of a section.
-  static Key moreKey(String sectionId) => Key('client-filter-more-$sectionId');
 
   @override
   State<ClientFilterSheet> createState() => _ClientFilterSheetState();
@@ -108,7 +94,6 @@ class _ClientFilterSheetState extends State<ClientFilterSheet> {
   late final ClientFilterSelection _selection = copyFilterSelection(
     widget.initial,
   );
-  final Set<String> _expanded = <String>{};
 
   bool _isOn(ClientFilterSection section, ClientFilterOption option) =>
       _selection[section.id]?.contains(option.value) ?? false;
@@ -127,7 +112,6 @@ class _ClientFilterSheetState extends State<ClientFilterSheet> {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
     final MediaQueryData media = MediaQuery.of(context);
-    final int count = widget.countFor(copyFilterSelection(_selection));
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: media.size.height * 0.88),
       child: Column(
@@ -225,7 +209,7 @@ class _ClientFilterSheetState extends State<ClientFilterSheet> {
                         context,
                       ).pop(copyFilterSelection(_selection)),
                       child: Text(
-                        l10n.clientFilterSeeResults(count),
+                        l10n.clientFilterSearch,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.labelLarge?.copyWith(
@@ -246,13 +230,6 @@ class _ClientFilterSheetState extends State<ClientFilterSheet> {
 
   Widget _section(BuildContext context, ClientFilterSection section) {
     final ThemeData theme = Theme.of(context);
-    final AppL10n l10n = context.l10n;
-    final int? limit = section.collapsedCount;
-    final bool collapsible = limit != null && section.options.length > limit;
-    final bool expanded = _expanded.contains(section.id);
-    final Iterable<ClientFilterOption> shown = collapsible && !expanded
-        ? section.options.take(limit)
-        : section.options;
     return Padding(
       padding: const EdgeInsets.only(bottom: 20),
       child: Column(
@@ -274,7 +251,7 @@ class _ClientFilterSheetState extends State<ClientFilterSheet> {
             spacing: 8,
             runSpacing: 8,
             children: <Widget>[
-              for (final ClientFilterOption option in shown)
+              for (final ClientFilterOption option in section.options)
                 ClientFilterChip(
                   key: option.key,
                   label: option.label,
@@ -283,31 +260,6 @@ class _ClientFilterSheetState extends State<ClientFilterSheet> {
                 ),
             ],
           ),
-          if (collapsible) ...<Widget>[
-            const SizedBox(height: 8),
-            Semantics(
-              button: true,
-              child: InkWell(
-                key: ClientFilterSheet.moreKey(section.id),
-                onTap: () => setState(() {
-                  if (!_expanded.remove(section.id)) _expanded.add(section.id);
-                }),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Text(
-                    expanded
-                        ? l10n.clientFilterSeeLess
-                        : l10n.clientFilterSeeMore,
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: AppPalette.navy,
-                      fontWeight: FontWeight.w700,
-                      decoration: TextDecoration.underline,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
         ],
       ),
     );
