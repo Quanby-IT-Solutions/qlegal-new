@@ -188,17 +188,13 @@ void main() {
         }),
       ]),
     );
-    final Finder row = find.text('Client Testing');
+    final Finder row = find.byKey(const Key('enp-home-upcoming-1'));
     await tester.scrollUntilVisible(
       row,
       300,
       scrollable: find.byType(Scrollable).first,
     );
-    // The tile is the Material ancestor that carries the card border.
-    final Finder card = find
-        .ancestor(of: row, matching: find.byType(Container))
-        .last;
-    final double height = tester.getSize(card).height;
+    final double height = tester.getSize(row).height;
     expect(
       height,
       lessThan(250),

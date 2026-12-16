@@ -90,11 +90,14 @@ void main() {
     'MQA13-I Appointments starts its header where every other tab does',
     (tester) async {
       await mount(tester, 'none');
-      final l10n = await AppL10n.delegate.load(AppLocale.english);
-      final Rect profile = tester.getRect(
-        find.bySemanticsLabel(l10n.docListOpenProfile).first,
+      final Rect toggle = tester.getRect(
+        find.byKey(const Key('enp-appts-view-toggle')),
       );
-      expect(profile.top, AppLayout.pagePadding.top);
+      // The title row's controls are 48 dp tall, centred on the first row.
+      expect(toggle.top, lessThan(AppLayout.pagePadding.top + 48));
+      expect(toggle.top, greaterThanOrEqualTo(AppLayout.pagePadding.top - 1));
+      // Let the Qredit estimate request of the review card finish.
+      await tester.pumpAndSettle();
     },
   );
 }

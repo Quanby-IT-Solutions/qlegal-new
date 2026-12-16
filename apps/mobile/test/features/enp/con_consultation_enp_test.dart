@@ -158,10 +158,21 @@ void main() {
                 .evaluate()
                 .isNotEmpty &&
             enabled<FilledButton>(tester, 'Start meeting');
-        result['cancel'] = enabled<OutlinedButton>(
-          tester,
+        // Cancel lives in the sticky footer's ⋯ menu (p1 spec 4.2).
+        final Finder more = find.byKey(const Key('enp-detail-more'));
+        expect(more, findsOneWidget);
+        await tester.tap(more);
+        await tester.pumpAndSettle();
+        final Finder cancel = find.widgetWithText(
+          PopupMenuItem<String>,
           'Cancel appointment',
         );
+        expect(
+          cancel,
+          findsOneWidget,
+          reason: 'Cancel appointment is not in the menu',
+        );
+        result['cancel'] = tester.widget<PopupMenuItem<String>>(cancel).enabled;
         await tester.pumpWidget(const SizedBox());
         return result;
       }
