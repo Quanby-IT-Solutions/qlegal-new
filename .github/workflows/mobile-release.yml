@@ -41,7 +41,7 @@ permissions:
   contents: read
 
 env:
-  FLUTTER_VERSION: "3.44.9"
+  FLUTTER_VERSION: "3.50.3"
   PUB_CACHE: ${{ github.workspace }}/.pub-cache
   # SHIP-3: `inputs` is empty on a push, and the only push trigger is a `mobile-v*` tag, which is a
   # release candidate that distributes. So a tag builds production; staging stays one manual run away.
