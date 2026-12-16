@@ -1322,6 +1322,42 @@ void main() {
       },
     );
 
+    testWidgets('photos decode at full size with sharp filtering', (
+      WidgetTester tester,
+    ) async {
+      await pumpCard(
+        tester,
+        const NotaryOption(
+          id: 'enp-7',
+          firstName: 'Rosa',
+          lastName: 'Lim',
+          city: 'Makati',
+          province: 'Metro Manila',
+          baseFeePhp: 500,
+          kind: 'enp',
+          avatarUrl: 'https://example.test/rosa.jpg',
+        ),
+      );
+      final Image photo = tester.widget<Image>(
+        find.byKey(const Key('directory-avatar-photo')),
+      );
+      expect(photo.fit, BoxFit.cover);
+      expect(photo.image, isNot(isA<ResizeImage>()));
+      expect(photo.image, isA<NetworkImage>());
+      expect(
+        photo.filterQuality.index,
+        greaterThanOrEqualTo(FilterQuality.medium.index),
+      );
+      // Laid out at the tile size; with no decode cap the decoded image keeps its
+      // own resolution, which is at least the tile times the device pixel ratio
+      // whenever the source photo is.
+      final Size drawn = tester.getSize(
+        find.byKey(const Key('directory-avatar-photo')),
+      );
+      final Size tile = image(tester).size;
+      expect(drawn.width, closeTo(tile.width, 0.01));
+      expect(drawn.height, closeTo(tile.height, 0.01));
+    });
     testWidgets('no photo and online: placeholder, badge and dot all shown', (
       WidgetTester tester,
     ) async {
@@ -1621,5 +1657,35 @@ void main() {
         expect(second.left - first.right, HomeEnpCard.gap);
       });
     }
+  });
+
+  group('Vencent follow-up: filter sheet Search pill', () {
+    testWidgets(
+      'View all: the Search pill is flush with the right content edge',
+      (WidgetTester tester) async {
+        _phone(tester);
+        await tester.pumpWidget(
+          _app(DirectoryViewAllScreen(onBook: (_, _) {})),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('directory-filter-button')));
+        await tester.pumpAndSettle();
+
+        final Rect sheet = tester.getRect(find.byType(ClientFilterSheet));
+        final Rect pill = tester.getRect(
+          find.byKey(ClientFilterSheet.applyKey),
+        );
+        final Rect bar = tester.getRect(find.byKey(ClientFilterSheet.barKey));
+        // The right content edge is the body's 20px inset.
+        expect(pill.right, closeTo(sheet.right - 20, 0.01));
+        // Still pinned to the very bottom: only the safe-area inset (none here) below.
+        expect(
+          tester.getSize(find.byType(ClientFilterSheet)).height,
+          greaterThan(0),
+        );
+        expect(sheet.bottom - pill.bottom, closeTo(10, 0.01));
+        expect(bar.bottom, sheet.bottom);
+      },
+    );
   });
 }

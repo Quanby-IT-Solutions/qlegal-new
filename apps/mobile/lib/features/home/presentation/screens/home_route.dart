@@ -108,9 +108,10 @@ class HomeRoute extends ConsumerWidget {
           // by "user", is worse than greeting them warmly without a name.
           // ...and, offline from a cold start, the name kept from the last profile
           // (MQA-3, 2026-10-30), so the greeting does not forget who it is talking to.
+          // Vencent (2026-12-16): the full name, first plus last.
           firstName:
-              ref.watch(currentProfileProvider).value?.greetingName ??
-              ref.watch(cachedGreetingProvider).value?.first,
+              ref.watch(currentProfileProvider).value?.greetingFullName ??
+              ref.watch(cachedGreetingProvider).value?.name,
         );
 
     return HomeDashboard(
@@ -170,7 +171,7 @@ class HomeRoute extends ConsumerWidget {
       // has been allowed to fetch.
       documentsUnknown: true,
       isVerified: profile?.identityStatus.isVerified ?? false,
-      firstName: profile?.greetingName,
+      firstName: profile?.greetingFullName,
     );
     Future<void> confirm() => confirmEmailFirst(context);
     return HomeDashboard(

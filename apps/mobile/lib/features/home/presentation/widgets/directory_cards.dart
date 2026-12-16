@@ -465,6 +465,10 @@ class _LandscapePhoto extends StatelessWidget {
                 key: const Key('directory-avatar-photo'),
                 fit: BoxFit.cover,
                 alignment: const Alignment(0, -0.6),
+                // Sharp scaling: the default low filter blurs a photo drawn at a
+                // different size. No cacheWidth/cacheHeight, so the photo decodes at
+                // its full resolution.
+                filterQuality: FilterQuality.medium,
                 width: width,
                 height: height,
                 errorBuilder: (_, _, _) => placeholder,

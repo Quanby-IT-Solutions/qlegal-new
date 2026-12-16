@@ -192,6 +192,18 @@ class UserProfile {
     return trimmed.split(RegExp(r'\s+')).first;
   }
 
+  /// The name client Home's greeting shows (Vencent, 2026-12-16): first name plus last
+  /// name. When either part is missing, the account's display [name]; when that is
+  /// empty too, [greetingName].
+  String? get greetingFullName {
+    final String first = firstName?.trim() ?? '';
+    final String last = lastName?.trim() ?? '';
+    if (first.isNotEmpty && last.isNotEmpty) return '$first $last';
+    final String display = name.trim();
+    if (display.isNotEmpty) return display;
+    return greetingName;
+  }
+
   /// Reads `UserProfileSchema`. Returns null for a response missing what a profile *is*.
   ///
   /// An id and a name are the minimum: a card headed by a blank is worse than one headed by

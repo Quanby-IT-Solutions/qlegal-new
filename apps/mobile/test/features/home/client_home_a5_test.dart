@@ -88,7 +88,7 @@ void main() {
       expect(card.top, greaterThan(bar.bottom));
       expect(card.bottom, lessThan(enps));
       expect(card.height, greaterThanOrEqualTo(96));
-      expect(card.width, closeTo(390 - 40, 1));
+      expect(card.width, closeTo(390 - 24, 1));
       expect(find.byKey(const Key('home-greeting-icon')), findsOneWidget);
     });
 
@@ -335,5 +335,57 @@ void main() {
       await tester.pumpAndSettle();
       expect(opened, <String>['2']);
     });
+  });
+
+  group('Vencent follow-ups 2026-12-16', () {
+    testWidgets('the greeting shows the full name it is given, bold', (
+      WidgetTester tester,
+    ) async {
+      await pump(tester, firstName: 'Maria Clara Santos');
+      final Finder name = find.byKey(const Key('home-greeting-name'));
+      expect(
+        find.descendant(of: name, matching: find.text('Maria Clara Santos')),
+        findsOneWidget,
+      );
+      final Text text = tester.widget<Text>(
+        find.descendant(of: name, matching: find.byType(Text)),
+      );
+      expect(text.style?.fontWeight, FontWeight.w800);
+    });
+
+    testWidgets('a long full name scales down on one line, no overflow', (
+      WidgetTester tester,
+    ) async {
+      await pump(
+        tester,
+        firstName: 'Maria Christina Santos Dela Cruz Villanueva',
+      );
+      expect(tester.takeException(), isNull);
+      final Finder name = find.byKey(const Key('home-greeting-name'));
+      expect(
+        find.descendant(of: name, matching: find.byType(FittedBox)),
+        findsOneWidget,
+      );
+      final Rect card = tester.getRect(find.byKey(const Key('home-greeting')));
+      final Rect n = tester.getRect(name);
+      expect(n.right, lessThanOrEqualTo(card.right));
+    });
+
+    testWidgets(
+      'the greeting card has 12px side margins at 390; others keep 20',
+      (WidgetTester tester) async {
+        await pump(tester);
+        final Rect card = tester.getRect(
+          find.byKey(const Key('home-greeting')),
+        );
+        expect(card.left, 12);
+        expect(390 - card.right, 12);
+        expect(card.width, 366);
+        final Rect header = tester.getRect(
+          find.byKey(const Key('home-enps-header')),
+        );
+        expect(header.left, 20);
+      },
+    );
   });
 }
