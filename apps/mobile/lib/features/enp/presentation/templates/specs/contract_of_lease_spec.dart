@@ -92,8 +92,18 @@ TemplateSpec contractOfLeaseSpec() => TemplateSpec(
         ),
         TField('contractCity', 'Contract City'),
         TField('propertyAddress', 'Property Address'),
-        TField('leaseStartDate', 'Lease Start Date'),
-        TField('leaseEndDate', 'Lease End Date'),
+        TField(
+          'leaseStartDate',
+          'Lease Start Date',
+          type: TFieldType.date,
+          dateFormat: TDateFormat.long,
+        ),
+        TField(
+          'leaseEndDate',
+          'Lease End Date',
+          type: TFieldType.date,
+          dateFormat: TDateFormat.long,
+        ),
         TField('monthlyRent', 'Monthly Rent'),
         TField(
           'rentDueDay',

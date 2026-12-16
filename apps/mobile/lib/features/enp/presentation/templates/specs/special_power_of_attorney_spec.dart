@@ -201,7 +201,18 @@ List<DocBlock> _document(Values v) => <DocBlock>[
   centered(<Seg>[tb('Republic of the Philippines')]),
   centered(<Seg>[f(v, 'cityProvince')]),
   para(<Seg>[t('BEFORE ME, personally appeared:')]),
-  para(<Seg>[t('Name        CTC Number        Date/Place Issued')]),
+  docTable(<DocRow>[
+    <DocCell>[
+      cellText('Name', bold: true),
+      cellText('CTC Number', bold: true),
+      cellText('Date/Place Issued', bold: true),
+    ],
+    <DocCell>[
+      cellText('_____________'),
+      cellText('_____________'),
+      cellText('_____________'),
+    ],
+  ]),
   para(<Seg>[
     t(
       'Known to me and to me known to be the same persons who executed the foregoing '

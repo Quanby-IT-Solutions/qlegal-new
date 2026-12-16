@@ -175,9 +175,11 @@ class _TemplateFieldTileState extends State<TemplateFieldTile> {
 
   Widget _date(BuildContext context) {
     final TField f = widget.field;
-    final DateTime? parsed = f.dateFormat == TDateFormat.iso
-        ? parseIsoDate(widget.value)
-        : parseDeedDate(widget.value);
+    final DateTime? parsed = switch (f.dateFormat) {
+      TDateFormat.iso => parseIsoDate(widget.value),
+      TDateFormat.deed => parseDeedDate(widget.value),
+      TDateFormat.long => parseLongDate(widget.value),
+    };
     final String shown = widget.value.isEmpty
         ? ''
         : (parsed == null
@@ -203,9 +205,11 @@ class _TemplateFieldTileState extends State<TemplateFieldTile> {
           lastDate: DateTime(now.year + 20),
         );
         if (d != null) {
-          widget.onChanged(
-            f.dateFormat == TDateFormat.iso ? toIsoDate(d) : formatDeedDate(d),
-          );
+          widget.onChanged(switch (f.dateFormat) {
+            TDateFormat.iso => toIsoDate(d),
+            TDateFormat.deed => formatDeedDate(d),
+            TDateFormat.long => formatLongDate(d),
+          });
         }
       },
     );

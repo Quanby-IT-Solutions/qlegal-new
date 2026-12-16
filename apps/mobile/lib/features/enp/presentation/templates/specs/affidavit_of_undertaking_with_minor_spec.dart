@@ -110,7 +110,13 @@ TemplateSpec affidavitOfUndertakingWithMinorSpec() => TemplateSpec(
     const TStep('Travel', <TSection>[
       TSection('Travel Details', <TItem>[
         TField('travelCountry', 'Travel Country', hint: 'e.g. USA, Japan'),
-        TField('travelDateStart', 'Travel Date', hint: 'e.g. June 15, 2026'),
+        TField(
+          'travelDateStart',
+          'Travel Date',
+          hint: 'e.g. June 15, 2026',
+          type: TFieldType.date,
+          dateFormat: TDateFormat.long,
+        ),
         TField(
           'travelPurpose',
           'Purpose of Travel',
@@ -121,6 +127,8 @@ TemplateSpec affidavitOfUndertakingWithMinorSpec() => TemplateSpec(
           'returnDate',
           'Expected Return Date',
           hint: 'e.g. July 30, 2026',
+          type: TFieldType.date,
+          dateFormat: TDateFormat.long,
         ),
         TField('returnCountry', 'Return Country', hint: 'Usually Philippines'),
       ]),
@@ -175,7 +183,13 @@ TemplateSpec affidavitOfUndertakingWithMinorSpec() => TemplateSpec(
           hint: 'e.g. Passport, Driver License',
         ),
         TField('governmentIdNumber', 'Government ID Number', hint: 'ID Number'),
-        TField('governmentIdDate', 'ID Issued Date', hint: 'Date'),
+        TField(
+          'governmentIdDate',
+          'ID Issued Date',
+          hint: 'Date',
+          type: TFieldType.date,
+          dateFormat: TDateFormat.long,
+        ),
       ]),
     ]),
   ],

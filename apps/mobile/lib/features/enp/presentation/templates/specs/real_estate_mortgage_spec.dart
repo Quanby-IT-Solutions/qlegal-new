@@ -292,18 +292,22 @@ List<DocBlock> _document(Values v) => <DocBlock>[
     f(v, 'ackMonthYear'),
     t(', personally appeared:'),
   ]),
-  para(<Seg>[t('Name | Proof of Identity | Date and Place Issued')]),
-  para(<Seg>[
-    f(v, 'ackIdName1'),
-    t(' | '),
-    f(v, 'ackIdDetails1'),
-    t(' | _____________'),
-  ]),
-  para(<Seg>[
-    f(v, 'ackIdName2'),
-    t(' | '),
-    f(v, 'ackIdDetails2'),
-    t(' | _____________'),
+  docTable(<DocRow>[
+    <DocCell>[
+      cellText('Name', bold: true),
+      cellText('Proof of Identity', bold: true),
+      cellText('Date and Place Issued', bold: true),
+    ],
+    <DocCell>[
+      cell(<Seg>[f(v, 'ackIdName1')]),
+      cell(<Seg>[f(v, 'ackIdDetails1')]),
+      cellText('_____________'),
+    ],
+    <DocCell>[
+      cell(<Seg>[f(v, 'ackIdName2')]),
+      cell(<Seg>[f(v, 'ackIdDetails2')]),
+      cellText('_____________'),
+    ],
   ]),
   para(<Seg>[
     t(

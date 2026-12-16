@@ -308,6 +308,7 @@ class _BlockTextState extends State<_BlockText> {
   Widget build(BuildContext context) {
     final DocBlock b = widget.block;
     if (b.style == DocStyle.spacer) return const SizedBox(height: 12);
+    if (b.style == DocStyle.table) return _table(b);
     _disposeTaps();
     final double size = switch (b.style) {
       DocStyle.title => 16,
@@ -343,6 +344,59 @@ class _BlockTextState extends State<_BlockText> {
       child: Text.rich(
         TextSpan(children: spans, style: base),
         textAlign: align,
+      ),
+    );
+  }
+
+  Widget _table(DocBlock b) {
+    _disposeTaps();
+    final List<DocRow> rows = b.rows ?? const <DocRow>[];
+    if (rows.isEmpty) return const SizedBox.shrink();
+    final int cols = rows.fold<int>(
+      0,
+      (int m, DocRow r) => r.length > m ? r.length : m,
+    );
+    final TextStyle base = const TextStyle(
+      fontFamily: 'Times New Roman',
+      fontFamilyFallback: <String>['Times', 'serif'],
+      fontSize: 11,
+      height: 1.35,
+      color: Colors.black,
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Table(
+        border: TableBorder.all(color: Colors.black, width: 0.6),
+        defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+        children: <TableRow>[
+          for (int r = 0; r < rows.length; r++)
+            TableRow(
+              decoration: r == 0
+                  ? const BoxDecoration(color: Color(0xFFF3F3F3))
+                  : null,
+              children: <Widget>[
+                for (int c = 0; c < cols; c++)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 5,
+                    ),
+                    child: Text.rich(
+                      TextSpan(
+                        style: base,
+                        children: <InlineSpan>[
+                          for (final Seg s
+                              in (c < rows[r].length
+                                  ? rows[r][c]
+                                  : const <Seg>[]))
+                            _span(s),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+        ],
       ),
     );
   }

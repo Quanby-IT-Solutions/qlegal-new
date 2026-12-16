@@ -24,7 +24,12 @@ TemplateSpec gsisBoardOfTrusteesPetitionSpec() => TemplateSpec(
     const TStep('Case details', <TSection>[
       TSection('Case', <TItem>[
         TField('caseTitle', 'Case Title'),
-        TField('committeeDecisionDate', 'Committee Decision Date'),
+        TField(
+          'committeeDecisionDate',
+          'Committee Decision Date',
+          type: TFieldType.date,
+          dateFormat: TDateFormat.long,
+        ),
         TField('petitionerName', 'Petitioner Name'),
         TField('gsisCaseNo', 'GSIS Case No.'),
         TField('committeeCaseNo', 'Committee Case No.'),

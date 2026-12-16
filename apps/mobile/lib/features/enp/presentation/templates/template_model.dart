@@ -36,6 +36,9 @@ enum TDateFormat {
 
   /// `18th day of August, 2026`, the way a deed writes it.
   deed,
+
+  /// `June 12, 2026`, free-text long form many web editors store.
+  long,
 }
 
 /// A form field of a template step. [key] is the web editor's data key, so a document
@@ -192,13 +195,23 @@ enum DocStyle {
   signature,
   small,
   spacer,
+  table,
 }
+
+/// One cell of a [DocStyle.table] row.
+typedef DocCell = List<Seg>;
+
+/// One row of a [DocStyle.table].
+typedef DocRow = List<DocCell>;
 
 @immutable
 class DocBlock {
-  const DocBlock(this.style, this.segs);
+  const DocBlock(this.style, this.segs, {this.rows});
   final DocStyle style;
   final List<Seg> segs;
+
+  /// When [style] is [DocStyle.table], the header + body rows (each cell a list of segs).
+  final List<DocRow>? rows;
 }
 
 typedef Values = Map<String, dynamic>;
@@ -299,28 +312,58 @@ DocBlock small(List<Seg> segs) => DocBlock(DocStyle.small, segs);
 DocBlock signature(List<Seg> segs) => DocBlock(DocStyle.signature, segs);
 const DocBlock spacer = DocBlock(DocStyle.spacer, <Seg>[]);
 
+/// A real table in the preview (rows of cells; put the header as the first row).
+DocBlock docTable(List<DocRow> rows) =>
+    DocBlock(DocStyle.table, const <Seg>[], rows: rows);
+
+DocCell cell(List<Seg> segs) => segs;
+DocCell cellText(String text, {bool bold = false}) => <Seg>[
+  bold ? tb(text) : t(text),
+];
+
+void _collectEmpty(Iterable<Seg> segs, Set<String> seen, List<FieldSeg> out) {
+  for (final Seg s in segs) {
+    if (s is FieldSeg && s.isEmpty && seen.add(s.fieldKey)) out.add(s);
+  }
+}
+
+String _segsText(Iterable<Seg> segs) => segs
+    .map(
+      (Seg s) => switch (s) {
+        TextSeg() => s.text,
+        FieldSeg() => s.shown,
+      },
+    )
+    .join();
+
 /// The empty fields of a document, each key once, in reading order.
 List<FieldSeg> emptyBlanks(List<DocBlock> blocks) {
   final Set<String> seen = <String>{};
   final List<FieldSeg> out = <FieldSeg>[];
   for (final DocBlock b in blocks) {
-    for (final Seg s in b.segs) {
-      if (s is FieldSeg && s.isEmpty && seen.add(s.fieldKey)) out.add(s);
+    _collectEmpty(b.segs, seen, out);
+    if (b.rows != null) {
+      for (final DocRow row in b.rows!) {
+        for (final DocCell c in row) {
+          _collectEmpty(c, seen, out);
+        }
+      }
     }
   }
   return out;
 }
 
 /// The document as plain text, the text alternative of the preview (spec §4.6 a11y).
-String plainText(List<DocBlock> blocks) => blocks
-    .map(
-      (DocBlock b) => b.segs
-          .map(
-            (Seg s) => switch (s) {
-              TextSeg() => s.text,
-              FieldSeg() => s.shown,
-            },
-          )
-          .join(),
-    )
-    .join('\n');
+String plainText(List<DocBlock> blocks) {
+  final List<String> lines = <String>[];
+  for (final DocBlock b in blocks) {
+    if (b.style == DocStyle.table && b.rows != null) {
+      for (final DocRow row in b.rows!) {
+        lines.add(row.map(_segsText).join(' | '));
+      }
+    } else {
+      lines.add(_segsText(b.segs));
+    }
+  }
+  return lines.join('\n');
+}

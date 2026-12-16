@@ -89,7 +89,13 @@ TemplateSpec affidavitOfDiscrepancySpec() => TemplateSpec(
     ]),
     TStep('Signing', <TSection>[
       TSection('Signing Details', <TItem>[
-        TField('signatureDate', 'Signature Date', hint: 'e.g. June 12, 2026'),
+        TField(
+          'signatureDate',
+          'Signature Date',
+          hint: 'e.g. June 12, 2026',
+          type: TFieldType.date,
+          dateFormat: TDateFormat.long,
+        ),
         TField(
           'signatureCity',
           'Signed at City/Location',
@@ -97,7 +103,13 @@ TemplateSpec affidavitOfDiscrepancySpec() => TemplateSpec(
         ),
       ]),
       TSection('Subscribed / Sworn', <TItem>[
-        TField('swornDate', 'Sworn Date', hint: 'e.g. June 12, 2026'),
+        TField(
+          'swornDate',
+          'Sworn Date',
+          hint: 'e.g. June 12, 2026',
+          type: TFieldType.date,
+          dateFormat: TDateFormat.long,
+        ),
         TField('swornAt', 'Sworn At', hint: 'e.g. City of Manila'),
         TField('passportNo', 'Passport No.', hint: 'e.g. P1234567A'),
         TField(
@@ -110,12 +122,24 @@ TemplateSpec affidavitOfDiscrepancySpec() => TemplateSpec(
           'Passport Issued On',
           hint: 'e.g. January 5, 2020',
         ),
-        TField('validUntil', 'Valid Until', hint: 'e.g. January 4, 2030'),
+        TField(
+          'validUntil',
+          'Valid Until',
+          hint: 'e.g. January 4, 2030',
+          type: TFieldType.date,
+          dateFormat: TDateFormat.long,
+        ),
       ]),
     ]),
     TStep('Consulate', <TSection>[
       TSection('Consulate / Notary', <TItem>[
-        TField('notaryDate', 'Date', hint: 'e.g. June 12, 2026'),
+        TField(
+          'notaryDate',
+          'Date',
+          hint: 'e.g. June 12, 2026',
+          type: TFieldType.date,
+          dateFormat: TDateFormat.long,
+        ),
         TField('serviceNo', 'Service No.', hint: 'e.g. 001'),
         TField('orNo', 'O.R. No.', hint: 'e.g. 12345'),
         TField('feePaid', 'Fee Paid', hint: 'e.g. PHP 500.00'),
