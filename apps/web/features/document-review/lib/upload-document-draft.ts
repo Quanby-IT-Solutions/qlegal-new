@@ -166,8 +166,8 @@ function nextSignerKey(): string {
 }
 
 /**
- * Upload-for-client only has a display `name` on EnpClient. Split it so the
- * principal row has first/last for validation (read-only UI still shows the full name).
+ * Fallback when structured first/last are missing: split a display name so the
+ * principal row still has parts for validation.
  * Scrubs OCR junk (e.g. leading `.` on a surname) so a locked principal can still validate.
  */
 export function splitUploaderDisplayName(name: string): { firstName: string; lastName: string } {

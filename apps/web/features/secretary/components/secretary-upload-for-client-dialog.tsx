@@ -128,12 +128,15 @@ export function SecretaryUploadForClientDialog({ pageLayout = false }: { pageLay
 
 	const clientUploader = React.useMemo<UploaderIdentity | null>(() => {
 		if (!selectedClient) return null
-		const { firstName, lastName } = splitUploaderDisplayName(selectedClient.name)
+		const fromProfile = Boolean(selectedClient.firstName || selectedClient.lastName)
+		const split = splitUploaderDisplayName(selectedClient.name)
 		return {
 			name: selectedClient.name,
 			email: selectedClient.email,
-			firstName,
-			lastName,
+			firstName: fromProfile ? (selectedClient.firstName ?? "") : split.firstName,
+			middleName: selectedClient.middleName ?? "",
+			lastName: fromProfile ? (selectedClient.lastName ?? "") : split.lastName,
+			suffix: selectedClient.suffix ?? "",
 		}
 	}, [selectedClient])
 
