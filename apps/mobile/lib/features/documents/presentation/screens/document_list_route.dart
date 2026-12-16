@@ -455,7 +455,7 @@ class DocumentListRoute extends ConsumerWidget {
       await _openDocument(context, ref, document);
       return;
     }
-    await Navigator.of(context).push<void>(
+    await Navigator.of(context, rootNavigator: true).push<void>(
       QPage.imperative<void>(
         builder: (_) => EnpRecordDetailScreen(id: document.id, review: review),
       ),

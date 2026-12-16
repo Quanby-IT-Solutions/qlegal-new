@@ -27,7 +27,9 @@ Future<void> openAppointmentFromCalendar(
   final UserProfile? loaded = await ref.read(currentProfileProvider.future);
   if (loaded == null || !context.mounted) return;
   final UserProfile profile = loaded;
-  final NavigatorState navigator = Navigator.of(context);
+  // Cover the shell bar so the detail sticky footer is not under the floating pill
+  // (same pattern as client RequestDetailScreen / document_list_route).
+  final NavigatorState navigator = Navigator.of(context, rootNavigator: true);
   final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
   final AppL10n l10n = context.l10n;
 
