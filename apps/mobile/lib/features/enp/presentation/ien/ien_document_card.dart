@@ -114,6 +114,9 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
   /// What the seal step last read (sign and seal, notarial book, ended).
   IenSealProgress? _seal;
 
+  /// Sticky-footer actions for seal / book (spec §4.17 3.6–3.7).
+  final IenSealController _sealCtrl = IenSealController();
+
   /// What the last send answered, which carries the server-built sign links.
   IenSendResult? _sendResult;
 
@@ -143,10 +146,15 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
   void initState() {
     super.initState();
     _anchor.addListener(_onAnchor);
+    _sealCtrl.addListener(_onSealFooter);
     unawaited(Future<void>.microtask(_load));
   }
 
   void _onAnchor() {
+    if (mounted) setState(() {});
+  }
+
+  void _onSealFooter() {
     if (mounted) setState(() {});
   }
 
@@ -160,6 +168,9 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
   void dispose() {
     _anchor
       ..removeListener(_onAnchor)
+      ..dispose();
+    _sealCtrl
+      ..removeListener(_onSealFooter)
       ..dispose();
     for (final f in [..._principals, ..._enps, ..._witnesses]) {
       f.dispose();
@@ -781,6 +792,13 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
   Widget _sealBody(IenProject p, IenSealPart part) {
     final preSigned = p.isPreSigned;
     final links = _linksOf(p);
+    final sealed = _ended || (_seal?.enpSigned ?? false);
+    final bookDone = _ended || (_seal?.bookComplete ?? false);
+    // Only the current of seal/book owns the sticky footer (one controller).
+    final ownsFooter = !_ended &&
+        (part == IenSealPart.seal
+            ? !sealed
+            : sealed && !bookDone);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -803,6 +821,7 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
           enabled: _idle,
           part: part,
           documentTitle: widget.row.title,
+          controller: ownsFooter ? _sealCtrl : null,
           onChanged: () => unawaited(_load()),
           onProgress: (progress) {
             if (mounted && progress != _seal) {
@@ -851,7 +870,10 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
             Text(l10n.enpIenCompletedBody),
             const SizedBox(height: AppSpacing.xs),
             IenCallout(
-              text: IenStrings.completedRow(widget.row.title),
+              text: IenStrings.completedRow(
+                widget.row.title,
+                entryNumber: _seal?.entryNumber,
+              ),
               tone: IenCalloutTone.success,
             ),
           ],
@@ -902,18 +924,32 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
     }
     if (!p.prepared) return null;
     if (p.isPreSigned) {
-      if (_preSignedCheckInDone || _anchor.captured && _anchorReady) {
-        return null;
+      if (!_preSignedCheckInDone && !(_anchor.captured && _anchorReady)) {
+        return _captureAction(l10n);
       }
-      return _captureAction(l10n);
+      // Seal / book footer after check-in (and while parties attest).
+      return _sealFooterAction();
     }
-    if (p.linksSent) return null;
-    if (!_anchorReady) return _captureAction(l10n);
+    if (!p.linksSent) {
+      if (!_anchorReady) return _captureAction(l10n);
+      return _FooterAction(
+        label: l10n.enpIenSendButton,
+        which: _Action.send,
+        busyLabel: l10n.enpIenSending,
+        onPressed: _idle ? _send : null,
+      );
+    }
+    // After links: Sign and seal / Start book / Show book QR (web mobile footer).
+    return _sealFooterAction();
+  }
+
+  _FooterAction? _sealFooterAction() {
+    if (!_sealCtrl.visible) return null;
     return _FooterAction(
-      label: l10n.enpIenSendButton,
-      which: _Action.send,
-      busyLabel: l10n.enpIenSending,
-      onPressed: _idle ? _send : null,
+      label: _sealCtrl.label,
+      busy: _sealCtrl.busy,
+      busyLabel: _sealCtrl.busyLabel,
+      onPressed: _idle && _sealCtrl.canPress ? _sealCtrl.run : null,
     );
   }
 

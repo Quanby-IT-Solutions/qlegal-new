@@ -118,6 +118,18 @@ class EnpBookParticipant {
   final bool signed;
 }
 
+/// One notarial-book entry number from `MeetingEnbSignatureRequestSchema.entryNumber`
+/// (the same field the web ENB modal shows as "Entry no.").
+class EnpBookEntry {
+  const EnpBookEntry({
+    required this.entryNumber,
+    required this.documentTitle,
+  });
+
+  final String entryNumber;
+  final String documentTitle;
+}
+
 /// `MeetingEnbSignatureRequestSchema` rows, grouped by `signerUserId`.
 List<EnpBookParticipant> enpBookParticipants(List<Map<String, dynamic>> rows) {
   final order = <String>[];
@@ -136,6 +148,38 @@ List<EnpBookParticipant> enpBookParticipants(List<Map<String, dynamic>> rows) {
         signed: bySigner[key]!.every((r) => r['status'] == 'signed'),
       ),
   ];
+}
+
+/// Distinct book entry numbers from the same ENB request rows, in server order.
+List<EnpBookEntry> enpBookEntries(List<Map<String, dynamic>> rows) {
+  final seen = <String>{};
+  final out = <EnpBookEntry>[];
+  for (final row in rows) {
+    final number = (row['entryNumber'] as String? ?? '').trim();
+    if (number.isEmpty || !seen.add(number)) continue;
+    out.add(
+      EnpBookEntry(
+        entryNumber: number,
+        documentTitle: (row['documentTitle'] as String? ?? '').trim(),
+      ),
+    );
+  }
+  return out;
+}
+
+/// Picks the entry number for [documentTitle] when several documents share one meeting.
+String? enpBookEntryNumberFor(
+  List<EnpBookEntry> entries, {
+  String? documentTitle,
+}) {
+  if (entries.isEmpty) return null;
+  final want = (documentTitle ?? '').trim().toLowerCase();
+  if (want.isNotEmpty) {
+    for (final e in entries) {
+      if (e.documentTitle.toLowerCase() == want) return e.entryNumber;
+    }
+  }
+  return entries.length == 1 ? entries.first.entryNumber : null;
 }
 
 class EnpIenSealClient {
@@ -212,8 +256,8 @@ class EnpIenSealClient {
         ),
       );
 
-  /// `GET /sessions/meetings/{id}/enb-signing/requests`.
-  Future<List<EnpBookParticipant>> bookParticipants(
+  /// Raw `MeetingEnbSignatureRequestSchema` rows for this meeting.
+  Future<List<Map<String, dynamic>>> bookRequestRows(
     String appointmentId,
   ) async {
     final data = (await dio.get<Object?>(
@@ -222,11 +266,20 @@ class EnpIenSealClient {
     )).data;
     final list = data is Map ? data['data'] : data;
     if (list is! List) return const [];
-    return enpBookParticipants([
+    return [
       for (final row in list)
         if (row is Map) Map<String, dynamic>.from(row),
-    ]);
+    ];
   }
+
+  /// `GET /sessions/meetings/{id}/enb-signing/requests`.
+  Future<List<EnpBookParticipant>> bookParticipants(
+    String appointmentId,
+  ) async => enpBookParticipants(await bookRequestRows(appointmentId));
+
+  /// Distinct entry numbers from the same requests (web "Entry no.").
+  Future<List<EnpBookEntry>> bookEntries(String appointmentId) async =>
+      enpBookEntries(await bookRequestRows(appointmentId));
 }
 
 // ---- What the card may offer, derived from server state ---------------------------------
