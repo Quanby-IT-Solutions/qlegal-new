@@ -38,7 +38,7 @@ IenDocProgress ienDocProgress(
     done = 3;
     if (p.isPreSigned) {
       // The server counts a pre-signed document's links as sent at prepare, but each party
-      // still checks in against the anchor, so the location step stays open.
+      // still checks in against the anchor, so the location step stays open until sealed.
     } else if (p.linksSent) {
       done = 5;
     }
@@ -50,7 +50,8 @@ IenDocProgress ienDocProgress(
         s.email.trim().toLowerCase() == own &&
         (s.signedAt ?? '').isNotEmpty,
   );
-  if (p.prepared && sealed && !p.isPreSigned) done = 6;
+  // Each document's own seal/book progress — never session-wide.
+  if (p.prepared && sealed) done = 6;
   if (p.signingComplete && p.prepared) done = 7;
   final waiting = p.prepared && !p.isPreSigned && p.linksSent && done == 5;
   return IenDocProgress(done: done, waiting: waiting);
