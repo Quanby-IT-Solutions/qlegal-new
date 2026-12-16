@@ -9,14 +9,19 @@ import 'package:mobile/core/auth/sign_out_confirmation.dart';
 import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/core/navigation/step_back.dart';
 import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/enp/data/enp_dashboard.dart';
 import 'package:mobile/features/enp/presentation/notarial_book/notarial_book_client.dart'
     show EnbSyncCounts, enbSyncCountsProvider;
 import 'package:mobile/features/enp/presentation/whats_new/whats_new_entries.dart';
 import 'package:mobile/features/enp/presentation/whats_new/whats_new_seen.dart';
+import 'package:mobile/features/help/presentation/screens/help_route.dart';
 import 'package:mobile/features/help/presentation/screens/messages_route.dart';
+import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
+import 'package:mobile/features/onboarding/presentation/email_confirmation.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -44,7 +49,57 @@ class EnpMoreScreen extends ConsumerWidget {
     final Object? tokens = dash?.map('tokens')['availableTokens'];
     final String? balance = tokens == null ? null : '$tokens';
 
-    void push(String route) => unawaited(context.push<void>(route));
+    // N-14: Help / Notifications / QChat / Transactions are shell *tab* routes.
+    // `context.push` switches the shell branch but leaves QAppShell drawing the
+    // bottom nav (matchedLocation/uri can stay on More). Push them on the root
+    // navigator so they cover the shell; header/system back still pop to More.
+    void pushAboveShell(Widget page) {
+      unawaited(
+        Navigator.of(context, rootNavigator: true).push<void>(
+          MaterialPageRoute<void>(builder: (_) => page),
+        ),
+      );
+    }
+
+    void push(String route) {
+      switch (route) {
+        case AppRoutes.help:
+          pushAboveShell(const HelpRoute(fromPath: AppRoutes.others));
+          return;
+        case AppRoutes.notifications:
+          pushAboveShell(
+            NotificationCentreRoute(
+              onFollowDeepLink: (String path) => followDeepLink(context, path),
+            ),
+          );
+          return;
+        case AppRoutes.messages:
+          pushAboveShell(
+            EmailConfirmationGate(
+              onBack: () => Navigator.of(context, rootNavigator: true).pop(),
+              child: MessagesRoute(
+                showListBack: true,
+                onBack: () => Navigator.of(context, rootNavigator: true).pop(),
+              ),
+            ),
+          );
+          return;
+        case AppRoutes.documents:
+          pushAboveShell(
+            EmailConfirmationGate(
+              onBack: () => Navigator.of(context, rootNavigator: true).pop(),
+              child: DocumentListRoute(
+                onGetHelp: () => pushAboveShell(
+                  const HelpRoute(fromPath: AppRoutes.documents),
+                ),
+              ),
+            ),
+          );
+          return;
+        default:
+          unawaited(context.push<void>(route));
+      }
+    }
 
     Widget iconTile(IconData icon, {bool destructive = false}) => Container(
       width: 40,

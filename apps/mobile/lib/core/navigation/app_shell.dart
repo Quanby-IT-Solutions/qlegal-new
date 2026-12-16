@@ -30,12 +30,21 @@ import 'package:mobile/shared/widgets/widgets.dart';
 /// a liveness check or a live notarial act invites the user to walk out of a legal
 /// proceeding, and the tabs would be unreachable anyway because the flow is modal.
 class QAppShell extends ConsumerWidget {
-  const QAppShell({super.key, required this.child, required this.location});
+  const QAppShell({
+    super.key,
+    required this.child,
+    required this.location,
+    this.branchIndex = 0,
+  });
 
   final Widget child;
 
   /// The current route path, from GoRouter.
   final String location;
+
+  /// [StatefulNavigationShell.currentIndex] — used for ENP pushed-tab detection
+  /// when [location] alone is unreliable (N-14).
+  final int branchIndex;
 
   static List<QNavDestination> destinationsOf(
     AppL10n l10n, {
@@ -123,13 +132,25 @@ class QAppShell extends ConsumerWidget {
         !ref.watch(serviceSheetDocumentsPhaseProvider) &&
         !ref.watch(serviceSheetDetailsPhaseProvider);
     // N-14: ENP pages pushed from More (Help, Notifications, QChat, Transactions)
-    // reuse shell tab routes — hide the bottom nav instead of showing More selected.
+    // reuse client shell branches — hide the bottom nav. Detect by path and by
+    // branch index (documents=1, notifications=2, help=3, messages=5).
+    final bool enpPushedByPath =
+        location == AppRoutes.help ||
+        location == AppRoutes.notifications ||
+        location == AppRoutes.messages ||
+        location == AppRoutes.documents ||
+        location.startsWith('${AppRoutes.messages}?') ||
+        location.startsWith('${AppRoutes.help}?') ||
+        location.startsWith('${AppRoutes.notifications}?') ||
+        location.startsWith('${AppRoutes.documents}?');
+    final bool enpPushedByBranch = const <int>{
+      1,
+      2,
+      3,
+      5,
+    }.contains(branchIndex);
     final bool enpPushedShellPage =
-        enpPortal &&
-        (location == AppRoutes.help ||
-            location == AppRoutes.notifications ||
-            location == AppRoutes.messages ||
-            location == AppRoutes.documents);
+        enpPortal && (enpPushedByPath || enpPushedByBranch);
     final bool navHidden = (sheetOpen && !fanOpen) || enpPushedShellPage;
     // The unread QChat count: the client's QChat tab, and the ENP More tab (ENP spec §2).
     final int unreadChats = ref.watch(unreadConversationsProvider).value ?? 0;

@@ -791,10 +791,16 @@ class NotificationCentreRoute extends ConsumerWidget {
           final bool isEnp =
               ref.watch(currentProfileProvider).value?.isEnp == true;
           // ENP-002 / R-02: ENP-only — client Notifications keep brand header.
+          // N-14: Navigator.pop covers root-pushed Notifications from ENP More.
           final VoidCallback? onBack = isEnp
-              ? () => context.canPop()
-                    ? context.pop()
-                    : context.go(AppRoutes.others)
+              ? () {
+                  final NavigatorState nav = Navigator.of(context);
+                  if (nav.canPop()) {
+                    nav.pop();
+                    return;
+                  }
+                  context.go(AppRoutes.others);
+                }
               : null;
           return NotificationCentreScreen(
             // The refetch the tabs used to get by accident (`WN-183`).

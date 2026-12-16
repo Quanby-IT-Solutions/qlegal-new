@@ -1419,7 +1419,15 @@ GoRouter appRouter(Ref ref) {
               BuildContext context,
               GoRouterState state,
               StatefulNavigationShell shell,
-            ) => QAppShell(location: state.matchedLocation, child: shell),
+            ) => QAppShell(
+              // N-14: uri.path + branch index — matchedLocation alone can lag on
+              // push between shell branches, so the nav stayed visible on Help etc.
+              location: state.uri.path.isNotEmpty
+                  ? state.uri.path
+                  : state.matchedLocation,
+              branchIndex: shell.currentIndex,
+              child: shell,
+            ),
         // The transition lives here rather than on the routes, because switching tabs is no
         // longer a route change — it is a change of which kept-alive branch is in front.
         navigatorContainerBuilder:

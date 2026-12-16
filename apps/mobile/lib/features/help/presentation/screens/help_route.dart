@@ -271,10 +271,17 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
     final bool isEnp =
         ref.watch(currentProfileProvider).value?.isEnp == true;
     // ENP-002 / R-02: ENP-only — client Help keeps brand header (follow-up §8).
+    // N-14: Prefer Navigator.pop so root-pushed Help (from ENP More) dismisses
+    // the covering route; fall back to More when Help is a bare shell tab.
     final VoidCallback? onBack = isEnp
-        ? () => context.canPop()
-              ? context.pop()
-              : context.go(AppRoutes.others)
+        ? () {
+            final NavigatorState nav = Navigator.of(context);
+            if (nav.canPop()) {
+              nav.pop();
+              return;
+            }
+            context.go(AppRoutes.others);
+          }
         : null;
 
     return HelpScreen(
