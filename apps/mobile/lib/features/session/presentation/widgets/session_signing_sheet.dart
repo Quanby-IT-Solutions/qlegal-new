@@ -297,7 +297,7 @@ class _SessionSigningSheetState extends ConsumerState<SessionSigningSheet> {
     final AppL10n l10n = context.l10n;
 
     return ColoredBox(
-      color: theme.colorScheme.surface,
+      color: theme.colorScheme.surfaceContainerLowest,
       child: SafeArea(
         child: Column(
           children: <Widget>[

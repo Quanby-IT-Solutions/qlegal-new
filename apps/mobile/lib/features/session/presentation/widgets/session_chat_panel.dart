@@ -89,10 +89,10 @@ class _SessionChatPanelState extends State<SessionChatPanel> {
 
     // The web's docked sheet: rounded top over the meeting, handle, icon chip, close.
     return Material(
-      color: theme.colorScheme.surface,
+      color: theme.colorScheme.surfaceContainerLowest,
       clipBehavior: Clip.antiAlias,
       borderRadius: const BorderRadius.vertical(
-        top: Radius.circular(AppRadius.card),
+        top: Radius.circular(AppRadius.sheet),
       ),
       child: SafeArea(
         child: Column(

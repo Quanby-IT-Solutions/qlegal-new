@@ -87,10 +87,10 @@ class SessionPanelFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-    color: Theme.of(context).colorScheme.surface,
+    color: Theme.of(context).colorScheme.surfaceContainerLowest,
     clipBehavior: Clip.antiAlias,
     borderRadius: const BorderRadius.vertical(
-      top: Radius.circular(AppRadius.card),
+      top: Radius.circular(AppRadius.sheet),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -378,7 +378,7 @@ class SessionConnectionOverlay extends StatelessWidget {
     };
 
     return ColoredBox(
-      color: theme.colorScheme.surface,
+      color: theme.colorScheme.surfaceContainerLowest,
       child: Column(
         children: <Widget>[
           Expanded(
