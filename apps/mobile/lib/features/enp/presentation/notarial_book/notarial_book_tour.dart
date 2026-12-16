@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mobile/core/theme/app_colors.dart';
@@ -35,7 +37,8 @@ Future<void> markNotarialBookTourCompleted() async {
 }
 
 /// Steps matching the web tour's titles/copy, mapped to mobile anchors that exist.
-List<NbTourStep> notarialBookTourSteps({
+List<NbTourStep> notarialBookTourSteps(
+  AppL10n l10n, {
   GlobalKey? kpiTotal,
   GlobalKey? kpiPending,
   GlobalKey? monthNav,
@@ -46,66 +49,55 @@ List<NbTourStep> notarialBookTourSteps({
   GlobalKey? sync,
 }) => <NbTourStep>[
   NbTourStep(
-    title: 'Total acts',
-    content:
-        'A running count of every notarial act recorded in your electronic notarial book across all monthly books.',
+    title: l10n.enpNbTourTotalActsTitle,
+    content: l10n.enpNbTourTotalActsBody,
     anchor: kpiTotal,
   ),
   NbTourStep(
-    title: 'Pending SC sync',
-    content:
-        'How many acts still need to be synced to the Supreme Court registry. Aim to keep this at zero.',
+    title: l10n.enpNbTourPendingScTitle,
+    content: l10n.enpNbTourPendingScBody,
     anchor: kpiPending,
   ),
   NbTourStep(
-    title: 'Monthly book navigator',
-    content:
-        'Move between monthly books with Previous / Next month, and see how many entries each book holds.',
+    title: l10n.enpNbTourMonthNavTitle,
+    content: l10n.enpNbTourMonthNavBody,
     anchor: monthNav,
   ),
   NbTourStep(
-    title: 'Submit book to SCP / ENA',
-    content:
-        'When a monthly book is complete, submit it to the Supreme Court Portal / Electronic Notarial Archive for filing.',
+    title: l10n.enpNbTourSubmitTitle,
+    content: l10n.enpNbTourSubmitBody,
     anchor: submit,
   ),
   NbTourStep(
-    title: 'Search',
-    content:
-        'Quickly find an act by document title, document number, entry number, or NRID.',
+    title: l10n.enpNbTourSearchTitle,
+    content: l10n.enpNbTourSearchBody,
     anchor: search,
   ),
   NbTourStep(
-    title: 'Filter and sort',
-    content:
-        'Jump to a specific monthly book, narrow by act type, and order by latest page first or newest day first.',
+    title: l10n.enpNbTourFilterTitle,
+    content: l10n.enpNbTourFilterBody,
     anchor: filter,
   ),
-  const NbTourStep(
-    title: 'Record incomplete act',
-    content:
-        'Manually log an act that couldn\'t be completed in-app, so your register stays accurate and complete. Open it from the ··· menu.',
-  ),
-  const NbTourStep(
-    title: 'Export CSV',
-    content:
-        'Download the currently filtered entries as a spreadsheet for your own records. Open it from the ··· menu.',
-  ),
-  const NbTourStep(
-    title: 'Export PDF',
-    content:
-        'Generate a printable notarial register PDF (same columns as the web Export PDF). Open it from the ··· menu.',
+  NbTourStep(
+    title: l10n.enpNbTourIncompleteTitle,
+    content: l10n.enpNbTourIncompleteBody,
   ),
   NbTourStep(
-    title: 'Act details',
-    content:
-        'Tap any row to open the full details of that act, including signers, acknowledgments, and access requests.',
+    title: l10n.enpNbTourExportCsvTitle,
+    content: l10n.enpNbTourExportCsvBody,
+  ),
+  NbTourStep(
+    title: l10n.enpNbTourExportPdfTitle,
+    content: l10n.enpNbTourExportPdfBody,
+  ),
+  NbTourStep(
+    title: l10n.enpNbTourActDetailsTitle,
+    content: l10n.enpNbTourActDetailsBody,
     anchor: entryRow,
   ),
   NbTourStep(
-    title: 'Sync',
-    content:
-        'If an act isn\'t synced yet, use Sync pending to push it to the Supreme Court registry (or retry a failed sync).',
+    title: l10n.enpNbTourSyncTitle,
+    content: l10n.enpNbTourSyncBody,
     anchor: sync,
   ),
 ];
@@ -117,11 +109,12 @@ Future<void> showNotarialBookTour(
   required List<NbTourStep> steps,
   bool markComplete = true,
 }) async {
+  final l10n = context.l10n;
   if (steps.isEmpty) return;
   await showGeneralDialog<void>(
     context: context,
     barrierDismissible: false,
-    barrierLabel: NbStrings.tourClose,
+    barrierLabel: NbStrings.tourClose(l10n),
     barrierColor: Colors.transparent,
     pageBuilder: (BuildContext ctx, Animation<double> a, Animation<double> b) {
       return _NbTourOverlay(
@@ -149,6 +142,8 @@ class _NbTourOverlay extends StatefulWidget {
 }
 
 class _NbTourOverlayState extends State<_NbTourOverlay> {
+  AppL10n get l10n => context.l10n;
+
   int _index = 0;
 
   NbTourStep get _step => widget.steps[_index];
@@ -246,13 +241,13 @@ class _NbTourOverlayState extends State<_NbTourOverlay> {
                           TextButton(
                             key: const Key('nb-tour-skip'),
                             onPressed: _finish,
-                            child: const Text(NbStrings.tourSkip),
+                            child: Text(NbStrings.tourSkip(l10n)),
                           ),
                           const Spacer(),
                           if (!first)
                             QButton.secondary(
                               key: const Key('nb-tour-back'),
-                              label: NbStrings.tourBack,
+                              label: NbStrings.tourBack(l10n),
                               fullWidth: false,
                               onPressed: () => setState(() => _index -= 1),
                             ),
@@ -260,8 +255,8 @@ class _NbTourOverlayState extends State<_NbTourOverlay> {
                           QButton.primary(
                             key: const Key('nb-tour-next'),
                             label: last
-                                ? NbStrings.tourDone
-                                : NbStrings.tourNext,
+                                ? NbStrings.tourDone(l10n)
+                                : NbStrings.tourNext(l10n),
                             fullWidth: false,
                             onPressed: () async {
                               if (last) {
