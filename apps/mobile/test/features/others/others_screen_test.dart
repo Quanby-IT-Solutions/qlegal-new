@@ -166,13 +166,13 @@ void main() {
         findsNothing,
       );
     }
-    // Gap from a card's end to the next header, and to the last card: 24-28.
+    // Gap from a card's end to the next header, and to the last card: 16.
     for (int i = 1; i < 4; i++) {
       final double gap =
           tester.getRect(find.text(headers[i])).top - rects[i - 1].bottom;
-      expect(gap, inInclusiveRange(24, 28), reason: headers[i]);
+      expect(gap, closeTo(16, 0.01), reason: headers[i]);
     }
-    expect(rects[4].top - rects[3].bottom, inInclusiveRange(24, 28));
+    expect(rects[4].top - rects[3].bottom, closeTo(16, 0.01));
     // The account card is not one of the section cards.
     expect(
       find.descendant(
@@ -218,4 +218,93 @@ void main() {
       }
     },
   );
+
+  group('Vencent follow-ups 2026-12-16: Others cards at 390', () {
+    Future<void> pump390(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          locale: AppLocale.english,
+          localizationsDelegates: AppL10n.localizationsDelegates,
+          supportedLocales: AppLocale.supported,
+          home: OthersScreen(
+            name: 'Gener Vencent Delute',
+            email: 'gener@example.test',
+            isVerified: true,
+            textScale: AppTextScale.normal,
+            locale: const Locale('en'),
+            hapticEnabled: true,
+            soundEnabled: false,
+            onHapticChanged: (bool _) {},
+            onSoundChanged: (bool _) {},
+            onOpenProfile: () {},
+            onAppearance: () {},
+            onLanguage: null,
+            onNotifications: () {},
+            onDeleteAccount: () {},
+            onHelp: () {},
+            onContact: () {},
+            onLegal: () {},
+            onSignOut: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    List<Rect> cards(WidgetTester tester) => <Rect>[
+      for (final Element e in find.byKey(const Key('others-card')).evaluate())
+        tester.getRect(find.byElementPredicate((Element x) => x == e)),
+    ];
+
+    testWidgets('every card, the Account card included, has the same width', (
+      WidgetTester tester,
+    ) async {
+      await pump390(tester);
+      final Rect account = tester.getRect(
+        find.byKey(const Key('others-account-card')),
+      );
+      final List<Rect> rest = cards(tester);
+      expect(rest, isNotEmpty);
+      for (final Rect r in rest) {
+        expect(r.left, account.left);
+        expect(r.right, account.right);
+      }
+      expect(account.left, 16);
+      expect(account.right, 374);
+    });
+
+    testWidgets('cards are more compact: 12px inner padding', (
+      WidgetTester tester,
+    ) async {
+      await pump390(tester);
+      final Rect account = tester.getRect(
+        find.byKey(const Key('others-account-card')),
+      );
+      final Rect avatar = tester.getRect(find.byType(CircleAvatar).first);
+      expect(avatar.left - account.left, 12);
+      final Rect appearance = tester.getRect(
+        find.byKey(const Key('others-row-appearance')),
+      );
+      final Rect card = cards(tester).first;
+      expect(appearance.left - card.left, closeTo(13, 0.01));
+    });
+
+    testWidgets("16px from a card's bottom to the next section title", (
+      WidgetTester tester,
+    ) async {
+      await pump390(tester);
+      final Rect account = tester.getRect(
+        find.byKey(const Key('others-account-card')),
+      );
+      final Rect appearanceTitle = tester.getRect(find.text('APPEARANCE'));
+      expect(appearanceTitle.top - account.bottom, closeTo(16, 0.01));
+      final List<Rect> rest = cards(tester);
+      final Rect sounds = tester.getRect(find.text('SOUNDS AND VIBRATION'));
+      expect(sounds.top - rest.first.bottom, closeTo(16, 0.01));
+    });
+  });
 }

@@ -178,6 +178,41 @@ void main() {
       expect(UserProfile.fromJson(<String, Object?>{'id': 'u'}), isNull);
     });
   });
+
+  group('Vencent follow-ups 2026-12-16', () {
+    test(
+      'greetingFullName: first plus last, else the display name, else the first name',
+      () {
+        const UserProfile both = UserProfile(
+          id: 'u',
+          name: 'Maria Clara Santos',
+          email: 'm@example.ph',
+          firstName: 'Maria Clara',
+          lastName: 'Santos',
+        );
+        expect(both.greetingFullName, 'Maria Clara Santos');
+        const UserProfile noLast = UserProfile(
+          id: 'u',
+          name: 'Jose Rizal',
+          email: 'j@example.ph',
+          firstName: 'Jose',
+        );
+        expect(noLast.greetingFullName, 'Jose Rizal');
+        const UserProfile displayOnly = UserProfile(
+          id: 'u',
+          name: 'Ana Cruz',
+          email: 'a@example.ph',
+        );
+        expect(displayOnly.greetingFullName, 'Ana Cruz');
+        const UserProfile blank = UserProfile(
+          id: 'u',
+          name: '  ',
+          email: 'a@example.ph',
+        );
+        expect(blank.greetingFullName, isNull);
+      },
+    );
+  });
 }
 
 /// A 200 carrying [body].

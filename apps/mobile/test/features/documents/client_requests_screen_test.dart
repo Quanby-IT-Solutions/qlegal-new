@@ -630,4 +630,30 @@ void main() {
       expect(requestModeOf(_rows[3]), isNull);
     });
   });
+
+  group('Vencent follow-up: filter sheet Search pill', () {
+    testWidgets(
+      'Requests: the Search pill is flush with the right content edge',
+      (WidgetTester tester) async {
+        await _pump(tester);
+        await tester.tap(find.byKey(const Key('requests-filter-button')));
+        await tester.pumpAndSettle();
+
+        final Rect sheet = tester.getRect(find.byType(ClientFilterSheet));
+        final Rect pill = tester.getRect(
+          find.byKey(ClientFilterSheet.applyKey),
+        );
+        final Rect bar = tester.getRect(find.byKey(ClientFilterSheet.barKey));
+        // The right content edge is the body's 20px inset.
+        expect(pill.right, closeTo(sheet.right - 20, 0.01));
+        // Still pinned to the very bottom: only the safe-area inset (none here) below.
+        expect(
+          tester.getSize(find.byType(ClientFilterSheet)).height,
+          greaterThan(0),
+        );
+        expect(sheet.bottom - pill.bottom, closeTo(10, 0.01));
+        expect(bar.bottom, sheet.bottom);
+      },
+    );
+  });
 }

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:mobile/core/a11y/semantics_defaults.dart';
@@ -127,9 +128,14 @@ class HomeDashboard extends StatelessWidget {
                   unread: unreadNotifications,
                 ),
                 const SizedBox(height: AppSpacing.md),
-                _GreetingCard(
-                  firstName: summary.firstName,
-                  at: now ?? DateTime.now(),
+                // Vencent (2026-12-16): only the greeting card gets wider, with 12px
+                // side margins instead of the page's 20.
+                _SideOutset(
+                  outset: _GreetingCard.sideOutset,
+                  child: _GreetingCard(
+                    firstName: summary.firstName,
+                    at: now ?? DateTime.now(),
+                  ),
                 ),
                 // Vencent: about 16 between the greeting card and "Our ENPs".
                 const SizedBox(height: AppSpacing.md),
@@ -605,6 +611,10 @@ class _GreetingCard extends StatelessWidget {
   static const double height = 112;
   static const double radius = 28;
 
+  /// How far the card extends past the page's 20px side padding on each side, so its
+  /// margin to the screen edge is 12.
+  static const double sideOutset = 8;
+
   /// Below this card width the illustration is hidden so it never crowds the text. The
   /// right side stays reserved for it at every text scale, so the text stays on the
   /// darker left of the gradient and keeps its contrast.
@@ -940,4 +950,81 @@ class _ScaleDownText extends StatelessWidget {
     alignment: AlignmentDirectional.centerStart,
     child: Text(data, maxLines: 1, style: style),
   );
+}
+
+/// Lays [child] out [outset] wider than this box on each side and paints it shifted
+/// left by [outset], keeping this box's own size. Lets one list item be wider than the
+/// list's padding without negative padding.
+class _SideOutset extends SingleChildRenderObjectWidget {
+  const _SideOutset({required this.outset, super.child});
+
+  final double outset;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderSideOutset(outset);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _RenderSideOutset renderObject,
+  ) {
+    renderObject.outset = outset;
+  }
+}
+
+class _RenderSideOutset extends RenderProxyBox {
+  _RenderSideOutset(this._outset);
+
+  double _outset;
+  double get outset => _outset;
+  set outset(double value) {
+    if (value == _outset) return;
+    _outset = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    final RenderBox? child = this.child;
+    if (child == null) {
+      size = constraints.smallest;
+      return;
+    }
+    final double width = constraints.maxWidth + 2 * _outset;
+    child.layout(
+      BoxConstraints(
+        minWidth: width,
+        maxWidth: width,
+        maxHeight: constraints.maxHeight,
+      ),
+      parentUsesSize: true,
+    );
+    size = constraints.constrain(Size(constraints.maxWidth, child.size.height));
+  }
+
+  Offset get _shift => Offset(-_outset, 0);
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final RenderBox? child = this.child;
+    if (child != null) context.paintChild(child, offset + _shift);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    final RenderBox? child = this.child;
+    if (child == null) return false;
+    return result.addWithPaintOffset(
+      offset: _shift,
+      position: position,
+      hitTest: (BoxHitTestResult result, Offset transformed) =>
+          child.hitTest(result, position: transformed),
+    );
+  }
+
+  @override
+  void applyPaintTransform(RenderObject child, Matrix4 transform) {
+    transform.translateByDouble(-_outset, 0, 0, 1);
+  }
 }

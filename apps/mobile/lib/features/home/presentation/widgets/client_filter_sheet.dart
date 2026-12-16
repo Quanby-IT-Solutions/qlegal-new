@@ -171,10 +171,12 @@ class _ClientFilterSheetState extends State<ClientFilterSheet> {
               ),
             ),
             child: Padding(
+              // 20 on the right matches the body's right content inset, so the
+              // Search pill's right edge lines up with the sheet's content edge.
               padding: EdgeInsets.fromLTRB(
                 12,
                 10,
-                16,
+                20,
                 10 + media.padding.bottom,
               ),
               child: Row(
@@ -194,27 +196,32 @@ class _ClientFilterSheetState extends State<ClientFilterSheet> {
                       ),
                     ),
                   ),
-                  const Spacer(),
-                  Flexible(
-                    child: FilledButton(
-                      key: ClientFilterSheet.applyKey,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: kClientHomeBrandBlue,
-                        foregroundColor: AppPalette.white,
-                        shape: const StadiumBorder(),
-                        minimumSize: const Size(0, 48),
-                        padding: const EdgeInsets.symmetric(horizontal: 24),
-                      ),
-                      onPressed: () => Navigator.of(
-                        context,
-                      ).pop(copyFilterSelection(_selection)),
-                      child: Text(
-                        l10n.clientFilterSearch,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          color: AppPalette.white,
-                          fontWeight: FontWeight.w700,
+                  // The pill takes the rest of the row and sits at its end. A Spacer
+                  // plus a Flexible split the free space in two, which left the pill
+                  // short of the right edge.
+                  Expanded(
+                    child: Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: FilledButton(
+                        key: ClientFilterSheet.applyKey,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: kClientHomeBrandBlue,
+                          foregroundColor: AppPalette.white,
+                          shape: const StadiumBorder(),
+                          minimumSize: const Size(0, 48),
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                        ),
+                        onPressed: () => Navigator.of(
+                          context,
+                        ).pop(copyFilterSelection(_selection)),
+                        child: Text(
+                          l10n.clientFilterSearch,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: AppPalette.white,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                     ),

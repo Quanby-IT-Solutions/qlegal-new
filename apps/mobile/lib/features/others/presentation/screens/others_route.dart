@@ -136,14 +136,11 @@ class OthersScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: AppSpacing.md),
-            Padding(
-              padding: const EdgeInsets.only(right: AppSpacing.md),
-              child: _AccountCard(
-                name: name ?? l10n.setProfileNameUnavailable,
-                email: email,
-                isVerified: isVerified,
-                onTap: onOpenProfile,
-              ),
+            _AccountCard(
+              name: name ?? l10n.setProfileNameUnavailable,
+              email: email,
+              isVerified: isVerified,
+              onTap: onOpenProfile,
             ),
             const SizedBox(height: _sectionGap),
             _Header(l10n.othersSectionAppearance),
@@ -377,7 +374,8 @@ class _AccountCard extends StatelessWidget {
             borderRadius: BorderRadius.circular(16),
             onTap: onTap,
             child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.md),
+              // Vencent (2026-12-16): slightly tighter cards.
+              padding: const EdgeInsets.all(AppSpacing.sm),
               child: Row(
                 children: <Widget>[
                   CircleAvatar(
@@ -530,7 +528,7 @@ class _MenuGroup extends StatelessWidget {
             ),
           ],
         ),
-        padding: const EdgeInsets.only(left: AppSpacing.md),
+        padding: const EdgeInsets.only(left: AppSpacing.sm),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: rows,
@@ -541,7 +539,7 @@ class _MenuGroup extends StatelessWidget {
 }
 
 /// Gap between one card's end and the next category header (VD-26 round 2).
-const double _sectionGap = 26;
+const double _sectionGap = 16;
 
 /// Where a row's label starts: the icon, the gap after it, and the list's left padding
 /// is outside. The divider starts at the label.
@@ -605,7 +603,7 @@ class _MenuRow extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 52),
             child: Padding(
-              padding: const EdgeInsets.only(right: AppSpacing.md),
+              padding: const EdgeInsets.only(right: AppSpacing.sm),
               child: Row(
                 children: <Widget>[
                   SizedBox(
