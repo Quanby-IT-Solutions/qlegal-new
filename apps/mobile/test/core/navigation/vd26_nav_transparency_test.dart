@@ -14,11 +14,11 @@ import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
-import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
-/// VD-26 round 3 — the area above the client bar's notched top edge, beside the raised +,
-/// shows the page behind it; the body draws behind the bar and scroll views leave room.
+/// VD-26 — the client bar floats over the page: the body draws behind it, the area
+/// around the floating capsule shows the page, the frosted capsule lets it show through
+/// softly, and scroll views leave room.
 void main() {
   const Color page = Color(0xFFFF0000);
 
@@ -136,35 +136,40 @@ void main() {
     ('QChat', '/messages'),
     ('Others', '/others'),
   ]) {
-    testWidgets(
-      '$name: nothing opaque is painted above the bar\'s notched top edge',
-      (WidgetTester tester) async {
-        await pumpShell(tester, at: at);
-        final Rect bar = tester.getRect(find.byType(QClientNavBar));
-        final Rect button = tester.getRect(find.byKey(QClientNavBar.createKey));
-        final double edge = bar.top + QClientNavBar.createOverhang;
-        final Color Function(int, int) px = await pixels(tester);
-        // Beside the raised +, between the widget's top and the notched edge: the page.
-        for (final double x in <double>[
-          8,
-          bar.width * 0.25,
-          bar.width * 0.75,
-          bar.width - 8,
-        ]) {
-          for (final double y in <double>[bar.top + 2, bar.top + 8, edge - 3]) {
-            _expectPage(px(x.toInt(), y.toInt()), '$name at ($x, $y)');
-          }
-        }
-        // Just beside the button, inside the notch gap, still the page.
-        _expectPage(px((button.left - 3).toInt(), (bar.top + 4).toInt()), name);
-        // The button itself is brand blue, and the bar below its edge is white.
-        expect(
-          px(button.center.dx.toInt(), (button.top + 6).toInt()),
-          AppPalette.royalBlue,
-        );
-        expect(px(8, (edge + 6).toInt()), AppPalette.white, reason: name);
-      },
-    );
+    testWidgets('$name: the floating capsule lets the page show through, softly', (
+      WidgetTester tester,
+    ) async {
+      await pumpShell(tester, at: at);
+      final Rect bar = tester.getRect(find.byType(QClientNavBar));
+      final Rect capsule = tester.getRect(find.byKey(QClientNavBar.capsuleKey));
+      final Rect button = tester.getRect(find.byKey(QClientNavBar.createKey));
+      final Color Function(int, int) px = await pixels(tester);
+      // Around the floating capsule: the side margins, the gap between capsule and
+      // +, and the space above the capsule, all show the page unchanged.
+      for (final Offset p in <Offset>[
+        Offset(bar.left + 4, capsule.center.dy),
+        Offset(bar.right - 4, capsule.center.dy),
+        Offset((capsule.right + button.left) / 2, capsule.center.dy),
+        Offset(capsule.center.dx, bar.top + 3),
+      ]) {
+        _expectPage(px(p.dx.toInt(), p.dy.toInt()), '$name at $p');
+      }
+      // Inside the capsule, away from its tabs, the red page is still there but
+      // softened by the frosted near-white fill: not the page, not opaque white.
+      final Color inside = px(
+        ((capsule.left + tester.getRect(find.text('Home')).left) / 2).toInt(),
+        capsule.center.dy.toInt(),
+      );
+      expect(inside.r, greaterThan(0.9), reason: name);
+      expect(inside.g, greaterThan(0.5), reason: name);
+      expect(inside.g, lessThan(0.97), reason: name);
+      // The + is a blue icon on the frosted circle, not a solid blue circle.
+      final Color circle = px(
+        button.center.dx.toInt(),
+        (button.top + 5).toInt(),
+      );
+      expect(circle.g, greaterThan(0.5), reason: name);
+    });
   }
 
   testWidgets('behindBottomBar adds the bar height the shell reports', (

@@ -117,8 +117,9 @@ void main() {
       );
       final Rect qchat = tester.getRect(find.text('QChat'));
       expect(indicator.center.dx, closeTo(qchat.center.dx, 1));
-      // Above the active item, at the bar's top edge.
-      expect(indicator.bottom, lessThanOrEqualTo(qchat.top));
+      // The floating pill: the indicator is the pill behind the active item.
+      expect(indicator.top, lessThan(qchat.top));
+      expect(indicator.bottom, greaterThan(qchat.bottom));
     });
 
     testWidgets('Notifications and Help, reached from Others, mark Others', (

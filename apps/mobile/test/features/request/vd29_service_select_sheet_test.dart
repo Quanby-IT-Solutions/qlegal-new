@@ -101,7 +101,6 @@ void main() {
 
   String location(GoRouter r) => r.routerDelegate.currentConfiguration.uri.path;
 
-
   /// VD-29 job C: the bottom nav is hidden (kept in the tree, not painted) while
   /// the + flow shows.
   bool navHidden(WidgetTester tester) {
@@ -126,7 +125,10 @@ void main() {
     expect(find.text('do you need?'), findsNothing);
     expect(find.byKey(const Key('service-fan-notarize')), findsOneWidget);
     expect(find.byKey(const Key('service-fan-consultation')), findsOneWidget);
-    expect(find.byKey(const Key('service-fan-notarial-request')), findsOneWidget);
+    expect(
+      find.byKey(const Key('service-fan-notarial-request')),
+      findsOneWidget,
+    );
     // VD-29 job B: the service cards carry no guide or helper text.
     expect(find.text('Online or in person'), findsNothing);
     expect(find.text('Talk to a lawyer'), findsNothing);
@@ -179,9 +181,7 @@ void main() {
     (WidgetTester tester) async {
       final GoRouter router = await pumpShell(tester);
       await openFromPlus(tester);
-      await tester.tap(
-        find.byKey(const Key('service-fan-notarize')),
-      );
+      await tester.tap(find.byKey(const Key('service-fan-notarize')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('session-mode-sheet')), findsOneWidget);
       expect(find.byKey(const Key('add-documents-sheet')), findsNothing);
@@ -400,7 +400,20 @@ void main() {
 
   testWidgets('the scrim blurs the background', (WidgetTester tester) async {
     await pumpShell(tester);
-    expect(find.byType(BackdropFilter), findsNothing);
+    // The floating client bar's frosted capsule and + circle blur too; the scrim
+    // adds none of its own before the + opens it.
+    expect(
+      find.descendant(
+        of: find.byType(QClientNavBar),
+        matching: find.byType(BackdropFilter),
+      ),
+      findsNWidgets(2),
+    );
+    expect(
+      find.byType(BackdropFilter),
+      findsNWidgets(2),
+      reason: 'only the client bar blurs before the + opens the scrim',
+    );
     await openFromPlus(tester);
     expect(
       find.descendant(
@@ -410,5 +423,4 @@ void main() {
       findsOneWidget,
     );
   });
-
 }
