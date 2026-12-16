@@ -1,7 +1,9 @@
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/enp/presentation/templates/template_model.dart';
 
-/// The 23 built-in templates, in the web catalogue's order (web `LEGAL_TEMPLATES`).
-const List<TemplateInfo> legalTemplates = <TemplateInfo>[
+/// English identity/fallback catalogue (ids, English title/description).
+/// Prefer [legalTemplates] for UI so title/description follow the locale.
+const List<TemplateInfo> legalTemplatesEn = <TemplateInfo>[
   TemplateInfo(
     id: 'affidavit-of-loss',
     title: 'Affidavit of Loss',
@@ -166,9 +168,98 @@ const List<TemplateInfo> legalTemplates = <TemplateInfo>[
   ),
 ];
 
-TemplateInfo? templateInfo(String id) {
-  for (final TemplateInfo t in legalTemplates) {
-    if (t.id == id) return t;
+/// Localized catalogue for UI (titles/descriptions from ARB).
+List<TemplateInfo> legalTemplates(AppL10n l10n) => <TemplateInfo>[
+  for (final TemplateInfo t in legalTemplatesEn)
+    TemplateInfo(
+      id: t.id,
+      title: _title(l10n, t.id) ?? t.title,
+      description: _description(l10n, t.id) ?? t.description,
+      act: t.act,
+    ),
+];
+
+/// Lookup by id. Pass [l10n] for localized title/description; omit for English identity.
+TemplateInfo? templateInfo(String id, [AppL10n? l10n]) {
+  for (final TemplateInfo t in legalTemplatesEn) {
+    if (t.id != id) continue;
+    if (l10n == null) return t;
+    return TemplateInfo(
+      id: t.id,
+      title: _title(l10n, id) ?? t.title,
+      description: _description(l10n, id) ?? t.description,
+      act: t.act,
+    );
   }
   return null;
 }
+
+String? _title(AppL10n l10n, String id) => switch (id) {
+  'affidavit-of-loss' => l10n.enpTplCatAffidavitOfLossTitle,
+  'affidavit-of-discrepancy' => l10n.enpTplCatAffidavitOfDiscrepancyTitle,
+  'sworn-affidavit-name-discrepancy' =>
+    l10n.enpTplCatSwornAffidavitNameDiscrepancyTitle,
+  'judicial-affidavit' => l10n.enpTplCatJudicialAffidavitTitle,
+  'affidavit-of-undertaking' => l10n.enpTplCatAffidavitOfUndertakingTitle,
+  'affidavit-of-undertaking-with-minor' =>
+    l10n.enpTplCatAffidavitOfUndertakingWithMinorTitle,
+  'affidavit-of-undertaking-psa-birth-marriage-certificate' =>
+    l10n.enpTplCatAffidavitOfUndertakingPsaBirthMarriageCertificateTitle,
+  'omnibus-sworn-statement' => l10n.enpTplCatOmnibusSwornStatementTitle,
+  'copy-certification' => l10n.enpTplCatCopyCertificationTitle,
+  'copy-request-verification' => l10n.enpTplCatCopyRequestVerificationTitle,
+  'verification-and-certification-against-forum-shopping' =>
+    l10n.enpTplCatVerificationAndCertificationAgainstForumShoppingTitle,
+  'petition-for-voluntary-confinement-treatment' =>
+    l10n.enpTplCatPetitionForVoluntaryConfinementTreatmentTitle,
+  'gsis-board-of-trustees-petition' =>
+    l10n.enpTplCatGsisBoardOfTrusteesPetitionTitle,
+  'sworn-statement-assets-liabilities-net-worth' =>
+    l10n.enpTplCatSwornStatementAssetsLiabilitiesNetWorthTitle,
+  'affidavit-of-desistance' => l10n.enpTplCatAffidavitOfDesistanceTitle,
+  'deed-of-absolute-sale' => l10n.enpTplCatDeedOfAbsoluteSaleTitle,
+  'deed-of-absolute-sale-land' => l10n.enpTplCatDeedOfAbsoluteSaleLandTitle,
+  'deed-of-absolute-sale-motor-vehicle' =>
+    l10n.enpTplCatDeedOfAbsoluteSaleMotorVehicleTitle,
+  'special-power-of-attorney' => l10n.enpTplCatSpecialPowerOfAttorneyTitle,
+  'deed-of-donation' => l10n.enpTplCatDeedOfDonationTitle,
+  'contract-of-lease' => l10n.enpTplCatContractOfLeaseTitle,
+  'real-estate-mortgage' => l10n.enpTplCatRealEstateMortgageTitle,
+  'contract-of-services' => l10n.enpTplCatContractOfServicesTitle,
+  _ => null,
+};
+
+String? _description(AppL10n l10n, String id) => switch (id) {
+  'affidavit-of-loss' => l10n.enpTplCatAffidavitOfLossDesc,
+  'affidavit-of-discrepancy' => l10n.enpTplCatAffidavitOfDiscrepancyDesc,
+  'sworn-affidavit-name-discrepancy' =>
+    l10n.enpTplCatSwornAffidavitNameDiscrepancyDesc,
+  'judicial-affidavit' => l10n.enpTplCatJudicialAffidavitDesc,
+  'affidavit-of-undertaking' => l10n.enpTplCatAffidavitOfUndertakingDesc,
+  'affidavit-of-undertaking-with-minor' =>
+    l10n.enpTplCatAffidavitOfUndertakingWithMinorDesc,
+  'affidavit-of-undertaking-psa-birth-marriage-certificate' =>
+    l10n.enpTplCatAffidavitOfUndertakingPsaBirthMarriageCertificateDesc,
+  'omnibus-sworn-statement' => l10n.enpTplCatOmnibusSwornStatementDesc,
+  'copy-certification' => l10n.enpTplCatCopyCertificationDesc,
+  'copy-request-verification' => l10n.enpTplCatCopyRequestVerificationDesc,
+  'verification-and-certification-against-forum-shopping' =>
+    l10n.enpTplCatVerificationAndCertificationAgainstForumShoppingDesc,
+  'petition-for-voluntary-confinement-treatment' =>
+    l10n.enpTplCatPetitionForVoluntaryConfinementTreatmentDesc,
+  'gsis-board-of-trustees-petition' =>
+    l10n.enpTplCatGsisBoardOfTrusteesPetitionDesc,
+  'sworn-statement-assets-liabilities-net-worth' =>
+    l10n.enpTplCatSwornStatementAssetsLiabilitiesNetWorthDesc,
+  'affidavit-of-desistance' => l10n.enpTplCatAffidavitOfDesistanceDesc,
+  'deed-of-absolute-sale' => l10n.enpTplCatDeedOfAbsoluteSaleDesc,
+  'deed-of-absolute-sale-land' => l10n.enpTplCatDeedOfAbsoluteSaleLandDesc,
+  'deed-of-absolute-sale-motor-vehicle' =>
+    l10n.enpTplCatDeedOfAbsoluteSaleMotorVehicleDesc,
+  'special-power-of-attorney' => l10n.enpTplCatSpecialPowerOfAttorneyDesc,
+  'deed-of-donation' => l10n.enpTplCatDeedOfDonationDesc,
+  'contract-of-lease' => l10n.enpTplCatContractOfLeaseDesc,
+  'real-estate-mortgage' => l10n.enpTplCatRealEstateMortgageDesc,
+  'contract-of-services' => l10n.enpTplCatContractOfServicesDesc,
+  _ => null,
+};

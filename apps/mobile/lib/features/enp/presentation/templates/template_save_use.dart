@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:mobile/core/navigation/page_transitions.dart';
@@ -27,6 +29,7 @@ Future<bool> saveTemplateAs(
   TemplateInfo info,
   String title,
 ) async {
+  final l10n = context.l10n;
   final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
   try {
     final SavedDocument doc = await ref
@@ -41,7 +44,7 @@ Future<bool> saveTemplateAs(
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        const SnackBar(content: Text(TemplatesStrings.savedToast)),
+        SnackBar(content: Text(TemplatesStrings.savedToast(l10n))),
       );
     return true;
   } catch (e) {
@@ -49,7 +52,7 @@ Future<bool> saveTemplateAs(
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text('${TemplatesStrings.saveFailed} ${enpError(e)}'),
+          content: Text('${TemplatesStrings.saveFailed(l10n)} ${enpError(e)}'),
         ),
       );
     return false;
@@ -62,6 +65,7 @@ Future<void> _export(
   TemplateInfo info,
   TemplateExportFormat format,
 ) async {
+  final l10n = context.l10n;
   final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
   try {
     final List<DocBlock> blocks = c.spec.document(c.values);
@@ -82,8 +86,8 @@ Future<void> _export(
         SnackBar(
           content: Text(
             format == TemplateExportFormat.pdf
-                ? TemplatesStrings.exportPdfDone
-                : TemplatesStrings.exportDocxDone,
+                ? TemplatesStrings.exportPdfDone(l10n)
+                : TemplatesStrings.exportDocxDone(l10n),
           ),
         ),
       );
@@ -92,7 +96,7 @@ Future<void> _export(
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text('${TemplatesStrings.exportFailed} ${enpError(e)}'),
+          content: Text('${TemplatesStrings.exportFailed(l10n)} ${enpError(e)}'),
         ),
       );
   }
@@ -103,6 +107,7 @@ Future<void> _useInUpload(
   TemplateFillController c,
   TemplateInfo info,
 ) async {
+  final l10n = context.l10n;
   final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
   try {
     final List<DocBlock> blocks = c.spec.document(c.values);
@@ -126,7 +131,7 @@ Future<void> _useInUpload(
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text('${TemplatesStrings.useInUploadFailed} ${enpError(e)}'),
+          content: Text('${TemplatesStrings.useInUploadFailed(l10n)} ${enpError(e)}'),
         ),
       );
   }
@@ -139,6 +144,7 @@ Future<void> showTemplateSaveUseSheet(
   TemplateFillController c,
   TemplateInfo info,
 ) async {
+  final l10n = context.l10n;
   final _UseAction? action = await showModalBottomSheet<_UseAction>(
     context: context,
     useRootNavigator: true,
@@ -153,9 +159,9 @@ Future<void> showTemplateSaveUseSheet(
     case _UseAction.save:
       final String? title = await showTitleDialog(
         context,
-        heading: TemplatesStrings.nameDialogTitle,
-        body: TemplatesStrings.nameDialogBody,
-        confirmLabel: TemplatesStrings.saveButton,
+        heading: TemplatesStrings.nameDialogTitle(l10n),
+        body: TemplatesStrings.nameDialogBody(l10n),
+        confirmLabel: TemplatesStrings.saveButton(l10n),
         initial: c.savedDocumentTitle ?? info.title,
       );
       if (title == null || !context.mounted) return;
@@ -173,14 +179,14 @@ Future<void> showTemplateSaveUseSheet(
         messenger
           ..hideCurrentSnackBar()
           ..showSnackBar(
-            const SnackBar(content: Text(TemplatesStrings.changesSavedToast)),
+            SnackBar(content: Text(TemplatesStrings.changesSavedToast(l10n))),
           );
       } catch (e) {
         messenger
           ..hideCurrentSnackBar()
           ..showSnackBar(
             SnackBar(
-              content: Text('${TemplatesStrings.saveFailed} ${enpError(e)}'),
+              content: Text('${TemplatesStrings.saveFailed(l10n)} ${enpError(e)}'),
             ),
           );
       }
@@ -199,6 +205,7 @@ class _SaveUseSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     final ThemeData theme = Theme.of(context);
     final AsyncValue<List<SavedDocument>> saved = ref.watch(
       savedDocumentsProvider,
@@ -209,8 +216,8 @@ class _SaveUseSheet extends ConsumerWidget {
     final bool forbidden = saved.hasError && _isForbidden(saved.error);
     final bool loading = saved.isLoading && !saved.hasValue && !isSavedDoc;
     final String? saveBlock = forbidden
-        ? TemplatesStrings.saveToSavedEnpOnly
-        : (full ? TemplatesStrings.saveToSavedFull(savedDocumentLimit) : null);
+        ? TemplatesStrings.saveToSavedEnpOnly(l10n)
+        : (full ? TemplatesStrings.saveToSavedFull(l10n, savedDocumentLimit) : null);
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(
@@ -226,7 +233,7 @@ class _SaveUseSheet extends ConsumerWidget {
             Semantics(
               header: true,
               child: Text(
-                TemplatesStrings.saveAndUse,
+                TemplatesStrings.saveAndUse(l10n),
                 style: theme.textTheme.titleLarge?.copyWith(
                   color: AppPalette.navy,
                   fontWeight: FontWeight.w700,
@@ -240,7 +247,7 @@ class _SaveUseSheet extends ConsumerWidget {
                   _ActionRow(
                     key: const Key('tpl-use-save-changes'),
                     icon: Icons.save_outlined,
-                    title: TemplatesStrings.menuSaveChanges,
+                    title: TemplatesStrings.menuSaveChanges(l10n),
                     subtitle: controller.savedDocumentTitle ?? '',
                     onTap: () =>
                         Navigator.of(context).pop(_UseAction.saveChanges),
@@ -248,8 +255,8 @@ class _SaveUseSheet extends ConsumerWidget {
                 _ActionRow(
                   key: const Key('tpl-use-save'),
                   icon: Icons.bookmark_add_outlined,
-                  title: TemplatesStrings.saveToSaved,
-                  subtitle: saveBlock ?? TemplatesStrings.saveToSavedSub,
+                  title: TemplatesStrings.saveToSaved(l10n),
+                  subtitle: saveBlock ?? TemplatesStrings.saveToSavedSub(l10n),
                   onTap: loading || saveBlock != null
                       ? null
                       : () => Navigator.of(context).pop(_UseAction.save),
@@ -257,22 +264,22 @@ class _SaveUseSheet extends ConsumerWidget {
                 _ActionRow(
                   key: const Key('tpl-use-pdf'),
                   icon: Icons.picture_as_pdf_outlined,
-                  title: TemplatesStrings.exportPdf,
-                  subtitle: TemplatesStrings.exportPdfSub,
+                  title: TemplatesStrings.exportPdf(l10n),
+                  subtitle: TemplatesStrings.exportPdfSub(l10n),
                   onTap: () => Navigator.of(context).pop(_UseAction.exportPdf),
                 ),
                 _ActionRow(
                   key: const Key('tpl-use-docx'),
                   icon: Icons.description_outlined,
-                  title: TemplatesStrings.exportDocx,
-                  subtitle: TemplatesStrings.exportDocxSub,
+                  title: TemplatesStrings.exportDocx(l10n),
+                  subtitle: TemplatesStrings.exportDocxSub(l10n),
                   onTap: () => Navigator.of(context).pop(_UseAction.exportDocx),
                 ),
                 _ActionRow(
                   key: const Key('tpl-use-upload'),
                   icon: Icons.upload_file_outlined,
-                  title: TemplatesStrings.useInUpload,
-                  subtitle: TemplatesStrings.useInUploadSub,
+                  title: TemplatesStrings.useInUpload(l10n),
+                  subtitle: TemplatesStrings.useInUploadSub(l10n),
                   onTap: () => Navigator.of(context).pop(_UseAction.upload),
                 ),
               ],

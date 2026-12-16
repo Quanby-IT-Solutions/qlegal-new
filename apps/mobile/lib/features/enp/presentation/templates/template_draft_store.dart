@@ -69,7 +69,7 @@ final FutureProvider<Map<String, TemplateDraft>> templateDraftsProvider =
       final TemplateDraftStore store = ref.watch(templateDraftStoreProvider);
       final List<MapEntry<String, TemplateDraft?>> all =
           await Future.wait(<Future<MapEntry<String, TemplateDraft?>>>[
-            for (final TemplateInfo t in legalTemplates)
+            for (final TemplateInfo t in legalTemplatesEn)
               if (templateSpecFor(t.id) != null)
                 store
                     .load(t.id)

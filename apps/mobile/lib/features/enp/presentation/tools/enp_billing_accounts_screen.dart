@@ -28,6 +28,8 @@ class EnpBillingAccountsScreen extends ConsumerStatefulWidget {
 
 class _EnpBillingAccountsScreenState
     extends ConsumerState<EnpBillingAccountsScreen> {
+  AppL10n get l10n => context.l10n;
+
   String _query = '';
   String? _status;
   _RetainerFilter _retainer = _RetainerFilter.any;
@@ -75,7 +77,7 @@ class _EnpBillingAccountsScreenState
     _Sort sort = _sort;
     final bool? applied = await showQFilterSheet(
       context: context,
-      title: EnpToolsStrings.billFilterTitle,
+      title: EnpToolsStrings.billFilterTitle(l10n),
       onReset: () {
         status = null;
         retainer = _RetainerFilter.any;
@@ -87,12 +89,12 @@ class _EnpBillingAccountsScreenState
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            const EnpToolsHeading(EnpToolsStrings.billStatus),
+            EnpToolsHeading(EnpToolsStrings.billStatus(l10n)),
             Wrap(
               spacing: AppSpacing.xs,
               children: <Widget>[
                 ChoiceChip(
-                  label: const Text(EnpToolsStrings.all),
+                  label: Text(EnpToolsStrings.all(l10n)),
                   selected: status == null,
                   onSelected: (_) => set(() => status = null),
                 ),
@@ -103,49 +105,49 @@ class _EnpBillingAccountsScreenState
                 ])
                   ChoiceChip(
                     key: Key('enp-bill-status-$s'),
-                    label: Text(EnpToolsStrings.billStatusLabel(s)),
+                    label: Text(EnpToolsStrings.billStatusLabel(l10n, s)),
                     selected: status == s,
                     onSelected: (_) => set(() => status = s),
                   ),
               ],
             ),
-            const EnpToolsHeading(EnpToolsStrings.billRetainer),
+            EnpToolsHeading(EnpToolsStrings.billRetainer(l10n)),
             Wrap(
               spacing: AppSpacing.xs,
               children: <Widget>[
                 ChoiceChip(
-                  label: const Text(EnpToolsStrings.all),
+                  label: Text(EnpToolsStrings.all(l10n)),
                   selected: retainer == _RetainerFilter.any,
                   onSelected: (_) => set(() => retainer = _RetainerFilter.any),
                 ),
                 ChoiceChip(
                   key: const Key('enp-bill-ret-with'),
-                  label: const Text(EnpToolsStrings.billRetWith),
+                  label: Text(EnpToolsStrings.billRetWith(l10n)),
                   selected: retainer == _RetainerFilter.with_,
                   onSelected: (_) =>
                       set(() => retainer = _RetainerFilter.with_),
                 ),
                 ChoiceChip(
                   key: const Key('enp-bill-ret-without'),
-                  label: const Text(EnpToolsStrings.billRetWithout),
+                  label: Text(EnpToolsStrings.billRetWithout(l10n)),
                   selected: retainer == _RetainerFilter.without,
                   onSelected: (_) =>
                       set(() => retainer = _RetainerFilter.without),
                 ),
               ],
             ),
-            const EnpToolsHeading(EnpToolsStrings.billSort),
+            EnpToolsHeading(EnpToolsStrings.billSort(l10n)),
             Wrap(
               spacing: AppSpacing.xs,
               children: <Widget>[
                 ChoiceChip(
-                  label: const Text(EnpToolsStrings.billSortName),
+                  label: Text(EnpToolsStrings.billSortName(l10n)),
                   selected: sort == _Sort.name,
                   onSelected: (_) => set(() => sort = _Sort.name),
                 ),
                 ChoiceChip(
                   key: const Key('enp-bill-sort-unbilled'),
-                  label: const Text(EnpToolsStrings.billSortUnbilled),
+                  label: Text(EnpToolsStrings.billSortUnbilled(l10n)),
                   selected: sort == _Sort.unbilled,
                   onSelected: (_) => set(() => sort = _Sort.unbilled),
                 ),
@@ -187,7 +189,7 @@ class _EnpBillingAccountsScreenState
       ref.invalidate(enpBillingAccountsProvider);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text(EnpToolsStrings.billGranted)),
+          SnackBar(content: Text(EnpToolsStrings.billGranted(l10n))),
         );
       }
     }
@@ -195,6 +197,7 @@ class _EnpBillingAccountsScreenState
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final AsyncValue<List<EnpBillingAccount>> accounts = ref.watch(
       enpBillingAccountsProvider,
     );
@@ -206,7 +209,7 @@ class _EnpBillingAccountsScreenState
           EnpRoundAction(
             key: const Key('enp-bill-grant'),
             icon: Icons.add,
-            label: EnpToolsStrings.billGrant,
+            label: EnpToolsStrings.billGrant(l10n),
             onTap: _grant,
           ),
       ],
@@ -236,6 +239,7 @@ class _EnpBillingAccountsScreenState
     List<EnpBillingAccount> all,
     bool readOnly,
   ) {
+    final l10n = context.l10n;
     final List<EnpBillingAccount> rows = _apply(all);
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -243,7 +247,7 @@ class _EnpBillingAccountsScreenState
       children: <Widget>[
         if (readOnly) ...<Widget>[
           Text(
-            EnpToolsStrings.billFirmReadonly,
+            EnpToolsStrings.billFirmReadonly(l10n),
             key: const Key('enp-bill-firm-note'),
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
               color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -252,7 +256,7 @@ class _EnpBillingAccountsScreenState
           const SizedBox(height: AppSpacing.sm),
         ],
         QSearchFilterBar(
-          hint: EnpToolsStrings.billSearchHint,
+          hint: EnpToolsStrings.billSearchHint(l10n),
           onChanged: (String v) => setState(() => _query = v),
           onFilter: _openFilter,
           activeFilters: _active,
@@ -264,11 +268,11 @@ class _EnpBillingAccountsScreenState
             child: EnpToolsEmpty(
               key: const Key('enp-bill-empty'),
               icon: Icons.business_outlined,
-              title: EnpToolsStrings.billEmpty,
+              title: EnpToolsStrings.billEmpty(l10n),
               hint: readOnly
-                  ? EnpToolsStrings.billFirmEmptyHint
-                  : EnpToolsStrings.billEmptyHint,
-              actionLabel: readOnly ? null : EnpToolsStrings.billGrant,
+                  ? EnpToolsStrings.billFirmEmptyHint(l10n)
+                  : EnpToolsStrings.billEmptyHint(l10n),
+              actionLabel: readOnly ? null : EnpToolsStrings.billGrant(l10n),
               onAction: readOnly ? null : _grant,
             ),
           )
@@ -278,8 +282,8 @@ class _EnpBillingAccountsScreenState
             child: EnpToolsEmpty(
               key: const Key('enp-bill-no-match'),
               icon: Icons.search_off,
-              title: EnpToolsStrings.noMatch,
-              actionLabel: EnpToolsStrings.clearFilters,
+              title: EnpToolsStrings.noMatch(l10n),
+              actionLabel: EnpToolsStrings.clearFilters(l10n),
               onAction: () async => setState(() {
                 _query = '';
                 _status = null;
@@ -305,12 +309,13 @@ class _AccountRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final EnpBillingRetainer? ret = account.activeRetainer;
     final String detail =
-        '${EnpToolsStrings.billUnbilled}: ${enpPeso(account.unbilledPhp)}';
+        '${EnpToolsStrings.billUnbilled(l10n)}: ${enpPeso(account.unbilledPhp)}';
     final String retLabel = ret == null
-        ? EnpToolsStrings.billNoRetainer
-        : '${enpPeso(ret.remainingPhp)} ${EnpToolsStrings.billRemaining}';
+        ? EnpToolsStrings.billNoRetainer(l10n)
+        : '${enpPeso(ret.remainingPhp)} ${EnpToolsStrings.billRemaining(l10n)}';
     return QEntityRow(
       key: Key('enp-bill-row-${account.id}'),
       title: account.companyName,
@@ -321,7 +326,7 @@ class _AccountRow extends StatelessWidget {
       pills: <Widget>[
         if (account.status != 'active')
           QStatusBadge(
-            label: EnpToolsStrings.billStatusLabel(account.status),
+            label: EnpToolsStrings.billStatusLabel(l10n, account.status),
             tone: QStatusTone.warning,
           ),
       ],
@@ -344,6 +349,8 @@ class _GrantSheet extends StatefulWidget {
 }
 
 class _GrantSheetState extends State<_GrantSheet> {
+  AppL10n get l10n => context.l10n;
+
   final TextEditingController _name = TextEditingController();
   final TextEditingController _notes = TextEditingController();
   String? _nameError;
@@ -359,7 +366,7 @@ class _GrantSheetState extends State<_GrantSheet> {
 
   Future<void> _submit() async {
     if (_name.text.trim().isEmpty) {
-      setState(() => _nameError = EnpToolsStrings.billCompanyMissing);
+      setState(() => _nameError = EnpToolsStrings.billCompanyMissing(l10n));
       return;
     }
     setState(() {
@@ -396,14 +403,14 @@ class _GrantSheetState extends State<_GrantSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Text(
-            EnpToolsStrings.billGrantTitle,
+            EnpToolsStrings.billGrantTitle(l10n),
             style: Theme.of(
               context,
             ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: AppSpacing.md),
           QFormField(
-            label: EnpToolsStrings.billCompanyName,
+            label: EnpToolsStrings.billCompanyName(l10n),
             required: true,
             error: _nameError,
             child: TextField(
@@ -418,7 +425,7 @@ class _GrantSheetState extends State<_GrantSheet> {
           ),
           const SizedBox(height: AppSpacing.sm),
           QFormField(
-            label: EnpToolsStrings.billNotes,
+            label: EnpToolsStrings.billNotes(l10n),
             child: TextField(
               key: const Key('enp-bill-notes'),
               controller: _notes,
@@ -427,7 +434,7 @@ class _GrantSheetState extends State<_GrantSheet> {
               maxLength: 500,
               decoration: QFormField.decoration(
                 context,
-                hint: EnpToolsStrings.billNotesHint,
+                hint: EnpToolsStrings.billNotesHint(l10n),
               ),
             ),
           ),
@@ -438,9 +445,9 @@ class _GrantSheetState extends State<_GrantSheet> {
           const SizedBox(height: AppSpacing.md),
           QButton.primary(
             key: const Key('enp-bill-grant-submit'),
-            label: EnpToolsStrings.billGrant,
+            label: EnpToolsStrings.billGrant(l10n),
             isLoading: _busy,
-            loadingLabel: EnpToolsStrings.billGrant,
+            loadingLabel: EnpToolsStrings.billGrant(l10n),
             onPressed: _submit,
           ),
         ],

@@ -1,7 +1,9 @@
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/enp/presentation/create/enp_upload_for_client_api.dart';
 
 /// The categories the upload offers, in the web's order (`PH_NOTARIAL_DOCUMENT_TYPES`),
-/// each with the wire value and the label the web shows.
+/// each with the wire value and the English label sent as API `documentType` /
+/// `typeLabel`. UI labels come from [phDocumentTypeUiLabel].
 const List<({String value, String label})> phDocumentTypes =
     <({String value, String label})>[
       (value: 'affidavit', label: 'Affidavit'),
@@ -35,7 +37,38 @@ const List<({String value, String label})> phDocumentTypes =
       (value: 'other', label: 'Other (free text)'),
     ];
 
+/// Localized display label for a [phDocumentTypes] wire [value].
+String phDocumentTypeUiLabel(AppL10n l10n, String value) {
+  switch (value) {
+    case 'affidavit':
+      return l10n.enpUpDocTypeAffidavit;
+    case 'power_of_attorney':
+      return l10n.enpUpDocTypePowerOfAttorney;
+    case 'deed':
+      return l10n.enpUpDocTypeDeed;
+    case 'contract_agreement':
+      return l10n.enpUpDocTypeContract;
+    case 'mortgage_security':
+      return l10n.enpUpDocTypeMortgage;
+    case 'waiver_release_quitclaim':
+      return l10n.enpUpDocTypeWaiver;
+    case 'consent_authorization':
+      return l10n.enpUpDocTypeConsent;
+    case 'certification_sworn_declaration':
+      return l10n.enpUpDocTypeCertification;
+    case 'promissory_note':
+      return l10n.enpUpDocTypePromissory;
+    case 'notarial_will':
+      return l10n.enpUpDocTypeNotarialWill;
+    case 'other':
+      return l10n.enpUpDocTypeOther;
+    default:
+      return value;
+  }
+}
+
 /// The notarial acts a client upload may name (`AppointmentNotarizationTypeEnum`).
+/// English [label] is the API wire string; UI uses [uploadNotarialActUiLabel].
 const List<({String value, String label})> uploadNotarialActs =
     <({String value, String label})>[
       (value: 'acknowledgment', label: 'Acknowledgment'),
@@ -44,6 +77,24 @@ const List<({String value, String label})> uploadNotarialActs =
       (value: 'copy_certification', label: 'Copy certification'),
       (value: 'signature_witnessing', label: 'Signature witnessing'),
     ];
+
+/// Localized display label for an [uploadNotarialActs] wire [value].
+String uploadNotarialActUiLabel(AppL10n l10n, String value) {
+  switch (value) {
+    case 'acknowledgment':
+      return l10n.enpUpActAcknowledgment;
+    case 'jurat':
+      return l10n.enpUpActJurat;
+    case 'oath_affirmation':
+      return l10n.enpUpActOathAffirmation;
+    case 'copy_certification':
+      return l10n.enpUpActCopyCertification;
+    case 'signature_witnessing':
+      return l10n.enpUpActSignatureWitnessing;
+    default:
+      return value;
+  }
+}
 
 /// The most signers one document lists (`UPLOAD_SIGNER_COUNT_MAX`).
 const int uploadSignerCountMax = 20;
@@ -182,14 +233,18 @@ class UploadDocumentDraft {
 }
 
 /// The title the review gets when the notary leaves it blank.
-String resolvedUploadTitle(String title, List<UploadDocumentDraft> drafts) {
+String resolvedUploadTitle(
+  String title,
+  List<UploadDocumentDraft> drafts,
+  AppL10n l10n,
+) {
   final String trimmed = title.trim();
   if (trimmed.isNotEmpty) return trimmed;
   if (drafts.length == 1) {
     final String name = drafts.first.file.displayName;
-    return name.isEmpty ? 'Document' : name;
+    return name.isEmpty ? l10n.enpUpDocumentFallback : name;
   }
-  return 'Document upload (${drafts.length} files)';
+  return l10n.enpUpDocumentUploadTitle(drafts.length);
 }
 
 /// The review the quote sheet is built on, before the server has one (web

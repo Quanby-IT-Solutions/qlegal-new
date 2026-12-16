@@ -1,3 +1,4 @@
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/enp/presentation/record_requests/enp_record_requests_api.dart';
 import 'package:mobile/features/enp/presentation/record_requests/record_request_action_sheet.dart';
 import 'package:mobile/features/enp/presentation/record_requests/record_request_models.dart';
@@ -28,36 +29,46 @@ class RecordAction {
   String get sheetTitle => title ?? label;
 }
 
-const List<ActionField> _approveFields = <ActionField>[
+List<ActionField> _approveFields(AppL10n l10n) => <ActionField>[
   ActionField.choice(
     'method',
-    'Inspection method',
-    inspectionArrangementLabels,
+    l10n.enpRrFieldMethod,
+    inspectionArrangementLabels(l10n),
     required: true,
   ),
-  ActionField.text('date', 'Inspection date', required: true, maxLength: 60),
-  ActionField.text('time', 'Inspection time', required: true, maxLength: 60),
+  ActionField.text(
+    'date',
+    l10n.enpRrFieldDate,
+    required: true,
+    maxLength: 60,
+  ),
+  ActionField.text(
+    'time',
+    l10n.enpRrFieldTime,
+    required: true,
+    maxLength: 60,
+  ),
   ActionField.multiline(
     'venueOrMeeting',
-    'Venue or virtual meeting details',
+    l10n.enpRrFieldVenue,
     required: true,
     maxLength: 500,
   ),
   ActionField.text(
     'authorizedRepresentative',
-    'Authorized representative',
+    l10n.enpRrFieldAuthorizedRep,
     maxLength: 200,
   ),
   ActionField.checks(
     'approvedNature',
-    'Approved items',
-    inspectionNatureLabels,
+    l10n.enpRrFieldApprovedItems,
+    inspectionNatureLabels(l10n),
     required: true,
   ),
-  ActionField.toggle('authorizedCopy', 'Copy authorized'),
+  ActionField.toggle('authorizedCopy', l10n.enpRrFieldCopyAuthorized),
   ActionField.multiline(
     'additionalDocuments',
-    'Additional documents to bring',
+    l10n.enpRrFieldAdditionalDocs,
     maxLength: 1000,
   ),
 ];
@@ -67,30 +78,32 @@ bool _isOther(Map<String, Object?> v, String key) =>
 
 /// The actions available to [detail]'s viewer, from the same stage logic the web uses
 /// (`enpReviewPanel`). A secretary only gets the fee quote and the scheduling actions.
-List<RecordAction> recordActionsFor(RecordRequestDetail detail) {
+List<RecordAction> recordActionsFor(
+  RecordRequestDetail detail,
+  AppL10n l10n,
+) {
   final bool secretary = detail.isSecretary;
+  final List<ActionField> approveFields = _approveFields(l10n);
   final RecordAction feeQuote = RecordAction(
-    label: 'Send fee quote',
+    label: l10n.enpRrActionFeeQuote,
     action: 'fee-quote',
-    description:
-        'The principal pays directly. Give the fee and how to pay (account or '
-        'e-wallet details and the reference to use).',
-    fields: const <ActionField>[
-      ActionField.pesos('feePhp', 'Fee (PHP, whole pesos)'),
-      ActionField.multiline('notes', 'Notes', maxLength: 1000),
+    description: l10n.enpRrActionDescFeeQuote,
+    fields: <ActionField>[
+      ActionField.pesos('feePhp', l10n.enpRrFieldFeePhp),
+      ActionField.multiline('notes', l10n.enpRrFieldNotes, maxLength: 1000),
       ActionField.multiline(
         'paymentInstructions',
-        'How to pay',
+        l10n.enpRrFieldPaymentInstructions,
         required: true,
         maxLength: 1000,
       ),
     ],
   );
   final RecordAction reschedule = RecordAction(
-    label: 'Reschedule',
+    label: l10n.enpRrActionReschedule,
     action: 'reschedule',
-    description: 'Sets a new inspection and re-issues the Notice of Approval.',
-    fields: _approveFields,
+    description: l10n.enpRrActionDescReschedule,
+    fields: approveFields,
   );
   if (secretary) {
     return <RecordAction>[
@@ -102,9 +115,9 @@ List<RecordAction> recordActionsFor(RecordRequestDetail detail) {
       if (detail.panel == RecordPanel.reproductionRelease &&
           detail.releaseMode == 'inspection')
         RecordAction(
-          label: 'Schedule inspection',
+          label: l10n.enpRrActionSchedule,
           action: 'schedule-inspection-release',
-          fields: _approveFields,
+          fields: approveFields,
           primary: true,
         ),
     ];
@@ -113,39 +126,39 @@ List<RecordAction> recordActionsFor(RecordRequestDetail detail) {
     case RecordPanel.inspectionReview:
       return <RecordAction>[
         RecordAction(
-          label: 'Approve and schedule',
+          label: l10n.enpRrActionApproveSchedule,
           action: 'approve-inspection',
-          description: 'Issues the Notice of Approval to the requester.',
-          fields: _approveFields,
+          description: l10n.enpRrActionDescApproveSchedule,
+          fields: approveFields,
           primary: true,
         ),
         RecordAction(
-          label: 'Decline',
+          label: l10n.enpRrActionDecline,
           action: 'decline-inspection',
-          description: 'Issues the Notice of Denial to the requester.',
+          description: l10n.enpRrActionDescDecline,
           destructive: true,
           fields: <ActionField>[
-            const ActionField.checks(
+            ActionField.checks(
               'reasons',
-              'Reasons',
-              inspectionDenialLabels,
+              l10n.enpRrFieldReasons,
+              inspectionDenialLabels(l10n),
               required: true,
             ),
             ActionField.multiline(
               'reasonOther',
-              'Other reason',
+              l10n.enpRrFieldOtherReason,
               maxLength: 500,
               visibleWhen: (Map<String, Object?> v) => _isOther(v, 'reasons'),
               requiredWhen: (Map<String, Object?> v) => _isOther(v, 'reasons'),
             ),
-            const ActionField.multiline(
+            ActionField.multiline(
               'explanation',
-              'Explanation of the decision',
+              l10n.enpRrFieldExplanation,
               required: true,
             ),
-            const ActionField.multiline(
+            ActionField.multiline(
               'reconsideration',
-              'Reconsideration',
+              l10n.enpRrFieldReconsideration,
               maxLength: 1000,
             ),
           ],
@@ -153,55 +166,53 @@ List<RecordAction> recordActionsFor(RecordRequestDetail detail) {
         if (detail.status == 'received' || detail.status == 'under_review')
           feeQuote,
         if (detail.status != 'pending_requirements')
-          const RecordAction(
-            label: 'Request requirements',
+          RecordAction(
+            label: l10n.enpRrActionRequestRequirements,
             action: 'requirements',
-            description: 'Tells the principal what is still missing.',
+            description: l10n.enpRrActionDescRequestRequirements,
             fields: <ActionField>[
               ActionField.multiline(
                 'missing',
-                'What is missing',
+                l10n.enpRrFieldWhatMissing,
                 required: true,
               ),
             ],
           ),
-        const RecordAction(
-          label: 'Save ENP-use-only notes',
+        RecordAction(
+          label: l10n.enpRrActionSaveNotes,
           action: 'enp-use-only',
           fields: <ActionField>[
             ActionField.choice(
               'identityVerification',
-              'Identity verification',
-              identityVerificationLabels,
+              l10n.enpRrFieldIdentity,
+              identityVerificationLabels(l10n),
             ),
             ActionField.choice(
               'requestAssessment',
-              'Request assessment',
-              requestAssessmentLabels,
+              l10n.enpRrFieldAssessment,
+              requestAssessmentLabels(l10n),
             ),
-            ActionField.multiline('remarks', 'Remarks'),
+            ActionField.multiline('remarks', l10n.enpRrFieldRemarks),
           ],
         ),
       ];
     case RecordPanel.reproductionAccept:
-      return const <RecordAction>[
+      return <RecordAction>[
         RecordAction(
-          label: 'Accept request',
+          label: l10n.enpRrActionAccept,
           action: 'accept',
-          description:
-              'Accepting charges 1 Qredit to you and lets you send the fee.',
+          description: l10n.enpRrActionDescAccept,
           primary: true,
         ),
         RecordAction(
-          label: 'Return request',
+          label: l10n.enpRrActionReturn,
           action: 'return',
-          description:
-              'Returns the request without a charge. The principal is told by email.',
+          description: l10n.enpRrActionDescReturn,
           destructive: true,
           fields: <ActionField>[
             ActionField.multiline(
               'reason',
-              'Reason',
+              l10n.enpRrFieldReason,
               required: true,
               maxLength: 1000,
             ),
@@ -219,46 +230,45 @@ List<RecordAction> recordActionsFor(RecordRequestDetail detail) {
         ),
       ];
     case RecordPanel.confirmPayment:
-      return const <RecordAction>[
+      return <RecordAction>[
         RecordAction(
-          label: 'Confirm payment',
+          label: l10n.enpRrActionConfirmPayment,
           action: 'confirm-payment',
-          description:
-              'Confirm only once the payment reached you. The request moves to Paid.',
+          description: l10n.enpRrActionDescConfirmPayment,
           primary: true,
         ),
       ];
     case RecordPanel.startVerification:
-      return const <RecordAction>[
+      return <RecordAction>[
         RecordAction(
-          label: 'Start verification',
+          label: l10n.enpRrActionStartVerification,
           action: 'start-verification',
-          description: 'Moves the request to Under Verification.',
+          description: l10n.enpRrActionDescStartVerification,
           primary: true,
         ),
       ];
     case RecordPanel.reproductionDecision:
       return <RecordAction>[
         RecordAction(
-          label: 'Approve reproduction',
+          label: l10n.enpRrActionApproveReproduction,
           action: 'approve-reproduction',
           primary: true,
           fields: <ActionField>[
-            const ActionField.checks(
+            ActionField.checks(
               'approvedItems',
-              'Approved items',
-              reproductionApprovedItemLabels,
+              l10n.enpRrFieldApprovedItems,
+              reproductionApprovedItemLabels(l10n),
               required: true,
             ),
-            const ActionField.choice(
+            ActionField.choice(
               'releaseMode',
-              'Release instructions',
-              reproductionReleaseModeLabels,
+              l10n.enpRrFieldReleaseInstructions,
+              reproductionReleaseModeLabels(l10n),
               required: true,
             ),
             ActionField.multiline(
               'releaseOther',
-              'Other arrangement',
+              l10n.enpRrFieldOtherArrangement,
               maxLength: 500,
               visibleWhen: (Map<String, Object?> v) =>
                   v['releaseMode'] == 'other',
@@ -268,27 +278,27 @@ List<RecordAction> recordActionsFor(RecordRequestDetail detail) {
           ],
         ),
         RecordAction(
-          label: 'Unable to verify',
+          label: l10n.enpRrActionUnableToVerify,
           action: 'unable-to-verify',
-          description: 'Sends the Notice of Unable to Verify.',
+          description: l10n.enpRrActionDescUnableToVerify,
           destructive: true,
           fields: <ActionField>[
-            const ActionField.checks(
+            ActionField.checks(
               'reasons',
-              'Reasons',
-              unableToVerifyReasonLabels,
+              l10n.enpRrFieldReasons,
+              unableToVerifyReasonLabels(l10n),
               required: true,
             ),
             ActionField.multiline(
               'reasonOther',
-              'Other reason',
+              l10n.enpRrFieldOtherReason,
               maxLength: 500,
               visibleWhen: (Map<String, Object?> v) => _isOther(v, 'reasons'),
               requiredWhen: (Map<String, Object?> v) => _isOther(v, 'reasons'),
             ),
-            const ActionField.multiline(
+            ActionField.multiline(
               'additionalInformation',
-              'Additional information required',
+              l10n.enpRrFieldAdditionalInfo,
               required: true,
             ),
           ],
@@ -296,27 +306,27 @@ List<RecordAction> recordActionsFor(RecordRequestDetail detail) {
       ];
     case RecordPanel.reproductionRelease:
       if (detail.releaseMode == 'inspection') {
-        return const <RecordAction>[
+        return <RecordAction>[
           RecordAction(
-            label: 'Schedule inspection',
+            label: l10n.enpRrActionSchedule,
             action: 'schedule-inspection-release',
             primary: true,
-            fields: _approveFields,
+            fields: approveFields,
           ),
         ];
       }
       return <RecordAction>[
         RecordAction(
-          label: 'Record release',
+          label: l10n.enpRrActionRecordRelease,
           action: 'release',
           primary: true,
           description: detail.releaseMode == 'electronic'
-              ? 'The copy is delivered electronically.'
-              : 'Say how the copy was released.',
+              ? l10n.enpRrActionDescReleaseElectronic
+              : l10n.enpRrActionDescReleaseOther,
           fields: <ActionField>[
             ActionField.multiline(
               'instructions',
-              'Release instructions',
+              l10n.enpRrFieldReleaseInstructions,
               maxLength: 1000,
               required: detail.releaseMode != 'electronic',
             ),
@@ -325,38 +335,40 @@ List<RecordAction> recordActionsFor(RecordRequestDetail detail) {
       ];
     case RecordPanel.inspectionFulfilment:
       return <RecordAction>[
-        const RecordAction(
-          label: 'Record outcome',
+        RecordAction(
+          label: l10n.enpRrActionRecordOutcome,
           action: 'outcome',
           primary: true,
           fields: <ActionField>[
             ActionField.choice(
               'identityVerification',
-              'Identity verification',
-              identityVerificationLabels,
+              l10n.enpRrFieldIdentity,
+              identityVerificationLabels(l10n),
               required: true,
             ),
             ActionField.choice(
               'outcome',
-              'Inspection outcome',
-              inspectionOutcomeLabels,
+              l10n.enpRrFieldOutcome,
+              inspectionOutcomeLabels(l10n),
               required: true,
             ),
-            ActionField.multiline('remarks', 'Remarks'),
+            ActionField.multiline('remarks', l10n.enpRrFieldRemarks),
             ActionField.text(
               'enpSignatureName',
-              'Your name as the ENP signature',
+              l10n.enpRrFieldEnpSignature,
               required: true,
             ),
           ],
         ),
         reschedule,
-        const RecordAction(
-          label: 'Mark no-show',
+        RecordAction(
+          label: l10n.enpRrActionMarkNoShow,
           action: 'no-show',
-          description: 'Closes the request as a no-show.',
+          description: l10n.enpRrActionDescMarkNoShow,
           destructive: true,
-          fields: <ActionField>[ActionField.multiline('note', 'Note')],
+          fields: <ActionField>[
+            ActionField.multiline('note', l10n.enpRrFieldNote),
+          ],
         ),
       ];
     case RecordPanel.none:

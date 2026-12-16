@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:mobile/core/theme/app_colors.dart';
@@ -29,6 +31,8 @@ class _ClientPickerSheet extends ConsumerStatefulWidget {
 }
 
 class _ClientPickerSheetState extends ConsumerState<_ClientPickerSheet> {
+  AppL10n get l10n => context.l10n;
+
   final TextEditingController _query = TextEditingController();
   Timer? _debounce;
   List<EnpClientOption> _rows = const <EnpClientOption>[];
@@ -83,6 +87,7 @@ class _ClientPickerSheetState extends ConsumerState<_ClientPickerSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final ThemeData theme = Theme.of(context);
     final double height = MediaQuery.sizeOf(context).height * 0.8;
     return SizedBox(
@@ -99,7 +104,7 @@ class _ClientPickerSheetState extends ConsumerState<_ClientPickerSheet> {
             Semantics(
               header: true,
               child: Text(
-                UploadForClientStrings.clientSheetTitle,
+                UploadForClientStrings.clientSheetTitle(l10n),
                 style: theme.textTheme.titleLarge?.copyWith(
                   color: AppPalette.navy,
                   fontWeight: FontWeight.w700,
@@ -115,7 +120,7 @@ class _ClientPickerSheetState extends ConsumerState<_ClientPickerSheet> {
               onChanged: _onChanged,
               decoration: QFormField.decoration(
                 context,
-                hint: UploadForClientStrings.clientSearchHint,
+                hint: UploadForClientStrings.clientSearchHint(l10n),
                 suffixIcon: const Icon(Icons.search),
               ),
             ),
@@ -137,14 +142,14 @@ class _ClientPickerSheetState extends ConsumerState<_ClientPickerSheet> {
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             Text(
-              UploadForClientStrings.clientLoadFailed,
+              UploadForClientStrings.clientLoadFailed(l10n),
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: AppSurfaces.formError,
               ),
             ),
             TextButton(
               onPressed: () => unawaited(_load(_query.text)),
-              child: const Text(UploadForClientStrings.retry),
+              child: Text(UploadForClientStrings.retry(l10n)),
             ),
           ],
         ),
@@ -154,8 +159,8 @@ class _ClientPickerSheetState extends ConsumerState<_ClientPickerSheet> {
       return Center(
         child: Text(
           _query.text.trim().isEmpty
-              ? UploadForClientStrings.clientSearchPrompt
-              : UploadForClientStrings.clientNoMatch,
+              ? UploadForClientStrings.clientSearchPrompt(l10n)
+              : UploadForClientStrings.clientNoMatch(l10n),
           textAlign: TextAlign.center,
           style: theme.textTheme.bodyMedium?.copyWith(
             color: AppSemanticColors.textSecondary,

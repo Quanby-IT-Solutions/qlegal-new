@@ -118,15 +118,16 @@ EnpRecord _review(
 });
 
 void main() {
+  final AppL10n l10n = lookupAppL10n(AppLocale.english);
   testWidgets('greets the notary, shows the four KPI cells and the book row', (
     tester,
   ) async {
     await _mount(tester, _data(counts: {'pending': 4}, items: [_session('a')]));
     expect(find.textContaining('Atty. Santos'), findsOneWidget);
     expect(find.byKey(const Key('enp-home-kpi')), findsOneWidget);
-    expect(find.text(DailyStrings.kpiAwaiting), findsOneWidget);
+    expect(find.text(DailyStrings.kpiAwaiting(l10n)), findsOneWidget);
     expect(find.text('4'), findsWidgets);
-    expect(find.text(DailyStrings.kpiQredits), findsOneWidget);
+    expect(find.text(DailyStrings.kpiQredits(l10n)), findsOneWidget);
     expect(find.text('12'), findsWidgets);
     expect(find.byKey(const Key('enp-home-book')), findsOneWidget);
   });
@@ -179,15 +180,15 @@ void main() {
     tester,
   ) async {
     final visited = await _mount(tester, _data());
-    expect(find.text(DailyStrings.noAvailable), findsOneWidget);
-    await tester.tap(find.text(DailyStrings.viewAll).first);
+    expect(find.text(DailyStrings.noAvailable(l10n)), findsOneWidget);
+    await tester.tap(find.text(DailyStrings.viewAll(l10n)).first);
     await tester.pumpAndSettle();
     expect(visited.single, AppRoutes.enpAvailable);
   });
 
   testWidgets('the Qredits cell opens the Qredit wallet', (tester) async {
     final visited = await _mount(tester, _data());
-    await tester.tap(find.text(DailyStrings.kpiQredits));
+    await tester.tap(find.text(DailyStrings.kpiQredits(l10n)));
     await tester.pumpAndSettle();
     expect(visited.single, AppRoutes.enpQredits);
   });

@@ -13824,6 +13824,4735 @@
   "@clientHomeBookNow": {"description":"Client Home Our ENPs carousel: plain text under an ENP's name. The whole card opens the Book sheet."},
   "clientHomeBookPerson": "Book {name}, {role}",
   "@clientHomeBookPerson": {"description":"Screen reader label of an Our ENPs card on client Home. role is ENP or Lawyer; online is appended when the person is online.", "placeholders": {"name": {"type": "String"}, "role": {"type": "String"}}},
+
+  "enpTplTitle": "Templates",
+  "@enpTplTitle": {
+    "description": "ENP native UI — TemplatesStrings.title"
+  },
+  "enpTplTabTemplates": "Templates",
+  "@enpTplTabTemplates": {
+    "description": "ENP native UI — TemplatesStrings.tabTemplates"
+  },
+  "enpTplTabMine": "My templates",
+  "@enpTplTabMine": {
+    "description": "ENP native UI — TemplatesStrings.tabMine"
+  },
+  "enpTplTabSaved": "Saved",
+  "@enpTplTabSaved": {
+    "description": "ENP native UI — TemplatesStrings.tabSaved"
+  },
+  "enpTplUploadAction": "Upload Word template",
+  "@enpTplUploadAction": {
+    "description": "ENP native UI — TemplatesStrings.uploadAction"
+  },
+  "enpTplSearchHint": "Search templates",
+  "@enpTplSearchHint": {
+    "description": "ENP native UI — TemplatesStrings.searchHint"
+  },
+  "enpTplFilterTitle": "Filter templates",
+  "@enpTplFilterTitle": {
+    "description": "ENP native UI — TemplatesStrings.filterTitle"
+  },
+  "enpTplFilterAct": "Notarial act",
+  "@enpTplFilterAct": {
+    "description": "ENP native UI — TemplatesStrings.filterAct"
+  },
+  "enpTplFilterSort": "Sort",
+  "@enpTplFilterSort": {
+    "description": "ENP native UI — TemplatesStrings.filterSort"
+  },
+  "enpTplActAll": "All",
+  "@enpTplActAll": {
+    "description": "ENP native UI — TemplatesStrings.actAll"
+  },
+  "enpTplSortDefault": "Default order",
+  "@enpTplSortDefault": {
+    "description": "ENP native UI — TemplatesStrings.sortDefault"
+  },
+  "enpTplSortName": "Name A–Z",
+  "@enpTplSortName": {
+    "description": "ENP native UI — TemplatesStrings.sortName"
+  },
+  "enpTplNoMatch": "No templates match",
+  "@enpTplNoMatch": {
+    "description": "ENP native UI — TemplatesStrings.noMatch"
+  },
+  "enpTplNoMatchBody": "Try a different word or clear the filters.",
+  "@enpTplNoMatchBody": {
+    "description": "ENP native UI — TemplatesStrings.noMatchBody"
+  },
+  "enpTplClearFilters": "Clear filters",
+  "@enpTplClearFilters": {
+    "description": "ENP native UI — TemplatesStrings.clearFilters"
+  },
+  "enpTplShowAll": "Show all",
+  "@enpTplShowAll": {
+    "description": "ENP native UI — TemplatesStrings.showAll"
+  },
+  "enpTplShowLess": "Show less",
+  "@enpTplShowLess": {
+    "description": "ENP native UI — TemplatesStrings.showLess"
+  },
+  "enpTplDraftPill": "Draft",
+  "@enpTplDraftPill": {
+    "description": "ENP native UI — TemplatesStrings.draftPill"
+  },
+  "enpTplContinuePrefix": "Continue",
+  "@enpTplContinuePrefix": {
+    "description": "ENP native UI — TemplatesStrings.continuePrefix"
+  },
+  "enpTplRetry": "Retry",
+  "@enpTplRetry": {
+    "description": "ENP native UI — TemplatesStrings.retry"
+  },
+  "enpTplNeedTitle": "What you'll need",
+  "@enpTplNeedTitle": {
+    "description": "ENP native UI — TemplatesStrings.needTitle"
+  },
+  "enpTplStartFilling": "Start filling",
+  "@enpTplStartFilling": {
+    "description": "ENP native UI — TemplatesStrings.startFilling"
+  },
+  "enpTplResumeDraft": "Resume draft",
+  "@enpTplResumeDraft": {
+    "description": "ENP native UI — TemplatesStrings.resumeDraft"
+  },
+  "enpTplStartOver": "Start over",
+  "@enpTplStartOver": {
+    "description": "ENP native UI — TemplatesStrings.startOver"
+  },
+  "enpTplPreviewSample": "Preview sample",
+  "@enpTplPreviewSample": {
+    "description": "ENP native UI — TemplatesStrings.previewSample"
+  },
+  "enpTplStartOverTitle": "Start over?",
+  "@enpTplStartOverTitle": {
+    "description": "ENP native UI — TemplatesStrings.startOverTitle"
+  },
+  "enpTplStartOverBody": "This clears the draft saved on this phone and opens a blank form.",
+  "@enpTplStartOverBody": {
+    "description": "ENP native UI — TemplatesStrings.startOverBody"
+  },
+  "enpTplWebOnlyTitle": "Fill-in is on the web for this template",
+  "@enpTplWebOnlyTitle": {
+    "description": "ENP native UI — TemplatesStrings.webOnlyTitle"
+  },
+  "enpTplWebOnlyBody": "This template cannot be filled in on the phone yet. Open Templates on the web to fill it in.",
+  "@enpTplWebOnlyBody": {
+    "description": "ENP native UI — TemplatesStrings.webOnlyBody"
+  },
+  "enpTplSavedOnPhone": "Saved on this phone",
+  "@enpTplSavedOnPhone": {
+    "description": "ENP native UI — TemplatesStrings.savedOnPhone"
+  },
+  "enpTplSavedDocUnsaved": "Unsaved changes",
+  "@enpTplSavedDocUnsaved": {
+    "description": "ENP native UI — TemplatesStrings.savedDocUnsaved"
+  },
+  "enpTplSavedDocSaved": "All changes saved",
+  "@enpTplSavedDocSaved": {
+    "description": "ENP native UI — TemplatesStrings.savedDocSaved"
+  },
+  "enpTplSaving": "Saving…",
+  "@enpTplSaving": {
+    "description": "ENP native UI — TemplatesStrings.saving"
+  },
+  "enpTplNotSaved": "Not saved — storage full",
+  "@enpTplNotSaved": {
+    "description": "ENP native UI — TemplatesStrings.notSaved"
+  },
+  "enpTplBack": "Back",
+  "@enpTplBack": {
+    "description": "ENP native UI — TemplatesStrings.back"
+  },
+  "enpTplPreviewLabel": "Preview",
+  "@enpTplPreviewLabel": {
+    "description": "ENP native UI — TemplatesStrings.previewLabel"
+  },
+  "enpTplPreviewTooltip": "Preview document",
+  "@enpTplPreviewTooltip": {
+    "description": "ENP native UI — TemplatesStrings.previewTooltip"
+  },
+  "enpTplMoreTooltip": "More",
+  "@enpTplMoreTooltip": {
+    "description": "ENP native UI — TemplatesStrings.moreTooltip"
+  },
+  "enpTplMenuSaveAs": "Save as…",
+  "@enpTplMenuSaveAs": {
+    "description": "ENP native UI — TemplatesStrings.menuSaveAs"
+  },
+  "enpTplMenuSaveChanges": "Save changes",
+  "@enpTplMenuSaveChanges": {
+    "description": "ENP native UI — TemplatesStrings.menuSaveChanges"
+  },
+  "enpTplMenuClear": "Clear all fields",
+  "@enpTplMenuClear": {
+    "description": "ENP native UI — TemplatesStrings.menuClear"
+  },
+  "enpTplMenuExport": "Export",
+  "@enpTplMenuExport": {
+    "description": "ENP native UI — TemplatesStrings.menuExport"
+  },
+  "enpTplClearTitle": "Clear all fields?",
+  "@enpTplClearTitle": {
+    "description": "ENP native UI — TemplatesStrings.clearTitle"
+  },
+  "enpTplClearBody": "Every answer in this document is removed. This cannot be undone.",
+  "@enpTplClearBody": {
+    "description": "ENP native UI — TemplatesStrings.clearBody"
+  },
+  "enpTplClearConfirm": "Clear all",
+  "@enpTplClearConfirm": {
+    "description": "ENP native UI — TemplatesStrings.clearConfirm"
+  },
+  "enpTplCancel": "Cancel",
+  "@enpTplCancel": {
+    "description": "ENP native UI — TemplatesStrings.cancel"
+  },
+  "enpTplDraftRestored": "Draft restored",
+  "@enpTplDraftRestored": {
+    "description": "ENP native UI — TemplatesStrings.draftRestored"
+  },
+  "enpTplUndo": "Undo",
+  "@enpTplUndo": {
+    "description": "ENP native UI — TemplatesStrings.undo"
+  },
+  "enpTplLeaveTitle": "Leave this document?",
+  "@enpTplLeaveTitle": {
+    "description": "ENP native UI — TemplatesStrings.leaveTitle"
+  },
+  "enpTplLeaveBody": "Your draft stays on this phone.",
+  "@enpTplLeaveBody": {
+    "description": "ENP native UI — TemplatesStrings.leaveBody"
+  },
+  "enpTplKeepEditing": "Keep editing",
+  "@enpTplKeepEditing": {
+    "description": "ENP native UI — TemplatesStrings.keepEditing"
+  },
+  "enpTplLeave": "Leave",
+  "@enpTplLeave": {
+    "description": "ENP native UI — TemplatesStrings.leave"
+  },
+  "enpTplSaveBeforeLeavingTitle": "Save changes before leaving?",
+  "@enpTplSaveBeforeLeavingTitle": {
+    "description": "ENP native UI — TemplatesStrings.saveBeforeLeavingTitle"
+  },
+  "enpTplSaveChanges": "Save",
+  "@enpTplSaveChanges": {
+    "description": "ENP native UI — TemplatesStrings.saveChanges"
+  },
+  "enpTplDontSave": "Don't save",
+  "@enpTplDontSave": {
+    "description": "ENP native UI — TemplatesStrings.dontSave"
+  },
+  "enpTplRequired": "This field is required.",
+  "@enpTplRequired": {
+    "description": "ENP native UI — TemplatesStrings.required"
+  },
+  "enpTplInvalidDate": "Enter a valid date.",
+  "@enpTplInvalidDate": {
+    "description": "ENP native UI — TemplatesStrings.invalidDate"
+  },
+  "enpTplPickDate": "Pick a date",
+  "@enpTplPickDate": {
+    "description": "ENP native UI — TemplatesStrings.pickDate"
+  },
+  "enpTplPickOption": "Choose one",
+  "@enpTplPickOption": {
+    "description": "ENP native UI — TemplatesStrings.pickOption"
+  },
+  "enpTplTypeCustom": "Or type custom",
+  "@enpTplTypeCustom": {
+    "description": "ENP native UI — TemplatesStrings.typeCustom"
+  },
+  "enpTplCustomHint": "Type your own",
+  "@enpTplCustomHint": {
+    "description": "ENP native UI — TemplatesStrings.customHint"
+  },
+  "enpTplUseCustom": "Use this",
+  "@enpTplUseCustom": {
+    "description": "ENP native UI — TemplatesStrings.useCustom"
+  },
+  "enpTplSearchOptions": "Search",
+  "@enpTplSearchOptions": {
+    "description": "ENP native UI — TemplatesStrings.searchOptions"
+  },
+  "enpTplRemoveTitle": "Remove this entry?",
+  "@enpTplRemoveTitle": {
+    "description": "ENP native UI — TemplatesStrings.removeTitle"
+  },
+  "enpTplRemove": "Remove",
+  "@enpTplRemove": {
+    "description": "ENP native UI — TemplatesStrings.remove"
+  },
+  "enpTplNotarizationRen": "REN — Remote Electronic Notarization",
+  "@enpTplNotarizationRen": {
+    "description": "ENP native UI — TemplatesStrings.notarizationRen"
+  },
+  "enpTplNotarizationIen": "IEN — In-person Electronic Notarization",
+  "@enpTplNotarizationIen": {
+    "description": "ENP native UI — TemplatesStrings.notarizationIen"
+  },
+  "enpTplPreviewTitle": "Preview",
+  "@enpTplPreviewTitle": {
+    "description": "ENP native UI — TemplatesStrings.previewTitle"
+  },
+  "enpTplPreviewHeader": "Preview",
+  "@enpTplPreviewHeader": {
+    "description": "ENP native UI — TemplatesStrings.previewHeader"
+  },
+  "enpTplEmptyFieldsHint": " Tap a highlighted blank to fill it.",
+  "@enpTplEmptyFieldsHint": {
+    "description": "ENP native UI — TemplatesStrings.emptyFieldsHint"
+  },
+  "enpTplShowFullPage": "Show full page",
+  "@enpTplShowFullPage": {
+    "description": "ENP native UI — TemplatesStrings.showFullPage"
+  },
+  "enpTplFitWidth": "Fit width",
+  "@enpTplFitWidth": {
+    "description": "ENP native UI — TemplatesStrings.fitWidth"
+  },
+  "enpTplSaveAndUse": "Save and use",
+  "@enpTplSaveAndUse": {
+    "description": "ENP native UI — TemplatesStrings.saveAndUse"
+  },
+  "enpTplPreviewAlt": "Document text",
+  "@enpTplPreviewAlt": {
+    "description": "ENP native UI — TemplatesStrings.previewAlt"
+  },
+  "enpTplSaveToSaved": "Save to Saved documents",
+  "@enpTplSaveToSaved": {
+    "description": "ENP native UI — TemplatesStrings.saveToSaved"
+  },
+  "enpTplSaveToSavedSub": "Name it; uses one saved slot",
+  "@enpTplSaveToSavedSub": {
+    "description": "ENP native UI — TemplatesStrings.saveToSavedSub"
+  },
+  "enpTplSaveToSavedEnpOnly": "Saving is for ENP accounts.",
+  "@enpTplSaveToSavedEnpOnly": {
+    "description": "ENP native UI — TemplatesStrings.saveToSavedEnpOnly"
+  },
+  "enpTplExportPdf": "Export PDF",
+  "@enpTplExportPdf": {
+    "description": "ENP native UI — TemplatesStrings.exportPdf"
+  },
+  "enpTplExportPdfSub": "Print-ready. Share or keep",
+  "@enpTplExportPdfSub": {
+    "description": "ENP native UI — TemplatesStrings.exportPdfSub"
+  },
+  "enpTplExportDocx": "Export DOCX",
+  "@enpTplExportDocx": {
+    "description": "ENP native UI — TemplatesStrings.exportDocx"
+  },
+  "enpTplExportDocxSub": "Editable Word document",
+  "@enpTplExportDocxSub": {
+    "description": "ENP native UI — TemplatesStrings.exportDocxSub"
+  },
+  "enpTplExportPdfDone": "PDF ready to share.",
+  "@enpTplExportPdfDone": {
+    "description": "ENP native UI — TemplatesStrings.exportPdfDone"
+  },
+  "enpTplExportDocxDone": "DOCX ready to share.",
+  "@enpTplExportDocxDone": {
+    "description": "ENP native UI — TemplatesStrings.exportDocxDone"
+  },
+  "enpTplExportFailed": "Could not export.",
+  "@enpTplExportFailed": {
+    "description": "ENP native UI — TemplatesStrings.exportFailed"
+  },
+  "enpTplUseInUpload": "Use in Upload for client",
+  "@enpTplUseInUpload": {
+    "description": "ENP native UI — TemplatesStrings.useInUpload"
+  },
+  "enpTplUseInUploadSub": "Attaches the filled PDF and opens Upload for client",
+  "@enpTplUseInUploadSub": {
+    "description": "ENP native UI — TemplatesStrings.useInUploadSub"
+  },
+  "enpTplUseInUploadFailed": "Could not prepare the filled document for upload.",
+  "@enpTplUseInUploadFailed": {
+    "description": "ENP native UI — TemplatesStrings.useInUploadFailed"
+  },
+  "enpTplNameDialogTitle": "Name this document",
+  "@enpTplNameDialogTitle": {
+    "description": "ENP native UI — TemplatesStrings.nameDialogTitle"
+  },
+  "enpTplNameDialogBody": "Give it a title you'll recognise",
+  "@enpTplNameDialogBody": {
+    "description": "ENP native UI — TemplatesStrings.nameDialogBody"
+  },
+  "enpTplNameLabel": "Title",
+  "@enpTplNameLabel": {
+    "description": "ENP native UI — TemplatesStrings.nameLabel"
+  },
+  "enpTplNameRequired": "Enter a title.",
+  "@enpTplNameRequired": {
+    "description": "ENP native UI — TemplatesStrings.nameRequired"
+  },
+  "enpTplSaveButton": "Save",
+  "@enpTplSaveButton": {
+    "description": "ENP native UI — TemplatesStrings.saveButton"
+  },
+  "enpTplSavedToast": "Saved to Saved documents.",
+  "@enpTplSavedToast": {
+    "description": "ENP native UI — TemplatesStrings.savedToast"
+  },
+  "enpTplChangesSavedToast": "Changes saved.",
+  "@enpTplChangesSavedToast": {
+    "description": "ENP native UI — TemplatesStrings.changesSavedToast"
+  },
+  "enpTplSaveFailed": "Could not save. Your draft is still on this phone.",
+  "@enpTplSaveFailed": {
+    "description": "ENP native UI — TemplatesStrings.saveFailed"
+  },
+  "enpTplUploadTitle": "Upload Word template",
+  "@enpTplUploadTitle": {
+    "description": "ENP native UI — TemplatesStrings.uploadTitle"
+  },
+  "enpTplUploadWordDoc": "Upload Word document",
+  "@enpTplUploadWordDoc": {
+    "description": "ENP native UI — TemplatesStrings.uploadWordDoc"
+  },
+  "enpTplBlankDoc": "Blank document",
+  "@enpTplBlankDoc": {
+    "description": "ENP native UI — TemplatesStrings.blankDoc"
+  },
+  "enpTplMineEmpty": "No templates yet. Upload a Word document or start a blank one.",
+  "@enpTplMineEmpty": {
+    "description": "ENP native UI — TemplatesStrings.mineEmpty"
+  },
+  "enpTplSavedEmpty": "Nothing saved yet. Fill in a template and use Save to Saved documents.",
+  "@enpTplSavedEmpty": {
+    "description": "ENP native UI — TemplatesStrings.savedEmpty"
+  },
+  "enpTplRename": "Rename",
+  "@enpTplRename": {
+    "description": "ENP native UI — TemplatesStrings.rename"
+  },
+  "enpTplDelete": "Delete",
+  "@enpTplDelete": {
+    "description": "ENP native UI — TemplatesStrings.delete"
+  },
+  "enpTplRenameTitle": "Rename",
+  "@enpTplRenameTitle": {
+    "description": "ENP native UI — TemplatesStrings.renameTitle"
+  },
+  "enpTplDeleteBody": "This can't be undone.",
+  "@enpTplDeleteBody": {
+    "description": "ENP native UI — TemplatesStrings.deleteBody"
+  },
+  "enpTplRenamedToast": "Renamed.",
+  "@enpTplRenamedToast": {
+    "description": "ENP native UI — TemplatesStrings.renamedToast"
+  },
+  "enpTplSavedByEnpOnly": "My templates and Saved documents are for ENP accounts.",
+  "@enpTplSavedByEnpOnly": {
+    "description": "ENP native UI — TemplatesStrings.savedByEnpOnly"
+  },
+  "enpTplLoadFailed": "Could not load this list.",
+  "@enpTplLoadFailed": {
+    "description": "ENP native UI — TemplatesStrings.loadFailed"
+  },
+  "enpTplUpdatedPrefix": "Updated",
+  "@enpTplUpdatedPrefix": {
+    "description": "ENP native UI — TemplatesStrings.updatedPrefix"
+  },
+  "enpTplOpenSaved": "Open",
+  "@enpTplOpenSaved": {
+    "description": "ENP native UI — TemplatesStrings.openSaved"
+  },
+  "enpTplChooseDocx": "Choose a .docx file",
+  "@enpTplChooseDocx": {
+    "description": "ENP native UI — TemplatesStrings.chooseDocx"
+  },
+  "enpTplChangeFile": "Change file",
+  "@enpTplChangeFile": {
+    "description": "ENP native UI — TemplatesStrings.changeFile"
+  },
+  "enpTplFileLabel": "Word document",
+  "@enpTplFileLabel": {
+    "description": "ENP native UI — TemplatesStrings.fileLabel"
+  },
+  "enpTplTitleLabel": "Title",
+  "@enpTplTitleLabel": {
+    "description": "ENP native UI — TemplatesStrings.titleLabel"
+  },
+  "enpTplDescriptionLabel": "Description",
+  "@enpTplDescriptionLabel": {
+    "description": "ENP native UI — TemplatesStrings.descriptionLabel"
+  },
+  "enpTplOptional": "optional",
+  "@enpTplOptional": {
+    "description": "ENP native UI — TemplatesStrings.optional"
+  },
+  "enpTplUploadButton": "Upload",
+  "@enpTplUploadButton": {
+    "description": "ENP native UI — TemplatesStrings.uploadButton"
+  },
+  "enpTplUploading": "Uploading…",
+  "@enpTplUploading": {
+    "description": "ENP native UI — TemplatesStrings.uploading"
+  },
+  "enpTplDocxOnly": "Choose a Word document (.docx).",
+  "@enpTplDocxOnly": {
+    "description": "ENP native UI — TemplatesStrings.docxOnly"
+  },
+  "enpTplDocOld": "Old .doc files aren't supported. Open it in Word and save as .docx.",
+  "@enpTplDocOld": {
+    "description": "ENP native UI — TemplatesStrings.docOld"
+  },
+  "enpTplTooBig": "That file is over 15 MB.",
+  "@enpTplTooBig": {
+    "description": "ENP native UI — TemplatesStrings.tooBig"
+  },
+  "enpTplChooseFirst": "Choose a Word document first.",
+  "@enpTplChooseFirst": {
+    "description": "ENP native UI — TemplatesStrings.chooseFirst"
+  },
+  "enpTplLimitReached": "You already have the maximum number of templates. Delete one first.",
+  "@enpTplLimitReached": {
+    "description": "ENP native UI — TemplatesStrings.limitReached"
+  },
+  "enpTplCreatedToast": "Template added.",
+  "@enpTplCreatedToast": {
+    "description": "ENP native UI — TemplatesStrings.createdToast"
+  },
+  "enpTplUploadFailed": "Upload failed. Check the file and try again.",
+  "@enpTplUploadFailed": {
+    "description": "ENP native UI — TemplatesStrings.uploadFailed"
+  },
+  "enpTplBlankDialogTitle": "Name the new document",
+  "@enpTplBlankDialogTitle": {
+    "description": "ENP native UI — TemplatesStrings.blankDialogTitle"
+  },
+  "enpTplViewerTitle": "Document",
+  "@enpTplViewerTitle": {
+    "description": "ENP native UI — TemplatesStrings.viewerTitle"
+  },
+  "enpTplViewerEmpty": "This document is empty.",
+  "@enpTplViewerEmpty": {
+    "description": "ENP native UI — TemplatesStrings.viewerEmpty"
+  },
+  "enpTplEditorBodyLabel": "Document text",
+  "@enpTplEditorBodyLabel": {
+    "description": "ENP native UI — TemplatesStrings.editorBodyLabel"
+  },
+  "enpTplEditorBodyHelper": "Plain text edits save as HTML. Tables, images and rich formatting stay on the web.",
+  "@enpTplEditorBodyHelper": {
+    "description": "ENP native UI — TemplatesStrings.editorBodyHelper"
+  },
+  "enpTplEditorSaved": "All changes saved",
+  "@enpTplEditorSaved": {
+    "description": "ENP native UI — TemplatesStrings.editorSaved"
+  },
+  "enpTplEditorSaving": "Saving…",
+  "@enpTplEditorSaving": {
+    "description": "ENP native UI — TemplatesStrings.editorSaving"
+  },
+  "enpTplEditorDirty": "Unsaved changes",
+  "@enpTplEditorDirty": {
+    "description": "ENP native UI — TemplatesStrings.editorDirty"
+  },
+  "enpTplEditorSaveFailed": "Couldn't save — retry on next change",
+  "@enpTplEditorSaveFailed": {
+    "description": "ENP native UI — TemplatesStrings.editorSaveFailed"
+  },
+  "enpTplPrepareOnWeb": "Prepare on the web",
+  "@enpTplPrepareOnWeb": {
+    "description": "ENP native UI — TemplatesStrings.prepareOnWeb"
+  },
+  "enpTplOpenFailed": "This document could not be opened.",
+  "@enpTplOpenFailed": {
+    "description": "ENP native UI — TemplatesStrings.openFailed"
+  },
+  "enpTplDraftSavedLine": "Draft saved on this phone · {time} · step {step} of {steps}",
+  "@enpTplDraftSavedLine": {
+    "description": "ENP native UI — TemplatesStrings.draftSavedLine",
+    "placeholders": {
+          "time": {
+                "type": "String"
+          },
+          "step": {
+                "type": "int"
+          },
+          "steps": {
+                "type": "int"
+          }
+    }
+  },
+  "enpTplPagesLine": "{pages, plural, =1{1 page} other{{pages} pages}}",
+  "@enpTplPagesLine": {
+    "description": "ENP native UI — TemplatesStrings.pagesLine",
+    "placeholders": {
+          "pages": {
+                "type": "num"
+          }
+    }
+  },
+  "enpTplStepLine": "Step {n} of {m} · {section}",
+  "@enpTplStepLine": {
+    "description": "ENP native UI — TemplatesStrings.stepLine",
+    "placeholders": {
+          "n": {
+                "type": "int"
+          },
+          "m": {
+                "type": "int"
+          },
+          "section": {
+                "type": "String"
+          }
+    }
+  },
+  "enpTplNext": "Next: {section}",
+  "@enpTplNext": {
+    "description": "ENP native UI — TemplatesStrings.next",
+    "placeholders": {
+          "section": {
+                "type": "String"
+          }
+    }
+  },
+  "enpTplNeedAttention": "{n, plural, =1{1 field needs attention} other{{n} fields need attention}}",
+  "@enpTplNeedAttention": {
+    "description": "ENP native UI — TemplatesStrings.needAttention",
+    "placeholders": {
+          "n": {
+                "type": "num"
+          }
+    }
+  },
+  "enpTplItemLabel": "{label} {n}",
+  "@enpTplItemLabel": {
+    "description": "ENP native UI — TemplatesStrings.itemLabel",
+    "placeholders": {
+          "label": {
+                "type": "String"
+          },
+          "n": {
+                "type": "int"
+          }
+    }
+  },
+  "enpTplEmptyFields": "{n, plural, =0{Every field is filled in.} =1{1 field is still empty.} other{{n} fields are still empty.}}",
+  "@enpTplEmptyFields": {
+    "description": "ENP native UI — TemplatesStrings.emptyFields",
+    "placeholders": {
+          "n": {
+                "type": "num"
+          }
+    }
+  },
+  "enpTplSaveToSavedFull": "All {max} saved slots are used. Delete one to save another.",
+  "@enpTplSaveToSavedFull": {
+    "description": "ENP native UI — TemplatesStrings.saveToSavedFull",
+    "placeholders": {
+          "max": {
+                "type": "int"
+          }
+    }
+  },
+  "enpTplSlotsUsed": "{n} of {max} used",
+  "@enpTplSlotsUsed": {
+    "description": "ENP native UI — TemplatesStrings.slotsUsed",
+    "placeholders": {
+          "n": {
+                "type": "int"
+          },
+          "max": {
+                "type": "int"
+          }
+    }
+  },
+  "enpTplDeleteTitle": "Delete \"{name}\"?",
+  "@enpTplDeleteTitle": {
+    "description": "ENP native UI — TemplatesStrings.deleteTitle",
+    "placeholders": {
+          "name": {
+                "type": "String"
+          }
+    }
+  },
+  "enpTplDeletedToast": "Deleted \"{name}\".",
+  "@enpTplDeletedToast": {
+    "description": "ENP native UI — TemplatesStrings.deletedToast",
+    "placeholders": {
+          "name": {
+                "type": "String"
+          }
+    }
+  },
+  "enpDailyPracticeReady": "Ready to notarize",
+  "@enpDailyPracticeReady": {
+    "description": "ENP native UI — DailyStrings.practiceReady"
+  },
+  "enpDailyPracticeReadyDetail": "Commission active · ID verified",
+  "@enpDailyPracticeReadyDetail": {
+    "description": "ENP native UI — DailyStrings.practiceReadyDetail"
+  },
+  "enpDailyNextSession": "Next session",
+  "@enpDailyNextSession": {
+    "description": "ENP native UI — DailyStrings.nextSession"
+  },
+  "enpDailyNextSessionNow": "Happening now",
+  "@enpDailyNextSessionNow": {
+    "description": "ENP native UI — DailyStrings.nextSessionNow"
+  },
+  "enpDailyOpenLobby": "Open lobby",
+  "@enpDailyOpenLobby": {
+    "description": "ENP native UI — DailyStrings.openLobby"
+  },
+  "enpDailyRejoin": "Rejoin session",
+  "@enpDailyRejoin": {
+    "description": "ENP native UI — DailyStrings.rejoin"
+  },
+  "enpDailyDetails": "Details",
+  "@enpDailyDetails": {
+    "description": "ENP native UI — DailyStrings.details"
+  },
+  "enpDailyKpiAwaiting": "Awaiting action",
+  "@enpDailyKpiAwaiting": {
+    "description": "ENP native UI — DailyStrings.kpiAwaiting"
+  },
+  "enpDailyKpiUpcoming": "Upcoming",
+  "@enpDailyKpiUpcoming": {
+    "description": "ENP native UI — DailyStrings.kpiUpcoming"
+  },
+  "enpDailyKpiQredits": "Qredits",
+  "@enpDailyKpiQredits": {
+    "description": "ENP native UI — DailyStrings.kpiQredits"
+  },
+  "enpDailyKpiQuoted": "Quoted",
+  "@enpDailyKpiQuoted": {
+    "description": "ENP native UI — DailyStrings.kpiQuoted"
+  },
+  "enpDailyAvailableDocuments": "Available documents",
+  "@enpDailyAvailableDocuments": {
+    "description": "ENP native UI — DailyStrings.availableDocuments"
+  },
+  "enpDailyUpcomingSessions": "Upcoming sessions",
+  "@enpDailyUpcomingSessions": {
+    "description": "ENP native UI — DailyStrings.upcomingSessions"
+  },
+  "enpDailyViewAll": "View all",
+  "@enpDailyViewAll": {
+    "description": "ENP native UI — DailyStrings.viewAll"
+  },
+  "enpDailyOpen": "Open",
+  "@enpDailyOpen": {
+    "description": "ENP native UI — DailyStrings.open"
+  },
+  "enpDailyNotarialBook": "Notarial book",
+  "@enpDailyNotarialBook": {
+    "description": "ENP native UI — DailyStrings.notarialBook"
+  },
+  "enpDailyNotarialBookRow": "Monthly book and SC sync",
+  "@enpDailyNotarialBookRow": {
+    "description": "ENP native UI — DailyStrings.notarialBookRow"
+  },
+  "enpDailyPracticeSection": "Practice",
+  "@enpDailyPracticeSection": {
+    "description": "ENP native UI — DailyStrings.practiceSection"
+  },
+  "enpDailyNoAvailable": "No uploads open for quotes right now.",
+  "@enpDailyNoAvailable": {
+    "description": "ENP native UI — DailyStrings.noAvailable"
+  },
+  "enpDailySectionUnavailable": "This section could not load.",
+  "@enpDailySectionUnavailable": {
+    "description": "ENP native UI — DailyStrings.sectionUnavailable"
+  },
+  "enpDailySearchHint": "Search client or document",
+  "@enpDailySearchHint": {
+    "description": "ENP native UI — DailyStrings.searchHint"
+  },
+  "enpDailyStatTotal": "Total",
+  "@enpDailyStatTotal": {
+    "description": "ENP native UI — DailyStrings.statTotal"
+  },
+  "enpDailyStatAwaiting": "Awaiting",
+  "@enpDailyStatAwaiting": {
+    "description": "ENP native UI — DailyStrings.statAwaiting"
+  },
+  "enpDailyStatBooked": "Booked",
+  "@enpDailyStatBooked": {
+    "description": "ENP native UI — DailyStrings.statBooked"
+  },
+  "enpDailyToday": "Today",
+  "@enpDailyToday": {
+    "description": "ENP native UI — DailyStrings.today"
+  },
+  "enpDailyTomorrow": "Tomorrow",
+  "@enpDailyTomorrow": {
+    "description": "ENP native UI — DailyStrings.tomorrow"
+  },
+  "enpDailyLoadMore": "Load more",
+  "@enpDailyLoadMore": {
+    "description": "ENP native UI — DailyStrings.loadMore"
+  },
+  "enpDailyLoading": "Loading…",
+  "@enpDailyLoading": {
+    "description": "ENP native UI — DailyStrings.loading"
+  },
+  "enpDailyRefresh": "Refresh",
+  "@enpDailyRefresh": {
+    "description": "ENP native UI — DailyStrings.refresh"
+  },
+  "enpDailyMoreActions": "More actions",
+  "@enpDailyMoreActions": {
+    "description": "ENP native UI — DailyStrings.moreActions"
+  },
+  "enpDailyFiltersTitle": "Filters",
+  "@enpDailyFiltersTitle": {
+    "description": "ENP native UI — DailyStrings.filtersTitle"
+  },
+  "enpDailyStatusSection": "Status",
+  "@enpDailyStatusSection": {
+    "description": "ENP native UI — DailyStrings.statusSection"
+  },
+  "enpDailyNoMatch": "No results for these filters.",
+  "@enpDailyNoMatch": {
+    "description": "ENP native UI — DailyStrings.noMatch"
+  },
+  "enpDailyClearFilters": "Clear filters",
+  "@enpDailyClearFilters": {
+    "description": "ENP native UI — DailyStrings.clearFilters"
+  },
+  "enpDailyDownload": "Download",
+  "@enpDailyDownload": {
+    "description": "ENP native UI — DailyStrings.download"
+  },
+  "enpDailyShare": "Share",
+  "@enpDailyShare": {
+    "description": "ENP native UI — DailyStrings.share"
+  },
+  "enpDailyReschedule": "Reschedule",
+  "@enpDailyReschedule": {
+    "description": "ENP native UI — DailyStrings.reschedule"
+  },
+  "enpDailyReschedulePolicy": "Rescheduling debits 1 Qredit (PHP 50) from your Qredit wallet. That Qredit is non-refundable. The client pays nothing.",
+  "@enpDailyReschedulePolicy": {
+    "description": "ENP native UI — DailyStrings.reschedulePolicy"
+  },
+  "enpDailyRescheduleTitle": "Reschedule meeting",
+  "@enpDailyRescheduleTitle": {
+    "description": "ENP native UI — DailyStrings.rescheduleTitle"
+  },
+  "enpDailyQchatClient": "Message client",
+  "@enpDailyQchatClient": {
+    "description": "ENP native UI — DailyStrings.qchatClient"
+  },
+  "enpDailyRescheduleFailedParent": "Could not load the parent appointment for rescheduling.",
+  "@enpDailyRescheduleFailedParent": {
+    "description": "ENP native UI — DailyStrings.rescheduleFailedParent"
+  },
+  "enpDailySaveSchedules": "Save schedules",
+  "@enpDailySaveSchedules": {
+    "description": "ENP native UI — DailyStrings.saveSchedules"
+  },
+  "enpDailyCancel": "Cancel",
+  "@enpDailyCancel": {
+    "description": "ENP native UI — DailyStrings.cancel"
+  },
+  "enpDailyPastTime": "Choose a time that has not passed.",
+  "@enpDailyPastTime": {
+    "description": "ENP native UI — DailyStrings.pastTime"
+  },
+  "enpDailyDate": "Date",
+  "@enpDailyDate": {
+    "description": "ENP native UI — DailyStrings.date"
+  },
+  "enpDailyTime": "Time",
+  "@enpDailyTime": {
+    "description": "ENP native UI — DailyStrings.time"
+  },
+  "enpDailyPickDate": "Select date",
+  "@enpDailyPickDate": {
+    "description": "ENP native UI — DailyStrings.pickDate"
+  },
+  "enpDailyPickTime": "Select time",
+  "@enpDailyPickTime": {
+    "description": "ENP native UI — DailyStrings.pickTime"
+  },
+  "enpDailyConsultationReschedule": "Reschedule consultation",
+  "@enpDailyConsultationReschedule": {
+    "description": "ENP native UI — DailyStrings.consultationReschedule"
+  },
+  "enpDailyAvailableSubtitle": "Uploads open for quotes. Approve to claim one, then send your quote.",
+  "@enpDailyAvailableSubtitle": {
+    "description": "ENP native UI — DailyStrings.availableSubtitle"
+  },
+  "enpDailyAvailableSearchHint": "Search name, client, ref.",
+  "@enpDailyAvailableSearchHint": {
+    "description": "ENP native UI — DailyStrings.availableSearchHint"
+  },
+  "enpDailyAllDates": "All dates",
+  "@enpDailyAllDates": {
+    "description": "ENP native UI — DailyStrings.allDates"
+  },
+  "enpDailyPastWeek": "Past week",
+  "@enpDailyPastWeek": {
+    "description": "ENP native UI — DailyStrings.pastWeek"
+  },
+  "enpDailyYesterday": "Yesterday",
+  "@enpDailyYesterday": {
+    "description": "ENP native UI — DailyStrings.yesterday"
+  },
+  "enpDailyDocumentType": "Document type",
+  "@enpDailyDocumentType": {
+    "description": "ENP native UI — DailyStrings.documentType"
+  },
+  "enpDailyAllTypes": "All types",
+  "@enpDailyAllTypes": {
+    "description": "ENP native UI — DailyStrings.allTypes"
+  },
+  "enpDailyDateSection": "Date",
+  "@enpDailyDateSection": {
+    "description": "ENP native UI — DailyStrings.dateSection"
+  },
+  "enpDailyIncreaseQredits": "Increase Qredits",
+  "@enpDailyIncreaseQredits": {
+    "description": "ENP native UI — DailyStrings.increaseQredits"
+  },
+  "enpDailyBalanceShort": "Your Qredit balance may not cover an approval.",
+  "@enpDailyBalanceShort": {
+    "description": "ENP native UI — DailyStrings.balanceShort"
+  },
+  "enpDailyReview": "Review",
+  "@enpDailyReview": {
+    "description": "ENP native UI — DailyStrings.review"
+  },
+  "enpDailyPass": "Pass",
+  "@enpDailyPass": {
+    "description": "ENP native UI — DailyStrings.pass"
+  },
+  "enpDailyApprove": "Approve",
+  "@enpDailyApprove": {
+    "description": "ENP native UI — DailyStrings.approve"
+  },
+  "enpDailyApproving": "Approving",
+  "@enpDailyApproving": {
+    "description": "ENP native UI — DailyStrings.approving"
+  },
+  "enpDailyOpenForQuotes": "Open for quotes",
+  "@enpDailyOpenForQuotes": {
+    "description": "ENP native UI — DailyStrings.openForQuotes"
+  },
+  "enpDailyApprovedOnce": "Approved once",
+  "@enpDailyApprovedOnce": {
+    "description": "ENP native UI — DailyStrings.approvedOnce"
+  },
+  "enpDailyMessageClient": "Message client",
+  "@enpDailyMessageClient": {
+    "description": "ENP native UI — DailyStrings.messageClient"
+  },
+  "enpDailyGuide": "Guide",
+  "@enpDailyGuide": {
+    "description": "ENP native UI — DailyStrings.guide"
+  },
+  "enpDailyAlreadyApproved": "You have already approved this upload once.",
+  "@enpDailyAlreadyApproved": {
+    "description": "ENP native UI — DailyStrings.alreadyApproved"
+  },
+  "enpDailyFinishActive": "Finish or release an active approval before approving another.",
+  "@enpDailyFinishActive": {
+    "description": "ENP native UI — DailyStrings.finishActive"
+  },
+  "enpDailyCommissionBlocked": "Your commission is not active, so you cannot approve uploads.",
+  "@enpDailyCommissionBlocked": {
+    "description": "ENP native UI — DailyStrings.commissionBlocked"
+  },
+  "enpDailyRetry": "Retry",
+  "@enpDailyRetry": {
+    "description": "ENP native UI — DailyStrings.retry"
+  },
+  "enpDailyPendingScSync": "{count, plural, =0{No pending SC sync} =1{1 pending SC sync} other{{count} pending SC sync}}",
+  "@enpDailyPendingScSync": {
+    "description": "ENP native UI — DailyStrings.pendingScSync",
+    "placeholders": {
+          "count": {
+                "type": "num"
+          }
+    }
+  },
+  "enpDailyStatusChip": "Status: {label}",
+  "@enpDailyStatusChip": {
+    "description": "ENP native UI — DailyStrings.statusChip",
+    "placeholders": {
+          "label": {
+                "type": "String"
+          }
+    }
+  },
+  "enpDailySigned": "{done} of {total} signed",
+  "@enpDailySigned": {
+    "description": "ENP native UI — DailyStrings.signed",
+    "placeholders": {
+          "done": {
+                "type": "int"
+          },
+          "total": {
+                "type": "int"
+          }
+    }
+  },
+  "enpDailyBalanceBanner": "Approving uses Qredits. Balance {balance}",
+  "@enpDailyBalanceBanner": {
+    "description": "ENP native UI — DailyStrings.balanceBanner",
+    "placeholders": {
+          "balance": {
+                "type": "String"
+          }
+    }
+  },
+  "enpDailyEstimateSuffix": " · est. {estimate} per session",
+  "@enpDailyEstimateSuffix": {
+    "description": "ENP native UI — DailyStrings.estimateSuffix",
+    "placeholders": {
+          "estimate": {
+                "type": "String"
+          }
+    }
+  },
+  "enpDailyReviewFile": "Review {name}",
+  "@enpDailyReviewFile": {
+    "description": "ENP native UI — DailyStrings.reviewFile",
+    "placeholders": {
+          "name": {
+                "type": "String"
+          }
+    }
+  },
+  "enpDailyPages": "{n, plural, =1{1 page} other{{n} pages}}",
+  "@enpDailyPages": {
+    "description": "ENP native UI — DailyStrings.pages",
+    "placeholders": {
+          "n": {
+                "type": "num"
+          }
+    }
+  },
+  "enpIenUiEntryReady": "Ready",
+  "@enpIenUiEntryReady": {
+    "description": "ENP native UI — IenStrings.entryReady"
+  },
+  "enpIenUiBeforeYouStart": "Before you start",
+  "@enpIenUiBeforeYouStart": {
+    "description": "ENP native UI — IenStrings.beforeYouStart"
+  },
+  "enpIenUiEdstSaved": "eDST details saved",
+  "@enpIenUiEdstSaved": {
+    "description": "ENP native UI — IenStrings.edstSaved"
+  },
+  "enpIenUiEdstPending": "eDST details needed",
+  "@enpIenUiEdstPending": {
+    "description": "ENP native UI — IenStrings.edstPending"
+  },
+  "enpIenUiEdstUnknown": "eDST details",
+  "@enpIenUiEdstUnknown": {
+    "description": "ENP native UI — IenStrings.edstUnknown"
+  },
+  "enpIenUiEdstNone": "No stamped documents need eDST details.",
+  "@enpIenUiEdstNone": {
+    "description": "ENP native UI — IenStrings.edstNone"
+  },
+  "enpIenUiLivenessTitle": "Today's liveness check",
+  "@enpIenUiLivenessTitle": {
+    "description": "ENP native UI — IenStrings.livenessTitle"
+  },
+  "enpIenUiLivenessDone": "Done today",
+  "@enpIenUiLivenessDone": {
+    "description": "ENP native UI — IenStrings.livenessDone"
+  },
+  "enpIenUiLivenessPending": "Not done yet",
+  "@enpIenUiLivenessPending": {
+    "description": "ENP native UI — IenStrings.livenessPending"
+  },
+  "enpIenUiLocationTitle": "Signing location",
+  "@enpIenUiLocationTitle": {
+    "description": "ENP native UI — IenStrings.locationTitle"
+  },
+  "enpIenUiLocationSet": "Set and still valid",
+  "@enpIenUiLocationSet": {
+    "description": "ENP native UI — IenStrings.locationSet"
+  },
+  "enpIenUiLocationPending": "Set it where the signing happens, once a document is prepared.",
+  "@enpIenUiLocationPending": {
+    "description": "ENP native UI — IenStrings.locationPending"
+  },
+  "enpIenUiLocationNeedsPrepare": "Available once a document is prepared.",
+  "@enpIenUiLocationNeedsPrepare": {
+    "description": "ENP native UI — IenStrings.locationNeedsPrepare"
+  },
+  "enpIenUiActionSet": "Set",
+  "@enpIenUiActionSet": {
+    "description": "ENP native UI — IenStrings.actionSet"
+  },
+  "enpIenUiActionStart": "Start",
+  "@enpIenUiActionStart": {
+    "description": "ENP native UI — IenStrings.actionStart"
+  },
+  "enpIenUiActionAdd": "Add",
+  "@enpIenUiActionAdd": {
+    "description": "ENP native UI — IenStrings.actionAdd"
+  },
+  "enpIenUiHubFootnote": "Each document walks 7 steps. The app resumes where the server says you are.",
+  "@enpIenUiHubFootnote": {
+    "description": "ENP native UI — IenStrings.hubFootnote"
+  },
+  "enpIenUiHubHelp": "About this session",
+  "@enpIenUiHubHelp": {
+    "description": "ENP native UI — IenStrings.hubHelp"
+  },
+  "enpIenUiHubLoading": "Loading the session",
+  "@enpIenUiHubLoading": {
+    "description": "ENP native UI — IenStrings.hubLoading"
+  },
+  "enpIenUiContinueDone": "Review documents",
+  "@enpIenUiContinueDone": {
+    "description": "ENP native UI — IenStrings.continueDone"
+  },
+  "enpIenUiPrepareFirst": "Prepare the session first.",
+  "@enpIenUiPrepareFirst": {
+    "description": "ENP native UI — IenStrings.prepareFirst"
+  },
+  "enpIenUiStepSigners": "Signers",
+  "@enpIenUiStepSigners": {
+    "description": "ENP native UI — IenStrings.stepSigners"
+  },
+  "enpIenUiStepPlot": "Signature fields",
+  "@enpIenUiStepPlot": {
+    "description": "ENP native UI — IenStrings.stepPlot"
+  },
+  "enpIenUiStepPrepare": "Prepare session",
+  "@enpIenUiStepPrepare": {
+    "description": "ENP native UI — IenStrings.stepPrepare"
+  },
+  "enpIenUiStepLocation": "Signing location",
+  "@enpIenUiStepLocation": {
+    "description": "ENP native UI — IenStrings.stepLocation"
+  },
+  "enpIenUiStepSend": "Send sign links",
+  "@enpIenUiStepSend": {
+    "description": "ENP native UI — IenStrings.stepSend"
+  },
+  "enpIenUiStepSeal": "Sign and seal",
+  "@enpIenUiStepSeal": {
+    "description": "ENP native UI — IenStrings.stepSeal"
+  },
+  "enpIenUiStepBook": "Notarial book",
+  "@enpIenUiStepBook": {
+    "description": "ENP native UI — IenStrings.stepBook"
+  },
+  "enpIenUiStepsAllDone": "All steps done",
+  "@enpIenUiStepsAllDone": {
+    "description": "ENP native UI — IenStrings.stepsAllDone"
+  },
+  "enpIenUiSignersSummaryNone": "No extra signers on this quote.",
+  "@enpIenUiSignersSummaryNone": {
+    "description": "ENP native UI — IenStrings.signersSummaryNone"
+  },
+  "enpIenUiPlotSummary": "Signature fields placed",
+  "@enpIenUiPlotSummary": {
+    "description": "ENP native UI — IenStrings.plotSummary"
+  },
+  "enpIenUiPrepareSummary": "Session prepared",
+  "@enpIenUiPrepareSummary": {
+    "description": "ENP native UI — IenStrings.prepareSummary"
+  },
+  "enpIenUiLocationSummary": "Location captured",
+  "@enpIenUiLocationSummary": {
+    "description": "ENP native UI — IenStrings.locationSummary"
+  },
+  "enpIenUiSendSummary": "Sign links sent",
+  "@enpIenUiSendSummary": {
+    "description": "ENP native UI — IenStrings.sendSummary"
+  },
+  "enpIenUiSealSummary": "Signed and sealed",
+  "@enpIenUiSealSummary": {
+    "description": "ENP native UI — IenStrings.sealSummary"
+  },
+  "enpIenUiBookSummary": "Notarial book complete",
+  "@enpIenUiBookSummary": {
+    "description": "ENP native UI — IenStrings.bookSummary"
+  },
+  "enpIenUiPlotWebHint": "Opens the QSign placement page (web view). Tap Plot signature fields, place them, then Complete.",
+  "@enpIenUiPlotWebHint": {
+    "description": "ENP native UI — IenStrings.plotWebHint"
+  },
+  "enpIenUiPlotChecking": "Checking the fields…",
+  "@enpIenUiPlotChecking": {
+    "description": "ENP native UI — IenStrings.plotChecking"
+  },
+  "enpIenUiPlotFinished": "Signature fields placed. Checking the server.",
+  "@enpIenUiPlotFinished": {
+    "description": "ENP native UI — IenStrings.plotFinished"
+  },
+  "enpIenUiPlotKept": "Fields saved so far are kept. Re-open plotter to finish.",
+  "@enpIenUiPlotKept": {
+    "description": "ENP native UI — IenStrings.plotKept"
+  },
+  "enpIenUiPlotLoadFailed": "The placement page didn't load. Check your connection and try again.",
+  "@enpIenUiPlotLoadFailed": {
+    "description": "ENP native UI — IenStrings.plotLoadFailed"
+  },
+  "enpIenUiSealChecking": "Checking who has signed…",
+  "@enpIenUiSealChecking": {
+    "description": "ENP native UI — IenStrings.sealChecking"
+  },
+  "enpIenUiHandoffScan": "Ask the client to scan this in the NotarioPH app.",
+  "@enpIenUiHandoffScan": {
+    "description": "ENP native UI — IenStrings.handoffScan"
+  },
+  "enpIenUiHandoffWhoSigned": "Who has signed",
+  "@enpIenUiHandoffWhoSigned": {
+    "description": "ENP native UI — IenStrings.handoffWhoSigned"
+  },
+  "enpIenUiHandoffWaitingToSign": "Waiting to sign",
+  "@enpIenUiHandoffWaitingToSign": {
+    "description": "ENP native UI — IenStrings.handoffWaitingToSign"
+  },
+  "enpIenUiHandoffSignedPill": "Signed",
+  "@enpIenUiHandoffSignedPill": {
+    "description": "ENP native UI — IenStrings.handoffSignedPill"
+  },
+  "enpIenUiHandoffWaiting": "Waiting",
+  "@enpIenUiHandoffWaiting": {
+    "description": "ENP native UI — IenStrings.handoffWaiting"
+  },
+  "enpIenUiHandoffOpen": "Hand over the sign links",
+  "@enpIenUiHandoffOpen": {
+    "description": "ENP native UI — IenStrings.handoffOpen"
+  },
+  "enpIenUiHandoffBookOpen": "Show book QR",
+  "@enpIenUiHandoffBookOpen": {
+    "description": "ENP native UI — IenStrings.handoffBookOpen"
+  },
+  "enpIenUiHandoffClose": "Done handing over",
+  "@enpIenUiHandoffClose": {
+    "description": "ENP native UI — IenStrings.handoffClose"
+  },
+  "enpIenUiCompletedSealed": "Sealed",
+  "@enpIenUiCompletedSealed": {
+    "description": "ENP native UI — IenStrings.completedSealed"
+  },
+  "enpIenUiDocumentsHeading": "Documents · {n}",
+  "@enpIenUiDocumentsHeading": {
+    "description": "ENP native UI — IenStrings.documentsHeading",
+    "placeholders": {
+          "n": {
+                "type": "int"
+          }
+    }
+  },
+  "enpIenUiStepOf": "Step {step} of {total} · {label}",
+  "@enpIenUiStepOf": {
+    "description": "ENP native UI — IenStrings.stepOf",
+    "placeholders": {
+          "step": {
+                "type": "int"
+          },
+          "total": {
+                "type": "int"
+          },
+          "label": {
+                "type": "String"
+          }
+    }
+  },
+  "enpIenUiContinueWith": "Continue: {title}",
+  "@enpIenUiContinueWith": {
+    "description": "ENP native UI — IenStrings.continueWith",
+    "placeholders": {
+          "title": {
+                "type": "String"
+          }
+    }
+  },
+  "enpIenUiStepsHeader": "{when} · Step {step} of {total}",
+  "@enpIenUiStepsHeader": {
+    "description": "ENP native UI — IenStrings.stepsHeader",
+    "placeholders": {
+          "when": {
+                "type": "String"
+          },
+          "step": {
+                "type": "int"
+          },
+          "total": {
+                "type": "int"
+          }
+    }
+  },
+  "enpIenUiSignersSummary": "{count, plural, =1{1 extra signer saved} other{{count} extra signers saved}}",
+  "@enpIenUiSignersSummary": {
+    "description": "ENP native UI — IenStrings.signersSummary",
+    "placeholders": {
+          "count": {
+                "type": "num"
+          }
+    }
+  },
+  "enpIenUiHandoffCopyTip": "Copy {what}",
+  "@enpIenUiHandoffCopyTip": {
+    "description": "ENP native UI — IenStrings.handoffCopyTip",
+    "placeholders": {
+          "what": {
+                "type": "String"
+          }
+    }
+  },
+  "enpNbTitle": "Notarial Book",
+  "@enpNbTitle": {
+    "description": "ENP native UI — NbStrings.title"
+  },
+  "enpNbMenuTooltip": "More actions",
+  "@enpNbMenuTooltip": {
+    "description": "ENP native UI — NbStrings.menuTooltip"
+  },
+  "enpNbMenuExportCsv": "Export CSV",
+  "@enpNbMenuExportCsv": {
+    "description": "ENP native UI — NbStrings.menuExportCsv"
+  },
+  "enpNbMenuExportPdf": "Export PDF",
+  "@enpNbMenuExportPdf": {
+    "description": "ENP native UI — NbStrings.menuExportPdf"
+  },
+  "enpNbMenuSignature": "ENB signature",
+  "@enpNbMenuSignature": {
+    "description": "ENP native UI — NbStrings.menuSignature"
+  },
+  "enpNbMenuIncomplete": "Record incomplete act",
+  "@enpNbMenuIncomplete": {
+    "description": "ENP native UI — NbStrings.menuIncomplete"
+  },
+  "enpNbMenuBulkSync": "Bulk SC sync",
+  "@enpNbMenuBulkSync": {
+    "description": "ENP native UI — NbStrings.menuBulkSync"
+  },
+  "enpNbMenuSubmit": "Submit book",
+  "@enpNbMenuSubmit": {
+    "description": "ENP native UI — NbStrings.menuSubmit"
+  },
+  "enpNbMenuTour": "Tour",
+  "@enpNbMenuTour": {
+    "description": "ENP native UI — NbStrings.menuTour"
+  },
+  "enpNbBack": "Back",
+  "@enpNbBack": {
+    "description": "ENP native UI — NbStrings.back"
+  },
+  "enpNbViewOnlyTitle": "View only.",
+  "@enpNbViewOnlyTitle": {
+    "description": "ENP native UI — NbStrings.viewOnlyTitle"
+  },
+  "enpNbTourSkip": "Skip",
+  "@enpNbTourSkip": {
+    "description": "ENP native UI — NbStrings.tourSkip"
+  },
+  "enpNbTourBack": "Back",
+  "@enpNbTourBack": {
+    "description": "ENP native UI — NbStrings.tourBack"
+  },
+  "enpNbTourNext": "Next",
+  "@enpNbTourNext": {
+    "description": "ENP native UI — NbStrings.tourNext"
+  },
+  "enpNbTourDone": "Done",
+  "@enpNbTourDone": {
+    "description": "ENP native UI — NbStrings.tourDone"
+  },
+  "enpNbTourClose": "Close tour",
+  "@enpNbTourClose": {
+    "description": "ENP native UI — NbStrings.tourClose"
+  },
+  "enpNbNoSignatureSnack": "No ENP signature on file — add one with ENB signature.",
+  "@enpNbNoSignatureSnack": {
+    "description": "ENP native UI — NbStrings.noSignatureSnack"
+  },
+  "enpNbKpiTotal": "Total acts",
+  "@enpNbKpiTotal": {
+    "description": "ENP native UI — NbStrings.kpiTotal"
+  },
+  "enpNbKpiPending": "Pending SC sync",
+  "@enpNbKpiPending": {
+    "description": "ENP native UI — NbStrings.kpiPending"
+  },
+  "enpNbKpiIncomplete": "Incomplete",
+  "@enpNbKpiIncomplete": {
+    "description": "ENP native UI — NbStrings.kpiIncomplete"
+  },
+  "enpNbKpiVoid": "Void",
+  "@enpNbKpiVoid": {
+    "description": "ENP native UI — NbStrings.kpiVoid"
+  },
+  "enpNbPrevMonth": "Previous month",
+  "@enpNbPrevMonth": {
+    "description": "ENP native UI — NbStrings.prevMonth"
+  },
+  "enpNbNextMonth": "Next month",
+  "@enpNbNextMonth": {
+    "description": "ENP native UI — NbStrings.nextMonth"
+  },
+  "enpNbAllBooksLine": "All monthly books",
+  "@enpNbAllBooksLine": {
+    "description": "ENP native UI — NbStrings.allBooksLine"
+  },
+  "enpNbMonthlyBookOpen": "Monthly book · open",
+  "@enpNbMonthlyBookOpen": {
+    "description": "ENP native UI — NbStrings.monthlyBookOpen"
+  },
+  "enpNbMonthlyBookClosed": "Monthly book",
+  "@enpNbMonthlyBookClosed": {
+    "description": "ENP native UI — NbStrings.monthlyBookClosed"
+  },
+  "enpNbSearchHint": "Doc no., entry no., NRID",
+  "@enpNbSearchHint": {
+    "description": "ENP native UI — NbStrings.searchHint"
+  },
+  "enpNbFilterTitle": "Filter and sort",
+  "@enpNbFilterTitle": {
+    "description": "ENP native UI — NbStrings.filterTitle"
+  },
+  "enpNbFilterMonthlyBook": "Monthly book",
+  "@enpNbFilterMonthlyBook": {
+    "description": "ENP native UI — NbStrings.filterMonthlyBook"
+  },
+  "enpNbFilterAllBooks": "All monthly books",
+  "@enpNbFilterAllBooks": {
+    "description": "ENP native UI — NbStrings.filterAllBooks"
+  },
+  "enpNbFilterActType": "Act type",
+  "@enpNbFilterActType": {
+    "description": "ENP native UI — NbStrings.filterActType"
+  },
+  "enpNbFilterAllActs": "All act types",
+  "@enpNbFilterAllActs": {
+    "description": "ENP native UI — NbStrings.filterAllActs"
+  },
+  "enpNbFilterSort": "Sort",
+  "@enpNbFilterSort": {
+    "description": "ENP native UI — NbStrings.filterSort"
+  },
+  "enpNbSortBook": "Latest page first",
+  "@enpNbSortBook": {
+    "description": "ENP native UI — NbStrings.sortBook"
+  },
+  "enpNbSortNewest": "Newest day first",
+  "@enpNbSortNewest": {
+    "description": "ENP native UI — NbStrings.sortNewest"
+  },
+  "enpNbSyncPending": "Pending sync",
+  "@enpNbSyncPending": {
+    "description": "ENP native UI — NbStrings.syncPending"
+  },
+  "enpNbSyncSynced": "Synced",
+  "@enpNbSyncSynced": {
+    "description": "ENP native UI — NbStrings.syncSynced"
+  },
+  "enpNbSyncFailed": "Failed sync",
+  "@enpNbSyncFailed": {
+    "description": "ENP native UI — NbStrings.syncFailed"
+  },
+  "enpNbSyncNotStarted": "Not started",
+  "@enpNbSyncNotStarted": {
+    "description": "ENP native UI — NbStrings.syncNotStarted"
+  },
+  "enpNbPillVoid": "Void",
+  "@enpNbPillVoid": {
+    "description": "ENP native UI — NbStrings.pillVoid"
+  },
+  "enpNbPillIncomplete": "Incomplete",
+  "@enpNbPillIncomplete": {
+    "description": "ENP native UI — NbStrings.pillIncomplete"
+  },
+  "enpNbPillCancelled": "Cancelled",
+  "@enpNbPillCancelled": {
+    "description": "ENP native UI — NbStrings.pillCancelled"
+  },
+  "enpNbPillPreSigned": "Pre-signed",
+  "@enpNbPillPreSigned": {
+    "description": "ENP native UI — NbStrings.pillPreSigned"
+  },
+  "enpNbPillVoidRequest": "Void request",
+  "@enpNbPillVoidRequest": {
+    "description": "ENP native UI — NbStrings.pillVoidRequest"
+  },
+  "enpNbEntry": "ENTRY",
+  "@enpNbEntry": {
+    "description": "ENP native UI — NbStrings.entry"
+  },
+  "enpNbDoc": "Doc",
+  "@enpNbDoc": {
+    "description": "ENP native UI — NbStrings.doc"
+  },
+  "enpNbPage": "Page",
+  "@enpNbPage": {
+    "description": "ENP native UI — NbStrings.page"
+  },
+  "enpNbBook": "Book",
+  "@enpNbBook": {
+    "description": "ENP native UI — NbStrings.book"
+  },
+  "enpNbLoadMore": "Load more",
+  "@enpNbLoadMore": {
+    "description": "ENP native UI — NbStrings.loadMore"
+  },
+  "enpNbLoadFailed": "We couldn't load your notarial book. Pull down to retry.",
+  "@enpNbLoadFailed": {
+    "description": "ENP native UI — NbStrings.loadFailed"
+  },
+  "enpNbRetry": "Retry",
+  "@enpNbRetry": {
+    "description": "ENP native UI — NbStrings.retry"
+  },
+  "enpNbEmptyBook": "No registry entries yet. Acts are added when you end a meeting, after the document is completed.",
+  "@enpNbEmptyBook": {
+    "description": "ENP native UI — NbStrings.emptyBook"
+  },
+  "enpNbEmptyFiltered": "No entries match your search or filters.",
+  "@enpNbEmptyFiltered": {
+    "description": "ENP native UI — NbStrings.emptyFiltered"
+  },
+  "enpNbEmptyMonth": "No entries notarized in this monthly book yet.",
+  "@enpNbEmptyMonth": {
+    "description": "ENP native UI — NbStrings.emptyMonth"
+  },
+  "enpNbLoading": "Loading notarial book…",
+  "@enpNbLoading": {
+    "description": "ENP native UI — NbStrings.loading"
+  },
+  "enpNbSyncAction": "Sync",
+  "@enpNbSyncAction": {
+    "description": "ENP native UI — NbStrings.syncAction"
+  },
+  "enpNbSyncRetry": "Retry sync",
+  "@enpNbSyncRetry": {
+    "description": "ENP native UI — NbStrings.syncRetry"
+  },
+  "enpNbSyncSubmitted": "Sync submitted.",
+  "@enpNbSyncSubmitted": {
+    "description": "ENP native UI — NbStrings.syncSubmitted"
+  },
+  "enpNbSyncFailedSnack": "SC sync failed.",
+  "@enpNbSyncFailedSnack": {
+    "description": "ENP native UI — NbStrings.syncFailedSnack"
+  },
+  "enpNbSyncNoneToDo": "Nothing to sync.",
+  "@enpNbSyncNoneToDo": {
+    "description": "ENP native UI — NbStrings.syncNoneToDo"
+  },
+  "enpNbSyncStorageExpired": "Storage expired. Upgrade storage before Supreme Court sync.",
+  "@enpNbSyncStorageExpired": {
+    "description": "ENP native UI — NbStrings.syncStorageExpired"
+  },
+  "enpNbSyncNeedsPdf": "Link a meeting document to this act before Supreme Court sync.",
+  "@enpNbSyncNeedsPdf": {
+    "description": "ENP native UI — NbStrings.syncNeedsPdf"
+  },
+  "enpNbSubmitBook": "Submit book",
+  "@enpNbSubmitBook": {
+    "description": "ENP native UI — NbStrings.submitBook"
+  },
+  "enpNbStorageExpiredBanner": "documents have expired free storage",
+  "@enpNbStorageExpiredBanner": {
+    "description": "ENP native UI — NbStrings.storageExpiredBanner"
+  },
+  "enpNbStorageExpiringBanner": "documents expire within 14 days",
+  "@enpNbStorageExpiringBanner": {
+    "description": "ENP native UI — NbStrings.storageExpiringBanner"
+  },
+  "enpNbStorageCost": "Upgrade Storage Period costs 1 token per document for 1 year.",
+  "@enpNbStorageCost": {
+    "description": "ENP native UI — NbStrings.storageCost"
+  },
+  "enpNbDueLead": "Submit your",
+  "@enpNbDueLead": {
+    "description": "ENP native UI — NbStrings.dueLead"
+  },
+  "enpNbDueBook": "book by",
+  "@enpNbDueBook": {
+    "description": "ENP native UI — NbStrings.dueBook"
+  },
+  "enpNbDueRule": "Due within 10 days after month-end, even with no acts.",
+  "@enpNbDueRule": {
+    "description": "ENP native UI — NbStrings.dueRule"
+  },
+  "enpNbOverdueLead": "Overdue:",
+  "@enpNbOverdueLead": {
+    "description": "ENP native UI — NbStrings.overdueLead"
+  },
+  "enpNbOverdueRule": "The book was due 10 days after month-end, even with no acts.",
+  "@enpNbOverdueRule": {
+    "description": "ENP native UI — NbStrings.overdueRule"
+  },
+  "enpNbSubmitTitle": "Submit notarial book",
+  "@enpNbSubmitTitle": {
+    "description": "ENP native UI — NbStrings.submitTitle"
+  },
+  "enpNbSubmitIntro": "This emails the monthly book to ENF accreditation and uploads it to the Supreme Court.",
+  "@enpNbSubmitIntro": {
+    "description": "ENP native UI — NbStrings.submitIntro"
+  },
+  "enpNbSubmitTo": "Send to",
+  "@enpNbSubmitTo": {
+    "description": "ENP native UI — NbStrings.submitTo"
+  },
+  "enpNbSubmitSubject": "Subject",
+  "@enpNbSubmitSubject": {
+    "description": "ENP native UI — NbStrings.submitSubject"
+  },
+  "enpNbSubmitEmailSubject": "Electronic Notarial Book — {label}",
+  "@enpNbSubmitEmailSubject": {
+    "description": "Default subject when submitting a monthly notarial book by email",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "enpNbSubmitBody": "Body",
+  "@enpNbSubmitBody": {
+    "description": "ENP native UI — NbStrings.submitBody"
+  },
+  "enpNbSubmitAttachment": "Attachment",
+  "@enpNbSubmitAttachment": {
+    "description": "ENP native UI — NbStrings.submitAttachment"
+  },
+  "enpNbSubmitSend": "Send",
+  "@enpNbSubmitSend": {
+    "description": "ENP native UI — NbStrings.submitSend"
+  },
+  "enpNbSubmitSending": "Submitting…",
+  "@enpNbSubmitSending": {
+    "description": "ENP native UI — NbStrings.submitSending"
+  },
+  "enpNbSubmitNeedText": "Add a subject and a message before sending.",
+  "@enpNbSubmitNeedText": {
+    "description": "ENP native UI — NbStrings.submitNeedText"
+  },
+  "enpNbSubmitFailed": "Could not email the monthly notarial book.",
+  "@enpNbSubmitFailed": {
+    "description": "ENP native UI — NbStrings.submitFailed"
+  },
+  "enpNbEnfEmail": "ens.enfaccreditation@judiciary.gov.ph",
+  "@enpNbEnfEmail": {
+    "description": "ENP native UI — NbStrings.enfEmail"
+  },
+  "enpNbBulkTitle": "Bulk SC sync",
+  "@enpNbBulkTitle": {
+    "description": "ENP native UI — NbStrings.bulkTitle"
+  },
+  "enpNbBulkIntro": "Submit every pending entry in your book to the Supreme Court.",
+  "@enpNbBulkIntro": {
+    "description": "ENP native UI — NbStrings.bulkIntro"
+  },
+  "enpNbBulkNone": "No pending entries. Everything is synced.",
+  "@enpNbBulkNone": {
+    "description": "ENP native UI — NbStrings.bulkNone"
+  },
+  "enpNbBulkAction": "Sync",
+  "@enpNbBulkAction": {
+    "description": "ENP native UI — NbStrings.bulkAction"
+  },
+  "enpNbBulkRunning": "Syncing…",
+  "@enpNbBulkRunning": {
+    "description": "ENP native UI — NbStrings.bulkRunning"
+  },
+  "enpNbIncTitle": "Record incomplete notarial act",
+  "@enpNbIncTitle": {
+    "description": "ENP native UI — NbStrings.incTitle"
+  },
+  "enpNbIncIntro": "Log the reasons and circumstances when an electronic notarial act was not completed (ENB rule b).",
+  "@enpNbIncIntro": {
+    "description": "ENP native UI — NbStrings.incIntro"
+  },
+  "enpNbIncDocTitle": "Document / session title",
+  "@enpNbIncDocTitle": {
+    "description": "ENP native UI — NbStrings.incDocTitle"
+  },
+  "enpNbIncDocHint": "e.g. Deed of Sale, session aborted",
+  "@enpNbIncDocHint": {
+    "description": "ENP native UI — NbStrings.incDocHint"
+  },
+  "enpNbIncActType": "Intended notarial act type",
+  "@enpNbIncActType": {
+    "description": "ENP native UI — NbStrings.incActType"
+  },
+  "enpNbIncPrincipal": "Principal name",
+  "@enpNbIncPrincipal": {
+    "description": "ENP native UI — NbStrings.incPrincipal"
+  },
+  "enpNbIncPrincipalHint": "e.g. Juan Dela Cruz",
+  "@enpNbIncPrincipalHint": {
+    "description": "ENP native UI — NbStrings.incPrincipalHint"
+  },
+  "enpNbIncReason": "Reason not completed",
+  "@enpNbIncReason": {
+    "description": "ENP native UI — NbStrings.incReason"
+  },
+  "enpNbIncCircumstances": "Circumstances",
+  "@enpNbIncCircumstances": {
+    "description": "ENP native UI — NbStrings.incCircumstances"
+  },
+  "enpNbIncRequired": "Title, principal name, reason and circumstances are required.",
+  "@enpNbIncRequired": {
+    "description": "ENP native UI — NbStrings.incRequired"
+  },
+  "enpNbIncSave": "Record in ENB",
+  "@enpNbIncSave": {
+    "description": "ENP native UI — NbStrings.incSave"
+  },
+  "enpNbIncSaving": "Saving…",
+  "@enpNbIncSaving": {
+    "description": "ENP native UI — NbStrings.incSaving"
+  },
+  "enpNbIncDone": "Incomplete act recorded in the Electronic Notarial Book.",
+  "@enpNbIncDone": {
+    "description": "ENP native UI — NbStrings.incDone"
+  },
+  "enpNbIncFailed": "Could not record the incomplete act.",
+  "@enpNbIncFailed": {
+    "description": "ENP native UI — NbStrings.incFailed"
+  },
+  "enpNbSigTitle": "ENB signature",
+  "@enpNbSigTitle": {
+    "description": "ENP native UI — NbStrings.sigTitle"
+  },
+  "enpNbSigIntro": "This is the signature printed on your notarial register certification.",
+  "@enpNbSigIntro": {
+    "description": "ENP native UI — NbStrings.sigIntro"
+  },
+  "enpNbSigNone": "No signature on file. Draw one below.",
+  "@enpNbSigNone": {
+    "description": "ENP native UI — NbStrings.sigNone"
+  },
+  "enpNbSigCurrent": "Current signature",
+  "@enpNbSigCurrent": {
+    "description": "ENP native UI — NbStrings.sigCurrent"
+  },
+  "enpNbSigDraw": "Draw your signature",
+  "@enpNbSigDraw": {
+    "description": "ENP native UI — NbStrings.sigDraw"
+  },
+  "enpNbSigClear": "Clear",
+  "@enpNbSigClear": {
+    "description": "ENP native UI — NbStrings.sigClear"
+  },
+  "enpNbSigSave": "Save signature",
+  "@enpNbSigSave": {
+    "description": "ENP native UI — NbStrings.sigSave"
+  },
+  "enpNbSigRemove": "Remove saved signature",
+  "@enpNbSigRemove": {
+    "description": "ENP native UI — NbStrings.sigRemove"
+  },
+  "enpNbSigEmpty": "Draw your signature before saving.",
+  "@enpNbSigEmpty": {
+    "description": "ENP native UI — NbStrings.sigEmpty"
+  },
+  "enpNbSigSaved": "Signature saved.",
+  "@enpNbSigSaved": {
+    "description": "ENP native UI — NbStrings.sigSaved"
+  },
+  "enpNbSigRemoved": "Signature removed.",
+  "@enpNbSigRemoved": {
+    "description": "ENP native UI — NbStrings.sigRemoved"
+  },
+  "enpNbSigFailed": "Could not save the signature.",
+  "@enpNbSigFailed": {
+    "description": "ENP native UI — NbStrings.sigFailed"
+  },
+  "enpNbExportDone": "Book exported.",
+  "@enpNbExportDone": {
+    "description": "ENP native UI — NbStrings.exportDone"
+  },
+  "enpNbExportPdfDone": "Notarial register PDF ready to share.",
+  "@enpNbExportPdfDone": {
+    "description": "ENP native UI — NbStrings.exportPdfDone"
+  },
+  "enpNbExportEmpty": "There are no entries to export.",
+  "@enpNbExportEmpty": {
+    "description": "ENP native UI — NbStrings.exportEmpty"
+  },
+  "enpNbExportFailed": "Could not export the book.",
+  "@enpNbExportFailed": {
+    "description": "ENP native UI — NbStrings.exportFailed"
+  },
+  "enpNbDetailTitle": "Entry",
+  "@enpNbDetailTitle": {
+    "description": "ENP native UI — NbStrings.detailTitle"
+  },
+  "enpNbDetailNotarialAct": "Notarial act",
+  "@enpNbDetailNotarialAct": {
+    "description": "ENP native UI — NbStrings.detailNotarialAct"
+  },
+  "enpNbDetailPrincipals": "Principals and witnesses",
+  "@enpNbDetailPrincipals": {
+    "description": "ENP native UI — NbStrings.detailPrincipals"
+  },
+  "enpNbDetailLocation": "Location",
+  "@enpNbDetailLocation": {
+    "description": "ENP native UI — NbStrings.detailLocation"
+  },
+  "enpNbDetailPurpose": "Purpose",
+  "@enpNbDetailPurpose": {
+    "description": "ENP native UI — NbStrings.detailPurpose"
+  },
+  "enpNbDetailFee": "Fee",
+  "@enpNbDetailFee": {
+    "description": "ENP native UI — NbStrings.detailFee"
+  },
+  "enpNbDetailRemarks": "Remarks",
+  "@enpNbDetailRemarks": {
+    "description": "ENP native UI — NbStrings.detailRemarks"
+  },
+  "enpNbDetailNrid": "Supreme Court registry",
+  "@enpNbDetailNrid": {
+    "description": "ENP native UI — NbStrings.detailNrid"
+  },
+  "enpNbDetailDocument": "Notarized document",
+  "@enpNbDetailDocument": {
+    "description": "ENP native UI — NbStrings.detailDocument"
+  },
+  "enpNbDetailTrail": "Verification trail",
+  "@enpNbDetailTrail": {
+    "description": "ENP native UI — NbStrings.detailTrail"
+  },
+  "enpNbDetailSignatures": "ENB electronic signatures",
+  "@enpNbDetailSignatures": {
+    "description": "ENP native UI — NbStrings.detailSignatures"
+  },
+  "enpNbDetailAttestations": "Notarial acknowledgments",
+  "@enpNbDetailAttestations": {
+    "description": "ENP native UI — NbStrings.detailAttestations"
+  },
+  "enpNbDetailAccess": "ENB access requests",
+  "@enpNbDetailAccess": {
+    "description": "ENP native UI — NbStrings.detailAccess"
+  },
+  "enpNbDetailPrincipalsLabel": "Principal(s)",
+  "@enpNbDetailPrincipalsLabel": {
+    "description": "ENP native UI — NbStrings.detailPrincipalsLabel"
+  },
+  "enpNbDetailWitnessesLabel": "Witnesses",
+  "@enpNbDetailWitnessesLabel": {
+    "description": "ENP native UI — NbStrings.detailWitnessesLabel"
+  },
+  "enpNbDetailNone": "None",
+  "@enpNbDetailNone": {
+    "description": "ENP native UI — NbStrings.detailNone"
+  },
+  "enpNbDetailDateTime": "Date and time",
+  "@enpNbDetailDateTime": {
+    "description": "ENP native UI — NbStrings.detailDateTime"
+  },
+  "enpNbDetailDocPageBook": "Doc / page / book",
+  "@enpNbDetailDocPageBook": {
+    "description": "ENP native UI — NbStrings.detailDocPageBook"
+  },
+  "enpNbDetailMode": "Mode",
+  "@enpNbDetailMode": {
+    "description": "ENP native UI — NbStrings.detailMode"
+  },
+  "enpNbDetailPurposeNotarization": "Purpose of notarization",
+  "@enpNbDetailPurposeNotarization": {
+    "description": "ENP native UI — NbStrings.detailPurposeNotarization"
+  },
+  "enpNbDetailPurposeRequest": "Purpose of request",
+  "@enpNbDetailPurposeRequest": {
+    "description": "ENP native UI — NbStrings.detailPurposeRequest"
+  },
+  "enpNbDetailSigningMode": "Signing mode",
+  "@enpNbDetailSigningMode": {
+    "description": "ENP native UI — NbStrings.detailSigningMode"
+  },
+  "enpNbDetailPreSigned": "Pre-signed: the principal signed the uploaded PDF before the session; the ENP applied the notarial seal during the session.",
+  "@enpNbDetailPreSigned": {
+    "description": "ENP native UI — NbStrings.detailPreSigned"
+  },
+  "enpNbDetailPrincipalId": "Principal ID",
+  "@enpNbDetailPrincipalId": {
+    "description": "ENP native UI — NbStrings.detailPrincipalId"
+  },
+  "enpNbDetailWitnessId": "Witness ID",
+  "@enpNbDetailWitnessId": {
+    "description": "ENP native UI — NbStrings.detailWitnessId"
+  },
+  "enpNbDetailNridLabel": "NRID",
+  "@enpNbDetailNridLabel": {
+    "description": "ENP native UI — NbStrings.detailNridLabel"
+  },
+  "enpNbDetailNrnLabel": "Registry entry (NRN)",
+  "@enpNbDetailNrnLabel": {
+    "description": "ENP native UI — NbStrings.detailNrnLabel"
+  },
+  "enpNbDetailEnvironment": "SC environment",
+  "@enpNbDetailEnvironment": {
+    "description": "ENP native UI — NbStrings.detailEnvironment"
+  },
+  "enpNbDetailProjectUuid": "Project UUID",
+  "@enpNbDetailProjectUuid": {
+    "description": "ENP native UI — NbStrings.detailProjectUuid"
+  },
+  "enpNbDetailPassword": "Document password",
+  "@enpNbDetailPassword": {
+    "description": "ENP native UI — NbStrings.detailPassword"
+  },
+  "enpNbDetailVerification": "Verification code",
+  "@enpNbDetailVerification": {
+    "description": "ENP native UI — NbStrings.detailVerification"
+  },
+  "enpNbDetailCopy": "Copy",
+  "@enpNbDetailCopy": {
+    "description": "ENP native UI — NbStrings.detailCopy"
+  },
+  "enpNbDetailCopied": "Copied",
+  "@enpNbDetailCopied": {
+    "description": "ENP native UI — NbStrings.detailCopied"
+  },
+  "enpNbDetailLoadCode": "Load verification code",
+  "@enpNbDetailLoadCode": {
+    "description": "ENP native UI — NbStrings.detailLoadCode"
+  },
+  "enpNbDetailCopyCode": "Copy verification code",
+  "@enpNbDetailCopyCode": {
+    "description": "ENP native UI — NbStrings.detailCopyCode"
+  },
+  "enpNbDetailCodeLoaded": "Verification code loaded.",
+  "@enpNbDetailCodeLoaded": {
+    "description": "ENP native UI — NbStrings.detailCodeLoaded"
+  },
+  "enpNbDetailNoCode": "No verification code is available for this document yet.",
+  "@enpNbDetailNoCode": {
+    "description": "ENP native UI — NbStrings.detailNoCode"
+  },
+  "enpNbDetailView": "View",
+  "@enpNbDetailView": {
+    "description": "ENP native UI — NbStrings.detailView"
+  },
+  "enpNbDetailDownload": "Download",
+  "@enpNbDetailDownload": {
+    "description": "ENP native UI — NbStrings.detailDownload"
+  },
+  "enpNbDetailVerify": "Verify document",
+  "@enpNbDetailVerify": {
+    "description": "ENP native UI — NbStrings.detailVerify"
+  },
+  "enpNbDetailRevised": "A corrected copy was issued; this is the current code.",
+  "@enpNbDetailRevised": {
+    "description": "ENP native UI — NbStrings.detailRevised"
+  },
+  "enpNbDetailOpening": "Opening…",
+  "@enpNbDetailOpening": {
+    "description": "ENP native UI — NbStrings.detailOpening"
+  },
+  "enpNbDetailPdfNotReady": "The notarized copy is still being prepared. Try again in a moment.",
+  "@enpNbDetailPdfNotReady": {
+    "description": "ENP native UI — NbStrings.detailPdfNotReady"
+  },
+  "enpNbDetailPdfFailed": "Could not open the notarized document.",
+  "@enpNbDetailPdfFailed": {
+    "description": "ENP native UI — NbStrings.detailPdfFailed"
+  },
+  "enpNbDetailNoSignatures": "No electronic signatures recorded for this entry yet.",
+  "@enpNbDetailNoSignatures": {
+    "description": "ENP native UI — NbStrings.detailNoSignatures"
+  },
+  "enpNbDetailSignaturesRule": "Rule 4 · live session · principal and witness e-signatures.",
+  "@enpNbDetailSignaturesRule": {
+    "description": "ENP native UI — NbStrings.detailSignaturesRule"
+  },
+  "enpNbDetailTrailShow": "Show",
+  "@enpNbDetailTrailShow": {
+    "description": "ENP native UI — NbStrings.detailTrailShow"
+  },
+  "enpNbDetailTrailHide": "Hide",
+  "@enpNbDetailTrailHide": {
+    "description": "ENP native UI — NbStrings.detailTrailHide"
+  },
+  "enpNbDetailTrailEmpty": "No activity recorded yet.",
+  "@enpNbDetailTrailEmpty": {
+    "description": "ENP native UI — NbStrings.detailTrailEmpty"
+  },
+  "enpNbDetailTrailFailed": "We could not load the verification trail.",
+  "@enpNbDetailTrailFailed": {
+    "description": "ENP native UI — NbStrings.detailTrailFailed"
+  },
+  "enpNbDetailCancelled": "This booking was cancelled.",
+  "@enpNbDetailCancelled": {
+    "description": "ENP native UI — NbStrings.detailCancelled"
+  },
+  "enpNbDetailReason": "Reason",
+  "@enpNbDetailReason": {
+    "description": "ENP native UI — NbStrings.detailReason"
+  },
+  "enpNbDetailCircumstances": "Circumstances",
+  "@enpNbDetailCircumstances": {
+    "description": "ENP native UI — NbStrings.detailCircumstances"
+  },
+  "enpNbDetailIsVoid": "This notarial book entry is void.",
+  "@enpNbDetailIsVoid": {
+    "description": "ENP native UI — NbStrings.detailIsVoid"
+  },
+  "enpNbDetailClientRequest": "Client request",
+  "@enpNbDetailClientRequest": {
+    "description": "ENP native UI — NbStrings.detailClientRequest"
+  },
+  "enpNbDetailSyncFailedTitle": "SC sync failed",
+  "@enpNbDetailSyncFailedTitle": {
+    "description": "ENP native UI — NbStrings.detailSyncFailedTitle"
+  },
+  "enpNbDetailAccessRequested": "Requested",
+  "@enpNbDetailAccessRequested": {
+    "description": "ENP native UI — NbStrings.detailAccessRequested"
+  },
+  "enpNbDetailReview": "Review request",
+  "@enpNbDetailReview": {
+    "description": "ENP native UI — NbStrings.detailReview"
+  },
+  "enpNbDetailUpgrade": "Upgrade storage",
+  "@enpNbDetailUpgrade": {
+    "description": "ENP native UI — NbStrings.detailUpgrade"
+  },
+  "enpNbDetailUpgradeTitle": "Upgrade storage period",
+  "@enpNbDetailUpgradeTitle": {
+    "description": "ENP native UI — NbStrings.detailUpgradeTitle"
+  },
+  "enpNbDetailUpgradeBody": "This keeps the notarized document for 1 more year and uses 1 token. Buy tokens on the web portal if you have none.",
+  "@enpNbDetailUpgradeBody": {
+    "description": "ENP native UI — NbStrings.detailUpgradeBody"
+  },
+  "enpNbDetailUpgradeConfirm": "Use 1 token",
+  "@enpNbDetailUpgradeConfirm": {
+    "description": "ENP native UI — NbStrings.detailUpgradeConfirm"
+  },
+  "enpNbDetailUpgraded": "Storage extended by 1 year.",
+  "@enpNbDetailUpgraded": {
+    "description": "ENP native UI — NbStrings.detailUpgraded"
+  },
+  "enpNbDetailStorageExpired": "Storage expired",
+  "@enpNbDetailStorageExpired": {
+    "description": "ENP native UI — NbStrings.detailStorageExpired"
+  },
+  "enpNbDetailStorageExpiring": "Storage expiring",
+  "@enpNbDetailStorageExpiring": {
+    "description": "ENP native UI — NbStrings.detailStorageExpiring"
+  },
+  "enpNbDetailMarkVoid": "Mark as void",
+  "@enpNbDetailMarkVoid": {
+    "description": "ENP native UI — NbStrings.detailMarkVoid"
+  },
+  "enpNbDetailReviewVoid": "Review and mark void",
+  "@enpNbDetailReviewVoid": {
+    "description": "ENP native UI — NbStrings.detailReviewVoid"
+  },
+  "enpNbDetailMore": "More actions",
+  "@enpNbDetailMore": {
+    "description": "ENP native UI — NbStrings.detailMore"
+  },
+  "enpNbDetailLoadFailed": "Could not load this entry.",
+  "@enpNbDetailLoadFailed": {
+    "description": "ENP native UI — NbStrings.detailLoadFailed"
+  },
+  "enpNbVoidTitle": "Mark this entry as void?",
+  "@enpNbVoidTitle": {
+    "description": "ENP native UI — NbStrings.voidTitle"
+  },
+  "enpNbVoidBody": "This marks the notarial book entry as void. Enter the void reason. You cannot undo this from the book list.",
+  "@enpNbVoidBody": {
+    "description": "ENP native UI — NbStrings.voidBody"
+  },
+  "enpNbVoidClientReason": "Client reason",
+  "@enpNbVoidClientReason": {
+    "description": "ENP native UI — NbStrings.voidClientReason"
+  },
+  "enpNbVoidReasonLabel": "Void reason",
+  "@enpNbVoidReasonLabel": {
+    "description": "ENP native UI — NbStrings.voidReasonLabel"
+  },
+  "enpNbVoidReasonHint": "Enter the void reason…",
+  "@enpNbVoidReasonHint": {
+    "description": "ENP native UI — NbStrings.voidReasonHint"
+  },
+  "enpNbVoidConfirm": "Mark as void",
+  "@enpNbVoidConfirm": {
+    "description": "ENP native UI — NbStrings.voidConfirm"
+  },
+  "enpNbVoidWorking": "Voiding…",
+  "@enpNbVoidWorking": {
+    "description": "ENP native UI — NbStrings.voidWorking"
+  },
+  "enpNbVoidDone": "Entry marked as void.",
+  "@enpNbVoidDone": {
+    "description": "ENP native UI — NbStrings.voidDone"
+  },
+  "enpNbVoidFailed": "Could not void this entry.",
+  "@enpNbVoidFailed": {
+    "description": "ENP native UI — NbStrings.voidFailed"
+  },
+  "enpNbVoidNeedReason": "Enter a void reason.",
+  "@enpNbVoidNeedReason": {
+    "description": "ENP native UI — NbStrings.voidNeedReason"
+  },
+  "enpNbDecideTitle": "ENB access request",
+  "@enpNbDecideTitle": {
+    "description": "ENP native UI — NbStrings.decideTitle"
+  },
+  "enpNbDecideGrant": "Grant",
+  "@enpNbDecideGrant": {
+    "description": "ENP native UI — NbStrings.decideGrant"
+  },
+  "enpNbDecideRefuse": "Refuse",
+  "@enpNbDecideRefuse": {
+    "description": "ENP native UI — NbStrings.decideRefuse"
+  },
+  "enpNbDecideRefusalLabel": "Reason for refusing",
+  "@enpNbDecideRefusalLabel": {
+    "description": "ENP native UI — NbStrings.decideRefusalLabel"
+  },
+  "enpNbDecideRefusalNeed": "Enter a reason for refusing.",
+  "@enpNbDecideRefusalNeed": {
+    "description": "ENP native UI — NbStrings.decideRefusalNeed"
+  },
+  "enpNbDecideSignatureNeed": "Your ENP signature is required to grant access. Add one under ENB signature.",
+  "@enpNbDecideSignatureNeed": {
+    "description": "ENP native UI — NbStrings.decideSignatureNeed"
+  },
+  "enpNbDecideGranted": "Access granted.",
+  "@enpNbDecideGranted": {
+    "description": "ENP native UI — NbStrings.decideGranted"
+  },
+  "enpNbDecideRefused": "Access refused.",
+  "@enpNbDecideRefused": {
+    "description": "ENP native UI — NbStrings.decideRefused"
+  },
+  "enpNbDecideFailed": "Could not record the decision.",
+  "@enpNbDecideFailed": {
+    "description": "ENP native UI — NbStrings.decideFailed"
+  },
+  "enpNbDecideCtc": "Certified true copy requests are handled on the web portal.",
+  "@enpNbDecideCtc": {
+    "description": "ENP native UI — NbStrings.decideCtc"
+  },
+  "enpNbRequestInspect": "Inspect",
+  "@enpNbRequestInspect": {
+    "description": "ENP native UI — NbStrings.requestInspect"
+  },
+  "enpNbRequestCopy": "Copy",
+  "@enpNbRequestCopy": {
+    "description": "ENP native UI — NbStrings.requestCopy"
+  },
+  "enpNbRequestDisposal": "Disposal",
+  "@enpNbRequestDisposal": {
+    "description": "ENP native UI — NbStrings.requestDisposal"
+  },
+  "enpNbOutcomePending": "Pending",
+  "@enpNbOutcomePending": {
+    "description": "ENP native UI — NbStrings.outcomePending"
+  },
+  "enpNbOutcomeGranted": "Granted",
+  "@enpNbOutcomeGranted": {
+    "description": "ENP native UI — NbStrings.outcomeGranted"
+  },
+  "enpNbOutcomeRefused": "Refused",
+  "@enpNbOutcomeRefused": {
+    "description": "ENP native UI — NbStrings.outcomeRefused"
+  },
+  "enpNbCancel": "Cancel",
+  "@enpNbCancel": {
+    "description": "ENP native UI — NbStrings.cancel"
+  },
+  "enpNbClose": "Close",
+  "@enpNbClose": {
+    "description": "ENP native UI — NbStrings.close"
+  },
+  "enpNbDone": "Done",
+  "@enpNbDone": {
+    "description": "ENP native UI — NbStrings.done"
+  },
+  "enpToolsRetry": "Retry",
+  "@enpToolsRetry": {
+    "description": "ENP native UI — EnpToolsStrings.retry"
+  },
+  "enpToolsCancel": "Cancel",
+  "@enpToolsCancel": {
+    "description": "ENP native UI — EnpToolsStrings.cancel"
+  },
+  "enpToolsClose": "Close",
+  "@enpToolsClose": {
+    "description": "ENP native UI — EnpToolsStrings.close"
+  },
+  "enpToolsLoadFailed": "Could not load this page.",
+  "@enpToolsLoadFailed": {
+    "description": "ENP native UI — EnpToolsStrings.loadFailed"
+  },
+  "enpToolsNoMatch": "No results for these filters",
+  "@enpToolsNoMatch": {
+    "description": "ENP native UI — EnpToolsStrings.noMatch"
+  },
+  "enpToolsClearFilters": "Clear filters",
+  "@enpToolsClearFilters": {
+    "description": "ENP native UI — EnpToolsStrings.clearFilters"
+  },
+  "enpToolsAll": "All",
+  "@enpToolsAll": {
+    "description": "ENP native UI — EnpToolsStrings.all"
+  },
+  "enpToolsRecSearchHint": "Search by document name, ENP or date",
+  "@enpToolsRecSearchHint": {
+    "description": "ENP native UI — EnpToolsStrings.recSearchHint"
+  },
+  "enpToolsRecFilterAvailable": "Available",
+  "@enpToolsRecFilterAvailable": {
+    "description": "ENP native UI — EnpToolsStrings.recFilterAvailable"
+  },
+  "enpToolsRecFilterExpiring": "Expiring soon",
+  "@enpToolsRecFilterExpiring": {
+    "description": "ENP native UI — EnpToolsStrings.recFilterExpiring"
+  },
+  "enpToolsRecFilterExpired": "Expired",
+  "@enpToolsRecFilterExpired": {
+    "description": "ENP native UI — EnpToolsStrings.recFilterExpired"
+  },
+  "enpToolsRecEmpty": "No recordings yet",
+  "@enpToolsRecEmpty": {
+    "description": "ENP native UI — EnpToolsStrings.recEmpty"
+  },
+  "enpToolsRecEmptyHint": "Recordings of your sessions appear here for 90 days.",
+  "@enpToolsRecEmptyHint": {
+    "description": "ENP native UI — EnpToolsStrings.recEmptyHint"
+  },
+  "enpToolsRecLatest": "Latest",
+  "@enpToolsRecLatest": {
+    "description": "ENP native UI — EnpToolsStrings.recLatest"
+  },
+  "enpToolsRecAccessInfo": "Online access lasts 90 days from the session date. Extend an appointment’s recordings to 1 year for ₱50; one payment covers all of its recordings.",
+  "@enpToolsRecAccessInfo": {
+    "description": "ENP native UI — EnpToolsStrings.recAccessInfo"
+  },
+  "enpToolsRecChargesTitle": "Qredit charges",
+  "@enpToolsRecChargesTitle": {
+    "description": "ENP native UI — EnpToolsStrings.recChargesTitle"
+  },
+  "enpToolsRecChargesBody": "+1 Qredit if the client opts in to recording\n+1 Qredit if the ENP opts in to recording\nRecording fees are fixed and do not depend on the length of the recording.",
+  "@enpToolsRecChargesBody": {
+    "description": "ENP native UI — EnpToolsStrings.recChargesBody"
+  },
+  "enpToolsRecExtensionsTitle": "Extension requests",
+  "@enpToolsRecExtensionsTitle": {
+    "description": "ENP native UI — EnpToolsStrings.recExtensionsTitle"
+  },
+  "enpToolsRecExtensionsEmpty": "No extension requests",
+  "@enpToolsRecExtensionsEmpty": {
+    "description": "ENP native UI — EnpToolsStrings.recExtensionsEmpty"
+  },
+  "enpToolsRecPlay": "Play",
+  "@enpToolsRecPlay": {
+    "description": "ENP native UI — EnpToolsStrings.recPlay"
+  },
+  "enpToolsRecPlayAll": "Play all",
+  "@enpToolsRecPlayAll": {
+    "description": "ENP native UI — EnpToolsStrings.recPlayAll"
+  },
+  "enpToolsRecDownload": "Download",
+  "@enpToolsRecDownload": {
+    "description": "ENP native UI — EnpToolsStrings.recDownload"
+  },
+  "enpToolsRecExtend": "Extend access (1 year)",
+  "@enpToolsRecExtend": {
+    "description": "ENP native UI — EnpToolsStrings.recExtend"
+  },
+  "enpToolsRecDelete": "Delete",
+  "@enpToolsRecDelete": {
+    "description": "ENP native UI — EnpToolsStrings.recDelete"
+  },
+  "enpToolsRecDeleteTitle": "Delete this recording?",
+  "@enpToolsRecDeleteTitle": {
+    "description": "ENP native UI — EnpToolsStrings.recDeleteTitle"
+  },
+  "enpToolsRecDeleteBody": "This cannot be undone.",
+  "@enpToolsRecDeleteBody": {
+    "description": "ENP native UI — EnpToolsStrings.recDeleteBody"
+  },
+  "enpToolsRecDeleted": "Recording deleted",
+  "@enpToolsRecDeleted": {
+    "description": "ENP native UI — EnpToolsStrings.recDeleted"
+  },
+  "enpToolsRecOpenFailed": "Could not open the recording.",
+  "@enpToolsRecOpenFailed": {
+    "description": "ENP native UI — EnpToolsStrings.recOpenFailed"
+  },
+  "enpToolsRecPrevious": "Previous",
+  "@enpToolsRecPrevious": {
+    "description": "ENP native UI — EnpToolsStrings.recPrevious"
+  },
+  "enpToolsRecNext": "Next",
+  "@enpToolsRecNext": {
+    "description": "ENP native UI — EnpToolsStrings.recNext"
+  },
+  "enpToolsRecExtendTitle": "Extend recording access",
+  "@enpToolsRecExtendTitle": {
+    "description": "ENP native UI — EnpToolsStrings.recExtendTitle"
+  },
+  "enpToolsRecStep1": "Pay ₱50 by bank transfer",
+  "@enpToolsRecStep1": {
+    "description": "ENP native UI — EnpToolsStrings.recStep1"
+  },
+  "enpToolsRecStep2": "Upload your payment proof",
+  "@enpToolsRecStep2": {
+    "description": "ENP native UI — EnpToolsStrings.recStep2"
+  },
+  "enpToolsRecStep3": "Wait for confirmation",
+  "@enpToolsRecStep3": {
+    "description": "ENP native UI — EnpToolsStrings.recStep3"
+  },
+  "enpToolsRecRefLabel": "Reference number",
+  "@enpToolsRecRefLabel": {
+    "description": "ENP native UI — EnpToolsStrings.recRefLabel"
+  },
+  "enpToolsRecRefHint": "From your bank transfer",
+  "@enpToolsRecRefHint": {
+    "description": "ENP native UI — EnpToolsStrings.recRefHint"
+  },
+  "enpToolsRecRefMissing": "Enter the reference number from your bank transfer.",
+  "@enpToolsRecRefMissing": {
+    "description": "ENP native UI — EnpToolsStrings.recRefMissing"
+  },
+  "enpToolsRecProofLabel": "Proof of payment",
+  "@enpToolsRecProofLabel": {
+    "description": "ENP native UI — EnpToolsStrings.recProofLabel"
+  },
+  "enpToolsRecProofPick": "Choose a file",
+  "@enpToolsRecProofPick": {
+    "description": "ENP native UI — EnpToolsStrings.recProofPick"
+  },
+  "enpToolsRecProofMissing": "Attach a screenshot or receipt of your bank transfer.",
+  "@enpToolsRecProofMissing": {
+    "description": "ENP native UI — EnpToolsStrings.recProofMissing"
+  },
+  "enpToolsRecProofSend": "Send proof",
+  "@enpToolsRecProofSend": {
+    "description": "ENP native UI — EnpToolsStrings.recProofSend"
+  },
+  "enpToolsRecProofSent": "Proof of payment sent to Quanby",
+  "@enpToolsRecProofSent": {
+    "description": "ENP native UI — EnpToolsStrings.recProofSent"
+  },
+  "enpToolsRecCancelRequest": "Cancel request",
+  "@enpToolsRecCancelRequest": {
+    "description": "ENP native UI — EnpToolsStrings.recCancelRequest"
+  },
+  "enpToolsRecStartFailed": "Could not start the extension request.",
+  "@enpToolsRecStartFailed": {
+    "description": "ENP native UI — EnpToolsStrings.recStartFailed"
+  },
+  "enpToolsRecExpired": "Expired",
+  "@enpToolsRecExpired": {
+    "description": "ENP native UI — EnpToolsStrings.recExpired"
+  },
+  "enpToolsBillSearchHint": "Search companies",
+  "@enpToolsBillSearchHint": {
+    "description": "ENP native UI — EnpToolsStrings.billSearchHint"
+  },
+  "enpToolsBillGrant": "Grant company",
+  "@enpToolsBillGrant": {
+    "description": "ENP native UI — EnpToolsStrings.billGrant"
+  },
+  "enpToolsBillGrantTitle": "Grant a billing company",
+  "@enpToolsBillGrantTitle": {
+    "description": "ENP native UI — EnpToolsStrings.billGrantTitle"
+  },
+  "enpToolsBillCompanyName": "Company name",
+  "@enpToolsBillCompanyName": {
+    "description": "ENP native UI — EnpToolsStrings.billCompanyName"
+  },
+  "enpToolsBillNotes": "Notes",
+  "@enpToolsBillNotes": {
+    "description": "ENP native UI — EnpToolsStrings.billNotes"
+  },
+  "enpToolsBillNotesHint": "Optional",
+  "@enpToolsBillNotesHint": {
+    "description": "ENP native UI — EnpToolsStrings.billNotesHint"
+  },
+  "enpToolsBillCompanyMissing": "Enter the company name.",
+  "@enpToolsBillCompanyMissing": {
+    "description": "ENP native UI — EnpToolsStrings.billCompanyMissing"
+  },
+  "enpToolsBillGranted": "Company added",
+  "@enpToolsBillGranted": {
+    "description": "ENP native UI — EnpToolsStrings.billGranted"
+  },
+  "enpToolsBillEmpty": "No billing accounts yet",
+  "@enpToolsBillEmpty": {
+    "description": "ENP native UI — EnpToolsStrings.billEmpty"
+  },
+  "enpToolsBillEmptyHint": "Grant a company so its fees can be billed on a monthly retainer.",
+  "@enpToolsBillEmptyHint": {
+    "description": "ENP native UI — EnpToolsStrings.billEmptyHint"
+  },
+  "enpToolsBillFirmReadonly": "View firm billing companies and remaining retainer. Your firm admin sets retainers; you can use them when quoting.",
+  "@enpToolsBillFirmReadonly": {
+    "description": "ENP native UI — EnpToolsStrings.billFirmReadonly"
+  },
+  "enpToolsBillFirmEmptyHint": "Your firm admin grants billing companies. You can select them when quoting.",
+  "@enpToolsBillFirmEmptyHint": {
+    "description": "ENP native UI — EnpToolsStrings.billFirmEmptyHint"
+  },
+  "enpToolsBillUnbilled": "Unbilled fees",
+  "@enpToolsBillUnbilled": {
+    "description": "ENP native UI — EnpToolsStrings.billUnbilled"
+  },
+  "enpToolsBillFilterTitle": "Filter accounts",
+  "@enpToolsBillFilterTitle": {
+    "description": "ENP native UI — EnpToolsStrings.billFilterTitle"
+  },
+  "enpToolsBillStatus": "Status",
+  "@enpToolsBillStatus": {
+    "description": "ENP native UI — EnpToolsStrings.billStatus"
+  },
+  "enpToolsBillRetainer": "Retainer",
+  "@enpToolsBillRetainer": {
+    "description": "ENP native UI — EnpToolsStrings.billRetainer"
+  },
+  "enpToolsBillSort": "Sort",
+  "@enpToolsBillSort": {
+    "description": "ENP native UI — EnpToolsStrings.billSort"
+  },
+  "enpToolsBillSortName": "Name A–Z",
+  "@enpToolsBillSortName": {
+    "description": "ENP native UI — EnpToolsStrings.billSortName"
+  },
+  "enpToolsBillSortUnbilled": "Most unbilled",
+  "@enpToolsBillSortUnbilled": {
+    "description": "ENP native UI — EnpToolsStrings.billSortUnbilled"
+  },
+  "enpToolsBillRetWith": "With retainer",
+  "@enpToolsBillRetWith": {
+    "description": "ENP native UI — EnpToolsStrings.billRetWith"
+  },
+  "enpToolsBillRetWithout": "No retainer",
+  "@enpToolsBillRetWithout": {
+    "description": "ENP native UI — EnpToolsStrings.billRetWithout"
+  },
+  "enpToolsBillNoRetainer": "No retainer",
+  "@enpToolsBillNoRetainer": {
+    "description": "ENP native UI — EnpToolsStrings.billNoRetainer"
+  },
+  "enpToolsBillRetainerCard": "Monthly retainer",
+  "@enpToolsBillRetainerCard": {
+    "description": "ENP native UI — EnpToolsStrings.billRetainerCard"
+  },
+  "enpToolsBillRemaining": "remaining",
+  "@enpToolsBillRemaining": {
+    "description": "ENP native UI — EnpToolsStrings.billRemaining"
+  },
+  "enpToolsBillMonthly": "Monthly amount",
+  "@enpToolsBillMonthly": {
+    "description": "ENP native UI — EnpToolsStrings.billMonthly"
+  },
+  "enpToolsBillPeriod": "Period",
+  "@enpToolsBillPeriod": {
+    "description": "ENP native UI — EnpToolsStrings.billPeriod"
+  },
+  "enpToolsBillCoverage": "Coverage",
+  "@enpToolsBillCoverage": {
+    "description": "ENP native UI — EnpToolsStrings.billCoverage"
+  },
+  "enpToolsBillSaveCoverage": "Save coverage",
+  "@enpToolsBillSaveCoverage": {
+    "description": "ENP native UI — EnpToolsStrings.billSaveCoverage"
+  },
+  "enpToolsBillCoverageSaved": "Coverage saved",
+  "@enpToolsBillCoverageSaved": {
+    "description": "ENP native UI — EnpToolsStrings.billCoverageSaved"
+  },
+  "enpToolsBillEndRetainer": "End retainer",
+  "@enpToolsBillEndRetainer": {
+    "description": "ENP native UI — EnpToolsStrings.billEndRetainer"
+  },
+  "enpToolsBillEndTitle": "End this retainer?",
+  "@enpToolsBillEndTitle": {
+    "description": "ENP native UI — EnpToolsStrings.billEndTitle"
+  },
+  "enpToolsBillEndBody": "The company stays, but no more fees are drawn against a retainer.",
+  "@enpToolsBillEndBody": {
+    "description": "ENP native UI — EnpToolsStrings.billEndBody"
+  },
+  "enpToolsBillEnded": "Retainer ended",
+  "@enpToolsBillEnded": {
+    "description": "ENP native UI — EnpToolsStrings.billEnded"
+  },
+  "enpToolsBillSetRetainer": "Set retainer",
+  "@enpToolsBillSetRetainer": {
+    "description": "ENP native UI — EnpToolsStrings.billSetRetainer"
+  },
+  "enpToolsBillSetTitle": "Set monthly retainer",
+  "@enpToolsBillSetTitle": {
+    "description": "ENP native UI — EnpToolsStrings.billSetTitle"
+  },
+  "enpToolsBillAmount": "Monthly amount (PHP)",
+  "@enpToolsBillAmount": {
+    "description": "ENP native UI — EnpToolsStrings.billAmount"
+  },
+  "enpToolsBillAmountInvalid": "Enter a whole amount above zero.",
+  "@enpToolsBillAmountInvalid": {
+    "description": "ENP native UI — EnpToolsStrings.billAmountInvalid"
+  },
+  "enpToolsBillCoverageMissing": "Describe what the retainer covers.",
+  "@enpToolsBillCoverageMissing": {
+    "description": "ENP native UI — EnpToolsStrings.billCoverageMissing"
+  },
+  "enpToolsBillRetainerSaved": "Retainer saved",
+  "@enpToolsBillRetainerSaved": {
+    "description": "ENP native UI — EnpToolsStrings.billRetainerSaved"
+  },
+  "enpToolsBillUsage": "Retainer usage",
+  "@enpToolsBillUsage": {
+    "description": "ENP native UI — EnpToolsStrings.billUsage"
+  },
+  "enpToolsBillUsageEmpty": "No usage yet",
+  "@enpToolsBillUsageEmpty": {
+    "description": "ENP native UI — EnpToolsStrings.billUsageEmpty"
+  },
+  "enpToolsBillStatements": "Statements",
+  "@enpToolsBillStatements": {
+    "description": "ENP native UI — EnpToolsStrings.billStatements"
+  },
+  "enpToolsBillStatementsEmpty": "No statements yet",
+  "@enpToolsBillStatementsEmpty": {
+    "description": "ENP native UI — EnpToolsStrings.billStatementsEmpty"
+  },
+  "enpToolsBillTerms": "Payment terms",
+  "@enpToolsBillTerms": {
+    "description": "ENP native UI — EnpToolsStrings.billTerms"
+  },
+  "enpToolsQrAvailable": "Available Qredits",
+  "@enpToolsQrAvailable": {
+    "description": "ENP native UI — EnpToolsStrings.qrAvailable"
+  },
+  "enpToolsQrPending": "Pending approval",
+  "@enpToolsQrPending": {
+    "description": "ENP native UI — EnpToolsStrings.qrPending"
+  },
+  "enpToolsQrDebt": "Outstanding debt",
+  "@enpToolsQrDebt": {
+    "description": "ENP native UI — EnpToolsStrings.qrDebt"
+  },
+  "enpToolsQrPendingNote": "Paid and waiting for approval — not spendable yet.",
+  "@enpToolsQrPendingNote": {
+    "description": "ENP native UI — EnpToolsStrings.qrPendingNote"
+  },
+  "enpToolsQrDebtNote": "Clear this debt before starting a session.",
+  "@enpToolsQrDebtNote": {
+    "description": "ENP native UI — EnpToolsStrings.qrDebtNote"
+  },
+  "enpToolsQrBuy": "Buy / Request Qredits",
+  "@enpToolsQrBuy": {
+    "description": "ENP native UI — EnpToolsStrings.qrBuy"
+  },
+  "enpToolsQrAvailableSoon": "Available soon",
+  "@enpToolsQrAvailableSoon": {
+    "description": "ENP native UI — EnpToolsStrings.qrAvailableSoon"
+  },
+  "enpToolsQrRedeem": "Redeem voucher",
+  "@enpToolsQrRedeem": {
+    "description": "ENP native UI — EnpToolsStrings.qrRedeem"
+  },
+  "enpToolsQrRedeemSub": "Enter a 6-character voucher code",
+  "@enpToolsQrRedeemSub": {
+    "description": "ENP native UI — EnpToolsStrings.qrRedeemSub"
+  },
+  "enpToolsQrCodeLabel": "Voucher code",
+  "@enpToolsQrCodeLabel": {
+    "description": "ENP native UI — EnpToolsStrings.qrCodeLabel"
+  },
+  "enpToolsQrCodeHint": "ABC123",
+  "@enpToolsQrCodeHint": {
+    "description": "ENP native UI — EnpToolsStrings.qrCodeHint"
+  },
+  "enpToolsQrCodeInvalid": "Voucher codes are 6 letters and numbers.",
+  "@enpToolsQrCodeInvalid": {
+    "description": "ENP native UI — EnpToolsStrings.qrCodeInvalid"
+  },
+  "enpToolsQrRedeemAction": "Redeem",
+  "@enpToolsQrRedeemAction": {
+    "description": "ENP native UI — EnpToolsStrings.qrRedeemAction"
+  },
+  "enpToolsInviteIntro": "Clients scan this QR to upload documents straight to you.",
+  "@enpToolsInviteIntro": {
+    "description": "ENP native UI — EnpToolsStrings.inviteIntro"
+  },
+  "enpToolsInviteShare": "Share link",
+  "@enpToolsInviteShare": {
+    "description": "ENP native UI — EnpToolsStrings.inviteShare"
+  },
+  "enpToolsInviteCopy": "Copy link",
+  "@enpToolsInviteCopy": {
+    "description": "ENP native UI — EnpToolsStrings.inviteCopy"
+  },
+  "enpToolsInviteCopied": "Link copied",
+  "@enpToolsInviteCopied": {
+    "description": "ENP native UI — EnpToolsStrings.inviteCopied"
+  },
+  "enpToolsInviteLoadFailed": "Could not load your invite QR.",
+  "@enpToolsInviteLoadFailed": {
+    "description": "ENP native UI — EnpToolsStrings.inviteLoadFailed"
+  },
+  "enpToolsRecParts": "{n, plural, =1{1 part} other{{n} parts}}",
+  "@enpToolsRecParts": {
+    "description": "ENP native UI — EnpToolsStrings.recParts",
+    "placeholders": {
+          "n": {
+                "type": "num"
+          }
+    }
+  },
+  "enpToolsRecPartOf": "Part {i} of {n}",
+  "@enpToolsRecPartOf": {
+    "description": "ENP native UI — EnpToolsStrings.recPartOf",
+    "placeholders": {
+          "i": {
+                "type": "int"
+          },
+          "n": {
+                "type": "int"
+          }
+    }
+  },
+  "enpToolsRecDaysLeft": "{d, plural, =1{1 day left} other{{d} days left}}",
+  "@enpToolsRecDaysLeft": {
+    "description": "ENP native UI — EnpToolsStrings.recDaysLeft",
+    "placeholders": {
+          "d": {
+                "type": "num"
+          }
+    }
+  },
+  "enpToolsBillTermsDays": "{d} days",
+  "@enpToolsBillTermsDays": {
+    "description": "ENP native UI — EnpToolsStrings.billTermsDays",
+    "placeholders": {
+          "d": {
+                "type": "int"
+          }
+    }
+  },
+  "enpToolsQrRedeemed": "{n, plural, =1{1 Qredit added} other{{n} Qredits added}}",
+  "@enpToolsQrRedeemed": {
+    "description": "ENP native UI — EnpToolsStrings.qrRedeemed",
+    "placeholders": {
+          "n": {
+                "type": "num"
+          }
+    }
+  },
+  "enpToolsQrDebtRepaid": "{n} applied to your debt",
+  "@enpToolsQrDebtRepaid": {
+    "description": "ENP native UI — EnpToolsStrings.qrDebtRepaid",
+    "placeholders": {
+          "n": {
+                "type": "int"
+          }
+    }
+  },
+  "enpToolsInviteQrLabel": "Client upload QR for {name}",
+  "@enpToolsInviteQrLabel": {
+    "description": "ENP native UI — EnpToolsStrings.inviteQrLabel",
+    "placeholders": {
+          "name": {
+                "type": "String"
+          }
+    }
+  },
+  "enpToolsInviteShareText": "Upload your documents to {name} for notarization: {url}",
+  "@enpToolsInviteShareText": {
+    "description": "ENP native UI — EnpToolsStrings.inviteShareText",
+    "placeholders": {
+          "name": {
+                "type": "String"
+          },
+          "url": {
+                "type": "String"
+          }
+    }
+  },
+  "enpUpClientStepClient": "Client and documents",
+  "@enpUpClientStepClient": {
+    "description": "ENP native UI — UploadForClientStrings.stepClient"
+  },
+  "enpUpClientStepDetails": "Document details",
+  "@enpUpClientStepDetails": {
+    "description": "ENP native UI — UploadForClientStrings.stepDetails"
+  },
+  "enpUpClientStepQuote": "Set quote and send",
+  "@enpUpClientStepQuote": {
+    "description": "ENP native UI — UploadForClientStrings.stepQuote"
+  },
+  "enpUpClientIntro": "Already have the correct document? Upload it for your client, fill in the document details, then send the quote. The client receives it ready to pay.",
+  "@enpUpClientIntro": {
+    "description": "ENP native UI — UploadForClientStrings.intro"
+  },
+  "enpUpClientClientLabel": "Client",
+  "@enpUpClientClientLabel": {
+    "description": "ENP native UI — UploadForClientStrings.clientLabel"
+  },
+  "enpUpClientClientPlaceholder": "Choose a client",
+  "@enpUpClientClientPlaceholder": {
+    "description": "ENP native UI — UploadForClientStrings.clientPlaceholder"
+  },
+  "enpUpClientClientChange": "Change",
+  "@enpUpClientClientChange": {
+    "description": "ENP native UI — UploadForClientStrings.clientChange"
+  },
+  "enpUpClientClientSearchHint": "Search clients by name or email",
+  "@enpUpClientClientSearchHint": {
+    "description": "ENP native UI — UploadForClientStrings.clientSearchHint"
+  },
+  "enpUpClientClientSearchPrompt": "Type a client name or email to search registered clients.",
+  "@enpUpClientClientSearchPrompt": {
+    "description": "ENP native UI — UploadForClientStrings.clientSearchPrompt"
+  },
+  "enpUpClientClientNoMatch": "No clients match that search.",
+  "@enpUpClientClientNoMatch": {
+    "description": "ENP native UI — UploadForClientStrings.clientNoMatch"
+  },
+  "enpUpClientClientLoading": "Loading clients",
+  "@enpUpClientClientLoading": {
+    "description": "ENP native UI — UploadForClientStrings.clientLoading"
+  },
+  "enpUpClientClientLoadFailed": "Could not load clients.",
+  "@enpUpClientClientLoadFailed": {
+    "description": "ENP native UI — UploadForClientStrings.clientLoadFailed"
+  },
+  "enpUpClientClientSheetTitle": "Choose a client",
+  "@enpUpClientClientSheetTitle": {
+    "description": "ENP native UI — UploadForClientStrings.clientSheetTitle"
+  },
+  "enpUpClientSessionModeLabel": "Session mode",
+  "@enpUpClientSessionModeLabel": {
+    "description": "ENP native UI — UploadForClientStrings.sessionModeLabel"
+  },
+  "enpUpClientModeRemote": "Remote (online)",
+  "@enpUpClientModeRemote": {
+    "description": "ENP native UI — UploadForClientStrings.modeRemote"
+  },
+  "enpUpClientModeInPerson": "In person",
+  "@enpUpClientModeInPerson": {
+    "description": "ENP native UI — UploadForClientStrings.modeInPerson"
+  },
+  "enpUpClientModeHybrid": "Hybrid",
+  "@enpUpClientModeHybrid": {
+    "description": "ENP native UI — UploadForClientStrings.modeHybrid"
+  },
+  "enpUpClientAppearanceLabel": "Client appearance",
+  "@enpUpClientAppearanceLabel": {
+    "description": "ENP native UI — UploadForClientStrings.appearanceLabel"
+  },
+  "enpUpClientAppearanceInPerson": "In person",
+  "@enpUpClientAppearanceInPerson": {
+    "description": "ENP native UI — UploadForClientStrings.appearanceInPerson"
+  },
+  "enpUpClientAppearanceRemote": "Online",
+  "@enpUpClientAppearanceRemote": {
+    "description": "ENP native UI — UploadForClientStrings.appearanceRemote"
+  },
+  "enpUpClientTitleLabel": "Title",
+  "@enpUpClientTitleLabel": {
+    "description": "ENP native UI — UploadForClientStrings.titleLabel"
+  },
+  "enpUpClientTitleHint": "Defaults from file name",
+  "@enpUpClientTitleHint": {
+    "description": "ENP native UI — UploadForClientStrings.titleHint"
+  },
+  "enpUpClientNoteLabel": "Note",
+  "@enpUpClientNoteLabel": {
+    "description": "ENP native UI — UploadForClientStrings.noteLabel"
+  },
+  "enpUpClientNoteHint": "Context for the client",
+  "@enpUpClientNoteHint": {
+    "description": "ENP native UI — UploadForClientStrings.noteHint"
+  },
+  "enpUpClientOptional": "optional",
+  "@enpUpClientOptional": {
+    "description": "ENP native UI — UploadForClientStrings.optional"
+  },
+  "enpUpClientDocumentsHeading": "Documents",
+  "@enpUpClientDocumentsHeading": {
+    "description": "ENP native UI — UploadForClientStrings.documentsHeading"
+  },
+  "enpUpClientDocumentsSelectClientFirst": "Select a client before attaching documents.",
+  "@enpUpClientDocumentsSelectClientFirst": {
+    "description": "ENP native UI — UploadForClientStrings.documentsSelectClientFirst"
+  },
+  "enpUpClientAddDocuments": "Add documents",
+  "@enpUpClientAddDocuments": {
+    "description": "ENP native UI — UploadForClientStrings.addDocuments"
+  },
+  "enpUpClientAddMore": "Add more",
+  "@enpUpClientAddMore": {
+    "description": "ENP native UI — UploadForClientStrings.addMore"
+  },
+  "enpUpClientUploading": "Uploading",
+  "@enpUpClientUploading": {
+    "description": "ENP native UI — UploadForClientStrings.uploading"
+  },
+  "enpUpClientUploadFailed": "Upload failed",
+  "@enpUpClientUploadFailed": {
+    "description": "ENP native UI — UploadForClientStrings.uploadFailed"
+  },
+  "enpUpClientRetry": "Retry",
+  "@enpUpClientRetry": {
+    "description": "ENP native UI — UploadForClientStrings.retry"
+  },
+  "enpUpClientRemove": "Remove",
+  "@enpUpClientRemove": {
+    "description": "ENP native UI — UploadForClientStrings.remove"
+  },
+  "enpUpClientUploaded": "Uploaded",
+  "@enpUpClientUploaded": {
+    "description": "ENP native UI — UploadForClientStrings.uploaded"
+  },
+  "enpUpClientDocTypeLabel": "Document type",
+  "@enpUpClientDocTypeLabel": {
+    "description": "ENP native UI — UploadForClientStrings.docTypeLabel"
+  },
+  "enpUpClientDocTypeOtherLabel": "Name of the document type",
+  "@enpUpClientDocTypeOtherLabel": {
+    "description": "ENP native UI — UploadForClientStrings.docTypeOtherLabel"
+  },
+  "enpUpClientActLabel": "Notarial act",
+  "@enpUpClientActLabel": {
+    "description": "ENP native UI — UploadForClientStrings.actLabel"
+  },
+  "enpUpClientPurposeLabel": "Purpose of notarization",
+  "@enpUpClientPurposeLabel": {
+    "description": "ENP native UI — UploadForClientStrings.purposeLabel"
+  },
+  "enpUpClientPurposeHint": "Why the client needs this notarized",
+  "@enpUpClientPurposeHint": {
+    "description": "ENP native UI — UploadForClientStrings.purposeHint"
+  },
+  "enpUpClientClientSignsLabel": "The client signs this document",
+  "@enpUpClientClientSignsLabel": {
+    "description": "ENP native UI — UploadForClientStrings.clientSignsLabel"
+  },
+  "enpUpClientClientNotSigner": "The client is only the requester and does not sign",
+  "@enpUpClientClientNotSigner": {
+    "description": "ENP native UI — UploadForClientStrings.clientNotSigner"
+  },
+  "enpUpClientSignerCountLabel": "Number of signers",
+  "@enpUpClientSignerCountLabel": {
+    "description": "ENP native UI — UploadForClientStrings.signerCountLabel"
+  },
+  "enpUpClientSignerCountHelper": "You add each signer's name and email on the quote.",
+  "@enpUpClientSignerCountHelper": {
+    "description": "ENP native UI — UploadForClientStrings.signerCountHelper"
+  },
+  "enpUpClientBack": "Back",
+  "@enpUpClientBack": {
+    "description": "ENP native UI — UploadForClientStrings.back"
+  },
+  "enpUpClientNext": "Next",
+  "@enpUpClientNext": {
+    "description": "ENP native UI — UploadForClientStrings.next"
+  },
+  "enpUpClientCancel": "Cancel",
+  "@enpUpClientCancel": {
+    "description": "ENP native UI — UploadForClientStrings.cancel"
+  },
+  "enpUpClientLeaveTitle": "Discard this upload?",
+  "@enpUpClientLeaveTitle": {
+    "description": "ENP native UI — UploadForClientStrings.leaveTitle"
+  },
+  "enpUpClientLeaveBody": "The documents you attached stay with the client's account, but this request is not sent.",
+  "@enpUpClientLeaveBody": {
+    "description": "ENP native UI — UploadForClientStrings.leaveBody"
+  },
+  "enpUpClientLeaveKeep": "Keep editing",
+  "@enpUpClientLeaveKeep": {
+    "description": "ENP native UI — UploadForClientStrings.leaveKeep"
+  },
+  "enpUpClientLeaveDiscard": "Discard",
+  "@enpUpClientLeaveDiscard": {
+    "description": "ENP native UI — UploadForClientStrings.leaveDiscard"
+  },
+  "enpUpClientErrSelectClient": "Select a client to continue.",
+  "@enpUpClientErrSelectClient": {
+    "description": "ENP native UI — UploadForClientStrings.errSelectClient"
+  },
+  "enpUpClientErrAttach": "Attach at least one document to continue.",
+  "@enpUpClientErrAttach": {
+    "description": "ENP native UI — UploadForClientStrings.errAttach"
+  },
+  "enpUpClientErrUploading": "Wait for the uploads to finish.",
+  "@enpUpClientErrUploading": {
+    "description": "ENP native UI — UploadForClientStrings.errUploading"
+  },
+  "enpUpClientErrSigners": "Set the number of signers (1 to 20).",
+  "@enpUpClientErrSigners": {
+    "description": "ENP native UI — UploadForClientStrings.errSigners"
+  },
+  "enpUpClientErrType": "Choose the document type.",
+  "@enpUpClientErrType": {
+    "description": "ENP native UI — UploadForClientStrings.errType"
+  },
+  "enpUpClientErrTypeOther": "Enter the name of the document type.",
+  "@enpUpClientErrTypeOther": {
+    "description": "ENP native UI — UploadForClientStrings.errTypeOther"
+  },
+  "enpUpClientErrAct": "Choose the notarial act.",
+  "@enpUpClientErrAct": {
+    "description": "ENP native UI — UploadForClientStrings.errAct"
+  },
+  "enpUpClientErrPurpose": "Enter the purpose of notarization.",
+  "@enpUpClientErrPurpose": {
+    "description": "ENP native UI — UploadForClientStrings.errPurpose"
+  },
+  "enpUpClientErrNotEnp": "This form is available to notaries.",
+  "@enpUpClientErrNotEnp": {
+    "description": "ENP native UI — UploadForClientStrings.errNotEnp"
+  },
+  "enpUpClientErrNoProfile": "Your profile is still loading. Try again.",
+  "@enpUpClientErrNoProfile": {
+    "description": "ENP native UI — UploadForClientStrings.errNoProfile"
+  },
+  "enpUpClientQuoteTitle": "Set quote and send",
+  "@enpUpClientQuoteTitle": {
+    "description": "ENP native UI — UploadForClientStrings.quoteTitle"
+  },
+  "enpUpClientStepOf": "Step {n} of 3",
+  "@enpUpClientStepOf": {
+    "description": "ENP native UI — UploadForClientStrings.stepOf",
+    "placeholders": {
+          "n": {
+                "type": "int"
+          }
+    }
+  },
+  "enpUpClientUploadedCount": "{n, plural, =1{1 document attached} other{{n} documents attached}}",
+  "@enpUpClientUploadedCount": {
+    "description": "ENP native UI — UploadForClientStrings.uploadedCount",
+    "placeholders": {
+          "n": {
+                "type": "num"
+          }
+    }
+  },
+  "enpUpClientSentTo": "Sent to {name}. They can pay the quote right away.",
+  "@enpUpClientSentTo": {
+    "description": "ENP native UI — UploadForClientStrings.sentTo",
+    "placeholders": {
+          "name": {
+                "type": "String"
+          }
+    }
+  },
+  "enpUpClientQuoteDescription": "{name} receives the document with this quote and can pay right away.",
+  "@enpUpClientQuoteDescription": {
+    "description": "ENP native UI — UploadForClientStrings.quoteDescription",
+    "placeholders": {
+          "name": {
+                "type": "String"
+          }
+    }
+  },
+  "qchatSearchHint": "Search conversations",
+  "@qchatSearchHint": {
+    "description": "ENP native UI — QChatStrings.searchHint"
+  },
+  "qchatSegmentAll": "All",
+  "@qchatSegmentAll": {
+    "description": "ENP native UI — QChatStrings.segmentAll"
+  },
+  "qchatSegmentArchived": "Archived",
+  "@qchatSegmentArchived": {
+    "description": "ENP native UI — QChatStrings.segmentArchived"
+  },
+  "qchatNoMatch": "No conversations match",
+  "@qchatNoMatch": {
+    "description": "ENP native UI — QChatStrings.noMatch"
+  },
+  "qchatNoArchived": "No archived conversations",
+  "@qchatNoArchived": {
+    "description": "ENP native UI — QChatStrings.noArchived"
+  },
+  "qchatClearFilters": "Clear filters",
+  "@qchatClearFilters": {
+    "description": "ENP native UI — QChatStrings.clearFilters"
+  },
+  "qchatNewMessageSearchHint": "Search people",
+  "@qchatNewMessageSearchHint": {
+    "description": "ENP native UI — QChatStrings.newMessageSearchHint"
+  },
+  "qchatNewMessageTitle": "New message",
+  "@qchatNewMessageTitle": {
+    "description": "ENP native UI — QChatStrings.newMessageTitle"
+  },
+  "enpDailyGreetingMorning": "Good morning",
+  "@enpDailyGreetingMorning": {
+    "description": "ENP Home greeting before noon when name is empty"
+  },
+  "enpDailyGreetingAfternoon": "Good afternoon",
+  "@enpDailyGreetingAfternoon": {
+    "description": "ENP Home greeting noon–18:00 when name is empty"
+  },
+  "enpDailyGreetingEvening": "Good evening",
+  "@enpDailyGreetingEvening": {
+    "description": "ENP Home greeting after 18:00 when name is empty"
+  },
+  "enpDailyGreetingMorningNamed": "Good morning, Atty. {name}",
+  "@enpDailyGreetingMorningNamed": {
+    "description": "ENP Home greeting before noon with attorney name",
+    "placeholders": {
+          "name": {
+                "type": "String"
+          }
+    }
+  },
+  "enpDailyGreetingAfternoonNamed": "Good afternoon, Atty. {name}",
+  "@enpDailyGreetingAfternoonNamed": {
+    "description": "ENP Home greeting noon–18:00 with attorney name",
+    "placeholders": {
+          "name": {
+                "type": "String"
+          }
+    }
+  },
+  "enpDailyGreetingEveningNamed": "Good evening, Atty. {name}",
+  "@enpDailyGreetingEveningNamed": {
+    "description": "ENP Home greeting after 18:00 with attorney name",
+    "placeholders": {
+          "name": {
+                "type": "String"
+          }
+    }
+  },
+  "enpDailyInMinutes": "in {minutes} min",
+  "@enpDailyInMinutes": {
+    "description": "ENP Home next-session countdown under 60 minutes",
+    "placeholders": {
+          "minutes": {
+                "type": "int"
+          }
+    }
+  },
+  "enpDailyInHours": "in {hours} h",
+  "@enpDailyInHours": {
+    "description": "ENP Home next-session countdown under 24 hours",
+    "placeholders": {
+          "hours": {
+                "type": "int"
+          }
+    }
+  },
+  "enpDailyInDays": "in {days} d",
+  "@enpDailyInDays": {
+    "description": "ENP Home next-session countdown in days",
+    "placeholders": {
+          "days": {
+                "type": "int"
+          }
+    }
+  },
+  "enpIenUiSummaryDocs": "{documents, plural, =1{1 document} other{{documents} documents}}",
+  "@enpIenUiSummaryDocs": {
+    "description": "IEN hub summary: document count",
+    "placeholders": {
+          "documents": {
+                "type": "num"
+          }
+    }
+  },
+  "enpIenUiSummaryWitnessOne": " · 1 witness",
+  "@enpIenUiSummaryWitnessOne": {
+    "description": "IEN hub summary: one witness suffix"
+  },
+  "enpIenUiSummaryWitnessMany": " · {witnesses} witnesses",
+  "@enpIenUiSummaryWitnessMany": {
+    "description": "IEN hub summary: witness count suffix",
+    "placeholders": {
+          "witnesses": {
+                "type": "int"
+          }
+    }
+  },
+  "enpIenUiSummaryInPerson": " · In-person",
+  "@enpIenUiSummaryInPerson": {
+    "description": "IEN hub summary: mode suffix"
+  },
+  "enpIenUiCompletedRowSealed": "{title} · sealed",
+  "@enpIenUiCompletedRowSealed": {
+    "description": "IEN completed row without entry number",
+    "placeholders": {
+          "title": {
+                "type": "String"
+          }
+    }
+  },
+  "enpIenUiCompletedSealedEntry": "{title} · sealed · Entry {entry}",
+  "@enpIenUiCompletedSealedEntry": {
+    "description": "IEN completed row with entry number",
+    "placeholders": {
+          "title": {
+                "type": "String"
+          },
+          "entry": {
+                "type": "String"
+          }
+    }
+  },
+  "enpNbViewOnlyBody": "You can view, search and export this notary's notarial book and open its documents. Only the notary can submit, sync, record, void or change entries.",
+  "@enpNbViewOnlyBody": {
+    "description": "ENP native UI — NbStrings.viewOnlyBody"
+  },
+  "enpToolsExtAwaitingProof": "Awaiting proof",
+  "@enpToolsExtAwaitingProof": {
+    "description": "Recording extension status default"
+  },
+  "enpToolsExtUnderReview": "Under review",
+  "@enpToolsExtUnderReview": {
+    "description": "Recording extension status submitted"
+  },
+  "enpToolsExtRejected": "Rejected",
+  "@enpToolsExtRejected": {
+    "description": "Recording extension status rejected"
+  },
+  "enpToolsExtConfirmed": "Confirmed",
+  "@enpToolsExtConfirmed": {
+    "description": "Recording extension status confirmed"
+  },
+  "enpToolsBillStatusActive": "Active",
+  "@enpToolsBillStatusActive": {
+    "description": "Billing account status active"
+  },
+  "enpToolsBillStatusSuspended": "Suspended",
+  "@enpToolsBillStatusSuspended": {
+    "description": "Billing account status suspended"
+  },
+  "enpToolsBillStatusClosed": "Closed",
+  "@enpToolsBillStatusClosed": {
+    "description": "Billing account status closed"
+  },
+  "enpTplAddItem": "Add {label}",
+  "@enpTplAddItem": {
+    "description": "Template fill-in: add repeating group item",
+    "placeholders": {
+          "label": {
+                "type": "String"
+          }
+    }
+  },
+  "enpTplRemoveItem": "Remove {label} {n}",
+  "@enpTplRemoveItem": {
+    "description": "Template fill-in: remove repeating group item",
+    "placeholders": {
+          "label": {
+                "type": "String"
+          },
+          "n": {
+                "type": "int"
+          }
+    }
+  },
+  "enpUpClientDocumentNumber": "Document {index} of {name}",
+  "@enpUpClientDocumentNumber": {
+    "description": "Upload for client: document heading with name",
+    "placeholders": {
+          "index": {
+                "type": "int"
+          },
+          "name": {
+                "type": "String"
+          }
+    }
+  },
+  "enpUpClientDocumentNumberOnly": "Document {index} of",
+  "@enpUpClientDocumentNumberOnly": {
+    "description": "Upload for client: document heading without name",
+    "placeholders": {
+          "index": {
+                "type": "int"
+          }
+    }
+  },
+  "enpCalDownload": "Download",
+  "@enpCalDownload": {
+    "description": "Calendar appointment opener download tooltip"
+  },
+  "enpCalRetry": "Retry",
+  "@enpCalRetry": {
+    "description": "Calendar load failure retry"
+  },
+  "enpCalPrevMonth": "Previous month",
+  "@enpCalPrevMonth": {
+    "description": "Calendar previous month tooltip"
+  },
+  "enpCalNextMonth": "Next month",
+  "@enpCalNextMonth": {
+    "description": "Calendar next month tooltip"
+  },
+  "enpCalEmptyDay": "No sessions on this day.",
+  "@enpCalEmptyDay": {
+    "description": "Calendar empty day message"
+  },
+  "enpCalSessionOne": "{count} session",
+  "@enpCalSessionOne": {
+    "description": "Calendar day semantic singular",
+    "placeholders": {
+          "count": {
+                "type": "int"
+          }
+    }
+  },
+  "enpCalSessionOther": "{count} sessions",
+  "@enpCalSessionOther": {
+    "description": "Calendar day semantic plural",
+    "placeholders": {
+          "count": {
+                "type": "int"
+          }
+    }
+  },
+  "enpUpFewerSigners": "Fewer signers",
+  "@enpUpFewerSigners": {
+    "description": "Upload details fewer signers tooltip"
+  },
+  "enpUpMoreSigners": "More signers",
+  "@enpUpMoreSigners": {
+    "description": "Upload details more signers tooltip"
+  },
+  "enpUpSavedToDownloads": "Saved to Downloads: {path}",
+  "@enpUpSavedToDownloads": {
+    "description": "System Downloads snackbar Android (create + daily)",
+    "placeholders": {
+          "path": {
+                "type": "String"
+          }
+    }
+  },
+  "enpUpIosFilesPath": "Files → On My iPhone → NotarioPH",
+  "@enpUpIosFilesPath": {
+    "description": "iOS Files app path hint (create + daily)"
+  },
+  "enpUpSavedToPhone": "Saved to your phone: {where}",
+  "@enpUpSavedToPhone": {
+    "description": "System Downloads snackbar local (create + daily)",
+    "placeholders": {
+          "where": {
+                "type": "String"
+          }
+    }
+  },
+  "enpUpAttachedChooseClient": "Attached — choose a client to upload",
+  "@enpUpAttachedChooseClient": {
+    "description": "Upload attach notice"
+  },
+  "enpUpDocTypeAffidavit": "Affidavit",
+  "@enpUpDocTypeAffidavit": {
+    "description": "PH document type Affidavit"
+  },
+  "enpUpDocTypePowerOfAttorney": "Special/General Power of Attorney",
+  "@enpUpDocTypePowerOfAttorney": {
+    "description": "PH document type PowerOfAttorney"
+  },
+  "enpUpDocTypeDeed": "Deed (Sale, Donation, Assignment, Extrajudicial Settlement)",
+  "@enpUpDocTypeDeed": {
+    "description": "PH document type Deed"
+  },
+  "enpUpDocTypeContract": "Contract/Agreement (Lease, Loan, Employment, MOA/MOU)",
+  "@enpUpDocTypeContract": {
+    "description": "PH document type Contract"
+  },
+  "enpUpDocTypeMortgage": "Mortgage/Security document (and releases)",
+  "@enpUpDocTypeMortgage": {
+    "description": "PH document type Mortgage"
+  },
+  "enpUpDocTypeWaiver": "Waiver/Release/Quitclaim",
+  "@enpUpDocTypeWaiver": {
+    "description": "PH document type Waiver"
+  },
+  "enpUpDocTypeConsent": "Consent/Authorization (e.g. parental travel consent)",
+  "@enpUpDocTypeConsent": {
+    "description": "PH document type Consent"
+  },
+  "enpUpDocTypeCertification": "Certification/Sworn declaration",
+  "@enpUpDocTypeCertification": {
+    "description": "PH document type Certification"
+  },
+  "enpUpDocTypePromissory": "Promissory note/Acknowledgment of debt",
+  "@enpUpDocTypePromissory": {
+    "description": "PH document type Promissory"
+  },
+  "enpUpDocTypeNotarialWill": "Notarial will",
+  "@enpUpDocTypeNotarialWill": {
+    "description": "PH document type NotarialWill"
+  },
+  "enpUpDocTypeOther": "Other (free text)",
+  "@enpUpDocTypeOther": {
+    "description": "PH document type Other"
+  },
+  "enpUpActAcknowledgment": "Acknowledgment",
+  "@enpUpActAcknowledgment": {
+    "description": "Upload notarial act Acknowledgment"
+  },
+  "enpUpActJurat": "Jurat",
+  "@enpUpActJurat": {
+    "description": "Upload notarial act Jurat"
+  },
+  "enpUpActOathAffirmation": "Oath or affirmation",
+  "@enpUpActOathAffirmation": {
+    "description": "Upload notarial act OathAffirmation"
+  },
+  "enpUpActCopyCertification": "Copy certification",
+  "@enpUpActCopyCertification": {
+    "description": "Upload notarial act CopyCertification"
+  },
+  "enpUpActSignatureWitnessing": "Signature witnessing",
+  "@enpUpActSignatureWitnessing": {
+    "description": "Upload notarial act SignatureWitnessing"
+  },
+  "enpUpClientFallback": "Client",
+  "@enpUpClientFallback": {
+    "description": "Upload party name fallback"
+  },
+  "enpUpDocumentFallback": "Document",
+  "@enpUpDocumentFallback": {
+    "description": "Upload title fallback singular"
+  },
+  "enpUpDocumentUploadTitle": "Document upload ({count} files)",
+  "@enpUpDocumentUploadTitle": {
+    "description": "Upload title fallback multi",
+    "placeholders": {
+          "count": {
+                "type": "int"
+          }
+    }
+  },
+  "enpNotarizedView": "View",
+  "@enpNotarizedView": {
+    "description": "Notarized list View action"
+  },
+  "enpNotarizedDownload": "Download",
+  "@enpNotarizedDownload": {
+    "description": "Notarized list Download action"
+  },
+  "enpNotarizedShare": "Share",
+  "@enpNotarizedShare": {
+    "description": "Notarized list Share action"
+  },
+  "enpNotarizedVerify": "Verify",
+  "@enpNotarizedVerify": {
+    "description": "Notarized list Verify action"
+  },
+  "enpNotarizedRequestVoid": "Request void",
+  "@enpNotarizedRequestVoid": {
+    "description": "Notarized list Request void action"
+  },
+  "enpNotarizedSearchHint": "Search notarized documents",
+  "@enpNotarizedSearchHint": {
+    "description": "Notarized list search hint"
+  },
+  "enpNotarizedEmpty": "No notarized documents yet.",
+  "@enpNotarizedEmpty": {
+    "description": "Notarized list empty"
+  },
+  "enpNotarizedNoMatch": "No documents match your search.",
+  "@enpNotarizedNoMatch": {
+    "description": "Notarized list no match"
+  },
+  "enpNotarizedStatusVoided": "Voided",
+  "@enpNotarizedStatusVoided": {
+    "description": "Notarized status voided"
+  },
+  "enpNotarizedStatusVoidRequested": "Void requested",
+  "@enpNotarizedStatusVoidRequested": {
+    "description": "Notarized status void requested"
+  },
+  "enpNotarizedStatusNotarized": "Notarized",
+  "@enpNotarizedStatusNotarized": {
+    "description": "Notarized status default"
+  },
+  "enpNotarizedActionsSemantic": "{title}, actions",
+  "@enpNotarizedActionsSemantic": {
+    "description": "Notarized row semantic",
+    "placeholders": {
+          "title": {
+                "type": "String"
+          }
+    }
+  },
+  "enpNbTourTotalActsTitle": "Total acts",
+  "@enpNbTourTotalActsTitle": {
+    "description": "Notarial book tour TotalActs title"
+  },
+  "enpNbTourTotalActsBody": "A running count of every notarial act recorded in your electronic notarial book across all monthly books.",
+  "@enpNbTourTotalActsBody": {
+    "description": "Notarial book tour TotalActs body"
+  },
+  "enpNbTourPendingScTitle": "Pending SC sync",
+  "@enpNbTourPendingScTitle": {
+    "description": "Notarial book tour PendingSc title"
+  },
+  "enpNbTourPendingScBody": "How many acts still need to be synced to the Supreme Court registry. Aim to keep this at zero.",
+  "@enpNbTourPendingScBody": {
+    "description": "Notarial book tour PendingSc body"
+  },
+  "enpNbTourMonthNavTitle": "Monthly book navigator",
+  "@enpNbTourMonthNavTitle": {
+    "description": "Notarial book tour MonthNav title"
+  },
+  "enpNbTourMonthNavBody": "Move between monthly books with Previous / Next month, and see how many entries each book holds.",
+  "@enpNbTourMonthNavBody": {
+    "description": "Notarial book tour MonthNav body"
+  },
+  "enpNbTourSubmitTitle": "Submit book to SCP / ENA",
+  "@enpNbTourSubmitTitle": {
+    "description": "Notarial book tour Submit title"
+  },
+  "enpNbTourSubmitBody": "When a monthly book is complete, submit it to the Supreme Court Portal / Electronic Notarial Archive for filing.",
+  "@enpNbTourSubmitBody": {
+    "description": "Notarial book tour Submit body"
+  },
+  "enpNbTourSearchTitle": "Search",
+  "@enpNbTourSearchTitle": {
+    "description": "Notarial book tour Search title"
+  },
+  "enpNbTourSearchBody": "Quickly find an act by document title, document number, entry number, or NRID.",
+  "@enpNbTourSearchBody": {
+    "description": "Notarial book tour Search body"
+  },
+  "enpNbTourFilterTitle": "Filter and sort",
+  "@enpNbTourFilterTitle": {
+    "description": "Notarial book tour Filter title"
+  },
+  "enpNbTourFilterBody": "Jump to a specific monthly book, narrow by act type, and order by latest page first or newest day first.",
+  "@enpNbTourFilterBody": {
+    "description": "Notarial book tour Filter body"
+  },
+  "enpNbTourIncompleteTitle": "Record incomplete act",
+  "@enpNbTourIncompleteTitle": {
+    "description": "Notarial book tour Incomplete title"
+  },
+  "enpNbTourIncompleteBody": "Manually log an act that couldn't be completed in-app, so your register stays accurate and complete. Open it from the ··· menu.",
+  "@enpNbTourIncompleteBody": {
+    "description": "Notarial book tour Incomplete body"
+  },
+  "enpNbTourExportCsvTitle": "Export CSV",
+  "@enpNbTourExportCsvTitle": {
+    "description": "Notarial book tour ExportCsv title"
+  },
+  "enpNbTourExportCsvBody": "Download the currently filtered entries as a spreadsheet for your own records. Open it from the ··· menu.",
+  "@enpNbTourExportCsvBody": {
+    "description": "Notarial book tour ExportCsv body"
+  },
+  "enpNbTourExportPdfTitle": "Export PDF",
+  "@enpNbTourExportPdfTitle": {
+    "description": "Notarial book tour ExportPdf title"
+  },
+  "enpNbTourExportPdfBody": "Generate a printable notarial register PDF (same columns as the web Export PDF). Open it from the ··· menu.",
+  "@enpNbTourExportPdfBody": {
+    "description": "Notarial book tour ExportPdf body"
+  },
+  "enpNbTourActDetailsTitle": "Act details",
+  "@enpNbTourActDetailsTitle": {
+    "description": "Notarial book tour ActDetails title"
+  },
+  "enpNbTourActDetailsBody": "Tap any row to open the full details of that act, including signers, acknowledgments, and access requests.",
+  "@enpNbTourActDetailsBody": {
+    "description": "Notarial book tour ActDetails body"
+  },
+  "enpNbTourSyncTitle": "Sync",
+  "@enpNbTourSyncTitle": {
+    "description": "Notarial book tour Sync title"
+  },
+  "enpNbTourSyncBody": "If an act isn't synced yet, use Sync pending to push it to the Supreme Court registry (or retry a failed sync).",
+  "@enpNbTourSyncBody": {
+    "description": "Notarial book tour Sync body"
+  },
+  "enpNbSubmitWhoFallback": "the electronic notary public",
+  "@enpNbSubmitWhoFallback": {
+    "description": "Submit email who fallback"
+  },
+  "enpNbEntryOne": "1 entry",
+  "@enpNbEntryOne": {
+    "description": "Notarial book one entry"
+  },
+  "enpNbEntryMany": "{count} entries",
+  "@enpNbEntryMany": {
+    "description": "Notarial book many entries",
+    "placeholders": {
+          "count": {
+                "type": "int"
+          }
+    }
+  },
+  "enpNbSubmitBodyTemplate": "Good day,\n\nAttached is the Electronic Notarial Book of {who} for {label}, containing {entries}.\n\nRespectfully,",
+  "@enpNbSubmitBodyTemplate": {
+    "description": "Submit email body template",
+    "placeholders": {
+          "who": {
+                "type": "String"
+          },
+          "label": {
+                "type": "String"
+          },
+          "entries": {
+                "type": "String"
+          }
+    }
+  },
+  "enpNbSubmitAttachmentMeta": "{count, plural, =1{{count} entry in this monthly book} other{{count} entries in this monthly book}}",
+  "@enpNbSubmitAttachmentMeta": {
+    "description": "Submit attachment meta",
+    "placeholders": {
+          "count": {
+                "type": "num"
+          }
+    }
+  },
+  "enpNbSyncPendingCount": "Sync {count} pending",
+  "@enpNbSyncPendingCount": {
+    "description": "Sync pending button with count",
+    "placeholders": {
+          "count": {
+                "type": "int"
+          }
+    }
+  },
+  "enpNbEntryWord": "entry",
+  "@enpNbEntryWord": {
+    "description": "Singular entry word"
+  },
+  "enpNbEntriesWord": "entries",
+  "@enpNbEntriesWord": {
+    "description": "Plural entries word"
+  },
+  "enpNbActWord": "ACT",
+  "@enpNbActWord": {
+    "description": "Singular ACT word"
+  },
+  "enpNbActsWord": "ACTS",
+  "@enpNbActsWord": {
+    "description": "Plural ACTS word"
+  },
+  "enpNbPrincipalPrefix": "Principal {name}",
+  "@enpNbPrincipalPrefix": {
+    "description": "Principal prefix label",
+    "placeholders": {
+          "name": {
+                "type": "String"
+          }
+    }
+  },
+  "enpNbFeeCompleted": "Completed",
+  "@enpNbFeeCompleted": {
+    "description": "Fee status completed"
+  },
+  "enpNbEnvProduction": "SC Production",
+  "@enpNbEnvProduction": {
+    "description": "SC env production"
+  },
+  "enpNbEnvStaging": "SC Staging",
+  "@enpNbEnvStaging": {
+    "description": "SC env staging"
+  },
+  "enpNbEnvLegacy": "SC Legacy test",
+  "@enpNbEnvLegacy": {
+    "description": "SC env legacy"
+  },
+  "enpNbEnvStub": "Stub (not sent)",
+  "@enpNbEnvStub": {
+    "description": "SC env stub"
+  },
+  "enpNbPartiesInPh": "All parties are within the Philippines",
+  "@enpNbPartiesInPh": {
+    "description": "Parties location in PH"
+  },
+  "enpNbAddressMissing": "Address not on file",
+  "@enpNbAddressMissing": {
+    "description": "Address missing fallback"
+  },
+  "enpNbIdTypeMissing": "ID type not recorded",
+  "@enpNbIdTypeMissing": {
+    "description": "ID type missing fallback"
+  },
+  "enpNbMonthFullJanuary": "January",
+  "@enpNbMonthFullJanuary": {
+    "description": "Month full name January"
+  },
+  "enpNbMonthShortJan": "Jan",
+  "@enpNbMonthShortJan": {
+    "description": "Month short name Jan"
+  },
+  "enpNbMonthFullFebruary": "February",
+  "@enpNbMonthFullFebruary": {
+    "description": "Month full name February"
+  },
+  "enpNbMonthShortFeb": "Feb",
+  "@enpNbMonthShortFeb": {
+    "description": "Month short name Feb"
+  },
+  "enpNbMonthFullMarch": "March",
+  "@enpNbMonthFullMarch": {
+    "description": "Month full name March"
+  },
+  "enpNbMonthShortMar": "Mar",
+  "@enpNbMonthShortMar": {
+    "description": "Month short name Mar"
+  },
+  "enpNbMonthFullApril": "April",
+  "@enpNbMonthFullApril": {
+    "description": "Month full name April"
+  },
+  "enpNbMonthShortApr": "Apr",
+  "@enpNbMonthShortApr": {
+    "description": "Month short name Apr"
+  },
+  "enpNbMonthFullMay": "May",
+  "@enpNbMonthFullMay": {
+    "description": "Month full name May"
+  },
+  "enpNbMonthShortMay": "May",
+  "@enpNbMonthShortMay": {
+    "description": "Month short name May"
+  },
+  "enpNbMonthFullJune": "June",
+  "@enpNbMonthFullJune": {
+    "description": "Month full name June"
+  },
+  "enpNbMonthShortJun": "Jun",
+  "@enpNbMonthShortJun": {
+    "description": "Month short name Jun"
+  },
+  "enpNbMonthFullJuly": "July",
+  "@enpNbMonthFullJuly": {
+    "description": "Month full name July"
+  },
+  "enpNbMonthShortJul": "Jul",
+  "@enpNbMonthShortJul": {
+    "description": "Month short name Jul"
+  },
+  "enpNbMonthFullAugust": "August",
+  "@enpNbMonthFullAugust": {
+    "description": "Month full name August"
+  },
+  "enpNbMonthShortAug": "Aug",
+  "@enpNbMonthShortAug": {
+    "description": "Month short name Aug"
+  },
+  "enpNbMonthFullSeptember": "September",
+  "@enpNbMonthFullSeptember": {
+    "description": "Month full name September"
+  },
+  "enpNbMonthShortSep": "Sep",
+  "@enpNbMonthShortSep": {
+    "description": "Month short name Sep"
+  },
+  "enpNbMonthFullOctober": "October",
+  "@enpNbMonthFullOctober": {
+    "description": "Month full name October"
+  },
+  "enpNbMonthShortOct": "Oct",
+  "@enpNbMonthShortOct": {
+    "description": "Month short name Oct"
+  },
+  "enpNbMonthFullNovember": "November",
+  "@enpNbMonthFullNovember": {
+    "description": "Month full name November"
+  },
+  "enpNbMonthShortNov": "Nov",
+  "@enpNbMonthShortNov": {
+    "description": "Month short name Nov"
+  },
+  "enpNbMonthFullDecember": "December",
+  "@enpNbMonthFullDecember": {
+    "description": "Month full name December"
+  },
+  "enpNbMonthShortDec": "Dec",
+  "@enpNbMonthShortDec": {
+    "description": "Month short name Dec"
+  },
+  "enpNbScActJurat": "Jurat",
+  "@enpNbScActJurat": {
+    "description": "SC act type Jurat"
+  },
+  "enpNbScActAffirmation": "Affirmation or Oath",
+  "@enpNbScActAffirmation": {
+    "description": "SC act type Affirmation"
+  },
+  "enpNbScActCopyCert": "Copy Certification",
+  "@enpNbScActCopyCert": {
+    "description": "SC act type Copy Certification"
+  },
+  "enpNbScActAcknowledgment": "Acknowledgment",
+  "@enpNbScActAcknowledgment": {
+    "description": "SC act type Acknowledgment"
+  },
+  "enpNbActTypeDeedOfSale": "Deed of Sale",
+  "@enpNbActTypeDeedOfSale": {
+    "description": "Notarial book act type DeedOfSale"
+  },
+  "enpNbActTypeAffidavit": "Affidavit",
+  "@enpNbActTypeAffidavit": {
+    "description": "Notarial book act type Affidavit"
+  },
+  "enpNbActTypeSpecialPowerOfAttorney": "Special Power of Attorney",
+  "@enpNbActTypeSpecialPowerOfAttorney": {
+    "description": "Notarial book act type SpecialPowerOfAttorney"
+  },
+  "enpNbActTypeGeneralPowerOfAttorney": "General Power of Attorney",
+  "@enpNbActTypeGeneralPowerOfAttorney": {
+    "description": "Notarial book act type GeneralPowerOfAttorney"
+  },
+  "enpNbActTypeAcknowledgment": "Acknowledgment",
+  "@enpNbActTypeAcknowledgment": {
+    "description": "Notarial book act type Acknowledgment"
+  },
+  "enpNbActTypeJurat": "Jurat",
+  "@enpNbActTypeJurat": {
+    "description": "Notarial book act type Jurat"
+  },
+  "enpNbActTypeOath": "Oath / Affirmation",
+  "@enpNbActTypeOath": {
+    "description": "Notarial book act type Oath"
+  },
+  "enpNbActTypeCopyCertification": "Copy Certification",
+  "@enpNbActTypeCopyCertification": {
+    "description": "Notarial book act type CopyCertification"
+  },
+  "enpNbActTypeProtest": "Protest",
+  "@enpNbActTypeProtest": {
+    "description": "Notarial book act type Protest"
+  },
+  "enpNbActTypeDeposition": "Deposition",
+  "@enpNbActTypeDeposition": {
+    "description": "Notarial book act type Deposition"
+  },
+  "enpNbActTypeOther": "Other",
+  "@enpNbActTypeOther": {
+    "description": "Notarial book act type Other"
+  },
+  "enpNbModeIen": "IEN",
+  "@enpNbModeIen": {
+    "description": "Notarial mode IEN"
+  },
+  "enpNbModeHybrid": "Hybrid",
+  "@enpNbModeHybrid": {
+    "description": "Notarial mode Hybrid"
+  },
+  "enpNbModeRen": "REN",
+  "@enpNbModeRen": {
+    "description": "Notarial mode REN"
+  },
+  "enpRrFilterTitle": "Filter requests",
+  "@enpRrFilterTitle": {
+    "description": "Record requests filter sheet title"
+  },
+  "enpRrFilterType": "Type",
+  "@enpRrFilterType": {
+    "description": "Record requests filter type"
+  },
+  "enpRrAllTypes": "All types",
+  "@enpRrAllTypes": {
+    "description": "Record requests all types"
+  },
+  "enpRrFilterStatus": "Status",
+  "@enpRrFilterStatus": {
+    "description": "Record requests filter status"
+  },
+  "enpRrAllStatuses": "All statuses",
+  "@enpRrAllStatuses": {
+    "description": "Record requests all statuses"
+  },
+  "enpRrRetry": "Retry",
+  "@enpRrRetry": {
+    "description": "Record requests retry"
+  },
+  "enpRrDetailRetry": "Retry",
+  "@enpRrDetailRetry": {
+    "description": "Record request detail retry"
+  },
+  "enpRrKpiTotal": "Total",
+  "@enpRrKpiTotal": {
+    "description": "Record requests KPI total"
+  },
+  "enpRrKpiOpen": "Open",
+  "@enpRrKpiOpen": {
+    "description": "Record requests KPI open"
+  },
+  "enpRrKpiClosed": "Closed",
+  "@enpRrKpiClosed": {
+    "description": "Record requests KPI closed"
+  },
+  "enpRrSearchHint": "Search by title, reference or requester",
+  "@enpRrSearchHint": {
+    "description": "Record requests search hint"
+  },
+  "enpRrEmpty": "No record requests yet. Inspection and reproduction requests about your notarial book appear here.",
+  "@enpRrEmpty": {
+    "description": "Record requests empty"
+  },
+  "enpRrNoMatch": "No requests match your search.",
+  "@enpRrNoMatch": {
+    "description": "Record requests no match"
+  },
+  "enpRrJoinVideo": "Join video inspection",
+  "@enpRrJoinVideo": {
+    "description": "Join video inspection button"
+  },
+  "enpRrHeadingDetails": "Request details",
+  "@enpRrHeadingDetails": {
+    "description": "Detail heading details"
+  },
+  "enpRrHeadingFee": "Fee",
+  "@enpRrHeadingFee": {
+    "description": "Detail heading fee"
+  },
+  "enpRrFeeAmount": "Amount",
+  "@enpRrFeeAmount": {
+    "description": "Fee amount label"
+  },
+  "enpRrHowToPay": "How to pay",
+  "@enpRrHowToPay": {
+    "description": "How to pay label"
+  },
+  "enpRrPaymentRef": "Payment reference",
+  "@enpRrPaymentRef": {
+    "description": "Payment reference label"
+  },
+  "enpRrPaymentConfirmed": "Payment confirmed",
+  "@enpRrPaymentConfirmed": {
+    "description": "Payment confirmed label"
+  },
+  "enpRrHeadingDocs": "Documents",
+  "@enpRrHeadingDocs": {
+    "description": "Documents heading"
+  },
+  "enpRrDocumentFallback": "Document",
+  "@enpRrDocumentFallback": {
+    "description": "Document fallback title"
+  },
+  "enpRrOpenDocument": "Open document",
+  "@enpRrOpenDocument": {
+    "description": "Open document semantic"
+  },
+  "enpRrDownload": "Download",
+  "@enpRrDownload": {
+    "description": "Document download tooltip"
+  },
+  "enpRrOtherActions": "Other actions",
+  "@enpRrOtherActions": {
+    "description": "Other actions heading"
+  },
+  "enpRrHistory": "History",
+  "@enpRrHistory": {
+    "description": "History heading"
+  },
+  "enpRrVirtualInspection": "Virtual inspection",
+  "@enpRrVirtualInspection": {
+    "description": "Inspection meeting title"
+  },
+  "enpRrRoleEnp": "ENP",
+  "@enpRrRoleEnp": {
+    "description": "Inspection role ENP"
+  },
+  "enpRrRoleRequester": "Requesting party",
+  "@enpRrRoleRequester": {
+    "description": "Inspection role requester"
+  },
+  "enpRrLeave": "Leave",
+  "@enpRrLeave": {
+    "description": "Leave inspection"
+  },
+  "enpRrMute": "Mute microphone",
+  "@enpRrMute": {
+    "description": "Mute mic"
+  },
+  "enpRrUnmute": "Unmute microphone",
+  "@enpRrUnmute": {
+    "description": "Unmute mic"
+  },
+  "enpRrCameraOff": "Turn camera off",
+  "@enpRrCameraOff": {
+    "description": "Camera off"
+  },
+  "enpRrCameraOn": "Turn camera on",
+  "@enpRrCameraOn": {
+    "description": "Camera on"
+  },
+  "enpRrJoining": "Joining the inspection room…",
+  "@enpRrJoining": {
+    "description": "Joining inspection"
+  },
+  "enpRrMeetingRetry": "Retry",
+  "@enpRrMeetingRetry": {
+    "description": "Meeting retry"
+  },
+  "enpRrBackToRequest": "Back to the request",
+  "@enpRrBackToRequest": {
+    "description": "Back to request"
+  },
+  "enpRrConnecting": "Connecting…",
+  "@enpRrConnecting": {
+    "description": "Connecting status"
+  },
+  "enpRrYou": "You",
+  "@enpRrYou": {
+    "description": "Participant you"
+  },
+  "enpRrGuest": "Guest",
+  "@enpRrGuest": {
+    "description": "Participant guest"
+  },
+  "enpRrParticipant": "Participant",
+  "@enpRrParticipant": {
+    "description": "Participant default"
+  },
+  "enpRrFieldRequired": "Required",
+  "@enpRrFieldRequired": {
+    "description": "Action field required"
+  },
+  "enpRrPesoRange": "Enter a whole peso amount from 1 to 1,000,000",
+  "@enpRrPesoRange": {
+    "description": "Peso range validation"
+  },
+  "enpRrChooseOne": "Choose one",
+  "@enpRrChooseOne": {
+    "description": "Choice required"
+  },
+  "enpRrTickOne": "Tick at least one",
+  "@enpRrTickOne": {
+    "description": "Checks required"
+  },
+  "enpRrCancel": "Cancel",
+  "@enpRrCancel": {
+    "description": "Action sheet cancel"
+  },
+  "enpRrFallbackTitle": "Record request",
+  "@enpRrFallbackTitle": {
+    "description": "Fallback request title"
+  },
+  "enpRrStatusReceived": "Received",
+  "@enpRrStatusReceived": {
+    "description": "Record status received"
+  },
+  "enpRrStatusCancelled": "Cancelled",
+  "@enpRrStatusCancelled": {
+    "description": "Record status cancelled"
+  },
+  "enpRrStatusUnderReview": "Under Review",
+  "@enpRrStatusUnderReview": {
+    "description": "Record status under_review"
+  },
+  "enpRrStatusPendingRequirements": "Pending Additional Requirements",
+  "@enpRrStatusPendingRequirements": {
+    "description": "Record status pending_requirements"
+  },
+  "enpRrStatusApprovedScheduled": "Approved – Scheduled",
+  "@enpRrStatusApprovedScheduled": {
+    "description": "Record status approved_scheduled"
+  },
+  "enpRrStatusDeclined": "Declined",
+  "@enpRrStatusDeclined": {
+    "description": "Record status declined"
+  },
+  "enpRrStatusCompleted": "Completed",
+  "@enpRrStatusCompleted": {
+    "description": "Record status completed"
+  },
+  "enpRrStatusNoShow": "No-show",
+  "@enpRrStatusNoShow": {
+    "description": "Record status no_show"
+  },
+  "enpRrStatusAccepted": "Accepted",
+  "@enpRrStatusAccepted": {
+    "description": "Record status accepted"
+  },
+  "enpRrStatusAwaitingPayment": "Awaiting Payment",
+  "@enpRrStatusAwaitingPayment": {
+    "description": "Record status awaiting_payment"
+  },
+  "enpRrStatusPaid": "Paid",
+  "@enpRrStatusPaid": {
+    "description": "Record status paid"
+  },
+  "enpRrStatusUnderVerification": "Under Verification",
+  "@enpRrStatusUnderVerification": {
+    "description": "Record status under_verification"
+  },
+  "enpRrStatusApproved": "Approved",
+  "@enpRrStatusApproved": {
+    "description": "Record status approved"
+  },
+  "enpRrStatusReleased": "Released",
+  "@enpRrStatusReleased": {
+    "description": "Record status released"
+  },
+  "enpRrStatusUnableToVerify": "Unable to Verify",
+  "@enpRrStatusUnableToVerify": {
+    "description": "Record status unable_to_verify"
+  },
+  "enpRrKindInspection": "Inspection",
+  "@enpRrKindInspection": {
+    "description": "Record kind inspection"
+  },
+  "enpRrKindReproduction": "Reproduction",
+  "@enpRrKindReproduction": {
+    "description": "Record kind reproduction"
+  },
+  "enpRrNaturePhysical": "Physical inspection of the specified ENB entry",
+  "@enpRrNaturePhysical": {
+    "description": "Inspection nature physical"
+  },
+  "enpRrNaturePhysicalRepro": "Physical inspection and reproduction (a copy of the entry)",
+  "@enpRrNaturePhysicalRepro": {
+    "description": "Inspection nature physical+repro"
+  },
+  "enpRrNatureVirtual": "Virtual inspection of the specified ENB entry",
+  "@enpRrNatureVirtual": {
+    "description": "Inspection nature virtual"
+  },
+  "enpRrNatureVirtualRepro": "Virtual inspection and reproduction (a copy of the entry)",
+  "@enpRrNatureVirtualRepro": {
+    "description": "Inspection nature virtual+repro"
+  },
+  "enpRrNatureCtc": "Certified true copy of the notarial record or a part of it",
+  "@enpRrNatureCtc": {
+    "description": "Inspection nature CTC"
+  },
+  "enpRrArrangePhysical": "Physical, before the ENP",
+  "@enpRrArrangePhysical": {
+    "description": "Arrangement physical"
+  },
+  "enpRrArrangeVirtual": "Virtual, through the ENF",
+  "@enpRrArrangeVirtual": {
+    "description": "Arrangement virtual"
+  },
+  "enpRrDenyInsufficientIdentity": "Insufficient proof of identity",
+  "@enpRrDenyInsufficientIdentity": {
+    "description": "Denial reason"
+  },
+  "enpRrDenyInsufficientAuthority": "Insufficient proof of authority",
+  "@enpRrDenyInsufficientAuthority": {
+    "description": "Denial reason"
+  },
+  "enpRrDenyLawfulPurpose": "Lawful purpose not established",
+  "@enpRrDenyLawfulPurpose": {
+    "description": "Denial reason"
+  },
+  "enpRrDenyEntriesNotIdentified": "Requested entries not sufficiently identified",
+  "@enpRrDenyEntriesNotIdentified": {
+    "description": "Denial reason"
+  },
+  "enpRrDenyOverlyBroad": "Request is overly broad",
+  "@enpRrDenyOverlyBroad": {
+    "description": "Denial reason"
+  },
+  "enpRrDenyAccessRestricted": "Access is restricted under the applicable rules or data privacy laws",
+  "@enpRrDenyAccessRestricted": {
+    "description": "Denial reason"
+  },
+  "enpRrDenyImproperPurpose": "Reasonable grounds to believe the request is for an unlawful or improper purpose",
+  "@enpRrDenyImproperPurpose": {
+    "description": "Denial reason"
+  },
+  "enpRrDenySupportingDocsMissing": "Required supporting documents were not submitted",
+  "@enpRrDenySupportingDocsMissing": {
+    "description": "Denial reason"
+  },
+  "enpRrDenyOther": "Other",
+  "@enpRrDenyOther": {
+    "description": "Denial reason other"
+  },
+  "enpRrIdVerified": "Verified",
+  "@enpRrIdVerified": {
+    "description": "Identity verified"
+  },
+  "enpRrIdPending": "Pending",
+  "@enpRrIdPending": {
+    "description": "Identity pending"
+  },
+  "enpRrIdInsufficient": "Insufficient",
+  "@enpRrIdInsufficient": {
+    "description": "Identity insufficient"
+  },
+  "enpRrAssessApproved": "Approved",
+  "@enpRrAssessApproved": {
+    "description": "Assessment approved"
+  },
+  "enpRrAssessPendingRequirements": "Pending Additional Requirements",
+  "@enpRrAssessPendingRequirements": {
+    "description": "Assessment pending"
+  },
+  "enpRrAssessDeclined": "Declined",
+  "@enpRrAssessDeclined": {
+    "description": "Assessment declined"
+  },
+  "enpRrOutcomeCompleted": "Inspection Completed",
+  "@enpRrOutcomeCompleted": {
+    "description": "Outcome completed"
+  },
+  "enpRrOutcomeCopyProvided": "Copy Provided",
+  "@enpRrOutcomeCopyProvided": {
+    "description": "Outcome copy"
+  },
+  "enpRrOutcomeCtcIssued": "CTC Issued if authorized",
+  "@enpRrOutcomeCtcIssued": {
+    "description": "Outcome CTC"
+  },
+  "enpRrOutcomeDeclined": "Inspection Declined",
+  "@enpRrOutcomeDeclined": {
+    "description": "Outcome declined"
+  },
+  "enpRrOutcomeRescheduled": "Rescheduled",
+  "@enpRrOutcomeRescheduled": {
+    "description": "Outcome rescheduled"
+  },
+  "enpRrReproEnbEntry": "Reproduction of the ENB entry",
+  "@enpRrReproEnbEntry": {
+    "description": "Repro item ENB"
+  },
+  "enpRrReproNotarialRecord": "Copy of the electronic notarial record",
+  "@enpRrReproNotarialRecord": {
+    "description": "Repro item record"
+  },
+  "enpRrReproVerification": "Verification of the notarization",
+  "@enpRrReproVerification": {
+    "description": "Repro item verification"
+  },
+  "enpRrReleaseElectronic": "Delivered electronically",
+  "@enpRrReleaseElectronic": {
+    "description": "Release electronic"
+  },
+  "enpRrReleaseInspection": "Made available for inspection",
+  "@enpRrReleaseInspection": {
+    "description": "Release inspection"
+  },
+  "enpRrReleaseOther": "Other arrangement",
+  "@enpRrReleaseOther": {
+    "description": "Release other"
+  },
+  "enpRrUnableNoMatch": "No matching ENB entry was found",
+  "@enpRrUnableNoMatch": {
+    "description": "Unable reason"
+  },
+  "enpRrUnableIncomplete": "The details provided are incomplete or inaccurate",
+  "@enpRrUnableIncomplete": {
+    "description": "Unable reason"
+  },
+  "enpRrUnableMissingEntry": "The ENB entry number or date of notarization is missing",
+  "@enpRrUnableMissingEntry": {
+    "description": "Unable reason"
+  },
+  "enpRrUnableUnavailable": "The records are unavailable or inaccessible",
+  "@enpRrUnableUnavailable": {
+    "description": "Unable reason"
+  },
+  "enpRrUnableAdditionalDocs": "Additional supporting documents are required",
+  "@enpRrUnableAdditionalDocs": {
+    "description": "Unable reason"
+  },
+  "enpRrUnableCommission": "The commission details need confirmation from the appropriate authority",
+  "@enpRrUnableCommission": {
+    "description": "Unable reason"
+  },
+  "enpRrUnableOther": "Other",
+  "@enpRrUnableOther": {
+    "description": "Unable reason other"
+  },
+  "enpRrNextRequesterSigned": "The requester signed the inspection entry. Record the outcome.",
+  "@enpRrNextRequesterSigned": {
+    "description": "Record request next step RequesterSigned"
+  },
+  "enpRrNextRequesterAttended": "The requester confirmed attendance. Hold the inspection, then record the outcome.",
+  "@enpRrNextRequesterAttended": {
+    "description": "Record request next step RequesterAttended"
+  },
+  "enpRrNextInspectionScheduled": "Inspection is scheduled. Waiting for the requester to confirm attendance.",
+  "@enpRrNextInspectionScheduled": {
+    "description": "Record request next step InspectionScheduled"
+  },
+  "enpRrNextOpenReview": "Open the request to start the review.",
+  "@enpRrNextOpenReview": {
+    "description": "Record request next step OpenReview"
+  },
+  "enpRrNextApproveDeclineRequirements": "Approve, decline, or ask for additional requirements.",
+  "@enpRrNextApproveDeclineRequirements": {
+    "description": "Record request next step ApproveDeclineRequirements"
+  },
+  "enpRrNextWaitingRequirements": "Waiting for the principal to submit the missing requirements.",
+  "@enpRrNextWaitingRequirements": {
+    "description": "Record request next step WaitingRequirements"
+  },
+  "enpRrNextPaymentSubmittedInspect": "The principal sent a payment for the inspection fee. Check it and confirm.",
+  "@enpRrNextPaymentSubmittedInspect": {
+    "description": "Record request next step PaymentSubmittedInspect"
+  },
+  "enpRrNextWaitingInspectionFee": "Waiting for the principal to pay the inspection fee.",
+  "@enpRrNextWaitingInspectionFee": {
+    "description": "Record request next step WaitingInspectionFee"
+  },
+  "enpRrNextFeePaidSchedule": "Inspection fee paid. Approve and schedule the inspection, or decline.",
+  "@enpRrNextFeePaidSchedule": {
+    "description": "Record request next step FeePaidSchedule"
+  },
+  "enpRrNextAcceptOrReturn": "Accept the request (1 Qredit is charged to you) or return it.",
+  "@enpRrNextAcceptOrReturn": {
+    "description": "Record request next step AcceptOrReturn"
+  },
+  "enpRrNextSendReproductionFee": "Send the reproduction fee and payment instructions.",
+  "@enpRrNextSendReproductionFee": {
+    "description": "Record request next step SendReproductionFee"
+  },
+  "enpRrNextPaymentSubmitted": "The principal sent a payment. Check it and confirm.",
+  "@enpRrNextPaymentSubmitted": {
+    "description": "Record request next step PaymentSubmitted"
+  },
+  "enpRrNextWaitingPay": "Waiting for the principal to pay.",
+  "@enpRrNextWaitingPay": {
+    "description": "Record request next step WaitingPay"
+  },
+  "enpRrNextStartVerifying": "Payment confirmed. Start verifying the record.",
+  "@enpRrNextStartVerifying": {
+    "description": "Record request next step StartVerifying"
+  },
+  "enpRrNextApproveOrUnable": "Approve the reproduction or send a Notice of Unable to Verify.",
+  "@enpRrNextApproveOrUnable": {
+    "description": "Record request next step ApproveOrUnable"
+  },
+  "enpRrNextWaitingAdditionalInfo": "Waiting for the principal to send the additional information.",
+  "@enpRrNextWaitingAdditionalInfo": {
+    "description": "Record request next step WaitingAdditionalInfo"
+  },
+  "enpRrNextApprovedScheduleInspection": "Approved and made available for inspection. Schedule the inspection.",
+  "@enpRrNextApprovedScheduleInspection": {
+    "description": "Record request next step ApprovedScheduleInspection"
+  },
+  "enpRrNextApprovedRelease": "Approved. Release the reproduction to the principal.",
+  "@enpRrNextApprovedRelease": {
+    "description": "Record request next step ApprovedRelease"
+  },
+  "enpRrActionFeeQuote": "Send fee quote",
+  "@enpRrActionFeeQuote": {
+    "description": "Action fee quote"
+  },
+  "enpRrActionReschedule": "Reschedule",
+  "@enpRrActionReschedule": {
+    "description": "Action reschedule"
+  },
+  "enpRrActionSchedule": "Schedule inspection",
+  "@enpRrActionSchedule": {
+    "description": "Action schedule"
+  },
+  "enpRrActionApproveSchedule": "Approve and schedule",
+  "@enpRrActionApproveSchedule": {
+    "description": "Action approve schedule"
+  },
+  "enpRrActionDecline": "Decline",
+  "@enpRrActionDecline": {
+    "description": "Action decline"
+  },
+  "enpRrActionRequestRequirements": "Request requirements",
+  "@enpRrActionRequestRequirements": {
+    "description": "Action requirements"
+  },
+  "enpRrActionSaveNotes": "Save ENP-use-only notes",
+  "@enpRrActionSaveNotes": {
+    "description": "Action save notes"
+  },
+  "enpRrActionAccept": "Accept request",
+  "@enpRrActionAccept": {
+    "description": "Action accept"
+  },
+  "enpRrActionReturn": "Return request",
+  "@enpRrActionReturn": {
+    "description": "Action return"
+  },
+  "enpRrActionConfirmPayment": "Confirm payment",
+  "@enpRrActionConfirmPayment": {
+    "description": "Action confirm payment"
+  },
+  "enpRrActionStartVerification": "Start verification",
+  "@enpRrActionStartVerification": {
+    "description": "Action start verification"
+  },
+  "enpRrActionApproveReproduction": "Approve reproduction",
+  "@enpRrActionApproveReproduction": {
+    "description": "Action approve repro"
+  },
+  "enpRrActionUnableToVerify": "Unable to verify",
+  "@enpRrActionUnableToVerify": {
+    "description": "Action unable"
+  },
+  "enpRrActionRecordRelease": "Record release",
+  "@enpRrActionRecordRelease": {
+    "description": "Action record release"
+  },
+  "enpRrActionRecordOutcome": "Record outcome",
+  "@enpRrActionRecordOutcome": {
+    "description": "Action record outcome"
+  },
+  "enpRrActionMarkNoShow": "Mark no-show",
+  "@enpRrActionMarkNoShow": {
+    "description": "Action no-show"
+  },
+  "enpRrActionDescFeeQuote": "The principal pays directly. Give the fee and how to pay (account or e-wallet details and the reference to use).",
+  "@enpRrActionDescFeeQuote": {
+    "description": "Action description fee quote"
+  },
+  "enpRrActionDescReschedule": "Sets a new inspection and re-issues the Notice of Approval.",
+  "@enpRrActionDescReschedule": {
+    "description": "Action description reschedule"
+  },
+  "enpRrActionDescApproveSchedule": "Issues the Notice of Approval to the requester.",
+  "@enpRrActionDescApproveSchedule": {
+    "description": "Action description approve schedule"
+  },
+  "enpRrActionDescDecline": "Issues the Notice of Denial to the requester.",
+  "@enpRrActionDescDecline": {
+    "description": "Action description decline"
+  },
+  "enpRrActionDescRequestRequirements": "Tells the principal what is still missing.",
+  "@enpRrActionDescRequestRequirements": {
+    "description": "Action description request requirements"
+  },
+  "enpRrActionDescAccept": "Accepting charges 1 Qredit to you and lets you send the fee.",
+  "@enpRrActionDescAccept": {
+    "description": "Action description accept"
+  },
+  "enpRrActionDescReturn": "Returns the request without a charge. The principal is told by email.",
+  "@enpRrActionDescReturn": {
+    "description": "Action description return"
+  },
+  "enpRrActionDescConfirmPayment": "Confirm only once the payment reached you. The request moves to Paid.",
+  "@enpRrActionDescConfirmPayment": {
+    "description": "Action description confirm payment"
+  },
+  "enpRrActionDescStartVerification": "Moves the request to Under Verification.",
+  "@enpRrActionDescStartVerification": {
+    "description": "Action description start verification"
+  },
+  "enpRrActionDescUnableToVerify": "Sends the Notice of Unable to Verify.",
+  "@enpRrActionDescUnableToVerify": {
+    "description": "Action description unable to verify"
+  },
+  "enpRrActionDescReleaseElectronic": "The copy is delivered electronically.",
+  "@enpRrActionDescReleaseElectronic": {
+    "description": "Action description release electronic"
+  },
+  "enpRrActionDescReleaseOther": "Say how the copy was released.",
+  "@enpRrActionDescReleaseOther": {
+    "description": "Action description release other"
+  },
+  "enpRrActionDescMarkNoShow": "Closes the request as a no-show.",
+  "@enpRrActionDescMarkNoShow": {
+    "description": "Action description mark no-show"
+  },
+  "enpRrFieldMethod": "Inspection method",
+  "@enpRrFieldMethod": {
+    "description": "Field method"
+  },
+  "enpRrFieldDate": "Inspection date",
+  "@enpRrFieldDate": {
+    "description": "Field date"
+  },
+  "enpRrFieldTime": "Inspection time",
+  "@enpRrFieldTime": {
+    "description": "Field time"
+  },
+  "enpRrFieldVenue": "Venue or virtual meeting details",
+  "@enpRrFieldVenue": {
+    "description": "Field venue"
+  },
+  "enpRrFieldAuthorizedRep": "Authorized representative",
+  "@enpRrFieldAuthorizedRep": {
+    "description": "Field authorized rep"
+  },
+  "enpRrFieldApprovedItems": "Approved items",
+  "@enpRrFieldApprovedItems": {
+    "description": "Field approved items"
+  },
+  "enpRrFieldCopyAuthorized": "Copy authorized",
+  "@enpRrFieldCopyAuthorized": {
+    "description": "Field copy authorized"
+  },
+  "enpRrFieldAdditionalDocs": "Additional documents to bring",
+  "@enpRrFieldAdditionalDocs": {
+    "description": "Field additional docs"
+  },
+  "enpRrFieldFeePhp": "Fee (PHP, whole pesos)",
+  "@enpRrFieldFeePhp": {
+    "description": "Field fee PHP"
+  },
+  "enpRrFieldNotes": "Notes",
+  "@enpRrFieldNotes": {
+    "description": "Field notes"
+  },
+  "enpRrFieldPaymentInstructions": "How to pay",
+  "@enpRrFieldPaymentInstructions": {
+    "description": "Field payment instructions"
+  },
+  "enpRrFieldReasons": "Reasons",
+  "@enpRrFieldReasons": {
+    "description": "Field reasons"
+  },
+  "enpRrFieldOtherReason": "Other reason",
+  "@enpRrFieldOtherReason": {
+    "description": "Field other reason"
+  },
+  "enpRrFieldExplanation": "Explanation of the decision",
+  "@enpRrFieldExplanation": {
+    "description": "Field explanation of the decision"
+  },
+  "enpRrFieldReconsideration": "Reconsideration",
+  "@enpRrFieldReconsideration": {
+    "description": "Field reconsideration"
+  },
+  "enpRrFieldWhatMissing": "What is missing",
+  "@enpRrFieldWhatMissing": {
+    "description": "Field what missing"
+  },
+  "enpRrFieldIdentity": "Identity verification",
+  "@enpRrFieldIdentity": {
+    "description": "Field identity"
+  },
+  "enpRrFieldAssessment": "Request assessment",
+  "@enpRrFieldAssessment": {
+    "description": "Field assessment"
+  },
+  "enpRrFieldRemarks": "Remarks",
+  "@enpRrFieldRemarks": {
+    "description": "Field remarks"
+  },
+  "enpRrFieldReason": "Reason",
+  "@enpRrFieldReason": {
+    "description": "Field reason"
+  },
+  "enpRrFieldReleaseInstructions": "Release instructions",
+  "@enpRrFieldReleaseInstructions": {
+    "description": "Field release"
+  },
+  "enpRrFieldOtherArrangement": "Other arrangement",
+  "@enpRrFieldOtherArrangement": {
+    "description": "Field other arrangement"
+  },
+  "enpRrFieldAdditionalInfo": "Additional information required",
+  "@enpRrFieldAdditionalInfo": {
+    "description": "Field additional info"
+  },
+  "enpRrFieldOutcome": "Inspection outcome",
+  "@enpRrFieldOutcome": {
+    "description": "Field outcome"
+  },
+  "enpRrFieldEnpSignature": "Your name as the ENP signature",
+  "@enpRrFieldEnpSignature": {
+    "description": "Field ENP signature"
+  },
+  "enpRrFieldNote": "Note",
+  "@enpRrFieldNote": {
+    "description": "Field note"
+  },
+  "enpTplCatAffidavitOfLossTitle": "Affidavit of Loss",
+  "@enpTplCatAffidavitOfLossTitle": {
+    "description": "Template catalog affidavit-of-loss title"
+  },
+  "enpTplCatAffidavitOfLossDesc": "Used to declare the loss of an important document or item and to report it to the appropriate authority.",
+  "@enpTplCatAffidavitOfLossDesc": {
+    "description": "Template catalog affidavit-of-loss description"
+  },
+  "enpTplCatAffidavitOfDiscrepancyTitle": "Affidavit of Discrepancy",
+  "@enpTplCatAffidavitOfDiscrepancyTitle": {
+    "description": "Template catalog affidavit-of-discrepancy title"
+  },
+  "enpTplCatAffidavitOfDiscrepancyDesc": "Declares that two documents with discrepant information pertain to one and the same person.",
+  "@enpTplCatAffidavitOfDiscrepancyDesc": {
+    "description": "Template catalog affidavit-of-discrepancy description"
+  },
+  "enpTplCatSwornAffidavitNameDiscrepancyTitle": "Affidavit of Name Discrepancy (Stocks)",
+  "@enpTplCatSwornAffidavitNameDiscrepancyTitle": {
+    "description": "Template catalog sworn-affidavit-name-discrepancy title"
+  },
+  "enpTplCatSwornAffidavitNameDiscrepancyDesc": "Attests that different name variations in records and stock documents refer to one and the same person.",
+  "@enpTplCatSwornAffidavitNameDiscrepancyDesc": {
+    "description": "Template catalog sworn-affidavit-name-discrepancy description"
+  },
+  "enpTplCatJudicialAffidavitTitle": "Judicial Affidavit (Affirmation or Oath)",
+  "@enpTplCatJudicialAffidavitTitle": {
+    "description": "Template catalog judicial-affidavit title"
+  },
+  "enpTplCatJudicialAffidavitDesc": "Judicial affidavit format with witness attestation, lawyer attestation, and oath section for court submission.",
+  "@enpTplCatJudicialAffidavitDesc": {
+    "description": "Template catalog judicial-affidavit description"
+  },
+  "enpTplCatAffidavitOfUndertakingTitle": "Affidavit of Undertaking (LUC Form No. 2)",
+  "@enpTplCatAffidavitOfUndertakingTitle": {
+    "description": "Template catalog affidavit-of-undertaking title"
+  },
+  "enpTplCatAffidavitOfUndertakingDesc": "Template for land conversion undertaking with dynamic occupant lines and compensation schedule rows.",
+  "@enpTplCatAffidavitOfUndertakingDesc": {
+    "description": "Template catalog affidavit-of-undertaking description"
+  },
+  "enpTplCatAffidavitOfUndertakingWithMinorTitle": "Affidavit of Undertaking with Minor",
+  "@enpTplCatAffidavitOfUndertakingWithMinorTitle": {
+    "description": "Template catalog affidavit-of-undertaking-with-minor title"
+  },
+  "enpTplCatAffidavitOfUndertakingWithMinorDesc": "Affidavit for a companion undertaking responsibility for a minor during travel.",
+  "@enpTplCatAffidavitOfUndertakingWithMinorDesc": {
+    "description": "Template catalog affidavit-of-undertaking-with-minor description"
+  },
+  "enpTplCatAffidavitOfUndertakingPsaBirthMarriageCertificateTitle": "Affidavit of Undertaking to Submit PSA Copy of Birth/Marriage Certificate",
+  "@enpTplCatAffidavitOfUndertakingPsaBirthMarriageCertificateTitle": {
+    "description": "Template catalog affidavit-of-undertaking-psa-birth-marriage-certificate title"
+  },
+  "enpTplCatAffidavitOfUndertakingPsaBirthMarriageCertificateDesc": "Affidavit for bar examinees who need to explain PSA birth or marriage certificate deficiencies and commit to submit corrected documents.",
+  "@enpTplCatAffidavitOfUndertakingPsaBirthMarriageCertificateDesc": {
+    "description": "Template catalog affidavit-of-undertaking-psa-birth-marriage-certificate description"
+  },
+  "enpTplCatOmnibusSwornStatementTitle": "Omnibus Sworn Statement",
+  "@enpTplCatOmnibusSwornStatementTitle": {
+    "description": "Template catalog omnibus-sworn-statement title"
+  },
+  "enpTplCatOmnibusSwornStatementDesc": "Procurement omnibus sworn statement template with bidder declarations and authorized signatory section.",
+  "@enpTplCatOmnibusSwornStatementDesc": {
+    "description": "Template catalog omnibus-sworn-statement description"
+  },
+  "enpTplCatCopyCertificationTitle": "Copy Certification",
+  "@enpTplCatCopyCertificationTitle": {
+    "description": "Template catalog copy-certification title"
+  },
+  "enpTplCatCopyCertificationDesc": "Standard copy certification template for notarial attestation of conformity with an original document.",
+  "@enpTplCatCopyCertificationDesc": {
+    "description": "Template catalog copy-certification description"
+  },
+  "enpTplCatCopyRequestVerificationTitle": "Copy Request",
+  "@enpTplCatCopyRequestVerificationTitle": {
+    "description": "Template catalog copy-request-verification title"
+  },
+  "enpTplCatCopyRequestVerificationDesc": "Request letter to the Office of the Electronic Notary Administrator for verification of an electronic notarial commission and/or electronic notarization.",
+  "@enpTplCatCopyRequestVerificationDesc": {
+    "description": "Template catalog copy-request-verification description"
+  },
+  "enpTplCatVerificationAndCertificationAgainstForumShoppingTitle": "Verification and Certification Against Forum Shopping",
+  "@enpTplCatVerificationAndCertificationAgainstForumShoppingTitle": {
+    "description": "Template catalog verification-and-certification-against-forum-shopping title"
+  },
+  "enpTplCatVerificationAndCertificationAgainstForumShoppingDesc": "Verification and certification for administrative complaints confirming truthfulness and non-forum shopping.",
+  "@enpTplCatVerificationAndCertificationAgainstForumShoppingDesc": {
+    "description": "Template catalog verification-and-certification-against-forum-shopping description"
+  },
+  "enpTplCatPetitionForVoluntaryConfinementTreatmentTitle": "Petition for Voluntary Confinement for Treatment",
+  "@enpTplCatPetitionForVoluntaryConfinementTreatmentTitle": {
+    "description": "Template catalog petition-for-voluntary-confinement-treatment title"
+  },
+  "enpTplCatPetitionForVoluntaryConfinementTreatmentDesc": "Annex D petition for voluntary submission of a drug dependent to confinement, treatment, and rehabilitation with verification page.",
+  "@enpTplCatPetitionForVoluntaryConfinementTreatmentDesc": {
+    "description": "Template catalog petition-for-voluntary-confinement-treatment description"
+  },
+  "enpTplCatGsisBoardOfTrusteesPetitionTitle": "GSIS Board of Trustees Petition",
+  "@enpTplCatGsisBoardOfTrusteesPetitionTitle": {
+    "description": "Template catalog gsis-board-of-trustees-petition title"
+  },
+  "enpTplCatGsisBoardOfTrusteesPetitionDesc": "Petition template for GSIS Board of Trustees review with statement of facts, arguments, prayer, and verification/certification page.",
+  "@enpTplCatGsisBoardOfTrusteesPetitionDesc": {
+    "description": "Template catalog gsis-board-of-trustees-petition description"
+  },
+  "enpTplCatSwornStatementAssetsLiabilitiesNetWorthTitle": "Sworn Statement of Assets, Liabilities and Net Worth",
+  "@enpTplCatSwornStatementAssetsLiabilitiesNetWorthTitle": {
+    "description": "Template catalog sworn-statement-assets-liabilities-net-worth title"
+  },
+  "enpTplCatSwornStatementAssetsLiabilitiesNetWorthDesc": "Required statement of assets, liabilities, net worth, business interests, and relatives in government service.",
+  "@enpTplCatSwornStatementAssetsLiabilitiesNetWorthDesc": {
+    "description": "Template catalog sworn-statement-assets-liabilities-net-worth description"
+  },
+  "enpTplCatAffidavitOfDesistanceTitle": "Affidavit of Desistance",
+  "@enpTplCatAffidavitOfDesistanceTitle": {
+    "description": "Template catalog affidavit-of-desistance title"
+  },
+  "enpTplCatAffidavitOfDesistanceDesc": "Affidavit for voluntary withdrawal of a criminal complaint and request for dismissal.",
+  "@enpTplCatAffidavitOfDesistanceDesc": {
+    "description": "Template catalog affidavit-of-desistance description"
+  },
+  "enpTplCatDeedOfAbsoluteSaleTitle": "Deed of Absolute Sale",
+  "@enpTplCatDeedOfAbsoluteSaleTitle": {
+    "description": "Template catalog deed-of-absolute-sale title"
+  },
+  "enpTplCatDeedOfAbsoluteSaleDesc": "Deed for the absolute sale and transfer of land covered by a TCT, with seller and buyer details, technical description, marital consent, and witnesses.",
+  "@enpTplCatDeedOfAbsoluteSaleDesc": {
+    "description": "Template catalog deed-of-absolute-sale description"
+  },
+  "enpTplCatDeedOfAbsoluteSaleLandTitle": "Deed of Absolute Sale (Contract Affecting Land)",
+  "@enpTplCatDeedOfAbsoluteSaleLandTitle": {
+    "description": "Template catalog deed-of-absolute-sale-land title"
+  },
+  "enpTplCatDeedOfAbsoluteSaleLandDesc": "Deed of absolute sale for a contract affecting land, with seller, buyer and spouse details, technical description, and every party signing the left margin of each page.",
+  "@enpTplCatDeedOfAbsoluteSaleLandDesc": {
+    "description": "Template catalog deed-of-absolute-sale-land description"
+  },
+  "enpTplCatDeedOfAbsoluteSaleMotorVehicleTitle": "Deed of Absolute Sale of Motor Vehicle",
+  "@enpTplCatDeedOfAbsoluteSaleMotorVehicleTitle": {
+    "description": "Template catalog deed-of-absolute-sale-motor-vehicle title"
+  },
+  "enpTplCatDeedOfAbsoluteSaleMotorVehicleDesc": "Deed for the absolute sale and transfer of a motor vehicle with seller and buyer details, vehicle particulars, and witnesses.",
+  "@enpTplCatDeedOfAbsoluteSaleMotorVehicleDesc": {
+    "description": "Template catalog deed-of-absolute-sale-motor-vehicle description"
+  },
+  "enpTplCatSpecialPowerOfAttorneyTitle": "Special Power of Attorney",
+  "@enpTplCatSpecialPowerOfAttorneyTitle": {
+    "description": "Template catalog special-power-of-attorney title"
+  },
+  "enpTplCatSpecialPowerOfAttorneyDesc": "SPA document granting specific powers to an agent/attorney-in-fact to act on behalf of the principal for designated purposes.",
+  "@enpTplCatSpecialPowerOfAttorneyDesc": {
+    "description": "Template catalog special-power-of-attorney description"
+  },
+  "enpTplCatDeedOfDonationTitle": "Deed of Donation",
+  "@enpTplCatDeedOfDonationTitle": {
+    "description": "Template catalog deed-of-donation title"
+  },
+  "enpTplCatDeedOfDonationDesc": "Deed for the donation of real property with donor and donee information, property details, love and affection consideration, and notarial acknowledgment.",
+  "@enpTplCatDeedOfDonationDesc": {
+    "description": "Template catalog deed-of-donation description"
+  },
+  "enpTplCatContractOfLeaseTitle": "Contract of Lease",
+  "@enpTplCatContractOfLeaseTitle": {
+    "description": "Template catalog contract-of-lease title"
+  },
+  "enpTplCatContractOfLeaseDesc": "Lease agreement for residential property with lessor/lessee details, rental terms, conditions, and acknowledgment.",
+  "@enpTplCatContractOfLeaseDesc": {
+    "description": "Template catalog contract-of-lease description"
+  },
+  "enpTplCatRealEstateMortgageTitle": "Real Estate Mortgage",
+  "@enpTplCatRealEstateMortgageTitle": {
+    "description": "Template catalog real-estate-mortgage title"
+  },
+  "enpTplCatRealEstateMortgageDesc": "Mortgage agreement template covering mortgagor/mortgagee details, loan terms, collateral property description, and acknowledgment.",
+  "@enpTplCatRealEstateMortgageDesc": {
+    "description": "Template catalog real-estate-mortgage description"
+  },
+  "enpTplCatContractOfServicesTitle": "Contract of Services",
+  "@enpTplCatContractOfServicesTitle": {
+    "description": "Template catalog contract-of-services title"
+  },
+  "enpTplCatContractOfServicesDesc": "Service contract template for client-provider engagements with scope, billing terms, compliance clauses, and acknowledgment.",
+  "@enpTplCatContractOfServicesDesc": {
+    "description": "Template catalog contract-of-services description"
+  },
+  "enpTplActJurat": "Jurat",
+  "@enpTplActJurat": {
+    "description": "Template act Jurat"
+  },
+  "enpTplActAcknowledgment": "Acknowledgment",
+  "@enpTplActAcknowledgment": {
+    "description": "Template act Acknowledgment"
+  },
+  "enpTplActOathAffirmation": "Oath and Affirmation",
+  "@enpTplActOathAffirmation": {
+    "description": "Template act Oath and Affirmation"
+  },
+  "enpTplActCopyCertification": "Copy Certification",
+  "@enpTplActCopyCertification": {
+    "description": "Template act Copy Certification"
+  },
+  "enpTplOfflineBanner": "You are offline. Templates still work; saving and uploading need a connection.",
+  "@enpTplOfflineBanner": {
+    "description": "Templates offline banner"
+  },
+  "enpToolsRecRef": "Ref {ref}",
+  "@enpToolsRecRef": {
+    "description": "Recording reference label",
+    "placeholders": {
+          "ref": {
+                "type": "String"
+          }
+    }
+  },
+  "enpToolsRecFirstPart": "This is the first part",
+  "@enpToolsRecFirstPart": {
+    "description": "Recording first part"
+  },
+  "enpToolsRecLastPart": "This is the last part",
+  "@enpToolsRecLastPart": {
+    "description": "Recording last part"
+  },
+  "enpToolsRecProofHelper": "PDF, PNG, JPG or WEBP, up to 10MB",
+  "@enpToolsRecProofHelper": {
+    "description": "Recording proof helper"
+  },
+  "enpToolsRecNotReady": "The request is not ready yet",
+  "@enpToolsRecNotReady": {
+    "description": "Recording request not ready"
+  },
+  "enpToolsBillAccountFallback": "Billing account",
+  "@enpToolsBillAccountFallback": {
+    "description": "Billing account fallback title"
+  },
+  "enpToolsProofType": "Upload a PDF, PNG, JPG, or WEBP file.",
+  "@enpToolsProofType": {
+    "description": "Proof upload type error"
+  },
+  "enpToolsProofEmpty": "File is empty.",
+  "@enpToolsProofEmpty": {
+    "description": "Proof upload empty"
+  },
+  "enpToolsProofTooLarge": "File must be 10MB or smaller.",
+  "@enpToolsProofTooLarge": {
+    "description": "Proof upload too large"
+  },
+  "enpApptDetailConfirmedAt": "Confirmed {date}.",
+  "@enpApptDetailConfirmedAt": {
+    "description": "Appointment detail confirmed line",
+    "placeholders": {
+          "date": {
+                "type": "String"
+          }
+    }
+  },
+  "enpApptModeRen": "REN",
+  "@enpApptModeRen": {
+    "description": "Appointment mode REN"
+  },
+  "enpApptModeHybrid": "REN · IEN",
+  "@enpApptModeHybrid": {
+    "description": "Appointment mode hybrid"
+  },
+  "enpApptModeIen": "IEN",
+  "@enpApptModeIen": {
+    "description": "Appointment mode IEN"
+  },
+  "enpQuoteDurationMinutes": "{count} minutes",
+  "@enpQuoteDurationMinutes": {
+    "description": "Quote duration minutes",
+    "placeholders": {
+          "count": {
+                "type": "int"
+          }
+    }
+  },
+  "enpDashOpenPortalFailed": "Could not open the web portal.",
+  "@enpDashOpenPortalFailed": {
+    "description": "Dashboard open portal failed"
+  },
+  "enpDashCommissionId": "ID: {id}",
+  "@enpDashCommissionId": {
+    "description": "Dashboard commission ID",
+    "placeholders": {
+          "id": {
+                "type": "String"
+          }
+    }
+  },
+  "enpDashCertIssued": "Issued {date} · {certNo}",
+  "@enpDashCertIssued": {
+    "description": "Dashboard cert issued line",
+    "placeholders": {
+          "date": {
+                "type": "String"
+          },
+          "certNo": {
+                "type": "String"
+          }
+    }
+  },
   "enpInviteUpload": "Upload",
   "@enpInviteUpload": {"description": "Client ENP invite: the light grey pill on the notary card that opens the session mode sheet with this notary already chosen."},
   "sessionModeBookingWith": "Booking with",

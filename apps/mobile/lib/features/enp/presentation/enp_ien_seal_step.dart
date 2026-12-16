@@ -208,6 +208,8 @@ class EnpIenSealStep extends ConsumerStatefulWidget {
 }
 
 class _EnpIenSealStepState extends ConsumerState<EnpIenSealStep> {
+  AppL10n get l10n => context.l10n;
+
   MeetingDocumentSigners? _roster;
   IenPartyAttestations? _parties;
   EnpBookStatus? _book;
@@ -312,7 +314,6 @@ class _EnpIenSealStepState extends ConsumerState<EnpIenSealStep> {
     }
     final seal = _seal;
     final idle = widget.enabled && _busy == null;
-    final l10n = context.l10n;
 
     if (widget.part != IenSealPart.book && !seal.enpSigned) {
       final pre = seal.preSigned;
@@ -347,7 +348,7 @@ class _EnpIenSealStepState extends ConsumerState<EnpIenSealStep> {
           book.phase == EnbPhase.active) {
         ctrl._sync(
           run: _showBookQr,
-          label: IenStrings.handoffBookOpen,
+          label: IenStrings.handoffBookOpen(l10n),
           busyLabel: null,
           busy: false,
           canPress: idle,
@@ -499,7 +500,6 @@ class _EnpIenSealStepState extends ConsumerState<EnpIenSealStep> {
   }
 
   String _lockText(EnpSealState seal) {
-    final l10n = context.l10n;
     return switch (seal.lock) {
       IenSignLock.none =>
         seal.preSigned ? l10n.enpIenSealReadyPre : l10n.enpIenSealReady,
@@ -601,8 +601,8 @@ class _EnpIenSealStepState extends ConsumerState<EnpIenSealStep> {
                           label:
                               s.turn == SignerTurn.signed ||
                                   (s.signedAt ?? '').isNotEmpty
-                              ? IenStrings.handoffSignedPill
-                              : IenStrings.handoffWaiting,
+                              ? IenStrings.handoffSignedPill(l10n)
+                              : IenStrings.handoffWaiting(l10n),
                           tone:
                               s.turn == SignerTurn.signed ||
                                   (s.signedAt ?? '').isNotEmpty
@@ -625,7 +625,6 @@ class _EnpIenSealStepState extends ConsumerState<EnpIenSealStep> {
   }
 
   Widget _content(BuildContext context) {
-    final l10n = context.l10n;
     if (_ended) return _completed(context);
 
     final seal = _seal;
@@ -649,7 +648,7 @@ class _EnpIenSealStepState extends ConsumerState<EnpIenSealStep> {
           else ...[
             _rosterCallout(),
             if (_checkingAfterSign)
-              const IenCallout(text: IenStrings.sealChecking, live: true),
+              IenCallout(text: IenStrings.sealChecking(l10n), live: true),
             IenCallout(
               text: _lockText(seal),
               tone: seal.canSign ? IenCalloutTone.success : IenCalloutTone.info,
@@ -683,7 +682,6 @@ class _EnpIenSealStepState extends ConsumerState<EnpIenSealStep> {
 
   Future<void> _showBookQr() async {
     final origin = ienLinkOrigin(widget.sendResult);
-    final l10n = context.l10n;
     final links = ienBookLinks(
       _participants,
       origin: origin,
@@ -713,7 +711,6 @@ class _EnpIenSealStepState extends ConsumerState<EnpIenSealStep> {
   /// The notarial book. Web shows it once the document is finished and, in live mode, not
   /// at all when the parties' provider signatures are copied in at the seal.
   List<Widget> _bookSection(EnpSealState seal, bool idle) {
-    final l10n = context.l10n;
     if (!seal.documentComplete) {
       return [_heading(l10n.enpIenBookTitle), Text(l10n.enpIenBookAfterSeal)];
     }
@@ -733,7 +730,7 @@ class _EnpIenSealStepState extends ConsumerState<EnpIenSealStep> {
           Padding(
             padding: const EdgeInsets.only(top: AppSpacing.xs),
             child: Text(
-              IenStrings.completedRow(
+              IenStrings.completedRow(l10n, 
                 widget.documentTitle ?? widget.project.title,
                 entryNumber: entry,
               ),
@@ -765,7 +762,7 @@ class _EnpIenSealStepState extends ConsumerState<EnpIenSealStep> {
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.xs),
               child: Text(
-                IenStrings.completedRow(
+                IenStrings.completedRow(l10n, 
                   widget.documentTitle ?? widget.project.title,
                   entryNumber: entry,
                 ),
@@ -802,7 +799,7 @@ class _EnpIenSealStepState extends ConsumerState<EnpIenSealStep> {
             const SizedBox.shrink()
           else if (widget.part == IenSealPart.book)
             _action(
-              label: IenStrings.handoffBookOpen,
+              label: IenStrings.handoffBookOpen(l10n),
               filled: true,
               onPressed: idle ? _showBookQr : null,
             )
@@ -818,7 +815,6 @@ class _EnpIenSealStepState extends ConsumerState<EnpIenSealStep> {
   }
 
   Widget _completed(BuildContext context) {
-    final l10n = context.l10n;
     final theme = Theme.of(context);
     final title = widget.documentTitle ?? widget.project.title;
     return Column(
@@ -840,7 +836,7 @@ class _EnpIenSealStepState extends ConsumerState<EnpIenSealStep> {
         ),
         const SizedBox(height: AppSpacing.xs),
         IenCallout(
-          text: IenStrings.completedRow(title, entryNumber: _entryNumber),
+          text: IenStrings.completedRow(l10n, title, entryNumber: _entryNumber),
           tone: IenCalloutTone.success,
         ),
         if (widget.onDone case final VoidCallback done)

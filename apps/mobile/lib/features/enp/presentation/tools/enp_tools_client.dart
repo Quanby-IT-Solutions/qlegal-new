@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:mobile/core/constants/api_constants.dart';
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/services/api/api_client.dart';
 
@@ -658,13 +659,13 @@ class EnpClientInviteLink {
 }
 
 /// Reads a picked proof file (PDF, PNG, JPG or WEBP up to 10 MB), as web validates it.
-String? validateEnpProofFile(String path, int sizeBytes) {
+String? validateEnpProofFile(AppL10n l10n, String path, int sizeBytes) {
   final String ext = path.split('.').last.toLowerCase();
   if (!<String>{'pdf', 'png', 'jpg', 'jpeg', 'webp'}.contains(ext)) {
-    return 'Upload a PDF, PNG, JPG, or WEBP file.';
+    return l10n.enpToolsProofType;
   }
-  if (sizeBytes <= 0) return 'File is empty.';
-  if (sizeBytes > 10 * 1024 * 1024) return 'File must be 10MB or smaller.';
+  if (sizeBytes <= 0) return l10n.enpToolsProofEmpty;
+  if (sizeBytes > 10 * 1024 * 1024) return l10n.enpToolsProofTooLarge;
   return null;
 }
 

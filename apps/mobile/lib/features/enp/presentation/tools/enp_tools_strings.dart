@@ -1,166 +1,133 @@
-/// Copy for the ENP tools pages (Recordings, Billing accounts, Qredits, invite QR).
-///
-/// Phase p6 does not edit ARB files (owned by p0), so its copy lives here. English only,
-/// matching what web shows for the same functions.
-class EnpToolsStrings {
+import 'package:mobile/core/l10n/l10n.dart';
+
+/// Thin l10n accessors for ENP tools pages. Prefer context.l10n keys directly when convenient.
+abstract final class EnpToolsStrings {
   EnpToolsStrings._();
-
-  // Shared
-  static const String retry = 'Retry';
-  static const String cancel = 'Cancel';
-  static const String close = 'Close';
-  static const String loadFailed = 'Could not load this page.';
-  static const String noMatch = 'No results for these filters';
-  static const String clearFilters = 'Clear filters';
-  static const String all = 'All';
-
-  // Recordings (spec §4.5)
-  static const String recSearchHint = 'Search by document name, ENP or date';
-  static const String recFilterAvailable = 'Available';
-  static const String recFilterExpiring = 'Expiring soon';
-  static const String recFilterExpired = 'Expired';
-  static const String recEmpty = 'No recordings yet';
-  static const String recEmptyHint =
-      'Recordings of your sessions appear here for 90 days.';
-  static const String recLatest = 'Latest';
-  static const String recAccessInfo =
-      'Online access lasts 90 days from the session date. Extend an '
-      'appointment’s recordings to 1 year for ₱50; one payment covers all '
-      'of its recordings.';
-  static const String recChargesTitle = 'Qredit charges';
-  static const String recChargesBody =
-      '+1 Qredit if the client opts in to recording\n'
-      '+1 Qredit if the ENP opts in to recording\n'
-      'Recording fees are fixed and do not depend on the length of the recording.';
-  static const String recExtensionsTitle = 'Extension requests';
-  static const String recExtensionsEmpty = 'No extension requests';
-  static const String recPlay = 'Play';
-  static const String recPlayAll = 'Play all';
-  static const String recDownload = 'Download';
-  static const String recExtend = 'Extend access (1 year)';
-  static const String recDelete = 'Delete';
-  static const String recDeleteTitle = 'Delete this recording?';
-  static const String recDeleteBody = 'This cannot be undone.';
-  static const String recDeleted = 'Recording deleted';
-  static const String recOpenFailed = 'Could not open the recording.';
-  static const String recPrevious = 'Previous';
-  static const String recNext = 'Next';
-  static const String recExtendTitle = 'Extend recording access';
-  static const String recStep1 = 'Pay ₱50 by bank transfer';
-  static const String recStep2 = 'Upload your payment proof';
-  static const String recStep3 = 'Wait for confirmation';
-  static const String recRefLabel = 'Reference number';
-  static const String recRefHint = 'From your bank transfer';
-  static const String recRefMissing =
-      'Enter the reference number from your bank transfer.';
-  static const String recProofLabel = 'Proof of payment';
-  static const String recProofPick = 'Choose a file';
-  static const String recProofMissing =
-      'Attach a screenshot or receipt of your bank transfer.';
-  static const String recProofSend = 'Send proof';
-  static const String recProofSent = 'Proof of payment sent to Quanby';
-  static const String recCancelRequest = 'Cancel request';
-  static const String recStartFailed = 'Could not start the extension request.';
-
-  static String recParts(int n) => n == 1 ? '1 part' : '$n parts';
-  static String recPartOf(int i, int n) => 'Part $i of $n';
-  static String recDaysLeft(int d) => d == 1 ? '1 day left' : '$d days left';
-  static const String recExpired = 'Expired';
-
-  static String extStatus(String s) => switch (s) {
-    'submitted' => 'Under review',
-    'rejected' => 'Rejected',
-    'confirmed' => 'Confirmed',
-    _ => 'Awaiting proof',
+  static String retry(AppL10n l10n) => l10n.enpToolsRetry;
+  static String cancel(AppL10n l10n) => l10n.enpToolsCancel;
+  static String close(AppL10n l10n) => l10n.enpToolsClose;
+  static String loadFailed(AppL10n l10n) => l10n.enpToolsLoadFailed;
+  static String noMatch(AppL10n l10n) => l10n.enpToolsNoMatch;
+  static String clearFilters(AppL10n l10n) => l10n.enpToolsClearFilters;
+  static String all(AppL10n l10n) => l10n.enpToolsAll;
+  static String recSearchHint(AppL10n l10n) => l10n.enpToolsRecSearchHint;
+  static String recFilterAvailable(AppL10n l10n) => l10n.enpToolsRecFilterAvailable;
+  static String recFilterExpiring(AppL10n l10n) => l10n.enpToolsRecFilterExpiring;
+  static String recFilterExpired(AppL10n l10n) => l10n.enpToolsRecFilterExpired;
+  static String recEmpty(AppL10n l10n) => l10n.enpToolsRecEmpty;
+  static String recEmptyHint(AppL10n l10n) => l10n.enpToolsRecEmptyHint;
+  static String recLatest(AppL10n l10n) => l10n.enpToolsRecLatest;
+  static String recAccessInfo(AppL10n l10n) => l10n.enpToolsRecAccessInfo;
+  static String recChargesTitle(AppL10n l10n) => l10n.enpToolsRecChargesTitle;
+  static String recChargesBody(AppL10n l10n) => l10n.enpToolsRecChargesBody;
+  static String recExtensionsTitle(AppL10n l10n) => l10n.enpToolsRecExtensionsTitle;
+  static String recExtensionsEmpty(AppL10n l10n) => l10n.enpToolsRecExtensionsEmpty;
+  static String recPlay(AppL10n l10n) => l10n.enpToolsRecPlay;
+  static String recPlayAll(AppL10n l10n) => l10n.enpToolsRecPlayAll;
+  static String recDownload(AppL10n l10n) => l10n.enpToolsRecDownload;
+  static String recExtend(AppL10n l10n) => l10n.enpToolsRecExtend;
+  static String recDelete(AppL10n l10n) => l10n.enpToolsRecDelete;
+  static String recDeleteTitle(AppL10n l10n) => l10n.enpToolsRecDeleteTitle;
+  static String recDeleteBody(AppL10n l10n) => l10n.enpToolsRecDeleteBody;
+  static String recDeleted(AppL10n l10n) => l10n.enpToolsRecDeleted;
+  static String recOpenFailed(AppL10n l10n) => l10n.enpToolsRecOpenFailed;
+  static String recPrevious(AppL10n l10n) => l10n.enpToolsRecPrevious;
+  static String recNext(AppL10n l10n) => l10n.enpToolsRecNext;
+  static String recExtendTitle(AppL10n l10n) => l10n.enpToolsRecExtendTitle;
+  static String recStep1(AppL10n l10n) => l10n.enpToolsRecStep1;
+  static String recStep2(AppL10n l10n) => l10n.enpToolsRecStep2;
+  static String recStep3(AppL10n l10n) => l10n.enpToolsRecStep3;
+  static String recRefLabel(AppL10n l10n) => l10n.enpToolsRecRefLabel;
+  static String recRefHint(AppL10n l10n) => l10n.enpToolsRecRefHint;
+  static String recRefMissing(AppL10n l10n) => l10n.enpToolsRecRefMissing;
+  static String recProofLabel(AppL10n l10n) => l10n.enpToolsRecProofLabel;
+  static String recProofPick(AppL10n l10n) => l10n.enpToolsRecProofPick;
+  static String recProofMissing(AppL10n l10n) => l10n.enpToolsRecProofMissing;
+  static String recProofSend(AppL10n l10n) => l10n.enpToolsRecProofSend;
+  static String recProofSent(AppL10n l10n) => l10n.enpToolsRecProofSent;
+  static String recCancelRequest(AppL10n l10n) => l10n.enpToolsRecCancelRequest;
+  static String recStartFailed(AppL10n l10n) => l10n.enpToolsRecStartFailed;
+  static String recExpired(AppL10n l10n) => l10n.enpToolsRecExpired;
+  static String billSearchHint(AppL10n l10n) => l10n.enpToolsBillSearchHint;
+  static String billGrant(AppL10n l10n) => l10n.enpToolsBillGrant;
+  static String billGrantTitle(AppL10n l10n) => l10n.enpToolsBillGrantTitle;
+  static String billCompanyName(AppL10n l10n) => l10n.enpToolsBillCompanyName;
+  static String billNotes(AppL10n l10n) => l10n.enpToolsBillNotes;
+  static String billNotesHint(AppL10n l10n) => l10n.enpToolsBillNotesHint;
+  static String billCompanyMissing(AppL10n l10n) => l10n.enpToolsBillCompanyMissing;
+  static String billGranted(AppL10n l10n) => l10n.enpToolsBillGranted;
+  static String billEmpty(AppL10n l10n) => l10n.enpToolsBillEmpty;
+  static String billEmptyHint(AppL10n l10n) => l10n.enpToolsBillEmptyHint;
+  static String billFirmReadonly(AppL10n l10n) => l10n.enpToolsBillFirmReadonly;
+  static String billFirmEmptyHint(AppL10n l10n) => l10n.enpToolsBillFirmEmptyHint;
+  static String billUnbilled(AppL10n l10n) => l10n.enpToolsBillUnbilled;
+  static String billFilterTitle(AppL10n l10n) => l10n.enpToolsBillFilterTitle;
+  static String billStatus(AppL10n l10n) => l10n.enpToolsBillStatus;
+  static String billRetainer(AppL10n l10n) => l10n.enpToolsBillRetainer;
+  static String billSort(AppL10n l10n) => l10n.enpToolsBillSort;
+  static String billSortName(AppL10n l10n) => l10n.enpToolsBillSortName;
+  static String billSortUnbilled(AppL10n l10n) => l10n.enpToolsBillSortUnbilled;
+  static String billRetWith(AppL10n l10n) => l10n.enpToolsBillRetWith;
+  static String billRetWithout(AppL10n l10n) => l10n.enpToolsBillRetWithout;
+  static String billNoRetainer(AppL10n l10n) => l10n.enpToolsBillNoRetainer;
+  static String billRetainerCard(AppL10n l10n) => l10n.enpToolsBillRetainerCard;
+  static String billRemaining(AppL10n l10n) => l10n.enpToolsBillRemaining;
+  static String billMonthly(AppL10n l10n) => l10n.enpToolsBillMonthly;
+  static String billPeriod(AppL10n l10n) => l10n.enpToolsBillPeriod;
+  static String billCoverage(AppL10n l10n) => l10n.enpToolsBillCoverage;
+  static String billSaveCoverage(AppL10n l10n) => l10n.enpToolsBillSaveCoverage;
+  static String billCoverageSaved(AppL10n l10n) => l10n.enpToolsBillCoverageSaved;
+  static String billEndRetainer(AppL10n l10n) => l10n.enpToolsBillEndRetainer;
+  static String billEndTitle(AppL10n l10n) => l10n.enpToolsBillEndTitle;
+  static String billEndBody(AppL10n l10n) => l10n.enpToolsBillEndBody;
+  static String billEnded(AppL10n l10n) => l10n.enpToolsBillEnded;
+  static String billSetRetainer(AppL10n l10n) => l10n.enpToolsBillSetRetainer;
+  static String billSetTitle(AppL10n l10n) => l10n.enpToolsBillSetTitle;
+  static String billAmount(AppL10n l10n) => l10n.enpToolsBillAmount;
+  static String billAmountInvalid(AppL10n l10n) => l10n.enpToolsBillAmountInvalid;
+  static String billCoverageMissing(AppL10n l10n) => l10n.enpToolsBillCoverageMissing;
+  static String billRetainerSaved(AppL10n l10n) => l10n.enpToolsBillRetainerSaved;
+  static String billUsage(AppL10n l10n) => l10n.enpToolsBillUsage;
+  static String billUsageEmpty(AppL10n l10n) => l10n.enpToolsBillUsageEmpty;
+  static String billStatements(AppL10n l10n) => l10n.enpToolsBillStatements;
+  static String billStatementsEmpty(AppL10n l10n) => l10n.enpToolsBillStatementsEmpty;
+  static String billTerms(AppL10n l10n) => l10n.enpToolsBillTerms;
+  static String qrAvailable(AppL10n l10n) => l10n.enpToolsQrAvailable;
+  static String qrPending(AppL10n l10n) => l10n.enpToolsQrPending;
+  static String qrDebt(AppL10n l10n) => l10n.enpToolsQrDebt;
+  static String qrPendingNote(AppL10n l10n) => l10n.enpToolsQrPendingNote;
+  static String qrDebtNote(AppL10n l10n) => l10n.enpToolsQrDebtNote;
+  static String qrBuy(AppL10n l10n) => l10n.enpToolsQrBuy;
+  static String qrAvailableSoon(AppL10n l10n) => l10n.enpToolsQrAvailableSoon;
+  static String qrRedeem(AppL10n l10n) => l10n.enpToolsQrRedeem;
+  static String qrRedeemSub(AppL10n l10n) => l10n.enpToolsQrRedeemSub;
+  static String qrCodeLabel(AppL10n l10n) => l10n.enpToolsQrCodeLabel;
+  static String qrCodeHint(AppL10n l10n) => l10n.enpToolsQrCodeHint;
+  static String qrCodeInvalid(AppL10n l10n) => l10n.enpToolsQrCodeInvalid;
+  static String qrRedeemAction(AppL10n l10n) => l10n.enpToolsQrRedeemAction;
+  static String inviteIntro(AppL10n l10n) => l10n.enpToolsInviteIntro;
+  static String inviteShare(AppL10n l10n) => l10n.enpToolsInviteShare;
+  static String inviteCopy(AppL10n l10n) => l10n.enpToolsInviteCopy;
+  static String inviteCopied(AppL10n l10n) => l10n.enpToolsInviteCopied;
+  static String inviteLoadFailed(AppL10n l10n) => l10n.enpToolsInviteLoadFailed;
+  static String recParts(AppL10n l10n, num n) => l10n.enpToolsRecParts(n);
+  static String recPartOf(AppL10n l10n, int i, int n) => l10n.enpToolsRecPartOf(i, n);
+  static String recDaysLeft(AppL10n l10n, num d) => l10n.enpToolsRecDaysLeft(d);
+  static String billTermsDays(AppL10n l10n, int d) => l10n.enpToolsBillTermsDays(d);
+  static String qrRedeemed(AppL10n l10n, num n) => l10n.enpToolsQrRedeemed(n);
+  static String qrDebtRepaid(AppL10n l10n, int n) => l10n.enpToolsQrDebtRepaid(n);
+  static String inviteQrLabel(AppL10n l10n, String name) => l10n.enpToolsInviteQrLabel(name);
+  static String inviteShareText(AppL10n l10n, String name, String url) => l10n.enpToolsInviteShareText(name, url);
+  static String extStatus(AppL10n l10n, String s) => switch (s) {
+    'submitted' => l10n.enpToolsExtUnderReview,
+    'rejected' => l10n.enpToolsExtRejected,
+    'confirmed' => l10n.enpToolsExtConfirmed,
+    _ => l10n.enpToolsExtAwaitingProof,
   };
-
-  // Billing accounts (spec §4.11)
-  static const String billSearchHint = 'Search companies';
-  static const String billGrant = 'Grant company';
-  static const String billGrantTitle = 'Grant a billing company';
-  static const String billCompanyName = 'Company name';
-  static const String billNotes = 'Notes';
-  static const String billNotesHint = 'Optional';
-  static const String billCompanyMissing = 'Enter the company name.';
-  static const String billGranted = 'Company added';
-  static const String billEmpty = 'No billing accounts yet';
-  static const String billEmptyHint =
-      'Grant a company so its fees can be billed on a monthly retainer.';
-  static const String billFirmReadonly =
-      'View firm billing companies and remaining retainer. Your firm admin sets retainers; you can use them when quoting.';
-  static const String billFirmEmptyHint =
-      'Your firm admin grants billing companies. You can select them when quoting.';
-  static const String billUnbilled = 'Unbilled fees';
-  static const String billFilterTitle = 'Filter accounts';
-  static const String billStatus = 'Status';
-  static const String billRetainer = 'Retainer';
-  static const String billSort = 'Sort';
-  static const String billSortName = 'Name A–Z';
-  static const String billSortUnbilled = 'Most unbilled';
-  static const String billRetWith = 'With retainer';
-  static const String billRetWithout = 'No retainer';
-  static const String billNoRetainer = 'No retainer';
-  static const String billRetainerCard = 'Monthly retainer';
-  static const String billRemaining = 'remaining';
-  static const String billMonthly = 'Monthly amount';
-  static const String billPeriod = 'Period';
-  static const String billCoverage = 'Coverage';
-  static const String billSaveCoverage = 'Save coverage';
-  static const String billCoverageSaved = 'Coverage saved';
-  static const String billEndRetainer = 'End retainer';
-  static const String billEndTitle = 'End this retainer?';
-  static const String billEndBody =
-      'The company stays, but no more fees are drawn against a retainer.';
-  static const String billEnded = 'Retainer ended';
-  static const String billSetRetainer = 'Set retainer';
-  static const String billSetTitle = 'Set monthly retainer';
-  static const String billAmount = 'Monthly amount (PHP)';
-  static const String billAmountInvalid = 'Enter a whole amount above zero.';
-  static const String billCoverageMissing =
-      'Describe what the retainer covers.';
-  static const String billRetainerSaved = 'Retainer saved';
-  static const String billUsage = 'Retainer usage';
-  static const String billUsageEmpty = 'No usage yet';
-  static const String billStatements = 'Statements';
-  static const String billStatementsEmpty = 'No statements yet';
-  static const String billTerms = 'Payment terms';
-
-  static String billTermsDays(int d) => '$d days';
-  static String billStatusLabel(String s) => switch (s) {
-    'active' => 'Active',
-    'suspended' => 'Suspended',
-    'closed' => 'Closed',
+  static String billStatusLabel(AppL10n l10n, String s) => switch (s) {
+    'active' => l10n.enpToolsBillStatusActive,
+    'suspended' => l10n.enpToolsBillStatusSuspended,
+    'closed' => l10n.enpToolsBillStatusClosed,
     _ => s,
   };
-
-  // Qredits and vouchers (spec §4.12)
-  static const String qrAvailable = 'Available Qredits';
-  static const String qrPending = 'Pending approval';
-  static const String qrDebt = 'Outstanding debt';
-  static const String qrPendingNote =
-      'Paid and waiting for approval — not spendable yet.';
-  static const String qrDebtNote = 'Clear this debt before starting a session.';
-  static const String qrBuy = 'Buy / Request Qredits';
-  static const String qrAvailableSoon = 'Available soon';
-  static const String qrRedeem = 'Redeem voucher';
-  static const String qrRedeemSub = 'Enter a 6-character voucher code';
-  static const String qrCodeLabel = 'Voucher code';
-  static const String qrCodeHint = 'ABC123';
-  static const String qrCodeInvalid =
-      'Voucher codes are 6 letters and numbers.';
-  static const String qrRedeemAction = 'Redeem';
-  static String qrRedeemed(int n) =>
-      n == 1 ? '1 Qredit added' : '$n Qredits added';
-  static String qrDebtRepaid(int n) => '$n applied to your debt';
-
-  // Invite QR (spec §4.13)
-  static const String inviteIntro =
-      'Clients scan this QR to upload documents straight to you.';
-  static const String inviteShare = 'Share link';
-  static const String inviteCopy = 'Copy link';
-  static const String inviteCopied = 'Link copied';
-  static const String inviteLoadFailed = 'Could not load your invite QR.';
-  static String inviteQrLabel(String name) => 'Client upload QR for $name';
-  static String inviteShareText(String name, String url) =>
-      'Upload your documents to $name for notarization: $url';
 }

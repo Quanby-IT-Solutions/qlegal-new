@@ -43,6 +43,8 @@ class NewMessageSheet extends StatefulWidget {
 }
 
 class _NewMessageSheetState extends State<NewMessageSheet> {
+  AppL10n get l10n => context.l10n;
+
   String _query = '';
 
   bool _matches(DmPeer peer) {
@@ -81,7 +83,7 @@ class _NewMessageSheetState extends State<NewMessageSheet> {
               Semantics(
                 header: true,
                 child: Text(
-                  QChatStrings.newMessageTitle,
+                  QChatStrings.newMessageTitle(l10n),
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
@@ -110,7 +112,7 @@ class _NewMessageSheetState extends State<NewMessageSheet> {
               ],
               const SizedBox(height: AppSpacing.md),
               QSearchFilterBar(
-                hint: QChatStrings.newMessageSearchHint,
+                hint: QChatStrings.newMessageSearchHint(l10n),
                 onChanged: (String v) => setState(() => _query = v),
               ),
               const SizedBox(height: AppSpacing.md),
@@ -126,7 +128,7 @@ class _NewMessageSheetState extends State<NewMessageSheet> {
                       QGuidanceSlot(
                         message: _query.trim().isEmpty
                             ? l10n.msgPickerNotariesEmpty
-                            : QChatStrings.noMatch,
+                            : QChatStrings.noMatch(l10n),
                       )
                     else
                       for (final DmPeer peer in notaries) _row(peer),
@@ -168,7 +170,7 @@ class _NewMessageSheetState extends State<NewMessageSheet> {
         QGuidanceSlot(
           message: _query.trim().isEmpty
               ? l10n.msgPickerSupportEmpty
-              : QChatStrings.noMatch,
+              : QChatStrings.noMatch(l10n),
         ),
       ];
     }

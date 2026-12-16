@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
@@ -112,6 +113,7 @@ class _EnpAppointmentsCalendarViewState
 
   @override
   Widget build(BuildContext context) {
+    final AppL10n l10n = context.l10n;
     final ThemeData theme = Theme.of(context);
     if (_loading) {
       return const Padding(
@@ -130,7 +132,7 @@ class _EnpAppointmentsCalendarViewState
               color: AppSurfaces.formError,
             ),
           ),
-          TextButton(onPressed: _load, child: const Text('Retry')),
+          TextButton(onPressed: _load, child: Text(l10n.enpCalRetry)),
         ],
       );
     }
@@ -147,7 +149,7 @@ class _EnpAppointmentsCalendarViewState
                 children: <Widget>[
                   IconButton(
                     key: const Key('enp-calendar-prev'),
-                    tooltip: 'Previous month',
+                    tooltip: l10n.enpCalPrevMonth,
                     icon: const Icon(Icons.chevron_left),
                     onPressed: () => _shift(-1),
                   ),
@@ -168,7 +170,7 @@ class _EnpAppointmentsCalendarViewState
                   ),
                   IconButton(
                     key: const Key('enp-calendar-next'),
-                    tooltip: 'Next month',
+                    tooltip: l10n.enpCalNextMonth,
                     icon: const Icon(Icons.chevron_right),
                     onPressed: () => _shift(1),
                   ),
@@ -203,7 +205,7 @@ class _EnpAppointmentsCalendarViewState
         const SizedBox(height: AppSpacing.xs),
         if (agenda.isEmpty)
           Text(
-            'No sessions on this day.',
+            l10n.enpCalEmptyDay,
             key: const Key('enp-calendar-empty'),
             style: theme.textTheme.bodyMedium?.copyWith(
               color: AppSemanticColors.textSecondary,
@@ -298,6 +300,7 @@ class _Grid extends StatelessWidget {
     if (dayNumber < 1 || dayNumber > days) {
       return const SizedBox(height: AppSizing.minTouchTarget);
     }
+    final AppL10n l10n = context.l10n;
     final ThemeData theme = Theme.of(context);
     final DateTime date = DateTime(month.year, month.month, dayNumber);
     final bool isSelected = date == selected;
@@ -305,7 +308,7 @@ class _Grid extends StatelessWidget {
     final int count = counts[date] ?? 0;
     final String label =
         '${DateFormat.MMMMd().format(date)}'
-        '${count > 0 ? ', $count ${count == 1 ? 'session' : 'sessions'}' : ''}';
+        '${count > 0 ? ', ${count == 1 ? l10n.enpCalSessionOne(count) : l10n.enpCalSessionOther(count)}' : ''}';
     return Semantics(
       button: true,
       selected: isSelected,

@@ -49,6 +49,8 @@ class EnpAppointmentDetailScreen extends ConsumerStatefulWidget {
 
 class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
     with WidgetsBindingObserver {
+  AppL10n get l10n => context.l10n;
+
   EnpRecord? _row, _meeting, _ienReview;
   Map<String, EnpRecord> _children = {};
   String? _error;
@@ -333,7 +335,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
       context.l10n.enpDetailAppointmentConfirmed,
       r.text('confirmedAt').isEmpty
           ? context.l10n.enpDetailYourAppointmentIsConfirmed
-          : 'Confirmed ${date(r.text('confirmedAt'))}.',
+          : context.l10n.enpApptDetailConfirmedAt(date(r.text('confirmedAt'))),
     ),
     'in_session' => (
       context.l10n.enpDetailSessionInProgress,
@@ -597,7 +599,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
       if (m != null && _canReschedule(m))
         (
           key: 'reschedule',
-          label: DailyStrings.reschedule,
+          label: DailyStrings.reschedule(l10n),
           onTap: _busy ? null : () => _reschedule(m),
         ),
       if (m != null &&
@@ -618,7 +620,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
       if (r.text('clientId').isNotEmpty)
         (
           key: 'qchat',
-          label: DailyStrings.qchatClient,
+          label: DailyStrings.qchatClient(l10n),
           onTap: _busy ? null : () => _messageClient(r),
         ),
     ];
@@ -643,7 +645,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
               const SizedBox(width: AppSpacing.sm),
               PopupMenuButton<String>(
                 key: const Key('enp-detail-more'),
-                tooltip: DailyStrings.moreActions,
+                tooltip: DailyStrings.moreActions(l10n),
                 icon: const Icon(Icons.more_horiz),
                 iconSize: 28,
                 constraints: const BoxConstraints(minWidth: 200),
@@ -820,7 +822,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
     if (r.isConsultation) {
       final result = await showRescheduleSheet(
         context,
-        title: DailyStrings.consultationReschedule,
+        title: DailyStrings.consultationReschedule(l10n),
         liveWarning: r.status == 'in_session'
             ? context.l10n.enpDetailRescheduleChargeWarning
             : null,
@@ -844,7 +846,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
       } catch (_) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(DailyStrings.rescheduleFailedParent)),
+            SnackBar(content: Text(DailyStrings.rescheduleFailedParent(l10n))),
           );
         }
         return;
@@ -861,7 +863,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
     ];
     final result = await showRescheduleSheet(
       context,
-      title: DailyStrings.rescheduleTitle,
+      title: DailyStrings.rescheduleTitle(l10n),
       liveWarning: target.status == 'in_session'
           ? context.l10n.enpDetailRescheduleChargeWarning
           : null,

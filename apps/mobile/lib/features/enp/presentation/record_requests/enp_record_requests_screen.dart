@@ -43,23 +43,26 @@ class _EnpRecordRequestsScreenState
 
   int get _active => (_kind != 'all' ? 1 : 0) + (_status != 'all' ? 1 : 0);
 
-  List<RecordRequestSummary> _filtered(List<RecordRequestSummary> rows) =>
-      <RecordRequestSummary>[
-        for (final RecordRequestSummary r in rows)
-          if ((_kind == 'all' || r.kind == _kind) &&
-              (_status == 'all' || r.status == _status) &&
-              (_query.isEmpty || r.searchText.contains(_query)))
-            r,
-      ];
+  List<RecordRequestSummary> _filtered(
+    List<RecordRequestSummary> rows,
+    AppL10n l10n,
+  ) => <RecordRequestSummary>[
+    for (final RecordRequestSummary r in rows)
+      if ((_kind == 'all' || r.kind == _kind) &&
+          (_status == 'all' || r.status == _status) &&
+          (_query.isEmpty || r.searchText(l10n).contains(_query)))
+        r,
+  ];
 
   Future<void> _openFilters() async {
+    final AppL10n l10n = context.l10n;
     String kind = _kind;
     String status = _status;
     int gen = 0;
     StateSetter? setSheet;
     final bool? applied = await showQFilterSheet(
       context: context,
-      title: 'Filter requests',
+      title: l10n.enpRrFilterTitle,
       onReset: () {
         kind = 'all';
         status = 'all';
@@ -74,18 +77,18 @@ class _EnpRecordRequestsScreenState
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               QFormField(
-                label: 'Type',
+                label: l10n.enpRrFilterType,
                 child: DropdownButtonFormField<String>(
                   key: ValueKey<String>('record-filter-kind-$gen'),
                   initialValue: kind,
                   decoration: QFormField.decoration(context),
                   items: <DropdownMenuItem<String>>[
-                    const DropdownMenuItem<String>(
+                    DropdownMenuItem<String>(
                       value: 'all',
-                      child: Text('All types'),
+                      child: Text(l10n.enpRrAllTypes),
                     ),
                     for (final MapEntry<String, String> k
-                        in recordKindLabels.entries)
+                        in recordKindLabels(l10n).entries)
                       DropdownMenuItem<String>(
                         value: k.key,
                         child: Text(k.value),
@@ -96,18 +99,18 @@ class _EnpRecordRequestsScreenState
               ),
               const SizedBox(height: AppSpacing.md),
               QFormField(
-                label: 'Status',
+                label: l10n.enpRrFilterStatus,
                 child: DropdownButtonFormField<String>(
                   key: ValueKey<String>('record-filter-status-$gen'),
                   initialValue: status,
                   decoration: QFormField.decoration(context),
                   items: <DropdownMenuItem<String>>[
-                    const DropdownMenuItem<String>(
+                    DropdownMenuItem<String>(
                       value: 'all',
-                      child: Text('All statuses'),
+                      child: Text(l10n.enpRrAllStatuses),
                     ),
                     for (final MapEntry<String, String> s
-                        in recordStatusLabels.entries)
+                        in recordStatusLabels(l10n).entries)
                       DropdownMenuItem<String>(
                         value: s.key,
                         child: Text(s.value),
@@ -179,6 +182,7 @@ class _EnpRecordRequestsScreenState
     AsyncValue<List<RecordRequestSummary>> async,
   ) {
     final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
     if (async.isLoading && !async.hasValue) {
       return const <Widget>[
         QSkeletonKpi(),
@@ -202,28 +206,31 @@ class _EnpRecordRequestsScreenState
         Center(
           child: TextButton(
             onPressed: () => unawaited(_refresh()),
-            child: const Text('Retry'),
+            child: Text(l10n.enpRrRetry),
           ),
         ),
       ];
     }
     final List<RecordRequestSummary> all =
         async.value ?? const <RecordRequestSummary>[];
-    final List<RecordRequestSummary> rows = _filtered(all);
+    final List<RecordRequestSummary> rows = _filtered(all, l10n);
     final int open = all.where((RecordRequestSummary r) => r.isOpen).length;
     final DateFormat fmt = DateFormat.yMMMd();
     return <Widget>[
       QKpiCard(
         cells: <QKpiCell>[
-          QKpiCell(label: 'Total', value: '${all.length}'),
-          QKpiCell(label: 'Open', value: '$open'),
-          QKpiCell(label: 'Closed', value: '${all.length - open}'),
+          QKpiCell(label: l10n.enpRrKpiTotal, value: '${all.length}'),
+          QKpiCell(label: l10n.enpRrKpiOpen, value: '$open'),
+          QKpiCell(
+            label: l10n.enpRrKpiClosed,
+            value: '${all.length - open}',
+          ),
         ],
         columns: 3,
       ),
       const SizedBox(height: AppSpacing.md),
       QSearchFilterBar(
-        hint: 'Search by title, reference or requester',
+        hint: l10n.enpRrSearchHint,
         onChanged: _debounce.call,
         onFilter: _openFilters,
         activeFilters: _active,
@@ -232,8 +239,8 @@ class _EnpRecordRequestsScreenState
         const SizedBox(height: AppSpacing.xs),
         QFilterChips(
           labels: <String>[
-            if (_kind != 'all') recordKindLabels[_kind] ?? _kind,
-            if (_status != 'all') recordStatusLabel(_status),
+            if (_kind != 'all') recordKindLabels(l10n)[_kind] ?? _kind,
+            if (_status != 'all') recordStatusLabel(_status, l10n),
           ],
           onRemove: (int i) => setState(() {
             final List<String> active = <String>[
@@ -258,9 +265,7 @@ class _EnpRecordRequestsScreenState
           padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
           child: Center(
             child: Text(
-              all.isEmpty
-                  ? 'No record requests yet. Inspection and reproduction requests about your ENB entries appear here.'
-                  : 'No requests match your search.',
+              all.isEmpty ? l10n.enpRrEmpty : l10n.enpRrNoMatch,
               key: const Key('record-requests-empty'),
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium?.copyWith(
@@ -273,19 +278,20 @@ class _EnpRecordRequestsScreenState
         for (final RecordRequestSummary r in rows) ...<Widget>[
           QEntityRow(
             key: Key('record-request-${r.id}'),
-            title: r.title,
+            title: r.title(l10n),
             detail: <String>[
-              r.kindLabel,
+              r.kindLabel(l10n),
               if (r.requesterName.isNotEmpty) r.requesterName,
               if (r.referenceNo.isNotEmpty) r.referenceNo,
             ].join(' · '),
-            statusLabel: r.statusLabel,
+            statusLabel: r.statusLabel(l10n),
             statusTone: QStatusBadge.enpTone(r.status),
             stamp: r.updatedAt == null ? null : fmt.format(r.updatedAt!),
             leadingIcon: r.kind == 'inspection'
                 ? Icons.search_outlined
                 : Icons.content_copy_outlined,
-            semanticLabel: '${r.title}, ${r.kindLabel}, ${r.statusLabel}',
+            semanticLabel:
+                '${r.title(l10n)}, ${r.kindLabel(l10n)}, ${r.statusLabel(l10n)}',
             onTap: () =>
                 context.push<void>(AppRoutes.enpRecordRequestDetailFor(r.id)),
           ),

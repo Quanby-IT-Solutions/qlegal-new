@@ -116,6 +116,8 @@ class _EnpAppointmentsBody extends ConsumerStatefulWidget {
 
 class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     with WidgetsBindingObserver {
+  AppL10n get l10n => context.l10n;
+
   int _tab = 1, _page = 1, _pages = 1, _generation = 0;
   String _status = 'all';
 
@@ -508,6 +510,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
           final EnpSavedDownload saved = await enpSaveToSystemDownloads(
             bytes: bytes,
             fileName: name,
+            l10n: context.l10n,
             deviceDownloads: ref.read(deviceDownloadsProvider),
           );
           _say((_) => saved.message);
@@ -926,7 +929,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              DailyStrings.statusSection,
+              DailyStrings.statusSection(l10n),
               style: Theme.of(sheet).textTheme.titleSmall?.copyWith(
                 color: AppPalette.navy,
                 fontWeight: FontWeight.w700,
@@ -1005,14 +1008,14 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
   Widget _searchBar(Map<String, String> statuses, Map<String, int> counts) {
     final chips = <String>[
       if (_status != 'all')
-        DailyStrings.statusChip(statuses[_status] ?? _status),
+        DailyStrings.statusChip(l10n, statuses[_status] ?? _status),
       if (_tab == 1 && _period != UploadPeriod.all) _periodLabel(_period),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         QSearchFilterBar(
-          hint: DailyStrings.searchHint,
+          hint: DailyStrings.searchHint(l10n),
           controller: _search,
           onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
           onFilter: _tab == 2 ? null : () => _showFilters(statuses, counts),
@@ -1228,14 +1231,14 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
               ),
             ),
             IconButton(
-              tooltip: DailyStrings.download,
+              tooltip: DailyStrings.download(l10n),
               onPressed: _busy.contains('file:${f['fileObjectId']}')
                   ? null
                   : () => _file(f, download: true),
               icon: const Icon(Icons.download_outlined),
             ),
             IconButton(
-              tooltip: DailyStrings.share,
+              tooltip: DailyStrings.share(l10n),
               onPressed: _busy.contains('file:${f['fileObjectId']}')
                   ? null
                   : () => _file(f, share: true),
@@ -1403,9 +1406,9 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
 
   Widget _modePill(EnpRecord row) => QStatusBadge(
     label: switch (row.text('sessionMode')) {
-      'remote' => 'REN',
-      'hybrid' => 'REN · IEN',
-      _ => 'IEN',
+      'remote' => l10n.enpApptModeRen,
+      'hybrid' => l10n.enpApptModeHybrid,
+      _ => l10n.enpApptModeIen,
     },
     tone: QStatusTone.neutral,
     wordSafe: true,
@@ -1419,7 +1422,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
       ? const SizedBox.shrink()
       : PopupMenuButton<String>(
           key: Key('enp-row-more-${row.id}'),
-          tooltip: DailyStrings.moreActions,
+          tooltip: DailyStrings.moreActions(l10n),
           icon: const Icon(Icons.more_horiz),
           onSelected: (key) =>
               items.firstWhere((e) => e.key == key).onTap?.call(),
@@ -1806,7 +1809,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                           _tab == 2
                               ? (signatories.isEmpty
                                     ? context.l10n.enpApptsUpdated(_date(when))
-                                    : DailyStrings.signed(
+                                    : DailyStrings.signed(l10n, 
                                         signed,
                                         signatories.length,
                                       ))
@@ -1902,9 +1905,9 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     final diff = day.difference(today).inDays;
     final date = DateFormat('d MMM').format(d);
     return diff == 0
-        ? '${DailyStrings.today} · $date'
+        ? '${DailyStrings.today(l10n)} · $date'
         : diff == 1
-        ? '${DailyStrings.tomorrow} · $date'
+        ? '${DailyStrings.tomorrow(l10n)} · $date'
         : DateFormat('EEE · d MMM').format(d);
   }
 
@@ -2062,7 +2065,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                           shape: const CircleBorder(),
                           child: PopupMenuButton<String>(
                             key: const Key('enp-appts-overflow'),
-                            tooltip: DailyStrings.moreActions,
+                            tooltip: DailyStrings.moreActions(l10n),
                             icon: const Icon(
                               Icons.more_horiz,
                               color: AppPalette.navy,
@@ -2081,7 +2084,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                               ),
                               PopupMenuItem<String>(
                                 value: 'refresh',
-                                child: Text(DailyStrings.refresh),
+                                child: Text(DailyStrings.refresh(l10n)),
                               ),
                             ],
                           ),
@@ -2114,15 +2117,15 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                           columns: 3,
                           cells: [
                             QKpiCell(
-                              label: DailyStrings.statTotal,
+                              label: DailyStrings.statTotal(l10n),
                               value: '${_counts['all'] ?? 0}',
                             ),
                             QKpiCell(
-                              label: DailyStrings.statAwaiting,
+                              label: DailyStrings.statAwaiting(l10n),
                               value: '${_counts['pending'] ?? 0}',
                             ),
                             QKpiCell(
-                              label: DailyStrings.statBooked,
+                              label: DailyStrings.statBooked(l10n),
                               value:
                                   '${(_counts['confirmed'] ?? 0) + (_counts['in_session'] ?? 0)}',
                             ),
@@ -2178,7 +2181,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                                       setState(() => _query = '');
                                       _clearFilters();
                                     },
-                                    child: Text(DailyStrings.clearFilters),
+                                    child: Text(DailyStrings.clearFilters(l10n)),
                                   ),
                               ],
                             ),
@@ -2201,8 +2204,8 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                                 : _loadMore,
                             child: Text(
                               _loadingMore
-                                  ? DailyStrings.loading
-                                  : DailyStrings.loadMore,
+                                  ? DailyStrings.loading(l10n)
+                                  : DailyStrings.loadMore(l10n),
                             ),
                           ),
                         ),

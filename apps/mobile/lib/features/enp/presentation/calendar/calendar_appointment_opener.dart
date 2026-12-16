@@ -182,6 +182,7 @@ Future<void> openAppointmentFromCalendar(
         final EnpSavedDownload saved = await enpSaveToSystemDownloads(
           bytes: bytes,
           fileName: name,
+          l10n: l10n,
         );
         say(saved.message);
         return;
@@ -228,7 +229,7 @@ Future<void> openAppointmentFromCalendar(
           icon: const Icon(Icons.visibility_outlined),
         ),
         IconButton(
-          tooltip: 'Download',
+          tooltip: l10n.enpCalDownload,
           onPressed: () => openFile(f, download: true),
           icon: const Icon(Icons.download_outlined),
         ),
