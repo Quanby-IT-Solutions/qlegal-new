@@ -1,6 +1,6 @@
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 
-import { scheduleHyperbotForwardForDecision } from "./hyperbot-kyc-forward"
+import { scheduleHyperbotForwardForDecision } from "./hyperbot-forward-outbox"
 import { syncGovernmentIdExpiryFromKyc } from "./lib/sync-government-id-expiry-from-kyc"
 import { syncPlatformNameFromKyc } from "./lib/sync-platform-name-from-kyc"
 import { OnboardingService } from "./onboarding.service"
@@ -83,7 +83,7 @@ jest.mock("@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed", () => (
 	expireIdentityIfNeeded: jest.fn(async () => false),
 }))
 
-jest.mock("./hyperbot-kyc-forward", () => ({
+jest.mock("./hyperbot-forward-outbox", () => ({
 	scheduleHyperbotForwardForDecision: jest.fn(),
 }))
 
@@ -757,7 +757,8 @@ describe("OnboardingService", () => {
 				expect(forward).toHaveBeenCalledTimes(1)
 				expect(forward).toHaveBeenCalledWith(
 					{ transactionId: "tid-1", applicationStatus: "auto_declined", status: "auto_declined" },
-					"auto_declined"
+					"auto_declined",
+					"sdk_callback"
 				)
 			})
 
@@ -780,7 +781,28 @@ describe("OnboardingService", () => {
 						applicationStatus: "kyc_in_progress",
 						status: "kyc_in_progress",
 					},
-					"kyc_in_progress"
+					"kyc_in_progress",
+					"sdk_callback"
+				)
+			})
+
+			it("forwards an applicant cancel under its own label, user_cancelled", async () => {
+				mockCallbackTxn({})
+				kycLogs.getKycLogs.mockResolvedValueOnce({
+					status: "success",
+					result: { applicationStatus: "user_cancelled" },
+				} as never)
+
+				await service.syncHypervergeSdkCallback("u1", {
+					transactionId: "tid-1",
+					status: "user_cancelled",
+				})
+				await flushMicrotasks()
+
+				expect(forward).toHaveBeenCalledWith(
+					{ transactionId: "tid-1", applicationStatus: "user_cancelled", status: "user_cancelled" },
+					"user_cancelled",
+					"sdk_callback"
 				)
 			})
 

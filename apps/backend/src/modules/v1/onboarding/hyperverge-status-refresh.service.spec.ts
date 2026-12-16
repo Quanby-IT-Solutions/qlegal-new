@@ -134,7 +134,7 @@ describe("HypervergeStatusRefreshService", () => {
 				applicationStatus: "auto_approved",
 				status: "auto_approved",
 			},
-			{ deferSideEffects: true, logsReady: true }
+			{ deferSideEffects: true, logsReady: true, origin: "refresh" }
 		)
 	})
 
@@ -167,7 +167,7 @@ describe("HypervergeStatusRefreshService", () => {
 		await expect(refresh(T0)).resolves.toEqual({ result: "updated" })
 		expect(webhook.handleVerifiedJsonPayload).toHaveBeenCalledWith(
 			{ transactionId: "hv-t1", applicationStatus: "auto_approved", status: "auto_approved" },
-			{ deferSideEffects: true, logsReady: true }
+			{ deferSideEffects: true, logsReady: true, origin: "refresh" }
 		)
 		await expect(refresh(after(31_000))).resolves.toEqual({ result: "throttled" })
 		await expect(refresh(after(5 * 60_000 + 1_000))).resolves.toEqual({ result: "updated" })

@@ -229,6 +229,21 @@ export const env = createEnv({
 		/** Bearer secret for Hyper Bot. Never log it. Blank or unset disables forwarding. */
 		HYPERBOT_WEBHOOK_SECRET: optionalEnvText,
 		/**
+		 * Optional: Hyper Bot relay alerts (gave up, 401/403, stale backlog, nothing forwarded) are
+		 * POSTed here, signed like the analytics ingest webhook. Alerts are always logged at error
+		 * level with the tag HYPERBOT_RELAY_ALERT either way.
+		 */
+		HYPERBOT_RELAY_ALERT_URL: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().url().optional()
+		),
+		/** HMAC secret for HYPERBOT_RELAY_ALERT_URL; defaults to NOTARIO_ANALYTICS_WEBHOOK_SECRET. */
+		HYPERBOT_RELAY_ALERT_SECRET: optionalEnvText,
+		/** How far back the Hyper Bot reconcile sweep looks for decisions with no forward (hours). */
+		HYPERBOT_FORWARD_SWEEP_LOOKBACK_HOURS: z.coerce.number().int().positive().default(6),
+		/** Alert when KYC decisions happened but nothing was forwarded for this many hours. */
+		HYPERBOT_FORWARD_STALE_HOURS: z.coerce.number().int().positive().default(6),
+		/**
 		 * Max HyperVerge Results-family HTTP calls (`/v1/output` + `link-kyc/results`) per process per minute.
 		 * Default 80 leaves headroom under HV’s ~100 RPM.
 		 */

@@ -7,6 +7,7 @@ import { EventsModule } from "@/modules/v1/events/events.module"
 import { FilesModule } from "@/modules/v1/files/files.module"
 import { IntegrationModule } from "@/modules/v1/integration/integration.module"
 
+import { HyperbotForwardCron } from "./hyperbot-forward.cron"
 import { HypervergeKycReconcileCron } from "./hyperverge-kyc-reconcile.cron"
 import { HypervergeKycReconcileService } from "./hyperverge-kyc-reconcile.service"
 import { HypervergeManualReviewSyncService } from "./hyperverge-manual-review-sync.service"
@@ -27,6 +28,7 @@ import { OnboardingService } from "./onboarding.service"
 		HypervergeWebhookService,
 		HypervergeKycReconcileService,
 		HypervergeKycReconcileCron,
+		HyperbotForwardCron,
 		HypervergeStatusRefreshService,
 		HypervergeManualReviewSyncService,
 	],

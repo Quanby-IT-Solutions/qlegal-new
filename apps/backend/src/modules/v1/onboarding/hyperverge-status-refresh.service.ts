@@ -95,7 +95,7 @@ export class HypervergeStatusRefreshService {
 
 		await this.webhook.handleVerifiedJsonPayload(
 			{ transactionId, applicationStatus: hyperStatus, status: hyperStatus },
-			{ deferSideEffects: true, logsReady: true }
+			{ deferSideEffects: true, logsReady: true, origin: "refresh" }
 		)
 		this.log.log(
 			`HV_REFRESH_APPLIED transactionId=${transactionId} status=${hyperStatus} kick=${isKick}`

@@ -7,9 +7,9 @@ jest.mock("./hyperverge-webhook.service", () => ({
 	HypervergeWebhookService: class HypervergeWebhookService {},
 }))
 
-jest.mock("./hyperbot-kyc-forward", () => ({
-	scheduleHyperbotKycForward: jest.fn(),
+jest.mock("./hyperbot-forward-outbox", () => ({
 	scheduleHyperbotForwardForDecision: jest.fn(),
+	enqueueHyperbotForward: jest.fn(),
 }))
 
 describe("HypervergeWebhookController", () => {
@@ -51,19 +51,36 @@ describe("HypervergeWebhookController", () => {
 		expect(webhook.assertValidSignature).toHaveBeenCalled()
 		expect(webhook.handleVerifiedJsonPayload).toHaveBeenCalledWith(payload, {
 			deferSideEffects: true,
+			origin: "webhook",
 		})
 		expect(res.status).toHaveBeenCalledWith(204)
 		expect(res.send).toHaveBeenCalled()
 	})
 
 	it("leaves the Hyper Bot forward to the service, so a webhook is never sent twice", async () => {
-		const forward = require("./hyperbot-kyc-forward") as {
-			scheduleHyperbotKycForward: jest.Mock
+		const forward = require("./hyperbot-forward-outbox") as {
+			enqueueHyperbotForward: jest.Mock
 			scheduleHyperbotForwardForDecision: jest.Mock
 		}
 		await controller.receive(request(), response())
-		expect(forward.scheduleHyperbotKycForward).not.toHaveBeenCalled()
+		expect(forward.enqueueHyperbotForward).not.toHaveBeenCalled()
 		expect(forward.scheduleHyperbotForwardForDecision).not.toHaveBeenCalled()
+	})
+
+	it("answers 204 for a transaction with no record here, so HyperVerge does not retry forever", async () => {
+		webhook.handleVerifiedJsonPayload.mockResolvedValue({ unknownTransaction: true })
+		const res = response()
+		await controller.receive(request(), res)
+		expect(res.status).toHaveBeenCalledWith(204)
+		expect(res.send).toHaveBeenCalled()
+	})
+
+	it("checks the signature before handling anything", async () => {
+		webhook.assertValidSignature.mockImplementationOnce(() => {
+			throw new Error("bad signature")
+		})
+		await expect(controller.receive(request(), response())).rejects.toThrow("bad signature")
+		expect(webhook.handleVerifiedJsonPayload).not.toHaveBeenCalled()
 	})
 
 	it("does not reply 204 when Notario rejects the webhook", async () => {

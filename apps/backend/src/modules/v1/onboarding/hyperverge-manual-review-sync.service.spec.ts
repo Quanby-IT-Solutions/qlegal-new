@@ -124,7 +124,7 @@ describe("HypervergeManualReviewSyncService", () => {
 				applicationStatus: "manually_approved",
 				status: "manually_approved",
 			},
-			{ adminSync: true, keepResultsSnapshot: true, logsReady: true }
+			{ adminSync: true, origin: "admin_sync", keepResultsSnapshot: true, logsReady: true }
 		)
 		expect(rateLimitCheck).toHaveBeenCalledWith(
 			"hv:admin-sync:txn-1",
@@ -188,7 +188,7 @@ describe("HypervergeManualReviewSyncService", () => {
 				applicationStatus: "manually_approved",
 				status: "manually_approved",
 			},
-			{ adminSync: true, keepResultsSnapshot: true, logsReady: true }
+			{ adminSync: true, origin: "admin_sync", keepResultsSnapshot: true, logsReady: true }
 		)
 	})
 
@@ -277,6 +277,7 @@ describe("HypervergeManualReviewSyncService", () => {
 				},
 				{
 					adminSync: true,
+					origin: "admin_sync",
 					keepResultsSnapshot: true,
 					logsReady: true,
 					manualDeclineReason,
@@ -348,7 +349,7 @@ describe("HypervergeManualReviewSyncService", () => {
 				applicationStatus: "manually_approved",
 				status: "manually_approved",
 			},
-			{ adminSync: true, keepResultsSnapshot: true, logsReady: true }
+			{ adminSync: true, origin: "admin_sync", keepResultsSnapshot: true, logsReady: true }
 		)
 	})
 

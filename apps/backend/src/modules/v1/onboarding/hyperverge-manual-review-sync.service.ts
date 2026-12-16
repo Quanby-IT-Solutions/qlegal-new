@@ -171,20 +171,17 @@ export class HypervergeManualReviewSyncService {
 			{ transactionId, applicationStatus: hyperStatus, status: hyperStatus },
 			{
 				adminSync: true,
+				origin: "admin_sync",
 				keepResultsSnapshot: true,
 				logsReady: true,
-				...(opts.manualDeclineReason
-					? { manualDeclineReason: opts.manualDeclineReason }
-					: {}),
+				...(opts.manualDeclineReason ? { manualDeclineReason: opts.manualDeclineReason } : {}),
 			}
 		)
 
 		await this.audit(actorUserId, txn.id, "admin_hyperverge_review_synced", {
 			transactionId,
 			applicationStatus: hyperStatus,
-			...(opts.manualDeclineReason
-				? { manualDeclineReason: opts.manualDeclineReason }
-				: {}),
+			...(opts.manualDeclineReason ? { manualDeclineReason: opts.manualDeclineReason } : {}),
 		})
 		this.log.log(`HV_ADMIN_SYNC_APPLIED transactionId=${transactionId} status=${hyperStatus}`)
 		if (txn.status === "started" && mapped === "needs_review") {
