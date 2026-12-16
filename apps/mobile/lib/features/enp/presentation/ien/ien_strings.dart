@@ -1,114 +1,86 @@
-/// Copy for the IEN redesign (ENP spec §4.17). Phases do not edit the ARB files, so the
-/// strings that are new to the hub, the stepper and the handoff screen live here. Every
-/// string the earlier IEN screens used stays in the ARB catalogue and is read from there.
-class IenStrings {
-  const IenStrings._();
+import 'package:mobile/core/l10n/l10n.dart';
 
-  // Entry.
-  static const String entryReady = 'Ready';
-
-  // Hub.
-  static const String beforeYouStart = 'Before you start';
-  static const String edstSaved = 'eDST details saved';
-  static const String edstPending = 'eDST details needed';
-  static const String edstUnknown = 'eDST details';
-  static const String edstNone = 'No stamped documents need eDST details.';
-  static const String livenessTitle = "Today's liveness check";
-  static const String livenessDone = 'Done today';
-  static const String livenessPending = 'Not done yet';
-  static const String locationTitle = 'Signing location';
-  static const String locationSet = 'Set and still valid';
-  static const String locationPending =
-      'Set it where the signing happens, once a document is prepared.';
-  static const String locationNeedsPrepare =
-      'Available once a document is prepared.';
-  static const String actionSet = 'Set';
-  static const String actionStart = 'Start';
-  static const String actionAdd = 'Add';
-  static const String hubFootnote =
-      'Each document walks 7 steps. The app resumes where the server says you are.';
-  static const String hubHelp = 'About this session';
-  static const String hubLoading = 'Loading the session';
-
-  static String documentsHeading(int n) => 'Documents · $n';
-  static String summaryLine(int documents, int witnesses) {
-    final String docs = documents == 1 ? '1 document' : '$documents documents';
+/// Thin l10n accessors for IEN redesign copy. Prefer context.l10n keys directly when convenient.
+abstract final class IenStrings {
+  IenStrings._();
+  static String entryReady(AppL10n l10n) => l10n.enpIenUiEntryReady;
+  static String beforeYouStart(AppL10n l10n) => l10n.enpIenUiBeforeYouStart;
+  static String edstSaved(AppL10n l10n) => l10n.enpIenUiEdstSaved;
+  static String edstPending(AppL10n l10n) => l10n.enpIenUiEdstPending;
+  static String edstUnknown(AppL10n l10n) => l10n.enpIenUiEdstUnknown;
+  static String edstNone(AppL10n l10n) => l10n.enpIenUiEdstNone;
+  static String livenessTitle(AppL10n l10n) => l10n.enpIenUiLivenessTitle;
+  static String livenessDone(AppL10n l10n) => l10n.enpIenUiLivenessDone;
+  static String livenessPending(AppL10n l10n) => l10n.enpIenUiLivenessPending;
+  static String locationTitle(AppL10n l10n) => l10n.enpIenUiLocationTitle;
+  static String locationSet(AppL10n l10n) => l10n.enpIenUiLocationSet;
+  static String locationPending(AppL10n l10n) => l10n.enpIenUiLocationPending;
+  static String locationNeedsPrepare(AppL10n l10n) => l10n.enpIenUiLocationNeedsPrepare;
+  static String actionSet(AppL10n l10n) => l10n.enpIenUiActionSet;
+  static String actionStart(AppL10n l10n) => l10n.enpIenUiActionStart;
+  static String actionAdd(AppL10n l10n) => l10n.enpIenUiActionAdd;
+  static String hubFootnote(AppL10n l10n) => l10n.enpIenUiHubFootnote;
+  static String hubHelp(AppL10n l10n) => l10n.enpIenUiHubHelp;
+  static String hubLoading(AppL10n l10n) => l10n.enpIenUiHubLoading;
+  static String continueDone(AppL10n l10n) => l10n.enpIenUiContinueDone;
+  static String prepareFirst(AppL10n l10n) => l10n.enpIenUiPrepareFirst;
+  static String stepSigners(AppL10n l10n) => l10n.enpIenUiStepSigners;
+  static String stepPlot(AppL10n l10n) => l10n.enpIenUiStepPlot;
+  static String stepPrepare(AppL10n l10n) => l10n.enpIenUiStepPrepare;
+  static String stepLocation(AppL10n l10n) => l10n.enpIenUiStepLocation;
+  static String stepSend(AppL10n l10n) => l10n.enpIenUiStepSend;
+  static String stepSeal(AppL10n l10n) => l10n.enpIenUiStepSeal;
+  static String stepBook(AppL10n l10n) => l10n.enpIenUiStepBook;
+  static String stepsAllDone(AppL10n l10n) => l10n.enpIenUiStepsAllDone;
+  static String signersSummaryNone(AppL10n l10n) => l10n.enpIenUiSignersSummaryNone;
+  static String plotSummary(AppL10n l10n) => l10n.enpIenUiPlotSummary;
+  static String prepareSummary(AppL10n l10n) => l10n.enpIenUiPrepareSummary;
+  static String locationSummary(AppL10n l10n) => l10n.enpIenUiLocationSummary;
+  static String sendSummary(AppL10n l10n) => l10n.enpIenUiSendSummary;
+  static String sealSummary(AppL10n l10n) => l10n.enpIenUiSealSummary;
+  static String bookSummary(AppL10n l10n) => l10n.enpIenUiBookSummary;
+  static String plotWebHint(AppL10n l10n) => l10n.enpIenUiPlotWebHint;
+  static String plotChecking(AppL10n l10n) => l10n.enpIenUiPlotChecking;
+  static String plotFinished(AppL10n l10n) => l10n.enpIenUiPlotFinished;
+  static String plotKept(AppL10n l10n) => l10n.enpIenUiPlotKept;
+  static String plotLoadFailed(AppL10n l10n) => l10n.enpIenUiPlotLoadFailed;
+  static String sealChecking(AppL10n l10n) => l10n.enpIenUiSealChecking;
+  static String handoffScan(AppL10n l10n) => l10n.enpIenUiHandoffScan;
+  static String handoffWhoSigned(AppL10n l10n) => l10n.enpIenUiHandoffWhoSigned;
+  static String handoffWaitingToSign(AppL10n l10n) => l10n.enpIenUiHandoffWaitingToSign;
+  static String handoffSignedPill(AppL10n l10n) => l10n.enpIenUiHandoffSignedPill;
+  static String handoffWaiting(AppL10n l10n) => l10n.enpIenUiHandoffWaiting;
+  static String handoffOpen(AppL10n l10n) => l10n.enpIenUiHandoffOpen;
+  static String handoffBookOpen(AppL10n l10n) => l10n.enpIenUiHandoffBookOpen;
+  static String handoffClose(AppL10n l10n) => l10n.enpIenUiHandoffClose;
+  static String completedSealed(AppL10n l10n) => l10n.enpIenUiCompletedSealed;
+  static String documentsHeading(AppL10n l10n, int n) => l10n.enpIenUiDocumentsHeading(n);
+  static String stepOf(AppL10n l10n, int step, int total, String label) => l10n.enpIenUiStepOf(step, total, label);
+  static String continueWith(AppL10n l10n, String title) => l10n.enpIenUiContinueWith(title);
+  static String stepsHeader(AppL10n l10n, String when, int step, int total) => l10n.enpIenUiStepsHeader(when, step, total);
+  static String signersSummary(AppL10n l10n, num count) => l10n.enpIenUiSignersSummary(count);
+  static String handoffCopyTip(AppL10n l10n, String what) => l10n.enpIenUiHandoffCopyTip(what);
+  static List<String> stepTitles(AppL10n l10n) => <String>[
+    l10n.enpIenUiStepSigners,
+    l10n.enpIenUiStepPlot,
+    l10n.enpIenUiStepPrepare,
+    l10n.enpIenUiStepLocation,
+    l10n.enpIenUiStepSend,
+    l10n.enpIenUiStepSeal,
+    l10n.enpIenUiStepBook,
+  ];
+  static String summaryLine(AppL10n l10n, int documents, int witnesses) {
+    final String docs = l10n.enpIenUiSummaryDocs(documents);
     final String wit = witnesses == 0
         ? ''
         : witnesses == 1
-        ? ' · 1 witness'
-        : ' · $witnesses witnesses';
-    return '$docs$wit · In-person';
+        ? l10n.enpIenUiSummaryWitnessOne
+        : l10n.enpIenUiSummaryWitnessMany(witnesses);
+    return docs + wit + l10n.enpIenUiSummaryInPerson;
   }
-
-  static String stepOf(int step, int total, String label) =>
-      'Step $step of $total · $label';
-  static String continueWith(String title) => 'Continue: $title';
-  static const String continueDone = 'Review documents';
-
-  // Stepper.
-  static const String prepareFirst = 'Prepare the session first.';
-  static const String stepSigners = 'Signers';
-  static const String stepPlot = 'Signature fields';
-  static const String stepPrepare = 'Prepare session';
-  static const String stepLocation = 'Signing location';
-  static const String stepSend = 'Send sign links';
-  static const String stepSeal = 'Sign and seal';
-  static const String stepBook = 'Notarial book';
-
-  static const List<String> stepTitles = <String>[
-    stepSigners,
-    stepPlot,
-    stepPrepare,
-    stepLocation,
-    stepSend,
-    stepSeal,
-    stepBook,
-  ];
-
-  static String stepsHeader(String when, int step, int total) =>
-      '$when · Step $step of $total';
-  static const String stepsAllDone = 'All steps done';
-
-  static const String signersSummaryNone = 'No extra signers on this quote.';
-  static String signersSummary(int count) =>
-      count == 1 ? '1 extra signer saved' : '$count extra signers saved';
-  static const String plotSummary = 'Signature fields placed';
-  static const String prepareSummary = 'Session prepared';
-  static const String locationSummary = 'Location captured';
-  static const String sendSummary = 'Sign links sent';
-  static const String sealSummary = 'Signed and sealed';
-  static const String bookSummary = 'Notarial book complete';
-
-  // Plot hand-off and return.
-  static const String plotWebHint =
-      'Opens the QSign placement page (web view). Tap Plot signature fields, place them, then Complete.';
-  static const String plotChecking = 'Checking the fields…';
-  static const String plotFinished =
-      'Signature fields placed. Checking the server.';
-  static const String plotKept =
-      'Fields saved so far are kept. Re-open plotter to finish.';
-  static const String plotLoadFailed =
-      "The placement page didn't load. Check your connection and try again.";
-  static const String sealChecking = 'Checking who has signed…';
-
-  // Handoff screen.
-  static const String handoffScan =
-      'Ask the client to scan this in the NotarioPH app.';
-  static const String handoffWhoSigned = 'Who has signed';
-  static const String handoffWaitingToSign = 'Waiting to sign';
-  static const String handoffSignedPill = 'Signed';
-  static const String handoffWaiting = 'Waiting';
-  static const String handoffOpen = 'Hand over the sign links';
-  static const String handoffBookOpen = 'Show book QR';
-  static const String handoffClose = 'Done handing over';
-  static String handoffCopyTip(String what) => 'Copy $what';
-
-  // Completed.
-  static const String completedSealed = 'Sealed';
-  static String completedRow(String title, {String? entryNumber}) {
+  static String completedRow(AppL10n l10n, String title, {String? entryNumber}) {
     final entry = (entryNumber ?? '').trim();
-    if (entry.isEmpty) return '$title · sealed';
-    return '$title · sealed · Entry $entry';
+    if (entry.isEmpty) return l10n.enpIenUiCompletedRowSealed(title);
+    return l10n.enpIenUiCompletedSealedEntry(title, entry);
   }
 }

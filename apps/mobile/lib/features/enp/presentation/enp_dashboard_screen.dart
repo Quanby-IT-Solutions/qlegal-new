@@ -57,6 +57,8 @@ class _Dashboard extends ConsumerStatefulWidget {
 
 class _DashboardState extends ConsumerState<_Dashboard>
     with WidgetsBindingObserver {
+  AppL10n get l10n => context.l10n;
+
   bool _certificateBusy = false;
   final _now = DateTime.now();
   @override
@@ -97,9 +99,10 @@ class _DashboardState extends ConsumerState<_Dashboard>
         ? Uri.parse(path)
         : Uri.parse(base).resolve(path);
     if (!['http', 'https'].contains(uri.scheme)) return;
+    final String portalFailed = context.l10n.enpDashOpenPortalFailed;
     try {
       if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-        throw StateError('Could not open the web portal.');
+        throw StateError(portalFailed);
       }
     } catch (e) {
       _say(e);
@@ -355,6 +358,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
   );
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     if (!widget.profile.isEnp) {
       return Center(child: Text(context.l10n.enpDashNotEnpAccount));
     }
@@ -417,7 +421,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
                   child: Text(
                     name.isEmpty
                         ? context.l10n.enpDashWelcomeBack
-                        : DailyStrings.greeting(_now, name),
+                        : DailyStrings.greeting(l10n, _now, name),
                     style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                       color: AppPalette.navy,
                       fontWeight: FontWeight.w700,
@@ -509,8 +513,8 @@ class _DashboardState extends ConsumerState<_Dashboard>
             false,
           )
         : (
-            DailyStrings.practiceReady,
-            DailyStrings.practiceReadyDetail,
+            DailyStrings.practiceReady(l10n),
+            DailyStrings.practiceReadyDetail(l10n),
             () => context.push(AppRoutes.settings),
             true,
           );
@@ -554,7 +558,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: Semantics(
         container: true,
-        label: '${DailyStrings.nextSession}: $title',
+        label: '${DailyStrings.nextSession(l10n)}: $title',
         child: Container(
           key: const Key('enp-home-hero'),
           padding: const EdgeInsets.all(AppSpacing.lg),
@@ -566,7 +570,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                '${DailyStrings.nextSession.toUpperCase()} · ${live ? DailyStrings.nextSessionNow.toUpperCase() : DailyStrings.inMinutes(minutes).toUpperCase()}',
+                '${DailyStrings.nextSession(l10n).toUpperCase()} · ${live ? DailyStrings.nextSessionNow(l10n).toUpperCase() : DailyStrings.inMinutes(l10n, minutes).toUpperCase()}',
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: AppPalette.white,
                   fontWeight: FontWeight.w700,
@@ -611,7 +615,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
                                 AppRoutes.sessionLobbyFor(next.id),
                               ),
                         child: Text(
-                          rejoin ? DailyStrings.rejoin : DailyStrings.openLobby,
+                          rejoin ? DailyStrings.rejoin(l10n) : DailyStrings.openLobby(l10n),
                         ),
                       ),
                     ),
@@ -626,7 +630,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
                         foregroundColor: AppPalette.white,
                       ),
                       onPressed: () => _openDetail(next),
-                      child: Text(DailyStrings.details),
+                      child: Text(DailyStrings.details(l10n)),
                     ),
                   ),
                 ],
@@ -646,23 +650,23 @@ class _DashboardState extends ConsumerState<_Dashboard>
       key: const Key('enp-home-kpi'),
       cells: [
         QKpiCell(
-          label: DailyStrings.kpiAwaiting,
+          label: DailyStrings.kpiAwaiting(l10n),
           value: '${d.counts['pending'] ?? 0}',
           onTap: _appointments,
         ),
         QKpiCell(
-          label: DailyStrings.kpiUpcoming,
+          label: DailyStrings.kpiUpcoming(l10n),
           value: '${_allUpcoming(d).length}',
           onTap: _appointments,
         ),
         QKpiCell(
-          label: DailyStrings.kpiQredits,
+          label: DailyStrings.kpiQredits(l10n),
           value: tokensFailed ? '—' : balance,
           onTap: () => context.push(AppRoutes.enpQredits),
         ),
         QKpiCell(
           label:
-              '${DailyStrings.kpiQuoted} (${DateFormat('MMM').format(_now)})',
+              '${DailyStrings.kpiQuoted(l10n)} (${DateFormat('MMM').format(_now)})',
           value: '₱${NumberFormat('#,##0').format(quoted)}',
         ),
       ],
@@ -724,21 +728,21 @@ class _DashboardState extends ConsumerState<_Dashboard>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         DailySectionHeader(
-          title: DailyStrings.availableDocuments,
-          action: DailyStrings.viewAll,
+          title: DailyStrings.availableDocuments(l10n),
+          action: DailyStrings.viewAll(l10n),
           onAction: () => context.go(AppRoutes.enpAvailable),
         ),
         if (docs.hasError && docs.value == null)
           _error(
-            DailyStrings.availableDocuments,
-            DailyStrings.sectionUnavailable,
+            DailyStrings.availableDocuments(l10n),
+            DailyStrings.sectionUnavailable(l10n),
           )
         else if (docs.value == null)
           const QSkeletonRows(count: 2)
         else if (rows.isEmpty)
           DailyNotice(
             icon: Icons.inbox_outlined,
-            child: Text(DailyStrings.noAvailable),
+            child: Text(DailyStrings.noAvailable(l10n)),
           )
         else
           DailyGroup(
@@ -785,7 +789,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
                             DeckTurnCountdown(expiresAt: r.deckOfferExpiresAt!)
                           else
                             QStatusBadge(
-                              label: DailyStrings.openForQuotes,
+                              label: DailyStrings.openForQuotes(l10n),
                               tone: QStatusTone.inProgress,
                               wordSafe: true,
                             ),
@@ -811,12 +815,12 @@ class _DashboardState extends ConsumerState<_Dashboard>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         DailySectionHeader(
-          title: DailyStrings.upcomingSessions,
-          action: DailyStrings.viewAll,
+          title: DailyStrings.upcomingSessions(l10n),
+          action: DailyStrings.viewAll(l10n),
           onAction: _appointments,
         ),
         if (d.errors['appointments'] != null)
-          _error(DailyStrings.upcomingSessions, d.errors['appointments']!)
+          _error(DailyStrings.upcomingSessions(l10n), d.errors['appointments']!)
         else if (upcoming.isEmpty)
           DailyNotice(
             icon: Icons.event_available_outlined,
@@ -897,8 +901,8 @@ class _DashboardState extends ConsumerState<_Dashboard>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         DailySectionHeader(
-          title: DailyStrings.notarialBook,
-          action: DailyStrings.open,
+          title: DailyStrings.notarialBook(l10n),
+          action: DailyStrings.open(l10n),
           onAction: () => context.push(AppRoutes.enpNotarialBook),
         ),
         DailyNotice(
@@ -906,14 +910,14 @@ class _DashboardState extends ConsumerState<_Dashboard>
           icon: Icons.menu_book_outlined,
           iconColor: AppSemanticColors.warning,
           onTap: () => context.push(AppRoutes.enpNotarialBook),
-          semanticLabel: DailyStrings.notarialBook,
+          semanticLabel: DailyStrings.notarialBook(l10n),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 pending == null
-                    ? DailyStrings.notarialBookRow
-                    : DailyStrings.pendingScSync(pending),
+                    ? DailyStrings.notarialBookRow(l10n)
+                    : DailyStrings.pendingScSync(l10n, pending),
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
                   color: AppPalette.navy,
                   fontWeight: FontWeight.w700,
@@ -1011,7 +1015,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
       _upcomingSection(d),
       _bookSection(),
       DailySectionHeader(
-        title: DailyStrings.practiceSection,
+        title: DailyStrings.practiceSection(l10n),
         action: context.l10n.enpDashPortalGuide,
         onAction: _guide,
       ),
@@ -1083,7 +1087,9 @@ class _DashboardState extends ConsumerState<_Dashboard>
             ? context.l10n.enpDashExamPassed
             : context.l10n.enpDashNotCertified,
         certified
-            ? 'ID: ${p['commissionNumber'] ?? '${p['id']}'.replaceAll('-', '').toUpperCase().split('').reversed.take(8).toList().reversed.join()}'
+            ? context.l10n.enpDashCommissionId(
+                '${p['commissionNumber'] ?? '${p['id']}'.replaceAll('-', '').toUpperCase().split('').reversed.take(8).toList().reversed.join()}',
+              )
             : p['certificateStatus'] == 'passed'
             ? context.l10n.enpDashFinalizeCertificate
             : context.l10n.enpDashCompleteCertification,
@@ -1220,7 +1226,12 @@ class _DashboardState extends ConsumerState<_Dashboard>
           if (d.errors['certificate'] != null)
             _copy(context.l10n.enpDashQlearnMetadataUnavailableTry),
           if (cert['issued'] == true)
-            _copy('Issued ${cert['issuedAt']} · ${cert['certificateNumber']}')
+            _copy(
+              context.l10n.enpDashCertIssued(
+                '${cert['issuedAt']}',
+                '${cert['certificateNumber']}',
+              ),
+            )
           else
             _copy(
               lms

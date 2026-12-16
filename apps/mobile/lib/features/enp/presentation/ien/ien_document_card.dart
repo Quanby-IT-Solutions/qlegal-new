@@ -88,6 +88,8 @@ class IenDocumentCard extends ConsumerStatefulWidget {
 }
 
 class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
+  AppL10n get l10n => context.l10n;
+
   IenProject? _project;
   bool _loading = true;
   bool _busy = false;
@@ -312,7 +314,7 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
       unawaited(HapticFeedback.lightImpact());
     } else if (result == PlotterResult.closed ||
         result == PlotterResult.finished) {
-      setState(() => _info = IenStrings.plotKept);
+      setState(() => _info = IenStrings.plotKept(l10n));
     }
   }, _Action.plot);
 
@@ -429,7 +431,7 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
                   Padding(
                     padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                     child: Text(
-                      IenStrings.stepsHeader(
+                      IenStrings.stepsHeader(l10n, 
                         widget.when ?? l10n.enpIenTitle,
                         stepNo,
                         steps.length,
@@ -549,7 +551,7 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
     final signersDone = step != IenStep.signers && !_signersOpen(p);
     return [
       QStepperStep(
-        title: IenStrings.stepSigners,
+        title: IenStrings.stepSigners(l10n),
         state: signersDone ? QStepState.done : QStepState.current,
         summary: _slots.editable == 0
             ? l10n.enpIenSignersNone
@@ -557,7 +559,7 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
         child: _signersBody(p, locked),
       ),
       QStepperStep(
-        title: IenStrings.stepPlot,
+        title: IenStrings.stepPlot(l10n),
         state: p.plotDone
             ? QStepState.done
             : step == IenStep.plot
@@ -570,7 +572,7 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
         child: _plotBody(p, signersReady),
       ),
       QStepperStep(
-        title: IenStrings.stepPrepare,
+        title: IenStrings.stepPrepare(l10n),
         state: p.prepared
             ? QStepState.done
             : step == IenStep.finalise
@@ -581,18 +583,18 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
         child: Text(l10n.enpIenFinalisePrompt),
       ),
       QStepperStep(
-        title: IenStrings.stepLocation,
+        title: IenStrings.stepLocation(l10n),
         state: !p.prepared
             ? QStepState.locked
             : (preSigned ? _preSignedCheckInDone : sent)
             ? QStepState.done
             : QStepState.current,
-        summary: IenStrings.locationSummary,
-        lockReason: IenStrings.prepareFirst,
+        summary: IenStrings.locationSummary(l10n),
+        lockReason: IenStrings.prepareFirst(l10n),
         child: p.prepared ? _anchorBody(p) : null,
       ),
       QStepperStep(
-        title: IenStrings.stepSend,
+        title: IenStrings.stepSend(l10n),
         state: !p.prepared
             ? QStepState.locked
             : (preSigned || sent)
@@ -600,25 +602,25 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
             : _anchorReady
             ? QStepState.current
             : QStepState.locked,
-        summary: IenStrings.sendSummary,
+        summary: IenStrings.sendSummary(l10n),
         lockReason: p.prepared
             ? l10n.enpIenSendNeedsAnchor
-            : IenStrings.prepareFirst,
+            : IenStrings.prepareFirst(l10n),
         child: Text(l10n.enpIenSendPrompt),
       ),
       QStepperStep(
-        title: IenStrings.stepSeal,
+        title: IenStrings.stepSeal(l10n),
         state: sealState(),
-        summary: IenStrings.sealSummary,
+        summary: IenStrings.sealSummary(l10n),
         lockReason: p.prepared
             ? l10n.enpIenSealLockLinks
-            : IenStrings.prepareFirst,
+            : IenStrings.prepareFirst(l10n),
         child: p.prepared ? _sealBody(p, IenSealPart.seal) : null,
       ),
       QStepperStep(
-        title: IenStrings.stepBook,
+        title: IenStrings.stepBook(l10n),
         state: bookState,
-        summary: IenStrings.bookSummary,
+        summary: IenStrings.bookSummary(l10n),
         lockReason: l10n.enpIenBookAfterSeal,
         child: p.prepared && sealed ? _sealBody(p, IenSealPart.book) : null,
       ),
@@ -755,12 +757,12 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 ),
                 const SizedBox(width: AppSpacing.xs),
-                Expanded(child: Text(IenStrings.plotChecking)),
+                Expanded(child: Text(IenStrings.plotChecking(l10n))),
               ],
             ),
           )
         else
-          const IenCallout(text: IenStrings.plotWebHint),
+          IenCallout(text: IenStrings.plotWebHint(l10n)),
       ],
     );
   }
@@ -782,7 +784,7 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
           const SizedBox(height: AppSpacing.sm),
           OutlinedButton(
             onPressed: _idle ? _openHandoff : null,
-            child: const Text(IenStrings.handoffOpen),
+            child: Text(IenStrings.handoffOpen(l10n)),
           ),
         ],
       ],
@@ -808,7 +810,7 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
             links.isNotEmpty) ...[
           OutlinedButton(
             onPressed: _idle ? _openHandoff : null,
-            child: const Text(IenStrings.handoffOpen),
+            child: Text(IenStrings.handoffOpen(l10n)),
           ),
           const SizedBox(height: AppSpacing.xs),
         ],
@@ -870,7 +872,7 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
             Text(l10n.enpIenCompletedBody),
             const SizedBox(height: AppSpacing.xs),
             IenCallout(
-              text: IenStrings.completedRow(
+              text: IenStrings.completedRow(l10n, 
                 widget.row.title,
                 entryNumber: _seal?.entryNumber,
               ),

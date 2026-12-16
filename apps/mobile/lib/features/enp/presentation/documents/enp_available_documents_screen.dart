@@ -69,6 +69,8 @@ class AvailableDocumentsPage extends ConsumerStatefulWidget {
 }
 
 class _PageState extends ConsumerState<AvailableDocumentsPage> {
+  AppL10n get l10n => context.l10n;
+
   static const int _chunk = 10;
 
   final TextEditingController _search = TextEditingController();
@@ -243,10 +245,10 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
   ];
 
   String _periodLabel(UploadPeriod p) => switch (p) {
-    UploadPeriod.all => DailyStrings.allDates,
-    UploadPeriod.today => DailyStrings.today,
-    UploadPeriod.yesterday => DailyStrings.yesterday,
-    UploadPeriod.week => DailyStrings.pastWeek,
+    UploadPeriod.all => DailyStrings.allDates(l10n),
+    UploadPeriod.today => DailyStrings.today(l10n),
+    UploadPeriod.yesterday => DailyStrings.yesterday(l10n),
+    UploadPeriod.week => DailyStrings.pastWeek(l10n),
   };
 
   int get _activeFilters =>
@@ -257,14 +259,14 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
     var type = _type;
     final applied = await showQFilterSheet(
       context: context,
-      title: DailyStrings.filtersTitle,
+      title: DailyStrings.filtersTitle(l10n),
       onApply: () {},
       builder: (sheet) => StatefulBuilder(
         builder: (sheet, update) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              DailyStrings.dateSection,
+              DailyStrings.dateSection(l10n),
               style: Theme.of(sheet).textTheme.titleSmall?.copyWith(
                 color: AppPalette.navy,
                 fontWeight: FontWeight.w700,
@@ -285,7 +287,7 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
             ),
             const SizedBox(height: AppSpacing.lg),
             Text(
-              DailyStrings.documentType,
+              DailyStrings.documentType(l10n),
               style: Theme.of(sheet).textTheme.titleSmall?.copyWith(
                 color: AppPalette.navy,
                 fontWeight: FontWeight.w700,
@@ -297,7 +299,7 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
               runSpacing: AppSpacing.xs,
               children: [
                 ChoiceChip(
-                  label: Text(DailyStrings.allTypes),
+                  label: Text(DailyStrings.allTypes(l10n)),
                   selected: type.isEmpty,
                   onSelected: (_) => update(() => type = ''),
                 ),
@@ -384,15 +386,15 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            DailyStrings.balanceBanner(available == null ? '—' : '$available') +
-                (total == null ? '' : DailyStrings.estimateSuffix('$total')),
+            DailyStrings.balanceBanner(l10n, available == null ? '—' : '$available') +
+                (total == null ? '' : DailyStrings.estimateSuffix(l10n, '$total')),
             style: theme.textTheme.bodyMedium,
           ),
           if (short) ...[
-            Text(DailyStrings.balanceShort, style: theme.textTheme.bodySmall),
+            Text(DailyStrings.balanceShort(l10n), style: theme.textTheme.bodySmall),
             TextButton(
               onPressed: () => context.push(AppRoutes.enpQredits),
-              child: Text(DailyStrings.increaseQredits),
+              child: Text(DailyStrings.increaseQredits(l10n)),
             ),
           ],
         ],
@@ -402,11 +404,11 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
 
   /// Why Approve is disabled, said under the card (spec §4.3).
   String? _disabledReason(EnpRecord r) {
-    if (r.flag('alreadyApprovedByViewer')) return DailyStrings.alreadyApproved;
+    if (r.flag('alreadyApprovedByViewer')) return DailyStrings.alreadyApproved(l10n);
     if (r.flag('viewerBusyWithExclusiveUpload')) {
-      return DailyStrings.finishActive;
+      return DailyStrings.finishActive(l10n);
     }
-    if (_blocked(r)) return DailyStrings.commissionBlocked;
+    if (_blocked(r)) return DailyStrings.commissionBlocked(l10n);
     return null;
   }
 
@@ -417,7 +419,7 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
     return day == today
         ? DateFormat('h:mm a').format(d)
         : day == today.subtract(const Duration(days: 1))
-        ? DailyStrings.yesterday
+        ? DailyStrings.yesterday(l10n)
         : DateFormat('MMM d').format(d);
   }
 
@@ -479,7 +481,7 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
                               Text(
                                 [
                                   if (type.isNotEmpty) type,
-                                  if (pages > 0) DailyStrings.pages(pages),
+                                  if (pages > 0) DailyStrings.pages(l10n, pages),
                                 ].join(' · '),
                                 style: theme.textTheme.bodySmall,
                               ),
@@ -495,7 +497,7 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
                       ),
                       PopupMenuButton<String>(
                         key: Key('enp-available-more-${r.id}'),
-                        tooltip: DailyStrings.moreActions,
+                        tooltip: DailyStrings.moreActions(l10n),
                         onSelected: (v) {
                           if (v == 'qchat') {
                             unawaited(_message(r));
@@ -511,7 +513,7 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
                             PopupMenuItem<String>(
                               value: 'qchat',
                               height: AppSizing.minTouchTarget,
-                              child: Text(DailyStrings.messageClient),
+                              child: Text(DailyStrings.messageClient(l10n)),
                             ),
                           if (files.length > 1)
                             for (final f in files)
@@ -519,7 +521,7 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
                                 value: 'file:${f['fileObjectId']}',
                                 height: AppSizing.minTouchTarget,
                                 child: Text(
-                                  DailyStrings.reviewFile(
+                                  DailyStrings.reviewFile(l10n, 
                                     '${f['displayName'] ?? f['documentName'] ?? ''}',
                                   ),
                                 ),
@@ -555,12 +557,12 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
                         ),
                       if (r.flag('alreadyApprovedByViewer'))
                         QStatusBadge(
-                          label: DailyStrings.approvedOnce,
+                          label: DailyStrings.approvedOnce(l10n),
                           tone: QStatusTone.neutral,
                           wordSafe: true,
                         ),
                       QStatusBadge(
-                        label: DailyStrings.openForQuotes,
+                        label: DailyStrings.openForQuotes(l10n),
                         tone: QStatusTone.inProgress,
                         wordSafe: true,
                       ),
@@ -574,14 +576,14 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
                           onPressed: busy || files.isEmpty
                               ? null
                               : () => _review(files.first),
-                          child: Text(DailyStrings.review),
+                          child: Text(DailyStrings.review(l10n)),
                         ),
                       ),
                       if (r.deckTurnActive()) ...[
                         const SizedBox(width: AppSpacing.xs),
                         OutlinedButton(
                           onPressed: busy ? null : () => _pass(r),
-                          child: Text(DailyStrings.pass),
+                          child: Text(DailyStrings.pass(l10n)),
                         ),
                       ],
                       const SizedBox(width: AppSpacing.xs),
@@ -590,8 +592,8 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
                           onPressed: canApprove ? () => _claim(r) : null,
                           child: Text(
                             busy
-                                ? DailyStrings.approving
-                                : DailyStrings.approve,
+                                ? DailyStrings.approving(l10n)
+                                : DailyStrings.approve(l10n),
                           ),
                         ),
                       ),
@@ -618,6 +620,7 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final docs = ref.watch(enpAvailableDocumentsProvider);
     final rows = docs.value == null
@@ -662,14 +665,14 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
                         const SizedBox(width: AppSpacing.xs),
                         DailyRoundButton(
                           icon: Icons.help_outline,
-                          label: DailyStrings.guide,
+                          label: DailyStrings.guide(l10n),
                           onPressed: _guide,
                         ),
                       ],
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     Text(
-                      DailyStrings.availableSubtitle,
+                      DailyStrings.availableSubtitle(l10n),
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: AppSemanticColors.textSecondary,
                       ),
@@ -685,7 +688,7 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
                       ),
                     const SizedBox(height: AppSpacing.md),
                     QSearchFilterBar(
-                      hint: DailyStrings.availableSearchHint,
+                      hint: DailyStrings.availableSearchHint(l10n),
                       controller: _search,
                       onChanged: (v) => setState(() {
                         _query = v.trim().toLowerCase();
@@ -729,7 +732,7 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
                             Text(enpError(docs.error!)),
                             TextButton(
                               onPressed: _reload,
-                              child: Text(DailyStrings.retry),
+                              child: Text(DailyStrings.retry(l10n)),
                             ),
                           ],
                         ),
@@ -738,7 +741,7 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
                       DailyNotice(
                         key: const Key('enp-available-empty'),
                         icon: Icons.inbox_outlined,
-                        child: Text(DailyStrings.noAvailable),
+                        child: Text(DailyStrings.noAvailable(l10n)),
                       )
                     else if (visible.isEmpty)
                       DailyNotice(
@@ -746,7 +749,7 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(DailyStrings.noMatch),
+                            Text(DailyStrings.noMatch(l10n)),
                             TextButton(
                               onPressed: () {
                                 _search.clear();
@@ -756,7 +759,7 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
                                   _type = '';
                                 });
                               },
-                              child: Text(DailyStrings.clearFilters),
+                              child: Text(DailyStrings.clearFilters(l10n)),
                             ),
                           ],
                         ),
@@ -768,7 +771,7 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
                           child: TextButton(
                             key: const Key('enp-available-load-more'),
                             onPressed: () => setState(() => _shown += _chunk),
-                            child: Text(DailyStrings.loadMore),
+                            child: Text(DailyStrings.loadMore(l10n)),
                           ),
                         ),
                     ],

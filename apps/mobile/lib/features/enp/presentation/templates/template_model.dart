@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'package:mobile/core/l10n/l10n.dart';
+
 /// The notarial act a built-in template performs (web `NotarialAct`).
 enum NotarialAct {
   jurat('Jurat'),
@@ -8,8 +10,18 @@ enum NotarialAct {
   copyCertification('Copy Certification');
 
   const NotarialAct(this.label);
+
+  /// English identity/fallback; prefer [notarialActLabel] for UI.
   final String label;
 }
+
+/// Localized notarial-act label for template UI.
+String notarialActLabel(AppL10n l10n, NotarialAct act) => switch (act) {
+  NotarialAct.jurat => l10n.enpTplActJurat,
+  NotarialAct.acknowledgment => l10n.enpTplActAcknowledgment,
+  NotarialAct.oathAffirmation => l10n.enpTplActOathAffirmation,
+  NotarialAct.copyCertification => l10n.enpTplActCopyCertification,
+};
 
 /// One built-in template of the catalogue (web `LEGAL_TEMPLATES`).
 @immutable

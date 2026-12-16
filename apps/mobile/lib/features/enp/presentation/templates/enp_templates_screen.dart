@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -34,6 +36,8 @@ class EnpTemplatesScreen extends ConsumerStatefulWidget {
 }
 
 class _EnpTemplatesScreenState extends ConsumerState<EnpTemplatesScreen> {
+  AppL10n get l10n => context.l10n;
+
   TemplatesTab _tab = TemplatesTab.templates;
   String _query = '';
   NotarialAct? _act;
@@ -51,9 +55,11 @@ class _EnpTemplatesScreenState extends ConsumerState<EnpTemplatesScreen> {
   bool get _searching => _query.trim().isNotEmpty;
 
   List<TemplateInfo> get _filtered {
+    final AppL10n l10n = this.l10n;
+    final List<TemplateInfo> catalog = legalTemplates(l10n);
     final String q = _query.trim().toLowerCase();
     final List<TemplateInfo> out = <TemplateInfo>[
-      for (final TemplateInfo t in legalTemplates)
+      for (final TemplateInfo t in catalog)
         if ((_act == null || t.act == _act) &&
             (q.isEmpty ||
                 t.title.toLowerCase().contains(q) ||
@@ -82,7 +88,7 @@ class _EnpTemplatesScreenState extends ConsumerState<EnpTemplatesScreen> {
     try {
       await showQFilterSheet(
         context: context,
-        title: TemplatesStrings.filterTitle,
+        title: TemplatesStrings.filterTitle(l10n),
         onReset: () => draft.value = (null, TemplatesSort.defaultOrder),
         onApply: () => setState(() {
           _act = draft.value.$1;
@@ -100,7 +106,7 @@ class _EnpTemplatesScreenState extends ConsumerState<EnpTemplatesScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
-                        TemplatesStrings.filterAct,
+                        TemplatesStrings.filterAct(l10n),
                         style: Theme.of(c).textTheme.titleSmall?.copyWith(
                           color: AppPalette.navy,
                           fontWeight: FontWeight.w700,
@@ -113,7 +119,7 @@ class _EnpTemplatesScreenState extends ConsumerState<EnpTemplatesScreen> {
                         children: <Widget>[
                           ChoiceChip(
                             key: const Key('tpl-act-all'),
-                            label: const Text(TemplatesStrings.actAll),
+                            label: Text(TemplatesStrings.actAll(l10n)),
                             selected: v.$1 == null,
                             onSelected: (_) =>
                                 draft.value = (null, draft.value.$2),
@@ -121,7 +127,7 @@ class _EnpTemplatesScreenState extends ConsumerState<EnpTemplatesScreen> {
                           for (final NotarialAct a in NotarialAct.values)
                             ChoiceChip(
                               key: Key('tpl-act-${a.name}'),
-                              label: Text(a.label),
+                              label: Text(notarialActLabel(l10n, a)),
                               selected: v.$1 == a,
                               onSelected: (_) =>
                                   draft.value = (a, draft.value.$2),
@@ -130,7 +136,7 @@ class _EnpTemplatesScreenState extends ConsumerState<EnpTemplatesScreen> {
                       ),
                       const SizedBox(height: AppSpacing.md),
                       Text(
-                        TemplatesStrings.filterSort,
+                        TemplatesStrings.filterSort(l10n),
                         style: Theme.of(c).textTheme.titleSmall?.copyWith(
                           color: AppPalette.navy,
                           fontWeight: FontWeight.w700,
@@ -142,7 +148,7 @@ class _EnpTemplatesScreenState extends ConsumerState<EnpTemplatesScreen> {
                         children: <Widget>[
                           ChoiceChip(
                             key: const Key('tpl-sort-default'),
-                            label: const Text(TemplatesStrings.sortDefault),
+                            label: Text(TemplatesStrings.sortDefault(l10n)),
                             selected: v.$2 == TemplatesSort.defaultOrder,
                             onSelected: (_) => draft.value = (
                               v.$1,
@@ -151,7 +157,7 @@ class _EnpTemplatesScreenState extends ConsumerState<EnpTemplatesScreen> {
                           ),
                           ChoiceChip(
                             key: const Key('tpl-sort-name'),
-                            label: const Text(TemplatesStrings.sortName),
+                            label: Text(TemplatesStrings.sortName(l10n)),
                             selected: v.$2 == TemplatesSort.name,
                             onSelected: (_) => draft.value = (
                               draft.value.$1,
@@ -209,7 +215,7 @@ class _EnpTemplatesScreenState extends ConsumerState<EnpTemplatesScreen> {
                     child: Semantics(
                       header: true,
                       child: Text(
-                        TemplatesStrings.title,
+                        TemplatesStrings.title(l10n),
                         style: theme.textTheme.headlineSmall?.copyWith(
                           color: AppPalette.navy,
                           fontWeight: FontWeight.w700,
@@ -221,8 +227,8 @@ class _EnpTemplatesScreenState extends ConsumerState<EnpTemplatesScreen> {
                     key: const Key('tpl-upload'),
                     icon: Icons.upload_file_outlined,
                     tooltip: offline
-                        ? '${TemplatesStrings.uploadAction}: offline'
-                        : TemplatesStrings.uploadAction,
+                        ? '${TemplatesStrings.uploadAction(l10n)}: offline'
+                        : TemplatesStrings.uploadAction(l10n),
                     onPressed: offline
                         ? null
                         : () =>
@@ -252,7 +258,7 @@ class _EnpTemplatesScreenState extends ConsumerState<EnpTemplatesScreen> {
                   AppSpacing.xs,
                 ),
                 child: Text(
-                  'You are offline. Templates still work; saving and uploading need a connection.',
+                  l10n.enpTplOfflineBanner,
                   key: const Key('tpl-offline'),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: AppSemanticColors.warning,
@@ -285,9 +291,10 @@ class _EnpTemplatesScreenState extends ConsumerState<EnpTemplatesScreen> {
                 ) => b.value.updatedAt.compareTo(a.value.updatedAt),
               ))
               .first;
+    final List<TemplateInfo> catalog = legalTemplates(l10n);
     final List<String> chips = <String>[
-      if (_act != null) _act!.label,
-      if (_sort == TemplatesSort.name) TemplatesStrings.sortName,
+      if (_act != null) notarialActLabel(l10n, _act!),
+      if (_sort == TemplatesSort.name) TemplatesStrings.sortName(l10n),
     ];
     return ListView(
       key: const Key('tpl-catalog'),
@@ -299,7 +306,7 @@ class _EnpTemplatesScreenState extends ConsumerState<EnpTemplatesScreen> {
       ),
       children: <Widget>[
         QSearchFilterBar(
-          hint: TemplatesStrings.searchHint,
+          hint: TemplatesStrings.searchHint(l10n),
           controller: _search,
           onChanged: (String v) => setState(() => _query = v),
           onFilter: _openFilter,
@@ -307,7 +314,7 @@ class _EnpTemplatesScreenState extends ConsumerState<EnpTemplatesScreen> {
             _act != null,
             _sort != TemplatesSort.defaultOrder,
           ].where((bool b) => b).length,
-          filterLabel: TemplatesStrings.filterTitle,
+          filterLabel: TemplatesStrings.filterTitle(l10n),
         ),
         const SizedBox(height: AppSpacing.sm),
         SingleChildScrollView(
@@ -316,7 +323,7 @@ class _EnpTemplatesScreenState extends ConsumerState<EnpTemplatesScreen> {
             children: <Widget>[
               _CountChip(
                 key: const Key('tpl-chip-all'),
-                label: '${TemplatesStrings.actAll} ${legalTemplates.length}',
+                label: '${TemplatesStrings.actAll(l10n)} ${catalog.length}',
                 selected: _act == null,
                 onTap: () => setState(() => _act = null),
               ),
@@ -324,7 +331,7 @@ class _EnpTemplatesScreenState extends ConsumerState<EnpTemplatesScreen> {
                 _CountChip(
                   key: Key('tpl-chip-${a.name}'),
                   label:
-                      '${a.label} ${legalTemplates.where((TemplateInfo t) => t.act == a).length}',
+                      '${notarialActLabel(l10n, a)} ${catalog.where((TemplateInfo t) => t.act == a).length}',
                   selected: _act == a,
                   onTap: () => setState(() => _act = a),
                 ),
@@ -348,14 +355,14 @@ class _EnpTemplatesScreenState extends ConsumerState<EnpTemplatesScreen> {
         if (latest != null && !_searching && !_hasFilters) ...<Widget>[
           const SizedBox(height: AppSpacing.md),
           _ContinueCard(
-            info: templateInfo(latest.key)!,
+            info: templateInfo(latest.key, l10n)!,
             draft: latest.value,
             steps: templateSpecFor(latest.key)?.steps.length ?? 1,
             onTap: () => unawaited(
               openTemplateFill(
                 context,
                 ref,
-                templateInfo(latest.key)!,
+                templateInfo(latest.key, l10n)!,
                 resume: true,
               ),
             ),
@@ -381,17 +388,17 @@ class _EnpTemplatesScreenState extends ConsumerState<EnpTemplatesScreen> {
               ),
               const SizedBox(height: AppSpacing.sm),
               Text(
-                TemplatesStrings.noMatch,
+                TemplatesStrings.noMatch(l10n),
                 style: theme.textTheme.titleMedium?.copyWith(
                   color: AppPalette.navy,
                 ),
               ),
-              const Text(TemplatesStrings.noMatchBody),
+              Text(TemplatesStrings.noMatchBody(l10n)),
               const SizedBox(height: AppSpacing.sm),
               OutlinedButton(
                 key: const Key('tpl-clear-filters'),
                 onPressed: _clearFilters,
-                child: const Text(TemplatesStrings.clearFilters),
+                child: Text(TemplatesStrings.clearFilters(l10n)),
               ),
             ],
           ),
@@ -402,7 +409,7 @@ class _EnpTemplatesScreenState extends ConsumerState<EnpTemplatesScreen> {
   }
 
   bool _hasAct(NotarialAct a) =>
-      legalTemplates.any((TemplateInfo t) => t.act == a);
+      legalTemplatesEn.any((TemplateInfo t) => t.act == a);
 
   List<Widget> _groups(
     BuildContext context,
@@ -431,7 +438,7 @@ class _EnpTemplatesScreenState extends ConsumerState<EnpTemplatesScreen> {
           Semantics(
             header: true,
             child: Text(
-              '${act.label.toUpperCase()} · ${rows.length}',
+              '${notarialActLabel(l10n, act).toUpperCase()} · ${rows.length}',
               key: Key('tpl-group-${act.name}'),
               style: theme.textTheme.labelLarge?.copyWith(
                 color: AppSemanticColors.textSecondary,
@@ -464,8 +471,8 @@ class _EnpTemplatesScreenState extends ConsumerState<EnpTemplatesScreen> {
                     child: Center(
                       child: Text(
                         collapsed
-                            ? '${TemplatesStrings.showAll} ${rows.length}'
-                            : TemplatesStrings.showLess,
+                            ? '${TemplatesStrings.showAll(l10n)} ${rows.length}'
+                            : TemplatesStrings.showLess(l10n),
                         style: theme.textTheme.titleSmall?.copyWith(
                           color: AppPalette.royalBlue,
                           fontWeight: FontWeight.w700,
@@ -489,11 +496,12 @@ class _Segments extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final ThemeData theme = Theme.of(context);
-    const Map<TemplatesTab, String> labels = <TemplatesTab, String>{
-      TemplatesTab.templates: TemplatesStrings.tabTemplates,
-      TemplatesTab.mine: TemplatesStrings.tabMine,
-      TemplatesTab.saved: TemplatesStrings.tabSaved,
+    final Map<TemplatesTab, String> labels = <TemplatesTab, String>{
+      TemplatesTab.templates: TemplatesStrings.tabTemplates(l10n),
+      TemplatesTab.mine: TemplatesStrings.tabMine(l10n),
+      TemplatesTab.saved: TemplatesStrings.tabSaved(l10n),
     };
     return Container(
       padding: const EdgeInsets.all(4),
@@ -606,15 +614,16 @@ class _ContinueCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final ThemeData theme = Theme.of(context);
-    final String line = TemplatesStrings.draftSavedLine(
+    final String line = TemplatesStrings.draftSavedLine(l10n, 
       DateFormat.jm().format(draft.updatedAt),
       draft.step + 1,
       steps,
     );
     return Semantics(
       button: true,
-      label: '${TemplatesStrings.continuePrefix} ${info.title}. $line',
+      label: '${TemplatesStrings.continuePrefix(l10n)} ${info.title}. $line',
       excludeSemantics: true,
       child: Material(
         key: const Key('tpl-continue'),
@@ -645,7 +654,7 @@ class _ContinueCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
-                        '${TemplatesStrings.continuePrefix} ${info.title}',
+                        '${TemplatesStrings.continuePrefix(l10n)} ${info.title}',
                         style: theme.textTheme.titleSmall?.copyWith(
                           color: AppPalette.navy,
                           fontWeight: FontWeight.w700,
@@ -683,11 +692,12 @@ class _TemplateRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final ThemeData theme = Theme.of(context);
     return Semantics(
       button: true,
       label:
-          '${info.title}. ${info.description}${hasDraft ? '. ${TemplatesStrings.draftPill}' : ''}',
+          '${info.title}. ${info.description}${hasDraft ? '. ${TemplatesStrings.draftPill(l10n)}' : ''}',
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
@@ -736,8 +746,8 @@ class _TemplateRow extends StatelessWidget {
                       ),
                       if (hasDraft) ...<Widget>[
                         const SizedBox(height: AppSpacing.xxs),
-                        const QStatusBadge(
-                          label: TemplatesStrings.draftPill,
+                        QStatusBadge(
+                          label: TemplatesStrings.draftPill(l10n),
                           tone: QStatusTone.warning,
                         ),
                       ],

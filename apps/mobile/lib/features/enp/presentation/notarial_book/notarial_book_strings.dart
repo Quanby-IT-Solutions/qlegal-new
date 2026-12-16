@@ -1,287 +1,221 @@
-/// Copy for the native Notarial Book (spec §4.4). Phases do not edit the ARB files, so
-/// the page's strings live here, in one place, as the web registry words them.
+import 'package:mobile/core/l10n/l10n.dart';
+
+/// Thin l10n accessors for Notarial Book. Prefer context.l10n keys directly when convenient.
 abstract final class NbStrings {
-  static const String title = 'Notarial Book';
-  static const String menuTooltip = 'More actions';
-  static const String menuExportCsv = 'Export CSV';
-  static const String menuExportPdf = 'Export PDF';
-  static const String menuSignature = 'ENB signature';
-  static const String menuIncomplete = 'Record incomplete act';
-  static const String menuBulkSync = 'Bulk SC sync';
-  static const String menuSubmit = 'Submit book';
-  static const String menuTour = 'Tour';
-  static const String back = 'Back';
-
-  static const String viewOnlyTitle = 'View only.';
-  static const String viewOnlyBody =
-      "You can view, search and export this notary's notarial book and open its "
-      'documents. Only the notary can submit, sync, record, void or change entries.';
-
-  static const String tourSkip = 'Skip';
-  static const String tourBack = 'Back';
-  static const String tourNext = 'Next';
-  static const String tourDone = 'Done';
-  static const String tourClose = 'Close tour';
-  static const String noSignatureSnack =
-      'No ENP signature on file — add one with ENB signature.';
-
-  static const String kpiTotal = 'Total acts';
-  static const String kpiPending = 'Pending SC sync';
-  static const String kpiIncomplete = 'Incomplete';
-  static const String kpiVoid = 'Void';
-
-  static const String prevMonth = 'Previous month';
-  static const String nextMonth = 'Next month';
-  static const String allBooksLine = 'All monthly books';
-  static const String monthlyBookOpen = 'Monthly book · open';
-  static const String monthlyBookClosed = 'Monthly book';
-
-  static const String searchHint = 'Doc no., entry no., NRID';
-  static const String filterTitle = 'Filter and sort';
-  static const String filterMonthlyBook = 'Monthly book';
-  static const String filterAllBooks = 'All monthly books';
-  static const String filterActType = 'Act type';
-  static const String filterAllActs = 'All act types';
-  static const String filterSort = 'Sort';
-  static const String sortBook = 'Latest page first';
-  static const String sortNewest = 'Newest day first';
-
-  static const String syncPending = 'Pending sync';
-  static const String syncSynced = 'Synced';
-  static const String syncFailed = 'Failed sync';
-  static const String syncNotStarted = 'Not started';
-  static const String pillVoid = 'Void';
-  static const String pillIncomplete = 'Incomplete';
-  static const String pillCancelled = 'Cancelled';
-  static const String pillPreSigned = 'Pre-signed';
-  static const String pillVoidRequest = 'Void request';
-  static const String entry = 'ENTRY';
-  static const String doc = 'Doc';
-  static const String page = 'Page';
-  static const String book = 'Book';
-  static const String loadMore = 'Load more';
-
-  static const String loadFailed =
-      "We couldn't load your notarial book. Pull down to retry.";
-  static const String retry = 'Retry';
-  static const String emptyBook =
-      'No registry entries yet. Acts are added when you end a meeting, after the '
-      'document is completed.';
-  static const String emptyFiltered =
-      'No entries match your search or filters.';
-  static const String emptyMonth =
-      'No entries notarized in this monthly book yet.';
-  static const String loading = 'Loading notarial book…';
-
-  static const String syncAction = 'Sync';
-  static const String syncRetry = 'Retry sync';
-  static const String syncSubmitted = 'Sync submitted.';
-  static const String syncFailedSnack = 'SC sync failed.';
-  static const String syncNoneToDo = 'Nothing to sync.';
-  static const String syncStorageExpired =
-      'Storage expired. Upgrade storage before Supreme Court sync.';
-  static const String syncNeedsPdf =
-      'Link a meeting document to this act before Supreme Court sync.';
-  static const String submitBook = 'Submit book';
-
-  static const String storageExpiredBanner =
-      'documents have expired free storage';
-  static const String storageExpiringBanner = 'documents expire within 14 days';
-  static const String storageCost =
-      'Upgrade Storage Period costs 1 token per document for 1 year.';
-
-  // Compliance banner.
-  static const String dueLead = 'Submit your';
-  static const String dueBook = 'book by';
-  static const String dueRule =
-      'Due within 10 days after month-end, even with no acts.';
-  static const String overdueLead = 'Overdue:';
-  static const String overdueRule =
-      'The book was due 10 days after month-end, even with no acts.';
-
-  // Submit sheet.
-  static const String submitTitle = 'Submit notarial book';
-  static const String submitIntro =
-      'This emails the monthly book to ENF accreditation and uploads it to the '
-      'Supreme Court.';
-  static const String submitTo = 'Send to';
-  static const String submitSubject = 'Subject';
-  static const String submitBody = 'Body';
-  static const String submitAttachment = 'Attachment';
-  static const String submitSend = 'Send';
-  static const String submitSending = 'Submitting…';
-  static const String submitNeedText =
-      'Add a subject and a message before sending.';
-  static const String submitFailed =
-      'Could not email the monthly notarial book.';
-  static const String enfEmail = 'ens.enfaccreditation@judiciary.gov.ph';
-
-  // Bulk sync sheet.
-  static const String bulkTitle = 'Bulk SC sync';
-  static const String bulkIntro =
-      'Submit every pending entry in your book to the Supreme Court.';
-  static const String bulkNone = 'No pending entries. Everything is synced.';
-  static const String bulkAction = 'Sync';
-  static const String bulkRunning = 'Syncing…';
-
-  // Incomplete act.
-  static const String incTitle = 'Record incomplete notarial act';
-  static const String incIntro =
-      'Log the reasons and circumstances when an electronic notarial act was not '
-      'completed (ENB rule b).';
-  static const String incDocTitle = 'Document / session title';
-  static const String incDocHint = 'e.g. Deed of Sale, session aborted';
-  static const String incActType = 'Intended notarial act type';
-  static const String incPrincipal = 'Principal name';
-  static const String incPrincipalHint = 'e.g. Juan Dela Cruz';
-  static const String incReason = 'Reason not completed';
-  static const String incCircumstances = 'Circumstances';
-  static const String incRequired =
-      'Title, principal name, reason and circumstances are required.';
-  static const String incSave = 'Record in ENB';
-  static const String incSaving = 'Saving…';
-  static const String incDone =
-      'Incomplete act recorded in the Electronic Notarial Book.';
-  static const String incFailed = 'Could not record the incomplete act.';
-
-  // Signature.
-  static const String sigTitle = 'ENB signature';
-  static const String sigIntro =
-      'This is the signature printed on your notarial register certification.';
-  static const String sigNone = 'No signature on file. Draw one below.';
-  static const String sigCurrent = 'Current signature';
-  static const String sigDraw = 'Draw your signature';
-  static const String sigClear = 'Clear';
-  static const String sigSave = 'Save signature';
-  static const String sigRemove = 'Remove saved signature';
-  static const String sigEmpty = 'Draw your signature before saving.';
-  static const String sigSaved = 'Signature saved.';
-  static const String sigRemoved = 'Signature removed.';
-  static const String sigFailed = 'Could not save the signature.';
-
-  // Export.
-  static const String exportDone = 'Book exported.';
-  static const String exportPdfDone = 'Notarial register PDF ready to share.';
-  static const String exportEmpty = 'There are no entries to export.';
-  static const String exportFailed = 'Could not export the book.';
-
-  // Entry detail.
-  static const String detailTitle = 'Entry';
-  static const String detailNotarialAct = 'Notarial act';
-  static const String detailPrincipals = 'Principals and witnesses';
-  static const String detailLocation = 'Location';
-  static const String detailPurpose = 'Purpose';
-  static const String detailFee = 'Fee';
-  static const String detailRemarks = 'Remarks';
-  static const String detailNrid = 'Supreme Court registry';
-  static const String detailDocument = 'Notarized document';
-  static const String detailTrail = 'Verification trail';
-  static const String detailSignatures = 'ENB electronic signatures';
-  static const String detailAttestations = 'Notarial acknowledgments';
-  static const String detailAccess = 'ENB access requests';
-  static const String detailPrincipalsLabel = 'Principal(s)';
-  static const String detailWitnessesLabel = 'Witnesses';
-  static const String detailNone = 'None';
-  static const String detailDateTime = 'Date and time';
-  static const String detailDocPageBook = 'Doc / page / book';
-  static const String detailMode = 'Mode';
-  static const String detailPurposeNotarization = 'Purpose of notarization';
-  static const String detailPurposeRequest = 'Purpose of request';
-  static const String detailSigningMode = 'Signing mode';
-  static const String detailPreSigned =
-      'Pre-signed: the principal signed the uploaded PDF before the session; the ENP '
-      'applied the notarial seal during the session.';
-  static const String detailPrincipalId = 'Principal ID';
-  static const String detailWitnessId = 'Witness ID';
-  static const String detailNridLabel = 'NRID';
-  static const String detailNrnLabel = 'Registry entry (NRN)';
-  static const String detailEnvironment = 'SC environment';
-  static const String detailProjectUuid = 'Project UUID';
-  static const String detailPassword = 'Document password';
-  static const String detailVerification = 'Verification code';
-  static const String detailCopy = 'Copy';
-  static const String detailCopied = 'Copied';
-  static const String detailLoadCode = 'Load verification code';
-  static const String detailCopyCode = 'Copy verification code';
-  static const String detailCodeLoaded = 'Verification code loaded.';
-  static const String detailNoCode =
-      'No verification code is available for this document yet.';
-  static const String detailView = 'View';
-  static const String detailDownload = 'Download';
-  static const String detailVerify = 'Verify document';
-  static const String detailRevised =
-      'A corrected copy was issued; this is the current code.';
-  static const String detailOpening = 'Opening…';
-  static const String detailPdfNotReady =
-      'The notarized copy is still being prepared. Try again in a moment.';
-  static const String detailPdfFailed =
-      'Could not open the notarized document.';
-  static const String detailNoSignatures =
-      'No electronic signatures recorded for this entry yet.';
-  static const String detailSignaturesRule =
-      'Rule 4 · live session · principal and witness e-signatures.';
-  static const String detailTrailShow = 'Show';
-  static const String detailTrailHide = 'Hide';
-  static const String detailTrailEmpty = 'No activity recorded yet.';
-  static const String detailTrailFailed =
-      'We could not load the verification trail.';
-  static const String detailCancelled = 'This booking was cancelled.';
-  static const String detailReason = 'Reason';
-  static const String detailCircumstances = 'Circumstances';
-  static const String detailIsVoid = 'This notarial book entry is void.';
-  static const String detailClientRequest = 'Client request';
-  static const String detailSyncFailedTitle = 'SC sync failed';
-  static const String detailAccessRequested = 'Requested';
-  static const String detailReview = 'Review request';
-  static const String detailUpgrade = 'Upgrade storage';
-  static const String detailUpgradeTitle = 'Upgrade storage period';
-  static const String detailUpgradeBody =
-      'This keeps the notarized document for 1 more year and uses 1 token. Buy tokens '
-      'on the web portal if you have none.';
-  static const String detailUpgradeConfirm = 'Use 1 token';
-  static const String detailUpgraded = 'Storage extended by 1 year.';
-  static const String detailStorageExpired = 'Storage expired';
-  static const String detailStorageExpiring = 'Storage expiring';
-  static const String detailMarkVoid = 'Mark as void';
-  static const String detailReviewVoid = 'Review and mark void';
-  static const String detailMore = 'More actions';
-  static const String detailLoadFailed = 'Could not load this entry.';
-
-  // Void.
-  static const String voidTitle = 'Mark this entry as void?';
-  static const String voidBody =
-      'This marks the notarial book entry as void. Enter the void reason. You cannot '
-      'undo this from the book list.';
-  static const String voidClientReason = 'Client reason';
-  static const String voidReasonLabel = 'Void reason';
-  static const String voidReasonHint = 'Enter the void reason…';
-  static const String voidConfirm = 'Mark as void';
-  static const String voidWorking = 'Voiding…';
-  static const String voidDone = 'Entry marked as void.';
-  static const String voidFailed = 'Could not void this entry.';
-  static const String voidNeedReason = 'Enter a void reason.';
-
-  // Access request decision.
-  static const String decideTitle = 'ENB access request';
-  static const String decideGrant = 'Grant';
-  static const String decideRefuse = 'Refuse';
-  static const String decideRefusalLabel = 'Reason for refusing';
-  static const String decideRefusalNeed = 'Enter a reason for refusing.';
-  static const String decideSignatureNeed =
-      'Your ENP signature is required to grant access. Add one under ENB signature.';
-  static const String decideGranted = 'Access granted.';
-  static const String decideRefused = 'Access refused.';
-  static const String decideFailed = 'Could not record the decision.';
-  static const String decideCtc =
-      'Certified true copy requests are handled on the web portal.';
-  static const String requestInspect = 'Inspect';
-  static const String requestCopy = 'Copy';
-  static const String requestDisposal = 'Disposal';
-  static const String outcomePending = 'Pending';
-  static const String outcomeGranted = 'Granted';
-  static const String outcomeRefused = 'Refused';
-
-  static const String cancel = 'Cancel';
-  static const String close = 'Close';
-  static const String done = 'Done';
+  static String title(AppL10n l10n) => l10n.enpNbTitle;
+  static String menuTooltip(AppL10n l10n) => l10n.enpNbMenuTooltip;
+  static String menuExportCsv(AppL10n l10n) => l10n.enpNbMenuExportCsv;
+  static String menuExportPdf(AppL10n l10n) => l10n.enpNbMenuExportPdf;
+  static String menuSignature(AppL10n l10n) => l10n.enpNbMenuSignature;
+  static String menuIncomplete(AppL10n l10n) => l10n.enpNbMenuIncomplete;
+  static String menuBulkSync(AppL10n l10n) => l10n.enpNbMenuBulkSync;
+  static String menuSubmit(AppL10n l10n) => l10n.enpNbMenuSubmit;
+  static String menuTour(AppL10n l10n) => l10n.enpNbMenuTour;
+  static String back(AppL10n l10n) => l10n.enpNbBack;
+  static String viewOnlyTitle(AppL10n l10n) => l10n.enpNbViewOnlyTitle;
+  static String viewOnlyBody(AppL10n l10n) => l10n.enpNbViewOnlyBody;
+  static String tourSkip(AppL10n l10n) => l10n.enpNbTourSkip;
+  static String tourBack(AppL10n l10n) => l10n.enpNbTourBack;
+  static String tourNext(AppL10n l10n) => l10n.enpNbTourNext;
+  static String tourDone(AppL10n l10n) => l10n.enpNbTourDone;
+  static String tourClose(AppL10n l10n) => l10n.enpNbTourClose;
+  static String noSignatureSnack(AppL10n l10n) => l10n.enpNbNoSignatureSnack;
+  static String kpiTotal(AppL10n l10n) => l10n.enpNbKpiTotal;
+  static String kpiPending(AppL10n l10n) => l10n.enpNbKpiPending;
+  static String kpiIncomplete(AppL10n l10n) => l10n.enpNbKpiIncomplete;
+  static String kpiVoid(AppL10n l10n) => l10n.enpNbKpiVoid;
+  static String prevMonth(AppL10n l10n) => l10n.enpNbPrevMonth;
+  static String nextMonth(AppL10n l10n) => l10n.enpNbNextMonth;
+  static String allBooksLine(AppL10n l10n) => l10n.enpNbAllBooksLine;
+  static String monthlyBookOpen(AppL10n l10n) => l10n.enpNbMonthlyBookOpen;
+  static String monthlyBookClosed(AppL10n l10n) => l10n.enpNbMonthlyBookClosed;
+  static String searchHint(AppL10n l10n) => l10n.enpNbSearchHint;
+  static String filterTitle(AppL10n l10n) => l10n.enpNbFilterTitle;
+  static String filterMonthlyBook(AppL10n l10n) => l10n.enpNbFilterMonthlyBook;
+  static String filterAllBooks(AppL10n l10n) => l10n.enpNbFilterAllBooks;
+  static String filterActType(AppL10n l10n) => l10n.enpNbFilterActType;
+  static String filterAllActs(AppL10n l10n) => l10n.enpNbFilterAllActs;
+  static String filterSort(AppL10n l10n) => l10n.enpNbFilterSort;
+  static String sortBook(AppL10n l10n) => l10n.enpNbSortBook;
+  static String sortNewest(AppL10n l10n) => l10n.enpNbSortNewest;
+  static String syncPending(AppL10n l10n) => l10n.enpNbSyncPending;
+  static String syncSynced(AppL10n l10n) => l10n.enpNbSyncSynced;
+  static String syncFailed(AppL10n l10n) => l10n.enpNbSyncFailed;
+  static String syncNotStarted(AppL10n l10n) => l10n.enpNbSyncNotStarted;
+  static String pillVoid(AppL10n l10n) => l10n.enpNbPillVoid;
+  static String pillIncomplete(AppL10n l10n) => l10n.enpNbPillIncomplete;
+  static String pillCancelled(AppL10n l10n) => l10n.enpNbPillCancelled;
+  static String pillPreSigned(AppL10n l10n) => l10n.enpNbPillPreSigned;
+  static String pillVoidRequest(AppL10n l10n) => l10n.enpNbPillVoidRequest;
+  static String entry(AppL10n l10n) => l10n.enpNbEntry;
+  static String doc(AppL10n l10n) => l10n.enpNbDoc;
+  static String page(AppL10n l10n) => l10n.enpNbPage;
+  static String book(AppL10n l10n) => l10n.enpNbBook;
+  static String loadMore(AppL10n l10n) => l10n.enpNbLoadMore;
+  static String loadFailed(AppL10n l10n) => l10n.enpNbLoadFailed;
+  static String retry(AppL10n l10n) => l10n.enpNbRetry;
+  static String emptyBook(AppL10n l10n) => l10n.enpNbEmptyBook;
+  static String emptyFiltered(AppL10n l10n) => l10n.enpNbEmptyFiltered;
+  static String emptyMonth(AppL10n l10n) => l10n.enpNbEmptyMonth;
+  static String loading(AppL10n l10n) => l10n.enpNbLoading;
+  static String syncAction(AppL10n l10n) => l10n.enpNbSyncAction;
+  static String syncRetry(AppL10n l10n) => l10n.enpNbSyncRetry;
+  static String syncSubmitted(AppL10n l10n) => l10n.enpNbSyncSubmitted;
+  static String syncFailedSnack(AppL10n l10n) => l10n.enpNbSyncFailedSnack;
+  static String syncNoneToDo(AppL10n l10n) => l10n.enpNbSyncNoneToDo;
+  static String syncStorageExpired(AppL10n l10n) => l10n.enpNbSyncStorageExpired;
+  static String syncNeedsPdf(AppL10n l10n) => l10n.enpNbSyncNeedsPdf;
+  static String submitBook(AppL10n l10n) => l10n.enpNbSubmitBook;
+  static String storageExpiredBanner(AppL10n l10n) => l10n.enpNbStorageExpiredBanner;
+  static String storageExpiringBanner(AppL10n l10n) => l10n.enpNbStorageExpiringBanner;
+  static String storageCost(AppL10n l10n) => l10n.enpNbStorageCost;
+  static String dueLead(AppL10n l10n) => l10n.enpNbDueLead;
+  static String dueBook(AppL10n l10n) => l10n.enpNbDueBook;
+  static String dueRule(AppL10n l10n) => l10n.enpNbDueRule;
+  static String overdueLead(AppL10n l10n) => l10n.enpNbOverdueLead;
+  static String overdueRule(AppL10n l10n) => l10n.enpNbOverdueRule;
+  static String submitTitle(AppL10n l10n) => l10n.enpNbSubmitTitle;
+  static String submitIntro(AppL10n l10n) => l10n.enpNbSubmitIntro;
+  static String submitTo(AppL10n l10n) => l10n.enpNbSubmitTo;
+  static String submitSubject(AppL10n l10n) => l10n.enpNbSubmitSubject;
+  static String submitBody(AppL10n l10n) => l10n.enpNbSubmitBody;
+  static String submitAttachment(AppL10n l10n) => l10n.enpNbSubmitAttachment;
+  static String submitSend(AppL10n l10n) => l10n.enpNbSubmitSend;
+  static String submitSending(AppL10n l10n) => l10n.enpNbSubmitSending;
+  static String submitNeedText(AppL10n l10n) => l10n.enpNbSubmitNeedText;
+  static String submitFailed(AppL10n l10n) => l10n.enpNbSubmitFailed;
+  static String enfEmail(AppL10n l10n) => l10n.enpNbEnfEmail;
+  static String bulkTitle(AppL10n l10n) => l10n.enpNbBulkTitle;
+  static String bulkIntro(AppL10n l10n) => l10n.enpNbBulkIntro;
+  static String bulkNone(AppL10n l10n) => l10n.enpNbBulkNone;
+  static String bulkAction(AppL10n l10n) => l10n.enpNbBulkAction;
+  static String bulkRunning(AppL10n l10n) => l10n.enpNbBulkRunning;
+  static String incTitle(AppL10n l10n) => l10n.enpNbIncTitle;
+  static String incIntro(AppL10n l10n) => l10n.enpNbIncIntro;
+  static String incDocTitle(AppL10n l10n) => l10n.enpNbIncDocTitle;
+  static String incDocHint(AppL10n l10n) => l10n.enpNbIncDocHint;
+  static String incActType(AppL10n l10n) => l10n.enpNbIncActType;
+  static String incPrincipal(AppL10n l10n) => l10n.enpNbIncPrincipal;
+  static String incPrincipalHint(AppL10n l10n) => l10n.enpNbIncPrincipalHint;
+  static String incReason(AppL10n l10n) => l10n.enpNbIncReason;
+  static String incCircumstances(AppL10n l10n) => l10n.enpNbIncCircumstances;
+  static String incRequired(AppL10n l10n) => l10n.enpNbIncRequired;
+  static String incSave(AppL10n l10n) => l10n.enpNbIncSave;
+  static String incSaving(AppL10n l10n) => l10n.enpNbIncSaving;
+  static String incDone(AppL10n l10n) => l10n.enpNbIncDone;
+  static String incFailed(AppL10n l10n) => l10n.enpNbIncFailed;
+  static String sigTitle(AppL10n l10n) => l10n.enpNbSigTitle;
+  static String sigIntro(AppL10n l10n) => l10n.enpNbSigIntro;
+  static String sigNone(AppL10n l10n) => l10n.enpNbSigNone;
+  static String sigCurrent(AppL10n l10n) => l10n.enpNbSigCurrent;
+  static String sigDraw(AppL10n l10n) => l10n.enpNbSigDraw;
+  static String sigClear(AppL10n l10n) => l10n.enpNbSigClear;
+  static String sigSave(AppL10n l10n) => l10n.enpNbSigSave;
+  static String sigRemove(AppL10n l10n) => l10n.enpNbSigRemove;
+  static String sigEmpty(AppL10n l10n) => l10n.enpNbSigEmpty;
+  static String sigSaved(AppL10n l10n) => l10n.enpNbSigSaved;
+  static String sigRemoved(AppL10n l10n) => l10n.enpNbSigRemoved;
+  static String sigFailed(AppL10n l10n) => l10n.enpNbSigFailed;
+  static String exportDone(AppL10n l10n) => l10n.enpNbExportDone;
+  static String exportPdfDone(AppL10n l10n) => l10n.enpNbExportPdfDone;
+  static String exportEmpty(AppL10n l10n) => l10n.enpNbExportEmpty;
+  static String exportFailed(AppL10n l10n) => l10n.enpNbExportFailed;
+  static String detailTitle(AppL10n l10n) => l10n.enpNbDetailTitle;
+  static String detailNotarialAct(AppL10n l10n) => l10n.enpNbDetailNotarialAct;
+  static String detailPrincipals(AppL10n l10n) => l10n.enpNbDetailPrincipals;
+  static String detailLocation(AppL10n l10n) => l10n.enpNbDetailLocation;
+  static String detailPurpose(AppL10n l10n) => l10n.enpNbDetailPurpose;
+  static String detailFee(AppL10n l10n) => l10n.enpNbDetailFee;
+  static String detailRemarks(AppL10n l10n) => l10n.enpNbDetailRemarks;
+  static String detailNrid(AppL10n l10n) => l10n.enpNbDetailNrid;
+  static String detailDocument(AppL10n l10n) => l10n.enpNbDetailDocument;
+  static String detailTrail(AppL10n l10n) => l10n.enpNbDetailTrail;
+  static String detailSignatures(AppL10n l10n) => l10n.enpNbDetailSignatures;
+  static String detailAttestations(AppL10n l10n) => l10n.enpNbDetailAttestations;
+  static String detailAccess(AppL10n l10n) => l10n.enpNbDetailAccess;
+  static String detailPrincipalsLabel(AppL10n l10n) => l10n.enpNbDetailPrincipalsLabel;
+  static String detailWitnessesLabel(AppL10n l10n) => l10n.enpNbDetailWitnessesLabel;
+  static String detailNone(AppL10n l10n) => l10n.enpNbDetailNone;
+  static String detailDateTime(AppL10n l10n) => l10n.enpNbDetailDateTime;
+  static String detailDocPageBook(AppL10n l10n) => l10n.enpNbDetailDocPageBook;
+  static String detailMode(AppL10n l10n) => l10n.enpNbDetailMode;
+  static String detailPurposeNotarization(AppL10n l10n) => l10n.enpNbDetailPurposeNotarization;
+  static String detailPurposeRequest(AppL10n l10n) => l10n.enpNbDetailPurposeRequest;
+  static String detailSigningMode(AppL10n l10n) => l10n.enpNbDetailSigningMode;
+  static String detailPreSigned(AppL10n l10n) => l10n.enpNbDetailPreSigned;
+  static String detailPrincipalId(AppL10n l10n) => l10n.enpNbDetailPrincipalId;
+  static String detailWitnessId(AppL10n l10n) => l10n.enpNbDetailWitnessId;
+  static String detailNridLabel(AppL10n l10n) => l10n.enpNbDetailNridLabel;
+  static String detailNrnLabel(AppL10n l10n) => l10n.enpNbDetailNrnLabel;
+  static String detailEnvironment(AppL10n l10n) => l10n.enpNbDetailEnvironment;
+  static String detailProjectUuid(AppL10n l10n) => l10n.enpNbDetailProjectUuid;
+  static String detailPassword(AppL10n l10n) => l10n.enpNbDetailPassword;
+  static String detailVerification(AppL10n l10n) => l10n.enpNbDetailVerification;
+  static String detailCopy(AppL10n l10n) => l10n.enpNbDetailCopy;
+  static String detailCopied(AppL10n l10n) => l10n.enpNbDetailCopied;
+  static String detailLoadCode(AppL10n l10n) => l10n.enpNbDetailLoadCode;
+  static String detailCopyCode(AppL10n l10n) => l10n.enpNbDetailCopyCode;
+  static String detailCodeLoaded(AppL10n l10n) => l10n.enpNbDetailCodeLoaded;
+  static String detailNoCode(AppL10n l10n) => l10n.enpNbDetailNoCode;
+  static String detailView(AppL10n l10n) => l10n.enpNbDetailView;
+  static String detailDownload(AppL10n l10n) => l10n.enpNbDetailDownload;
+  static String detailVerify(AppL10n l10n) => l10n.enpNbDetailVerify;
+  static String detailRevised(AppL10n l10n) => l10n.enpNbDetailRevised;
+  static String detailOpening(AppL10n l10n) => l10n.enpNbDetailOpening;
+  static String detailPdfNotReady(AppL10n l10n) => l10n.enpNbDetailPdfNotReady;
+  static String detailPdfFailed(AppL10n l10n) => l10n.enpNbDetailPdfFailed;
+  static String detailNoSignatures(AppL10n l10n) => l10n.enpNbDetailNoSignatures;
+  static String detailSignaturesRule(AppL10n l10n) => l10n.enpNbDetailSignaturesRule;
+  static String detailTrailShow(AppL10n l10n) => l10n.enpNbDetailTrailShow;
+  static String detailTrailHide(AppL10n l10n) => l10n.enpNbDetailTrailHide;
+  static String detailTrailEmpty(AppL10n l10n) => l10n.enpNbDetailTrailEmpty;
+  static String detailTrailFailed(AppL10n l10n) => l10n.enpNbDetailTrailFailed;
+  static String detailCancelled(AppL10n l10n) => l10n.enpNbDetailCancelled;
+  static String detailReason(AppL10n l10n) => l10n.enpNbDetailReason;
+  static String detailCircumstances(AppL10n l10n) => l10n.enpNbDetailCircumstances;
+  static String detailIsVoid(AppL10n l10n) => l10n.enpNbDetailIsVoid;
+  static String detailClientRequest(AppL10n l10n) => l10n.enpNbDetailClientRequest;
+  static String detailSyncFailedTitle(AppL10n l10n) => l10n.enpNbDetailSyncFailedTitle;
+  static String detailAccessRequested(AppL10n l10n) => l10n.enpNbDetailAccessRequested;
+  static String detailReview(AppL10n l10n) => l10n.enpNbDetailReview;
+  static String detailUpgrade(AppL10n l10n) => l10n.enpNbDetailUpgrade;
+  static String detailUpgradeTitle(AppL10n l10n) => l10n.enpNbDetailUpgradeTitle;
+  static String detailUpgradeBody(AppL10n l10n) => l10n.enpNbDetailUpgradeBody;
+  static String detailUpgradeConfirm(AppL10n l10n) => l10n.enpNbDetailUpgradeConfirm;
+  static String detailUpgraded(AppL10n l10n) => l10n.enpNbDetailUpgraded;
+  static String detailStorageExpired(AppL10n l10n) => l10n.enpNbDetailStorageExpired;
+  static String detailStorageExpiring(AppL10n l10n) => l10n.enpNbDetailStorageExpiring;
+  static String detailMarkVoid(AppL10n l10n) => l10n.enpNbDetailMarkVoid;
+  static String detailReviewVoid(AppL10n l10n) => l10n.enpNbDetailReviewVoid;
+  static String detailMore(AppL10n l10n) => l10n.enpNbDetailMore;
+  static String detailLoadFailed(AppL10n l10n) => l10n.enpNbDetailLoadFailed;
+  static String voidTitle(AppL10n l10n) => l10n.enpNbVoidTitle;
+  static String voidBody(AppL10n l10n) => l10n.enpNbVoidBody;
+  static String voidClientReason(AppL10n l10n) => l10n.enpNbVoidClientReason;
+  static String voidReasonLabel(AppL10n l10n) => l10n.enpNbVoidReasonLabel;
+  static String voidReasonHint(AppL10n l10n) => l10n.enpNbVoidReasonHint;
+  static String voidConfirm(AppL10n l10n) => l10n.enpNbVoidConfirm;
+  static String voidWorking(AppL10n l10n) => l10n.enpNbVoidWorking;
+  static String voidDone(AppL10n l10n) => l10n.enpNbVoidDone;
+  static String voidFailed(AppL10n l10n) => l10n.enpNbVoidFailed;
+  static String voidNeedReason(AppL10n l10n) => l10n.enpNbVoidNeedReason;
+  static String decideTitle(AppL10n l10n) => l10n.enpNbDecideTitle;
+  static String decideGrant(AppL10n l10n) => l10n.enpNbDecideGrant;
+  static String decideRefuse(AppL10n l10n) => l10n.enpNbDecideRefuse;
+  static String decideRefusalLabel(AppL10n l10n) => l10n.enpNbDecideRefusalLabel;
+  static String decideRefusalNeed(AppL10n l10n) => l10n.enpNbDecideRefusalNeed;
+  static String decideSignatureNeed(AppL10n l10n) => l10n.enpNbDecideSignatureNeed;
+  static String decideGranted(AppL10n l10n) => l10n.enpNbDecideGranted;
+  static String decideRefused(AppL10n l10n) => l10n.enpNbDecideRefused;
+  static String decideFailed(AppL10n l10n) => l10n.enpNbDecideFailed;
+  static String decideCtc(AppL10n l10n) => l10n.enpNbDecideCtc;
+  static String requestInspect(AppL10n l10n) => l10n.enpNbRequestInspect;
+  static String requestCopy(AppL10n l10n) => l10n.enpNbRequestCopy;
+  static String requestDisposal(AppL10n l10n) => l10n.enpNbRequestDisposal;
+  static String outcomePending(AppL10n l10n) => l10n.enpNbOutcomePending;
+  static String outcomeGranted(AppL10n l10n) => l10n.enpNbOutcomeGranted;
+  static String outcomeRefused(AppL10n l10n) => l10n.enpNbOutcomeRefused;
+  static String cancel(AppL10n l10n) => l10n.enpNbCancel;
+  static String close(AppL10n l10n) => l10n.enpNbClose;
+  static String done(AppL10n l10n) => l10n.enpNbDone;
 }

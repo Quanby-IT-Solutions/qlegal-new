@@ -30,6 +30,8 @@ class EnpInviteQrScreen extends ConsumerStatefulWidget {
 }
 
 class _EnpInviteQrScreenState extends ConsumerState<EnpInviteQrScreen> {
+  AppL10n get l10n => context.l10n;
+
   @override
   void initState() {
     super.initState();
@@ -62,7 +64,7 @@ class _EnpInviteQrScreenState extends ConsumerState<EnpInviteQrScreen> {
 
   Future<void> _share(EnpClientInviteLink link) => SharePlus.instance.share(
     ShareParams(
-      text: EnpToolsStrings.inviteShareText(link.displayName, link.inviteUrl),
+      text: EnpToolsStrings.inviteShareText(l10n, link.displayName, link.inviteUrl),
     ),
   );
 
@@ -70,12 +72,13 @@ class _EnpInviteQrScreenState extends ConsumerState<EnpInviteQrScreen> {
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     await Clipboard.setData(ClipboardData(text: link.inviteUrl));
     messenger.showSnackBar(
-      const SnackBar(content: Text(EnpToolsStrings.inviteCopied)),
+      SnackBar(content: Text(EnpToolsStrings.inviteCopied(l10n))),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final AsyncValue<EnpClientInviteLink> link = ref.watch(
       enpClientInviteLinkProvider,
     );
@@ -93,8 +96,8 @@ class _EnpInviteQrScreenState extends ConsumerState<EnpInviteQrScreen> {
             ? EnpToolsEmpty(
                 key: const Key('enp-invite-empty'),
                 icon: Icons.qr_code_2,
-                title: EnpToolsStrings.inviteLoadFailed,
-                actionLabel: EnpToolsStrings.retry,
+                title: EnpToolsStrings.inviteLoadFailed(l10n),
+                actionLabel: EnpToolsStrings.retry(l10n),
                 onAction: () async =>
                     ref.invalidate(enpClientInviteLinkProvider),
               )
@@ -104,6 +107,7 @@ class _EnpInviteQrScreenState extends ConsumerState<EnpInviteQrScreen> {
   }
 
   Widget _content(BuildContext context, EnpClientInviteLink l) {
+    final l10n = context.l10n;
     final ThemeData theme = Theme.of(context);
     return ListView(
       padding: enpToolsPagePadding,
@@ -122,14 +126,14 @@ class _EnpInviteQrScreenState extends ConsumerState<EnpInviteQrScreen> {
                 ),
               ),
               const SizedBox(height: AppSpacing.xxs),
-              const Text(
-                EnpToolsStrings.inviteIntro,
+              Text(
+                EnpToolsStrings.inviteIntro(l10n),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: AppSpacing.md),
               Semantics(
                 image: true,
-                label: EnpToolsStrings.inviteQrLabel(l.displayName),
+                label: EnpToolsStrings.inviteQrLabel(l10n, l.displayName),
                 child: LayoutBuilder(
                   builder: (BuildContext context, BoxConstraints c) =>
                       EnpInviteQrCode(
@@ -145,14 +149,14 @@ class _EnpInviteQrScreenState extends ConsumerState<EnpInviteQrScreen> {
         const SizedBox(height: AppSpacing.md),
         QButton.primary(
           key: const Key('enp-invite-share'),
-          label: EnpToolsStrings.inviteShare,
+          label: EnpToolsStrings.inviteShare(l10n),
           icon: Icons.ios_share,
           onPressed: () => _share(l),
         ),
         const SizedBox(height: AppSpacing.xs),
         QButton.secondary(
           key: const Key('enp-invite-copy'),
-          label: EnpToolsStrings.inviteCopy,
+          label: EnpToolsStrings.inviteCopy(l10n),
           icon: Icons.copy_outlined,
           onPressed: () => _copy(l),
         ),

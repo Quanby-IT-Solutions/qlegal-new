@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -88,7 +90,7 @@ Future<void> openSavedDocument(
   WidgetRef ref,
   SavedDocument doc,
 ) async {
-  final TemplateInfo? info = templateInfo(doc.templateId);
+  final TemplateInfo? info = templateInfo(doc.templateId, context.l10n);
   final TemplateSpec? spec = templateSpecFor(doc.templateId);
   if (info == null || spec == null) return;
   await Navigator.of(context).push<void>(
@@ -111,6 +113,7 @@ class TemplateDetailScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     final ThemeData theme = Theme.of(context);
     final TemplateSpec? spec = templateSpecFor(info.id);
     final TemplateDraft? draft = ref
@@ -155,15 +158,15 @@ class TemplateDetailScreen extends ConsumerWidget {
                   if (spec != null && draft != null)
                     PopupMenuButton<String>(
                       key: const Key('tpl-detail-menu'),
-                      tooltip: TemplatesStrings.moreTooltip,
+                      tooltip: TemplatesStrings.moreTooltip(l10n),
                       icon: const Icon(Icons.more_vert),
                       onSelected: (String v) =>
                           unawaited(_startOver(context, ref)),
                       itemBuilder: (BuildContext c) =>
-                          const <PopupMenuEntry<String>>[
+                          <PopupMenuEntry<String>>[
                             PopupMenuItem<String>(
                               value: 'over',
-                              child: Text(TemplatesStrings.startOver),
+                              child: Text(TemplatesStrings.startOver(c.l10n)),
                             ),
                           ],
                     ),
@@ -179,12 +182,12 @@ class TemplateDetailScreen extends ConsumerWidget {
                     runSpacing: AppSpacing.xs,
                     children: <Widget>[
                       QStatusBadge(
-                        label: info.act.label,
+                        label: notarialActLabel(l10n, info.act),
                         tone: QStatusTone.inProgress,
                       ),
                       if (spec != null)
                         QStatusBadge(
-                          label: TemplatesStrings.pagesLine(spec.pages),
+                          label: TemplatesStrings.pagesLine(l10n, spec.pages),
                           tone: QStatusTone.neutral,
                         ),
                     ],
@@ -201,7 +204,7 @@ class TemplateDetailScreen extends ConsumerWidget {
                     Semantics(
                       header: true,
                       child: Text(
-                        TemplatesStrings.needTitle,
+                        TemplatesStrings.needTitle(l10n),
                         style: theme.textTheme.titleMedium?.copyWith(
                           color: AppPalette.navy,
                           fontWeight: FontWeight.w700,
@@ -242,7 +245,7 @@ class TemplateDetailScreen extends ConsumerWidget {
                     if (draft != null) ...<Widget>[
                       const SizedBox(height: AppSpacing.md),
                       Text(
-                        TemplatesStrings.draftSavedLine(
+                        TemplatesStrings.draftSavedLine(l10n, 
                           DateFormat.jm().format(draft.updatedAt),
                           draft.step + 1,
                           spec.steps.length,
@@ -260,14 +263,14 @@ class TemplateDetailScreen extends ConsumerWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
                           Text(
-                            TemplatesStrings.webOnlyTitle,
+                            TemplatesStrings.webOnlyTitle(l10n),
                             style: theme.textTheme.titleSmall?.copyWith(
                               color: AppPalette.navy,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
                           const SizedBox(height: AppSpacing.xxs),
-                          const Text(TemplatesStrings.webOnlyBody),
+                          Text(TemplatesStrings.webOnlyBody(l10n)),
                         ],
                       ),
                     ),
@@ -293,8 +296,8 @@ class TemplateDetailScreen extends ConsumerWidget {
                     ),
                     child: Text(
                       draft != null
-                          ? TemplatesStrings.resumeDraft
-                          : TemplatesStrings.startFilling,
+                          ? TemplatesStrings.resumeDraft(l10n)
+                          : TemplatesStrings.startFilling(l10n),
                     ),
                   ),
                   OutlinedButton(
@@ -305,7 +308,7 @@ class TemplateDetailScreen extends ConsumerWidget {
                       ),
                     ),
                     onPressed: () => _sample(context, ref, spec),
-                    child: const Text(TemplatesStrings.previewSample),
+                    child: Text(TemplatesStrings.previewSample(l10n)),
                   ),
                 ],
               ),
@@ -320,9 +323,11 @@ class TemplateDetailScreen extends ConsumerWidget {
     WidgetRef ref,
     TemplateSpec spec,
   ) async {
+    final AppL10n l10n = context.l10n;
     final TemplateFillController c = TemplateFillController(
       spec: spec,
       store: ref.read(templateDraftStoreProvider),
+      l10n: l10n,
     );
     try {
       await Navigator.of(context).push<void>(
@@ -331,7 +336,7 @@ class TemplateDetailScreen extends ConsumerWidget {
             info: info,
             controller: c,
             blocks: spec.document(spec.defaults()),
-            title: TemplatesStrings.previewSample,
+            title: TemplatesStrings.previewSample(l10n),
           ),
         ),
       );
@@ -341,11 +346,12 @@ class TemplateDetailScreen extends ConsumerWidget {
   }
 
   Future<void> _startOver(BuildContext context, WidgetRef ref) async {
+    final AppL10n l10n = context.l10n;
     final bool ok = await confirmDialog(
       context,
-      title: TemplatesStrings.startOverTitle,
-      body: TemplatesStrings.startOverBody,
-      confirmLabel: TemplatesStrings.startOver,
+      title: TemplatesStrings.startOverTitle(l10n),
+      body: TemplatesStrings.startOverBody(l10n),
+      confirmLabel: TemplatesStrings.startOver(l10n),
       destructive: true,
     );
     if (!ok || !context.mounted) return;

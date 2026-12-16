@@ -13,12 +13,12 @@ import 'harness.dart';
 /// Spec §4.6 A (mockup 07): the Templates list.
 void main() {
   int count(NotarialAct a) =>
-      legalTemplates.where((TemplateInfo t) => t.act == a).length;
+      legalTemplatesEn.where((TemplateInfo t) => t.act == a).length;
 
   testWidgets(
     'the catalogue is the web catalogue: 23 templates, grouped by act with counts',
     (WidgetTester tester) async {
-      expect(legalTemplates.length, 23);
+      expect(legalTemplatesEn.length, 23);
       final TemplatesHarness h = TemplatesHarness();
       await h.pump(tester, const EnpTemplatesScreen());
 

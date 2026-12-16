@@ -1,16 +1,21 @@
 /// The notarial book's rows and the rules the web registry applies to them
 /// (`features/registry/lib/*`): which monthly book an act belongs to, how rows are sorted
 /// and searched, what the SC sync pill says, and the CSV the book exports.
-///
-/// Pure Dart: no Flutter, no I/O, so it is tested on its own.
 library;
+
+import 'package:mobile/core/l10n/l10n.dart';
 
 /// The Philippine Standard Time offset. Fixed UTC+8, no daylight saving.
 const Duration manilaOffset = Duration(hours: 8);
 
+/// English fallbacks for PDF / CSV export (legal register stays English).
 const String enbPartiesInPhilippines = 'All parties are within the Philippines';
 const String enbAddressMissing = 'Address not on file';
 const String enbIdTypeMissing = 'ID type not recorded';
+
+String enbPartiesInPh(AppL10n l10n) => l10n.enpNbPartiesInPh;
+String enbAddressMissingLabel(AppL10n l10n) => l10n.enpNbAddressMissing;
+String enbIdTypeMissingLabel(AppL10n l10n) => l10n.enpNbIdTypeMissing;
 
 /// The book sync state of an act (web `SCSyncStatus`).
 enum EnbSync { synced, pending, failed, notStarted }
@@ -545,6 +550,7 @@ String shiftBookKey(String key, int delta) {
   return '$year-${month.toString().padLeft(2, '0')}';
 }
 
+/// English month names for PDF / CSV / non-UI export paths.
 const List<String> monthNames = <String>[
   'January',
   'February',
@@ -560,6 +566,7 @@ const List<String> monthNames = <String>[
   'December',
 ];
 
+/// English short month names for PDF / CSV / non-UI export paths.
 const List<String> monthShort = <String>[
   'Jan',
   'Feb',
@@ -575,12 +582,43 @@ const List<String> monthShort = <String>[
   'Dec',
 ];
 
-/// "December 2026".
-String bookMonthLabel(String key) {
+List<String> monthNamesOf(AppL10n l10n) => <String>[
+  l10n.enpNbMonthFullJanuary,
+  l10n.enpNbMonthFullFebruary,
+  l10n.enpNbMonthFullMarch,
+  l10n.enpNbMonthFullApril,
+  l10n.enpNbMonthFullMay,
+  l10n.enpNbMonthFullJune,
+  l10n.enpNbMonthFullJuly,
+  l10n.enpNbMonthFullAugust,
+  l10n.enpNbMonthFullSeptember,
+  l10n.enpNbMonthFullOctober,
+  l10n.enpNbMonthFullNovember,
+  l10n.enpNbMonthFullDecember,
+];
+
+List<String> monthShortOf(AppL10n l10n) => <String>[
+  l10n.enpNbMonthShortJan,
+  l10n.enpNbMonthShortFeb,
+  l10n.enpNbMonthShortMar,
+  l10n.enpNbMonthShortApr,
+  l10n.enpNbMonthShortMay,
+  l10n.enpNbMonthShortJun,
+  l10n.enpNbMonthShortJul,
+  l10n.enpNbMonthShortAug,
+  l10n.enpNbMonthShortSep,
+  l10n.enpNbMonthShortOct,
+  l10n.enpNbMonthShortNov,
+  l10n.enpNbMonthShortDec,
+];
+
+/// "December 2026". Pass [l10n] for UI; omit for English export.
+String bookMonthLabel(String key, [AppL10n? l10n]) {
   final List<String> p = key.split('-');
   final int? m = p.length > 1 ? int.tryParse(p[1]) : null;
   if (m == null || m < 1 || m > 12) return key;
-  return '${monthNames[m - 1]} ${p.first}';
+  final List<String> names = l10n == null ? monthNames : monthNamesOf(l10n);
+  return '${names[m - 1]} ${p.first}';
 }
 
 /// The last day an ENP may submit [key]'s book: the 10th of the next month, as a
@@ -601,37 +639,43 @@ DateTime manilaToday([DateTime? now]) {
 int daysToDeadline(String key, [DateTime? now]) =>
     submissionDeadline(key).difference(manilaToday(now)).inDays;
 
-/// "10 Jan 2027".
-String formatDeadline(DateTime d) =>
-    '${d.day} ${monthShort[d.month - 1]} ${d.year}';
+/// "10 Jan 2027". Pass [l10n] for UI; omit for English export.
+String formatDeadline(DateTime d, [AppL10n? l10n]) {
+  final List<String> short = l10n == null ? monthShort : monthShortOf(l10n);
+  return '${d.day} ${short[d.month - 1]} ${d.year}';
+}
 
 /// "Nov 14, 2026, 09:05 AM" in Manila time. The input is returned when it is no date.
-String formatManilaDateTime(String iso) {
+/// Pass [l10n] for UI; omit for English export.
+String formatManilaDateTime(String iso, [AppL10n? l10n]) {
   final DateTime? d = _parse(iso);
   if (d == null) return iso;
   final DateTime m = d.toUtc().add(manilaOffset);
   final int h12 = m.hour % 12 == 0 ? 12 : m.hour % 12;
-  return '${monthShort[m.month - 1]} ${m.day.toString().padLeft(2, '0')}, '
+  final List<String> short = l10n == null ? monthShort : monthShortOf(l10n);
+  return '${short[m.month - 1]} ${m.day.toString().padLeft(2, '0')}, '
       '${m.year}, ${h12.toString().padLeft(2, '0')}:'
       '${m.minute.toString().padLeft(2, '0')} ${m.hour < 12 ? 'AM' : 'PM'}';
 }
 
-/// "Nov 14, 2026" in Manila time.
-String formatManilaDate(String iso) {
+/// "Nov 14, 2026" in Manila time. Pass [l10n] for UI; omit for English export.
+String formatManilaDate(String iso, [AppL10n? l10n]) {
   final DateTime? d = _parse(iso);
   if (d == null) return iso;
   final DateTime m = d.toUtc().add(manilaOffset);
-  return '${monthShort[m.month - 1]} ${m.day.toString().padLeft(2, '0')}, ${m.year}';
+  final List<String> short = l10n == null ? monthShort : monthShortOf(l10n);
+  return '${short[m.month - 1]} ${m.day.toString().padLeft(2, '0')}, ${m.year}';
 }
 
-/// "16 DEC" for a `YYYY-MM-DD` day key.
-String dayHeading(String dayKey) {
+/// "16 DEC" for a `YYYY-MM-DD` day key. Pass [l10n] for UI; omit for English export.
+String dayHeading(String dayKey, [AppL10n? l10n]) {
   final List<String> p = dayKey.split('-');
   if (p.length < 3) return dayKey;
   final int? m = int.tryParse(p[1]);
   final int? d = int.tryParse(p[2]);
   if (m == null || d == null || m < 1 || m > 12) return dayKey;
-  return '$d ${monthShort[m - 1].toUpperCase()}';
+  final List<String> short = l10n == null ? monthShort : monthShortOf(l10n);
+  return '$d ${short[m - 1].toUpperCase()}';
 }
 
 /// `doc-page-month-year` ("1-001-04-2026"); an act number already in that shape is kept.
@@ -676,34 +720,54 @@ String _grouped(double amount, {int decimals = 2}) {
 }
 
 /// The act type as the SC register's notarial-act column names it.
-String scActLabel(String actType) => switch (actType) {
-  'jurat' || 'affidavit' => 'Jurat',
-  'oath' => 'Affirmation or Oath',
-  'certification' => 'Copy Certification',
-  _ => 'Acknowledgment',
+/// Pass [l10n] for UI; omit for English PDF / CSV export.
+String scActLabel(String actType, [AppL10n? l10n]) {
+  if (l10n == null) {
+    return switch (actType) {
+      'jurat' || 'affidavit' => 'Jurat',
+      'oath' => 'Affirmation or Oath',
+      'certification' => 'Copy Certification',
+      _ => 'Acknowledgment',
+    };
+  }
+  return switch (actType) {
+    'jurat' || 'affidavit' => l10n.enpNbScActJurat,
+    'oath' => l10n.enpNbScActAffirmation,
+    'certification' => l10n.enpNbScActCopyCert,
+    _ => l10n.enpNbScActAcknowledgment,
+  };
+}
+
+/// The act types the incomplete-act form offers. Pass [l10n] for UI labels.
+Map<String, String> actTypeLabels(AppL10n l10n) => <String, String>{
+  'deed_of_sale': l10n.enpNbActTypeDeedOfSale,
+  'affidavit': l10n.enpNbActTypeAffidavit,
+  'special_power_of_attorney': l10n.enpNbActTypeSpecialPowerOfAttorney,
+  'general_power_of_attorney': l10n.enpNbActTypeGeneralPowerOfAttorney,
+  'acknowledgment': l10n.enpNbActTypeAcknowledgment,
+  'jurat': l10n.enpNbActTypeJurat,
+  'oath': l10n.enpNbActTypeOath,
+  'certification': l10n.enpNbActTypeCopyCertification,
+  'protest': l10n.enpNbActTypeProtest,
+  'deposition': l10n.enpNbActTypeDeposition,
+  'other': l10n.enpNbActTypeOther,
 };
 
-/// The act types the incomplete-act form offers, with the web's labels.
-const Map<String, String> actTypeLabels = <String, String>{
-  'deed_of_sale': 'Deed of Sale',
-  'affidavit': 'Affidavit',
-  'special_power_of_attorney': 'Special Power of Attorney',
-  'general_power_of_attorney': 'General Power of Attorney',
-  'acknowledgment': 'Acknowledgment',
-  'jurat': 'Jurat',
-  'oath': 'Oath / Affirmation',
-  'certification': 'Copy Certification',
-  'protest': 'Protest',
-  'deposition': 'Deposition',
-  'other': 'Other',
-};
-
-/// IEN, REN or Hybrid.
-String notarizationMode(String? sessionMode) => switch (sessionMode) {
-  'in_person' => 'IEN',
-  'hybrid' => 'Hybrid',
-  _ => 'REN',
-};
+/// IEN, REN or Hybrid. Pass [l10n] for UI; omit for English PDF / CSV export.
+String notarizationMode(String? sessionMode, [AppL10n? l10n]) {
+  if (l10n == null) {
+    return switch (sessionMode) {
+      'in_person' => 'IEN',
+      'hybrid' => 'Hybrid',
+      _ => 'REN',
+    };
+  }
+  return switch (sessionMode) {
+    'in_person' => l10n.enpNbModeIen,
+    'hybrid' => l10n.enpNbModeHybrid,
+    _ => l10n.enpNbModeRen,
+  };
+}
 
 /// How the book orders rows.
 enum EnbSort { book, newest }
@@ -831,14 +895,18 @@ class EnbCounts {
 }
 
 /// One line of competent evidence of identity: "Philippine National ID, No. CRN-1".
+/// Pass [l10n] for UI missing-ID fallback; omit for English PDF / CSV export.
 String idEvidenceLine(
   List<EnbIdEvidence> evidence,
   String name,
   String role,
-  List<String> partyNames,
-) {
+  List<String> partyNames, [
+  AppL10n? l10n,
+]) {
   final EnbIdEvidence? match = _matchEvidence(evidence, name, role, partyNames);
-  final String type = match?.idType ?? enbIdTypeMissing;
+  final String type =
+      match?.idType ??
+      (l10n == null ? enbIdTypeMissing : enbIdTypeMissingLabel(l10n));
   final String? number = match?.idNumber;
   return number == null ? type : '$type, No. $number';
 }
@@ -922,14 +990,15 @@ EnbIdEvidence? _matchEvidence(
 }
 
 /// "Name: ID type, No. 123" per principal or witness.
-List<String> partyIdLines(EnbAct a, String role) {
+/// Pass [l10n] for UI missing-ID fallback; omit for English PDF / CSV export.
+List<String> partyIdLines(EnbAct a, String role, [AppL10n? l10n]) {
   final List<String> names = (role == 'principal' ? a.principals : a.witnesses)
       .map((EnbParty p) => p.name.trim())
       .where((String n) => n.isNotEmpty)
       .toList();
   return <String>[
     for (final String n in names)
-      '$n: ${idEvidenceLine(a.idEvidence, n, role, names)}',
+      '$n: ${idEvidenceLine(a.idEvidence, n, role, names, l10n)}',
   ];
 }
 

@@ -61,6 +61,8 @@ class IenLinkHandoff extends ConsumerStatefulWidget {
 }
 
 class _IenLinkHandoffState extends ConsumerState<IenLinkHandoff> {
+  AppL10n get l10n => context.l10n;
+
   int _index = 0;
 
   String _role(IenLinkRole role) => switch (role) {
@@ -93,18 +95,18 @@ class _IenLinkHandoffState extends ConsumerState<IenLinkHandoff> {
       IconData pillIcon,
     ) = link.signed
         ? (
-            IenStrings.handoffSignedPill,
+            IenStrings.handoffSignedPill(l10n),
             IenCalloutTone.success,
             Icons.check_circle_outline,
           )
         : link.locked
         ? (
-            IenStrings.handoffWaiting,
+            IenStrings.handoffWaiting(l10n),
             IenCalloutTone.warning,
             Icons.lock_outline,
           )
         : (
-            IenStrings.handoffWaitingToSign,
+            IenStrings.handoffWaitingToSign(l10n),
             IenCalloutTone.info,
             Icons.schedule,
           );
@@ -212,7 +214,7 @@ class _IenLinkHandoffState extends ConsumerState<IenLinkHandoff> {
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  IenStrings.handoffScan,
+                  IenStrings.handoffScan(l10n),
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: AppSemanticColors.textSecondary,
@@ -282,7 +284,7 @@ class _IenLinkHandoffState extends ConsumerState<IenLinkHandoff> {
           ),
         ],
         if (links.length > 1) ...[
-          IenSectionLabel(IenStrings.handoffWhoSigned),
+          IenSectionLabel(IenStrings.handoffWhoSigned(l10n)),
           QSoftGroup(
             dividerInset: AppSpacing.md,
             children: [
@@ -295,7 +297,7 @@ class _IenLinkHandoffState extends ConsumerState<IenLinkHandoff> {
                   child: Semantics(
                     container: true,
                     label:
-                        '${other.name}, ${other.signed ? IenStrings.handoffSignedPill : IenStrings.handoffWaiting}',
+                        '${other.name}, ${other.signed ? IenStrings.handoffSignedPill(l10n) : IenStrings.handoffWaiting(l10n)}',
                     excludeSemantics: true,
                     child: Row(
                       children: [
@@ -325,8 +327,8 @@ class _IenLinkHandoffState extends ConsumerState<IenLinkHandoff> {
                         else
                           IenPill(
                             label: other.signed
-                                ? IenStrings.handoffSignedPill
-                                : IenStrings.handoffWaiting,
+                                ? IenStrings.handoffSignedPill(l10n)
+                                : IenStrings.handoffWaiting(l10n),
                             tone: other.signed
                                 ? IenCalloutTone.success
                                 : IenCalloutTone.warning,
@@ -376,6 +378,8 @@ class IenLinkHandoffScreen extends ConsumerStatefulWidget {
 }
 
 class _IenLinkHandoffScreenState extends ConsumerState<IenLinkHandoffScreen> {
+  AppL10n get l10n => context.l10n;
+
   late List<IenSignerLink> _links = widget.links;
   Timer? _timer;
   bool _reading = false;

@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/enp/presentation/templates/template_amounts.dart';
 import 'package:mobile/features/enp/presentation/templates/template_draft_store.dart';
 import 'package:mobile/features/enp/presentation/templates/template_model.dart';
@@ -16,6 +17,7 @@ class TemplateFillController extends ChangeNotifier {
   TemplateFillController({
     required this.spec,
     required this.store,
+    required this.l10n,
     Values? initial,
     int step = 0,
     this.savedDocumentId,
@@ -30,6 +32,7 @@ class TemplateFillController extends ChangeNotifier {
 
   final TemplateSpec spec;
   final TemplateDraftStore store;
+  final AppL10n l10n;
   final Duration autosaveDelay;
   final DateTime Function() _clock;
 
@@ -202,14 +205,14 @@ class TemplateFillController extends ChangeNotifier {
   }
 
   String? _validate(TField f, String value) {
-    if (f.required && value.trim().isEmpty) return TemplatesStrings.required;
+    if (f.required && value.trim().isEmpty) return TemplatesStrings.required(l10n);
     if (f.type == TFieldType.date && value.trim().isNotEmpty) {
       final bool ok = switch (f.dateFormat) {
         TDateFormat.iso => parseIsoDate(value) != null,
         TDateFormat.deed => parseDeedDate(value) != null,
         TDateFormat.long => parseLongDate(value) != null,
       };
-      if (!ok) return TemplatesStrings.invalidDate;
+      if (!ok) return TemplatesStrings.invalidDate(l10n);
     }
     return null;
   }

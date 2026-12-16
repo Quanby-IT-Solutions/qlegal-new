@@ -76,7 +76,6 @@ class QAppShell extends ConsumerWidget {
     // Outside the tabbed app — no bar, and no tab pretending to be selected.
     if (current == null) return child;
 
-    final int index = RouteRegistry.navigationOrder.indexOf(current);
     // NTF-10: the unread badge. The inbox provider is kept alive, so watching it here
     // reads the inbox once for the session and never again on a tab switch; `select`
     // rebuilds the bar only when the count itself changes. A failed or unfinished read
@@ -89,7 +88,7 @@ class QAppShell extends ConsumerWidget {
     final destinations = destinationsOf(l10n, unread: unread);
     // VD-26: the client bar is Home, Requests, +, QChat, Others. The badge moves from
     // Notifications (no longer a tab) to QChat, counting unread conversations as Home's
-    // QChat entry does.
+    // QChat entry does. ENP reuses the same QClientNavBar with remapped tabs below.
     final List<QNavDestination> clientDestinations = <QNavDestination>[
       destinations[0],
       destinations[1],
@@ -113,8 +112,7 @@ class QAppShell extends ConsumerWidget {
       // Notifications and Help are reached from Others and keep it marked.
       _ => 3,
     };
-    // p0: real ENP flag for extendBody / tab content. The base bottom-nav ternary still
-    // reads a local `isEnp`; we keep that false so ENP uses QClientNavBar (see below).
+    // ENP portal: profile role drives tab labels, badges, extendBody, and route remap.
     final bool enpPortal = ref.watch(currentProfileProvider).value?.isEnp == true;
     final bool sheetOpen = ref.watch(serviceSelectSheetVisibilityProvider);
     // VD-29 mockup v3: step 1 of the + flow is the card fan; the nav stays visible and
@@ -134,9 +132,7 @@ class QAppShell extends ConsumerWidget {
       badgeCount: unreadChats,
     );
 
-    // ENP portal (p0): fill the client bar slots with Home / Appointments / Documents /
-    // More, and remap the base client tab routes inside `go`. Kept away from the base
-    // QClientNavBar(...) call so that block stays byte-identical to the redesign base.
+    // ENP: fill the client bar slots with Home / Appointments / Documents / More.
     if (enpPortal) {
       clientDestinations
         ..clear()
@@ -203,10 +199,6 @@ class QAppShell extends ConsumerWidget {
       context.go(route);
     }
 
-    // p0: always take the base QClientNavBar branch (ENP tabs already in clientDestinations).
-    // Non-const so the analyzer does not mark the base ternary's QNavBar arm as dead_code.
-    final bool isEnp = identical(Object(), Object());
-
     return Scaffold(
       // VD-26 round 3: the client bar's + sticks up above the bar's notched top edge, and
       // the area beside it must show the page, not the scaffold background. Drawing the
@@ -250,74 +242,49 @@ class QAppShell extends ConsumerWidget {
               maintainSize: true,
               maintainAnimation: true,
               maintainState: true,
-              child: isEnp
-                  ? QNavBar(
-                      destinations: destinations,
-                      scaleLabelsToFit: isEnp,
-                      selectedIndex: index,
-                      onDestinationSelected: (int selected) {
-                        if (isEnp) {
-                          go(
-                            [
-                              AppRoutes.home,
-                              AppRoutes.enpAppointments,
-                              AppRoutes.notifications,
-                              AppRoutes.help,
-                            ][selected],
-                          );
-                          return;
-                        }
-                        final NavDestination destination =
-                            RouteRegistry.navigationOrder[selected];
-                        if (destination == current) return;
-                        // `go`, not `push`: tabs are peers, and pushing would build a back stack of
-                        // tab visits that the system Back button then walks in reverse — a senior user
-                        // pressing Back four times to leave the app is the failure this avoids.
-                        context.go(destination.route);
-                      },
-                    )
-                  : QClientNavBar(
-                      destinations: clientDestinations,
-                      // VD-29 v6: while the + flow is showing, no tab is highlighted.
-                      selectedIndex: sheetOpen && !fanOpen ? -1 : clientIndex,
-                      onDestinationSelected: (int selected) {
-                        const List<String> routes = <String>[
-                          AppRoutes.home,
-                          AppRoutes.documents,
-                          AppRoutes.messages,
-                          AppRoutes.others,
-                        ];
-                        go(routes[selected]);
-                      },
-                      createIsClose: fanOpen,
-                      // Vencent's speed dial: the + turns into the X with the dial's own
-                      // animation, and back as it closes.
-                      createTurn:
-                          fanOpen ||
-                              ref.watch(serviceDialAnimationProvider) != null
-                          ? ref.watch(serviceDialAnimationProvider)
-                          : null,
-                      onCreate: fanOpen
-                          ? () => ref
-                                .read(serviceSheetExitRequestProvider.notifier)
-                                .request(location)
-                          : () => unawaited(
-                              startRequest(
-                                context,
-                                ref,
-                                isVerified:
-                                    ref
-                                        .read(currentProfileProvider)
-                                        .value
-                                        ?.identityStatus
-                                        .isVerified ??
-                                    false,
-                              ),
-                            ),
-                      createSemanticLabel: fanOpen
-                          ? l10n.serviceFanClose
-                          : l10n.navCreateRequest,
-                    ),
+              // Client and ENP both use QClientNavBar; ENP tabs/routes are set above.
+              child: QClientNavBar(
+                destinations: clientDestinations,
+                // VD-29 v6: while the + flow is showing, no tab is highlighted.
+                selectedIndex: sheetOpen && !fanOpen ? -1 : clientIndex,
+                onDestinationSelected: (int selected) {
+                  const List<String> routes = <String>[
+                    AppRoutes.home,
+                    AppRoutes.documents,
+                    AppRoutes.messages,
+                    AppRoutes.others,
+                  ];
+                  go(routes[selected]);
+                },
+                createIsClose: fanOpen,
+                // Vencent's speed dial: the + turns into the X with the dial's own
+                // animation, and back as it closes.
+                createTurn:
+                    fanOpen ||
+                        ref.watch(serviceDialAnimationProvider) != null
+                    ? ref.watch(serviceDialAnimationProvider)
+                    : null,
+                onCreate: fanOpen
+                    ? () => ref
+                          .read(serviceSheetExitRequestProvider.notifier)
+                          .request(location)
+                    : () => unawaited(
+                        startRequest(
+                          context,
+                          ref,
+                          isVerified:
+                              ref
+                                  .read(currentProfileProvider)
+                                  .value
+                                  ?.identityStatus
+                                  .isVerified ??
+                              false,
+                        ),
+                      ),
+                createSemanticLabel: fanOpen
+                    ? l10n.serviceFanClose
+                    : l10n.navCreateRequest,
+              ),
             ),
           ],
         ),

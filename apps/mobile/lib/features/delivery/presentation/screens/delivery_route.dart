@@ -303,6 +303,7 @@ class _NotarizedDocumentRouteState
           final EnpSavedDownload published = await enpSaveToSystemDownloads(
             bytes: bytes,
             fileName: fileName.isEmpty ? '${saved.title}.pdf' : fileName,
+            l10n: l10n,
           );
           if (!mounted) return;
           setState(() {

@@ -1,11 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/enp/presentation/record_requests/record_request_actions.dart';
 import 'package:mobile/features/enp/presentation/record_requests/record_request_models.dart';
 
 /// ENP phase 4: record request stage logic mirrors the web `enpReviewPanel`
 /// (spec §4.7) and the stage actions are the contract's endpoints.
 void main() {
+  final AppL10n l10n = lookupAppL10n(AppLocale.english);
+
   RecordRequestDetail detail(
     String kind,
     String status, {
@@ -72,7 +75,7 @@ void main() {
 
   group('actions', () {
     List<String> actions(RecordRequestDetail d) =>
-        recordActionsFor(d).map((RecordAction a) => a.action).toList();
+        recordActionsFor(d, l10n).map((RecordAction a) => a.action).toList();
 
     test('reproduction received: accept or return', () {
       expect(actions(detail('reproduction', 'received')), <String>[
@@ -155,11 +158,14 @@ void main() {
   });
 
   test('status labels and next step follow the web wording', () {
-    expect(recordStatusLabel('approved_scheduled'), 'Approved – Scheduled');
     expect(
-      detail('reproduction', 'received').nextStep,
+      recordStatusLabel('approved_scheduled', l10n),
+      'Approved – Scheduled',
+    );
+    expect(
+      detail('reproduction', 'received').nextStep(l10n),
       'Accept the request (1 Qredit is charged to you) or return it.',
     );
-    expect(detail('inspection', 'declined').nextStep, isNull);
+    expect(detail('inspection', 'declined').nextStep(l10n), isNull);
   });
 }

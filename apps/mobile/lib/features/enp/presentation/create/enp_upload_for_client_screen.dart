@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -67,6 +69,8 @@ class EnpUploadForClientScreen extends ConsumerStatefulWidget {
 
 class _EnpUploadForClientScreenState
     extends ConsumerState<EnpUploadForClientScreen> {
+  AppL10n get l10n => context.l10n;
+
   int _step = 1;
   EnpClientOption? _client;
   String _mode = 'remote';
@@ -143,7 +147,7 @@ class _EnpUploadForClientScreenState
   Future<void> _addDocuments() async {
     final EnpClientOption? client = _client;
     if (client == null) {
-      setState(() => _banner = UploadForClientStrings.errSelectClient);
+      setState(() => _banner = UploadForClientStrings.errSelectClient(l10n));
       return;
     }
     final List<PlatformFile> picked =
@@ -211,15 +215,15 @@ class _EnpUploadForClientScreenState
 
   void _toDetails() {
     if (_client == null) {
-      setState(() => _banner = UploadForClientStrings.errSelectClient);
+      setState(() => _banner = UploadForClientStrings.errSelectClient(l10n));
       return;
     }
     if (_uploading) {
-      setState(() => _banner = UploadForClientStrings.errUploading);
+      setState(() => _banner = UploadForClientStrings.errUploading(l10n));
       return;
     }
     if (_files.isEmpty) {
-      setState(() => _banner = UploadForClientStrings.errAttach);
+      setState(() => _banner = UploadForClientStrings.errAttach(l10n));
       return;
     }
     setState(() {
@@ -238,11 +242,11 @@ class _EnpUploadForClientScreenState
     _errors.clear();
     for (final UploadDocumentDraft d in _orderedDrafts) {
       final Map<String, String> e = d.validate(
-        typeMessage: UploadForClientStrings.errType,
-        typeOtherMessage: UploadForClientStrings.errTypeOther,
-        actMessage: UploadForClientStrings.errAct,
-        purposeMessage: UploadForClientStrings.errPurpose,
-        signersMessage: UploadForClientStrings.errSigners,
+        typeMessage: UploadForClientStrings.errType(l10n),
+        typeOtherMessage: UploadForClientStrings.errTypeOther(l10n),
+        actMessage: UploadForClientStrings.errAct(l10n),
+        purposeMessage: UploadForClientStrings.errPurpose(l10n),
+        signersMessage: UploadForClientStrings.errSigners(l10n),
       );
       if (e.isNotEmpty) {
         _errors[d.file.fileObjectId] = e;
@@ -266,11 +270,11 @@ class _EnpUploadForClientScreenState
     if (!mounted) return;
     final EnpClientOption? client = _client;
     if (profile == null || client == null) {
-      setState(() => _banner = UploadForClientStrings.errNoProfile);
+      setState(() => _banner = UploadForClientStrings.errNoProfile(l10n));
       return;
     }
     final List<UploadDocumentDraft> drafts = _orderedDrafts;
-    final String title = resolvedUploadTitle(_title.text, drafts);
+    final String title = resolvedUploadTitle(_title.text, drafts, l10n);
     final String note = _note.text.trim();
     final EnpRecord draft = EnpRecord(
       buildDraftReview(
@@ -314,7 +318,7 @@ class _EnpUploadForClientScreenState
     if (!mounted) return;
     if (sent == true) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(UploadForClientStrings.sentTo(client.name))),
+        SnackBar(content: Text(UploadForClientStrings.sentTo(l10n, client.name))),
       );
       context.go(AppRoutes.enpAppointments);
       return;
@@ -331,16 +335,16 @@ class _EnpUploadForClientScreenState
       final bool? discard = await showDialog<bool>(
         context: context,
         builder: (BuildContext ctx) => AlertDialog(
-          title: const Text(UploadForClientStrings.leaveTitle),
-          content: const Text(UploadForClientStrings.leaveBody),
+          title: Text(UploadForClientStrings.leaveTitle(l10n)),
+          content: Text(UploadForClientStrings.leaveBody(l10n)),
           actions: <Widget>[
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text(UploadForClientStrings.leaveKeep),
+              child: Text(UploadForClientStrings.leaveKeep(l10n)),
             ),
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text(UploadForClientStrings.leaveDiscard),
+              child: Text(UploadForClientStrings.leaveDiscard(l10n)),
             ),
           ],
         ),
@@ -357,6 +361,7 @@ class _EnpUploadForClientScreenState
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final ThemeData theme = Theme.of(context);
     final int shown = _step > 2 ? 2 : _step;
     return PopScope(
@@ -394,8 +399,8 @@ class _EnpUploadForClientScreenState
                     onPressed: _leave,
                     child: Text(
                       _step == 1
-                          ? UploadForClientStrings.cancel
-                          : UploadForClientStrings.back,
+                          ? UploadForClientStrings.cancel(l10n)
+                          : UploadForClientStrings.back(l10n),
                     ),
                   ),
                   FilledButton(
@@ -403,7 +408,7 @@ class _EnpUploadForClientScreenState
                     onPressed: _uploading
                         ? null
                         : (_step == 1 ? _toDetails : _toQuote),
-                    child: const Text(UploadForClientStrings.next),
+                    child: Text(UploadForClientStrings.next(l10n)),
                   ),
                 ],
               ),
@@ -418,17 +423,17 @@ class _EnpUploadForClientScreenState
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: <Widget>[
       Text(
-        UploadForClientStrings.intro,
+        UploadForClientStrings.intro(l10n),
         style: theme.textTheme.bodyMedium?.copyWith(
           color: AppSemanticColors.textSecondary,
         ),
       ),
       const SizedBox(height: AppSpacing.lg),
-      _SectionHeading(UploadForClientStrings.clientLabel),
+      _SectionHeading(UploadForClientStrings.clientLabel(l10n)),
       const SizedBox(height: AppSpacing.xs),
       _ClientField(client: _client, onTap: _pickClient),
       const SizedBox(height: AppSpacing.lg),
-      _SectionHeading(UploadForClientStrings.sessionModeLabel),
+      _SectionHeading(UploadForClientStrings.sessionModeLabel(l10n)),
       const SizedBox(height: AppSpacing.xs),
       _ModeField(
         mode: _mode,
@@ -442,21 +447,21 @@ class _EnpUploadForClientScreenState
       const SizedBox(height: AppSpacing.lg),
       QFormField(
         label:
-            '${UploadForClientStrings.titleLabel} (${UploadForClientStrings.optional})',
+            '${UploadForClientStrings.titleLabel(l10n)} (${UploadForClientStrings.optional(l10n)})',
         child: TextField(
           key: const Key('enp-upload-title'),
           controller: _title,
           maxLength: 255,
           decoration: QFormField.decoration(
             context,
-            hint: UploadForClientStrings.titleHint,
+            hint: UploadForClientStrings.titleHint(l10n),
           ).copyWith(counterText: ''),
         ),
       ),
       const SizedBox(height: AppSpacing.md),
       QFormField(
         label:
-            '${UploadForClientStrings.noteLabel} (${UploadForClientStrings.optional})',
+            '${UploadForClientStrings.noteLabel(l10n)} (${UploadForClientStrings.optional(l10n)})',
         child: TextField(
           key: const Key('enp-upload-note'),
           controller: _note,
@@ -465,18 +470,18 @@ class _EnpUploadForClientScreenState
           maxLines: 5,
           decoration: QFormField.decoration(
             context,
-            hint: UploadForClientStrings.noteHint,
+            hint: UploadForClientStrings.noteHint(l10n),
           ).copyWith(counterText: ''),
         ),
       ),
       const SizedBox(height: AppSpacing.lg),
       Divider(height: 1, color: theme.colorScheme.outlineVariant),
       const SizedBox(height: AppSpacing.lg),
-      _SectionHeading(UploadForClientStrings.documentsHeading),
+      _SectionHeading(UploadForClientStrings.documentsHeading(l10n)),
       const SizedBox(height: AppSpacing.xs),
       if (_client == null)
         Text(
-          UploadForClientStrings.documentsSelectClientFirst,
+          UploadForClientStrings.documentsSelectClientFirst(l10n),
           style: theme.textTheme.bodySmall?.copyWith(
             color: AppSemanticColors.textSecondary,
           ),
@@ -501,8 +506,8 @@ class _EnpUploadForClientScreenState
           icon: const Icon(Icons.upload_file_outlined),
           label: Text(
             _attachments.isEmpty
-                ? UploadForClientStrings.addDocuments
-                : UploadForClientStrings.addMore,
+                ? UploadForClientStrings.addDocuments(l10n)
+                : UploadForClientStrings.addMore(l10n),
           ),
         ),
       ],
@@ -524,10 +529,11 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final ThemeData theme = Theme.of(context);
     final String title = step == 1
-        ? UploadForClientStrings.stepClient
-        : UploadForClientStrings.stepDetails;
+        ? UploadForClientStrings.stepClient(l10n)
+        : UploadForClientStrings.stepDetails(l10n);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.xs,
@@ -550,7 +556,7 @@ class _Header extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Text(
-                    UploadForClientStrings.stepOf(step),
+                    UploadForClientStrings.stepOf(l10n, step),
                     key: const Key('enp-upload-step'),
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: AppSemanticColors.textSecondary,
@@ -633,13 +639,14 @@ class _ClientField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final ThemeData theme = Theme.of(context);
     final EnpClientOption? c = client;
     return Semantics(
       button: true,
       label: c == null
-          ? UploadForClientStrings.clientPlaceholder
-          : '${UploadForClientStrings.clientLabel}, ${c.name}, ${UploadForClientStrings.clientChange}',
+          ? UploadForClientStrings.clientPlaceholder(l10n)
+          : '${UploadForClientStrings.clientLabel(l10n)}, ${c.name}, ${UploadForClientStrings.clientChange(l10n)}',
       excludeSemantics: true,
       child: InkWell(
         key: const Key('enp-upload-client'),
@@ -662,7 +669,7 @@ class _ClientField extends StatelessWidget {
               Expanded(
                 child: c == null
                     ? Text(
-                        UploadForClientStrings.clientPlaceholder,
+                        UploadForClientStrings.clientPlaceholder(l10n),
                         style: theme.textTheme.bodyLarge?.copyWith(
                           color: AppSemanticColors.textSecondary,
                         ),
@@ -687,7 +694,7 @@ class _ClientField extends StatelessWidget {
                       ),
               ),
               Text(
-                c == null ? '' : UploadForClientStrings.clientChange,
+                c == null ? '' : UploadForClientStrings.clientChange(l10n),
                 style: theme.textTheme.labelLarge?.copyWith(
                   color: theme.colorScheme.primary,
                 ),
@@ -714,59 +721,63 @@ class _ModeField extends StatelessWidget {
   final ValueChanged<String> onMode;
   final ValueChanged<String> onAppearance;
 
-  static const Map<String, String> _labels = <String, String>{
-    'remote': UploadForClientStrings.modeRemote,
-    'in_person': UploadForClientStrings.modeInPerson,
-    'hybrid': UploadForClientStrings.modeHybrid,
+  Map<String, String> _labelsFor(AppL10n l10n) => <String, String>{
+    'remote': UploadForClientStrings.modeRemote(l10n),
+    'in_person': UploadForClientStrings.modeInPerson(l10n),
+    'hybrid': UploadForClientStrings.modeHybrid(l10n),
   };
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: <Widget>[
-      RadioGroup<String>(
-        groupValue: mode,
-        onChanged: (String? v) {
-          if (v != null) onMode(v);
-        },
-        child: Column(
-          children: <Widget>[
-            for (final String m in uploadSessionModes)
-              RadioListTile<String>(
-                key: Key('enp-upload-mode-$m'),
-                value: m,
-                contentPadding: EdgeInsets.zero,
-                title: Text(_labels[m]!),
-              ),
-          ],
-        ),
-      ),
-      if (mode == 'hybrid') ...<Widget>[
-        const SizedBox(height: AppSpacing.sm),
-        QFormField(
-          label: UploadForClientStrings.appearanceLabel,
-          child: DropdownButtonFormField<String>(
-            key: const Key('enp-upload-appearance'),
-            initialValue: appearance,
-            decoration: QFormField.decoration(context),
-            items: const <DropdownMenuItem<String>>[
-              DropdownMenuItem<String>(
-                value: 'in_person',
-                child: Text(UploadForClientStrings.appearanceInPerson),
-              ),
-              DropdownMenuItem<String>(
-                value: 'remote',
-                child: Text(UploadForClientStrings.appearanceRemote),
-              ),
+  Widget build(BuildContext context) {
+    final AppL10n l10n = context.l10n;
+    final Map<String, String> labels = _labelsFor(l10n);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        RadioGroup<String>(
+          groupValue: mode,
+          onChanged: (String? v) {
+            if (v != null) onMode(v);
+          },
+          child: Column(
+            children: <Widget>[
+              for (final String m in uploadSessionModes)
+                RadioListTile<String>(
+                  key: Key('enp-upload-mode-$m'),
+                  value: m,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(labels[m]!),
+                ),
             ],
-            onChanged: (String? v) {
-              if (v != null) onAppearance(v);
-            },
           ),
         ),
+        if (mode == 'hybrid') ...<Widget>[
+          const SizedBox(height: AppSpacing.sm),
+          QFormField(
+            label: UploadForClientStrings.appearanceLabel(l10n),
+            child: DropdownButtonFormField<String>(
+              key: const Key('enp-upload-appearance'),
+              initialValue: appearance,
+              decoration: QFormField.decoration(context),
+              items: <DropdownMenuItem<String>>[
+                DropdownMenuItem<String>(
+                  value: 'in_person',
+                  child: Text(UploadForClientStrings.appearanceInPerson(l10n)),
+                ),
+                DropdownMenuItem<String>(
+                  value: 'remote',
+                  child: Text(UploadForClientStrings.appearanceRemote(l10n)),
+                ),
+              ],
+              onChanged: (String? v) {
+                if (v != null) onAppearance(v);
+              },
+            ),
+          ),
+        ],
       ],
-    ],
-  );
+    );
+  }
 }
 
 class _AttachmentRow extends StatelessWidget {
@@ -782,14 +793,15 @@ class _AttachmentRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final ThemeData theme = Theme.of(context);
     final String status = attachment.uploading
-        ? UploadForClientStrings.uploading
+        ? UploadForClientStrings.uploading(l10n)
         : attachment.error != null
-        ? UploadForClientStrings.uploadFailed
+        ? UploadForClientStrings.uploadFailed(l10n)
         : attachment.uploaded != null
-        ? UploadForClientStrings.uploaded
-        : 'Attached — choose a client to upload';
+        ? UploadForClientStrings.uploaded(l10n)
+        : l10n.enpUpAttachedChooseClient;
     return Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.md,
@@ -836,10 +848,10 @@ class _AttachmentRow extends StatelessWidget {
             if (attachment.error != null)
               TextButton(
                 onPressed: onRetry,
-                child: const Text(UploadForClientStrings.retry),
+                child: Text(UploadForClientStrings.retry(l10n)),
               ),
             IconButton(
-              tooltip: UploadForClientStrings.remove,
+              tooltip: UploadForClientStrings.remove(l10n),
               icon: const Icon(Icons.close),
               onPressed: onRemove,
             ),

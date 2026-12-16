@@ -11004,6 +11004,3641 @@ class AppL10nEn extends AppL10n {
   String clientHomeBookPerson(String name, String role) {
     return 'Book $name, $role';
   }
+
+  @override
+  String get enpTplTitle => 'Templates';
+
+  @override
+  String get enpTplTabTemplates => 'Templates';
+
+  @override
+  String get enpTplTabMine => 'My templates';
+
+  @override
+  String get enpTplTabSaved => 'Saved';
+
+  @override
+  String get enpTplUploadAction => 'Upload Word template';
+
+  @override
+  String get enpTplSearchHint => 'Search templates';
+
+  @override
+  String get enpTplFilterTitle => 'Filter templates';
+
+  @override
+  String get enpTplFilterAct => 'Notarial act';
+
+  @override
+  String get enpTplFilterSort => 'Sort';
+
+  @override
+  String get enpTplActAll => 'All';
+
+  @override
+  String get enpTplSortDefault => 'Default order';
+
+  @override
+  String get enpTplSortName => 'Name A–Z';
+
+  @override
+  String get enpTplNoMatch => 'No templates match';
+
+  @override
+  String get enpTplNoMatchBody => 'Try a different word or clear the filters.';
+
+  @override
+  String get enpTplClearFilters => 'Clear filters';
+
+  @override
+  String get enpTplShowAll => 'Show all';
+
+  @override
+  String get enpTplShowLess => 'Show less';
+
+  @override
+  String get enpTplDraftPill => 'Draft';
+
+  @override
+  String get enpTplContinuePrefix => 'Continue';
+
+  @override
+  String get enpTplRetry => 'Retry';
+
+  @override
+  String get enpTplNeedTitle => 'What you\'ll need';
+
+  @override
+  String get enpTplStartFilling => 'Start filling';
+
+  @override
+  String get enpTplResumeDraft => 'Resume draft';
+
+  @override
+  String get enpTplStartOver => 'Start over';
+
+  @override
+  String get enpTplPreviewSample => 'Preview sample';
+
+  @override
+  String get enpTplStartOverTitle => 'Start over?';
+
+  @override
+  String get enpTplStartOverBody =>
+      'This clears the draft saved on this phone and opens a blank form.';
+
+  @override
+  String get enpTplWebOnlyTitle => 'Fill-in is on the web for this template';
+
+  @override
+  String get enpTplWebOnlyBody =>
+      'This template cannot be filled in on the phone yet. Open Templates on the web to fill it in.';
+
+  @override
+  String get enpTplSavedOnPhone => 'Saved on this phone';
+
+  @override
+  String get enpTplSavedDocUnsaved => 'Unsaved changes';
+
+  @override
+  String get enpTplSavedDocSaved => 'All changes saved';
+
+  @override
+  String get enpTplSaving => 'Saving…';
+
+  @override
+  String get enpTplNotSaved => 'Not saved — storage full';
+
+  @override
+  String get enpTplBack => 'Back';
+
+  @override
+  String get enpTplPreviewLabel => 'Preview';
+
+  @override
+  String get enpTplPreviewTooltip => 'Preview document';
+
+  @override
+  String get enpTplMoreTooltip => 'More';
+
+  @override
+  String get enpTplMenuSaveAs => 'Save as…';
+
+  @override
+  String get enpTplMenuSaveChanges => 'Save changes';
+
+  @override
+  String get enpTplMenuClear => 'Clear all fields';
+
+  @override
+  String get enpTplMenuExport => 'Export';
+
+  @override
+  String get enpTplClearTitle => 'Clear all fields?';
+
+  @override
+  String get enpTplClearBody =>
+      'Every answer in this document is removed. This cannot be undone.';
+
+  @override
+  String get enpTplClearConfirm => 'Clear all';
+
+  @override
+  String get enpTplCancel => 'Cancel';
+
+  @override
+  String get enpTplDraftRestored => 'Draft restored';
+
+  @override
+  String get enpTplUndo => 'Undo';
+
+  @override
+  String get enpTplLeaveTitle => 'Leave this document?';
+
+  @override
+  String get enpTplLeaveBody => 'Your draft stays on this phone.';
+
+  @override
+  String get enpTplKeepEditing => 'Keep editing';
+
+  @override
+  String get enpTplLeave => 'Leave';
+
+  @override
+  String get enpTplSaveBeforeLeavingTitle => 'Save changes before leaving?';
+
+  @override
+  String get enpTplSaveChanges => 'Save';
+
+  @override
+  String get enpTplDontSave => 'Don\'t save';
+
+  @override
+  String get enpTplRequired => 'This field is required.';
+
+  @override
+  String get enpTplInvalidDate => 'Enter a valid date.';
+
+  @override
+  String get enpTplPickDate => 'Pick a date';
+
+  @override
+  String get enpTplPickOption => 'Choose one';
+
+  @override
+  String get enpTplTypeCustom => 'Or type custom';
+
+  @override
+  String get enpTplCustomHint => 'Type your own';
+
+  @override
+  String get enpTplUseCustom => 'Use this';
+
+  @override
+  String get enpTplSearchOptions => 'Search';
+
+  @override
+  String get enpTplRemoveTitle => 'Remove this entry?';
+
+  @override
+  String get enpTplRemove => 'Remove';
+
+  @override
+  String get enpTplNotarizationRen => 'REN — Remote Electronic Notarization';
+
+  @override
+  String get enpTplNotarizationIen => 'IEN — In-person Electronic Notarization';
+
+  @override
+  String get enpTplPreviewTitle => 'Preview';
+
+  @override
+  String get enpTplPreviewHeader => 'Preview';
+
+  @override
+  String get enpTplEmptyFieldsHint => ' Tap a highlighted blank to fill it.';
+
+  @override
+  String get enpTplShowFullPage => 'Show full page';
+
+  @override
+  String get enpTplFitWidth => 'Fit width';
+
+  @override
+  String get enpTplSaveAndUse => 'Save and use';
+
+  @override
+  String get enpTplPreviewAlt => 'Document text';
+
+  @override
+  String get enpTplSaveToSaved => 'Save to Saved documents';
+
+  @override
+  String get enpTplSaveToSavedSub => 'Name it; uses one saved slot';
+
+  @override
+  String get enpTplSaveToSavedEnpOnly => 'Saving is for ENP accounts.';
+
+  @override
+  String get enpTplExportPdf => 'Export PDF';
+
+  @override
+  String get enpTplExportPdfSub => 'Print-ready. Share or keep';
+
+  @override
+  String get enpTplExportDocx => 'Export DOCX';
+
+  @override
+  String get enpTplExportDocxSub => 'Editable Word document';
+
+  @override
+  String get enpTplExportPdfDone => 'PDF ready to share.';
+
+  @override
+  String get enpTplExportDocxDone => 'DOCX ready to share.';
+
+  @override
+  String get enpTplExportFailed => 'Could not export.';
+
+  @override
+  String get enpTplUseInUpload => 'Use in Upload for client';
+
+  @override
+  String get enpTplUseInUploadSub =>
+      'Attaches the filled PDF and opens Upload for client';
+
+  @override
+  String get enpTplUseInUploadFailed =>
+      'Could not prepare the filled document for upload.';
+
+  @override
+  String get enpTplNameDialogTitle => 'Name this document';
+
+  @override
+  String get enpTplNameDialogBody => 'Give it a title you\'ll recognise';
+
+  @override
+  String get enpTplNameLabel => 'Title';
+
+  @override
+  String get enpTplNameRequired => 'Enter a title.';
+
+  @override
+  String get enpTplSaveButton => 'Save';
+
+  @override
+  String get enpTplSavedToast => 'Saved to Saved documents.';
+
+  @override
+  String get enpTplChangesSavedToast => 'Changes saved.';
+
+  @override
+  String get enpTplSaveFailed =>
+      'Could not save. Your draft is still on this phone.';
+
+  @override
+  String get enpTplUploadTitle => 'Upload Word template';
+
+  @override
+  String get enpTplUploadWordDoc => 'Upload Word document';
+
+  @override
+  String get enpTplBlankDoc => 'Blank document';
+
+  @override
+  String get enpTplMineEmpty =>
+      'No templates yet. Upload a Word document or start a blank one.';
+
+  @override
+  String get enpTplSavedEmpty =>
+      'Nothing saved yet. Fill in a template and use Save to Saved documents.';
+
+  @override
+  String get enpTplRename => 'Rename';
+
+  @override
+  String get enpTplDelete => 'Delete';
+
+  @override
+  String get enpTplRenameTitle => 'Rename';
+
+  @override
+  String get enpTplDeleteBody => 'This can\'t be undone.';
+
+  @override
+  String get enpTplRenamedToast => 'Renamed.';
+
+  @override
+  String get enpTplSavedByEnpOnly =>
+      'My templates and Saved documents are for ENP accounts.';
+
+  @override
+  String get enpTplLoadFailed => 'Could not load this list.';
+
+  @override
+  String get enpTplUpdatedPrefix => 'Updated';
+
+  @override
+  String get enpTplOpenSaved => 'Open';
+
+  @override
+  String get enpTplChooseDocx => 'Choose a .docx file';
+
+  @override
+  String get enpTplChangeFile => 'Change file';
+
+  @override
+  String get enpTplFileLabel => 'Word document';
+
+  @override
+  String get enpTplTitleLabel => 'Title';
+
+  @override
+  String get enpTplDescriptionLabel => 'Description';
+
+  @override
+  String get enpTplOptional => 'optional';
+
+  @override
+  String get enpTplUploadButton => 'Upload';
+
+  @override
+  String get enpTplUploading => 'Uploading…';
+
+  @override
+  String get enpTplDocxOnly => 'Choose a Word document (.docx).';
+
+  @override
+  String get enpTplDocOld =>
+      'Old .doc files aren\'t supported. Open it in Word and save as .docx.';
+
+  @override
+  String get enpTplTooBig => 'That file is over 15 MB.';
+
+  @override
+  String get enpTplChooseFirst => 'Choose a Word document first.';
+
+  @override
+  String get enpTplLimitReached =>
+      'You already have the maximum number of templates. Delete one first.';
+
+  @override
+  String get enpTplCreatedToast => 'Template added.';
+
+  @override
+  String get enpTplUploadFailed =>
+      'Upload failed. Check the file and try again.';
+
+  @override
+  String get enpTplBlankDialogTitle => 'Name the new document';
+
+  @override
+  String get enpTplViewerTitle => 'Document';
+
+  @override
+  String get enpTplViewerEmpty => 'This document is empty.';
+
+  @override
+  String get enpTplEditorBodyLabel => 'Document text';
+
+  @override
+  String get enpTplEditorBodyHelper =>
+      'Plain text edits save as HTML. Tables, images and rich formatting stay on the web.';
+
+  @override
+  String get enpTplEditorSaved => 'All changes saved';
+
+  @override
+  String get enpTplEditorSaving => 'Saving…';
+
+  @override
+  String get enpTplEditorDirty => 'Unsaved changes';
+
+  @override
+  String get enpTplEditorSaveFailed => 'Couldn\'t save — retry on next change';
+
+  @override
+  String get enpTplPrepareOnWeb => 'Prepare on the web';
+
+  @override
+  String get enpTplOpenFailed => 'This document could not be opened.';
+
+  @override
+  String enpTplDraftSavedLine(String time, int step, int steps) {
+    return 'Draft saved on this phone · $time · step $step of $steps';
+  }
+
+  @override
+  String enpTplPagesLine(num pages) {
+    String _temp0 = intl.Intl.pluralLogic(
+      pages,
+      locale: localeName,
+      other: '$pages pages',
+      one: '1 page',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String enpTplStepLine(int n, int m, String section) {
+    return 'Step $n of $m · $section';
+  }
+
+  @override
+  String enpTplNext(String section) {
+    return 'Next: $section';
+  }
+
+  @override
+  String enpTplNeedAttention(num n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n fields need attention',
+      one: '1 field needs attention',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String enpTplItemLabel(String label, int n) {
+    return '$label $n';
+  }
+
+  @override
+  String enpTplEmptyFields(num n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n fields are still empty.',
+      one: '1 field is still empty.',
+      zero: 'Every field is filled in.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String enpTplSaveToSavedFull(int max) {
+    return 'All $max saved slots are used. Delete one to save another.';
+  }
+
+  @override
+  String enpTplSlotsUsed(int n, int max) {
+    return '$n of $max used';
+  }
+
+  @override
+  String enpTplDeleteTitle(String name) {
+    return 'Delete \"$name\"?';
+  }
+
+  @override
+  String enpTplDeletedToast(String name) {
+    return 'Deleted \"$name\".';
+  }
+
+  @override
+  String get enpDailyPracticeReady => 'Ready to notarize';
+
+  @override
+  String get enpDailyPracticeReadyDetail => 'Commission active · ID verified';
+
+  @override
+  String get enpDailyNextSession => 'Next session';
+
+  @override
+  String get enpDailyNextSessionNow => 'Happening now';
+
+  @override
+  String get enpDailyOpenLobby => 'Open lobby';
+
+  @override
+  String get enpDailyRejoin => 'Rejoin session';
+
+  @override
+  String get enpDailyDetails => 'Details';
+
+  @override
+  String get enpDailyKpiAwaiting => 'Awaiting action';
+
+  @override
+  String get enpDailyKpiUpcoming => 'Upcoming';
+
+  @override
+  String get enpDailyKpiQredits => 'Qredits';
+
+  @override
+  String get enpDailyKpiQuoted => 'Quoted';
+
+  @override
+  String get enpDailyAvailableDocuments => 'Available documents';
+
+  @override
+  String get enpDailyUpcomingSessions => 'Upcoming sessions';
+
+  @override
+  String get enpDailyViewAll => 'View all';
+
+  @override
+  String get enpDailyOpen => 'Open';
+
+  @override
+  String get enpDailyNotarialBook => 'Notarial book';
+
+  @override
+  String get enpDailyNotarialBookRow => 'Monthly book and SC sync';
+
+  @override
+  String get enpDailyPracticeSection => 'Practice';
+
+  @override
+  String get enpDailyNoAvailable => 'No uploads open for quotes right now.';
+
+  @override
+  String get enpDailySectionUnavailable => 'This section could not load.';
+
+  @override
+  String get enpDailySearchHint => 'Search client or document';
+
+  @override
+  String get enpDailyStatTotal => 'Total';
+
+  @override
+  String get enpDailyStatAwaiting => 'Awaiting';
+
+  @override
+  String get enpDailyStatBooked => 'Booked';
+
+  @override
+  String get enpDailyToday => 'Today';
+
+  @override
+  String get enpDailyTomorrow => 'Tomorrow';
+
+  @override
+  String get enpDailyLoadMore => 'Load more';
+
+  @override
+  String get enpDailyLoading => 'Loading…';
+
+  @override
+  String get enpDailyRefresh => 'Refresh';
+
+  @override
+  String get enpDailyMoreActions => 'More actions';
+
+  @override
+  String get enpDailyFiltersTitle => 'Filters';
+
+  @override
+  String get enpDailyStatusSection => 'Status';
+
+  @override
+  String get enpDailyNoMatch => 'No results for these filters.';
+
+  @override
+  String get enpDailyClearFilters => 'Clear filters';
+
+  @override
+  String get enpDailyDownload => 'Download';
+
+  @override
+  String get enpDailyShare => 'Share';
+
+  @override
+  String get enpDailyReschedule => 'Reschedule';
+
+  @override
+  String get enpDailyReschedulePolicy =>
+      'Rescheduling debits 1 Qredit (PHP 50) from your Qredit wallet. That Qredit is non-refundable. The client pays nothing.';
+
+  @override
+  String get enpDailyRescheduleTitle => 'Reschedule meeting';
+
+  @override
+  String get enpDailyQchatClient => 'Message client';
+
+  @override
+  String get enpDailyRescheduleFailedParent =>
+      'Could not load the parent appointment for rescheduling.';
+
+  @override
+  String get enpDailySaveSchedules => 'Save schedules';
+
+  @override
+  String get enpDailyCancel => 'Cancel';
+
+  @override
+  String get enpDailyPastTime => 'Choose a time that has not passed.';
+
+  @override
+  String get enpDailyDate => 'Date';
+
+  @override
+  String get enpDailyTime => 'Time';
+
+  @override
+  String get enpDailyPickDate => 'Select date';
+
+  @override
+  String get enpDailyPickTime => 'Select time';
+
+  @override
+  String get enpDailyConsultationReschedule => 'Reschedule consultation';
+
+  @override
+  String get enpDailyAvailableSubtitle =>
+      'Uploads open for quotes. Approve to claim one, then send your quote.';
+
+  @override
+  String get enpDailyAvailableSearchHint => 'Search name, client, ref.';
+
+  @override
+  String get enpDailyAllDates => 'All dates';
+
+  @override
+  String get enpDailyPastWeek => 'Past week';
+
+  @override
+  String get enpDailyYesterday => 'Yesterday';
+
+  @override
+  String get enpDailyDocumentType => 'Document type';
+
+  @override
+  String get enpDailyAllTypes => 'All types';
+
+  @override
+  String get enpDailyDateSection => 'Date';
+
+  @override
+  String get enpDailyIncreaseQredits => 'Increase Qredits';
+
+  @override
+  String get enpDailyBalanceShort =>
+      'Your Qredit balance may not cover an approval.';
+
+  @override
+  String get enpDailyReview => 'Review';
+
+  @override
+  String get enpDailyPass => 'Pass';
+
+  @override
+  String get enpDailyApprove => 'Approve';
+
+  @override
+  String get enpDailyApproving => 'Approving';
+
+  @override
+  String get enpDailyOpenForQuotes => 'Open for quotes';
+
+  @override
+  String get enpDailyApprovedOnce => 'Approved once';
+
+  @override
+  String get enpDailyMessageClient => 'Message client';
+
+  @override
+  String get enpDailyGuide => 'Guide';
+
+  @override
+  String get enpDailyAlreadyApproved =>
+      'You have already approved this upload once.';
+
+  @override
+  String get enpDailyFinishActive =>
+      'Finish or release an active approval before approving another.';
+
+  @override
+  String get enpDailyCommissionBlocked =>
+      'Your commission is not active, so you cannot approve uploads.';
+
+  @override
+  String get enpDailyRetry => 'Retry';
+
+  @override
+  String enpDailyPendingScSync(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count pending SC sync',
+      one: '1 pending SC sync',
+      zero: 'No pending SC sync',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String enpDailyStatusChip(String label) {
+    return 'Status: $label';
+  }
+
+  @override
+  String enpDailySigned(int done, int total) {
+    return '$done of $total signed';
+  }
+
+  @override
+  String enpDailyBalanceBanner(String balance) {
+    return 'Approving uses Qredits. Balance $balance';
+  }
+
+  @override
+  String enpDailyEstimateSuffix(String estimate) {
+    return ' · est. $estimate per session';
+  }
+
+  @override
+  String enpDailyReviewFile(String name) {
+    return 'Review $name';
+  }
+
+  @override
+  String enpDailyPages(num n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n pages',
+      one: '1 page',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get enpIenUiEntryReady => 'Ready';
+
+  @override
+  String get enpIenUiBeforeYouStart => 'Before you start';
+
+  @override
+  String get enpIenUiEdstSaved => 'eDST details saved';
+
+  @override
+  String get enpIenUiEdstPending => 'eDST details needed';
+
+  @override
+  String get enpIenUiEdstUnknown => 'eDST details';
+
+  @override
+  String get enpIenUiEdstNone => 'No stamped documents need eDST details.';
+
+  @override
+  String get enpIenUiLivenessTitle => 'Today\'s liveness check';
+
+  @override
+  String get enpIenUiLivenessDone => 'Done today';
+
+  @override
+  String get enpIenUiLivenessPending => 'Not done yet';
+
+  @override
+  String get enpIenUiLocationTitle => 'Signing location';
+
+  @override
+  String get enpIenUiLocationSet => 'Set and still valid';
+
+  @override
+  String get enpIenUiLocationPending =>
+      'Set it where the signing happens, once a document is prepared.';
+
+  @override
+  String get enpIenUiLocationNeedsPrepare =>
+      'Available once a document is prepared.';
+
+  @override
+  String get enpIenUiActionSet => 'Set';
+
+  @override
+  String get enpIenUiActionStart => 'Start';
+
+  @override
+  String get enpIenUiActionAdd => 'Add';
+
+  @override
+  String get enpIenUiHubFootnote =>
+      'Each document walks 7 steps. The app resumes where the server says you are.';
+
+  @override
+  String get enpIenUiHubHelp => 'About this session';
+
+  @override
+  String get enpIenUiHubLoading => 'Loading the session';
+
+  @override
+  String get enpIenUiContinueDone => 'Review documents';
+
+  @override
+  String get enpIenUiPrepareFirst => 'Prepare the session first.';
+
+  @override
+  String get enpIenUiStepSigners => 'Signers';
+
+  @override
+  String get enpIenUiStepPlot => 'Signature fields';
+
+  @override
+  String get enpIenUiStepPrepare => 'Prepare session';
+
+  @override
+  String get enpIenUiStepLocation => 'Signing location';
+
+  @override
+  String get enpIenUiStepSend => 'Send sign links';
+
+  @override
+  String get enpIenUiStepSeal => 'Sign and seal';
+
+  @override
+  String get enpIenUiStepBook => 'Notarial book';
+
+  @override
+  String get enpIenUiStepsAllDone => 'All steps done';
+
+  @override
+  String get enpIenUiSignersSummaryNone => 'No extra signers on this quote.';
+
+  @override
+  String get enpIenUiPlotSummary => 'Signature fields placed';
+
+  @override
+  String get enpIenUiPrepareSummary => 'Session prepared';
+
+  @override
+  String get enpIenUiLocationSummary => 'Location captured';
+
+  @override
+  String get enpIenUiSendSummary => 'Sign links sent';
+
+  @override
+  String get enpIenUiSealSummary => 'Signed and sealed';
+
+  @override
+  String get enpIenUiBookSummary => 'Notarial book complete';
+
+  @override
+  String get enpIenUiPlotWebHint =>
+      'Opens the QSign placement page (web view). Tap Plot signature fields, place them, then Complete.';
+
+  @override
+  String get enpIenUiPlotChecking => 'Checking the fields…';
+
+  @override
+  String get enpIenUiPlotFinished =>
+      'Signature fields placed. Checking the server.';
+
+  @override
+  String get enpIenUiPlotKept =>
+      'Fields saved so far are kept. Re-open plotter to finish.';
+
+  @override
+  String get enpIenUiPlotLoadFailed =>
+      'The placement page didn\'t load. Check your connection and try again.';
+
+  @override
+  String get enpIenUiSealChecking => 'Checking who has signed…';
+
+  @override
+  String get enpIenUiHandoffScan =>
+      'Ask the client to scan this in the NotarioPH app.';
+
+  @override
+  String get enpIenUiHandoffWhoSigned => 'Who has signed';
+
+  @override
+  String get enpIenUiHandoffWaitingToSign => 'Waiting to sign';
+
+  @override
+  String get enpIenUiHandoffSignedPill => 'Signed';
+
+  @override
+  String get enpIenUiHandoffWaiting => 'Waiting';
+
+  @override
+  String get enpIenUiHandoffOpen => 'Hand over the sign links';
+
+  @override
+  String get enpIenUiHandoffBookOpen => 'Show book QR';
+
+  @override
+  String get enpIenUiHandoffClose => 'Done handing over';
+
+  @override
+  String get enpIenUiCompletedSealed => 'Sealed';
+
+  @override
+  String enpIenUiDocumentsHeading(int n) {
+    return 'Documents · $n';
+  }
+
+  @override
+  String enpIenUiStepOf(int step, int total, String label) {
+    return 'Step $step of $total · $label';
+  }
+
+  @override
+  String enpIenUiContinueWith(String title) {
+    return 'Continue: $title';
+  }
+
+  @override
+  String enpIenUiStepsHeader(String when, int step, int total) {
+    return '$when · Step $step of $total';
+  }
+
+  @override
+  String enpIenUiSignersSummary(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count extra signers saved',
+      one: '1 extra signer saved',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String enpIenUiHandoffCopyTip(String what) {
+    return 'Copy $what';
+  }
+
+  @override
+  String get enpNbTitle => 'Notarial Book';
+
+  @override
+  String get enpNbMenuTooltip => 'More actions';
+
+  @override
+  String get enpNbMenuExportCsv => 'Export CSV';
+
+  @override
+  String get enpNbMenuExportPdf => 'Export PDF';
+
+  @override
+  String get enpNbMenuSignature => 'ENB signature';
+
+  @override
+  String get enpNbMenuIncomplete => 'Record incomplete act';
+
+  @override
+  String get enpNbMenuBulkSync => 'Bulk SC sync';
+
+  @override
+  String get enpNbMenuSubmit => 'Submit book';
+
+  @override
+  String get enpNbMenuTour => 'Tour';
+
+  @override
+  String get enpNbBack => 'Back';
+
+  @override
+  String get enpNbViewOnlyTitle => 'View only.';
+
+  @override
+  String get enpNbTourSkip => 'Skip';
+
+  @override
+  String get enpNbTourBack => 'Back';
+
+  @override
+  String get enpNbTourNext => 'Next';
+
+  @override
+  String get enpNbTourDone => 'Done';
+
+  @override
+  String get enpNbTourClose => 'Close tour';
+
+  @override
+  String get enpNbNoSignatureSnack =>
+      'No ENP signature on file — add one with ENB signature.';
+
+  @override
+  String get enpNbKpiTotal => 'Total acts';
+
+  @override
+  String get enpNbKpiPending => 'Pending SC sync';
+
+  @override
+  String get enpNbKpiIncomplete => 'Incomplete';
+
+  @override
+  String get enpNbKpiVoid => 'Void';
+
+  @override
+  String get enpNbPrevMonth => 'Previous month';
+
+  @override
+  String get enpNbNextMonth => 'Next month';
+
+  @override
+  String get enpNbAllBooksLine => 'All monthly books';
+
+  @override
+  String get enpNbMonthlyBookOpen => 'Monthly book · open';
+
+  @override
+  String get enpNbMonthlyBookClosed => 'Monthly book';
+
+  @override
+  String get enpNbSearchHint => 'Doc no., entry no., NRID';
+
+  @override
+  String get enpNbFilterTitle => 'Filter and sort';
+
+  @override
+  String get enpNbFilterMonthlyBook => 'Monthly book';
+
+  @override
+  String get enpNbFilterAllBooks => 'All monthly books';
+
+  @override
+  String get enpNbFilterActType => 'Act type';
+
+  @override
+  String get enpNbFilterAllActs => 'All act types';
+
+  @override
+  String get enpNbFilterSort => 'Sort';
+
+  @override
+  String get enpNbSortBook => 'Latest page first';
+
+  @override
+  String get enpNbSortNewest => 'Newest day first';
+
+  @override
+  String get enpNbSyncPending => 'Pending sync';
+
+  @override
+  String get enpNbSyncSynced => 'Synced';
+
+  @override
+  String get enpNbSyncFailed => 'Failed sync';
+
+  @override
+  String get enpNbSyncNotStarted => 'Not started';
+
+  @override
+  String get enpNbPillVoid => 'Void';
+
+  @override
+  String get enpNbPillIncomplete => 'Incomplete';
+
+  @override
+  String get enpNbPillCancelled => 'Cancelled';
+
+  @override
+  String get enpNbPillPreSigned => 'Pre-signed';
+
+  @override
+  String get enpNbPillVoidRequest => 'Void request';
+
+  @override
+  String get enpNbEntry => 'ENTRY';
+
+  @override
+  String get enpNbDoc => 'Doc';
+
+  @override
+  String get enpNbPage => 'Page';
+
+  @override
+  String get enpNbBook => 'Book';
+
+  @override
+  String get enpNbLoadMore => 'Load more';
+
+  @override
+  String get enpNbLoadFailed =>
+      'We couldn\'t load your notarial book. Pull down to retry.';
+
+  @override
+  String get enpNbRetry => 'Retry';
+
+  @override
+  String get enpNbEmptyBook =>
+      'No registry entries yet. Acts are added when you end a meeting, after the document is completed.';
+
+  @override
+  String get enpNbEmptyFiltered => 'No entries match your search or filters.';
+
+  @override
+  String get enpNbEmptyMonth =>
+      'No entries notarized in this monthly book yet.';
+
+  @override
+  String get enpNbLoading => 'Loading notarial book…';
+
+  @override
+  String get enpNbSyncAction => 'Sync';
+
+  @override
+  String get enpNbSyncRetry => 'Retry sync';
+
+  @override
+  String get enpNbSyncSubmitted => 'Sync submitted.';
+
+  @override
+  String get enpNbSyncFailedSnack => 'SC sync failed.';
+
+  @override
+  String get enpNbSyncNoneToDo => 'Nothing to sync.';
+
+  @override
+  String get enpNbSyncStorageExpired =>
+      'Storage expired. Upgrade storage before Supreme Court sync.';
+
+  @override
+  String get enpNbSyncNeedsPdf =>
+      'Link a meeting document to this act before Supreme Court sync.';
+
+  @override
+  String get enpNbSubmitBook => 'Submit book';
+
+  @override
+  String get enpNbStorageExpiredBanner => 'documents have expired free storage';
+
+  @override
+  String get enpNbStorageExpiringBanner => 'documents expire within 14 days';
+
+  @override
+  String get enpNbStorageCost =>
+      'Upgrade Storage Period costs 1 token per document for 1 year.';
+
+  @override
+  String get enpNbDueLead => 'Submit your';
+
+  @override
+  String get enpNbDueBook => 'book by';
+
+  @override
+  String get enpNbDueRule =>
+      'Due within 10 days after month-end, even with no acts.';
+
+  @override
+  String get enpNbOverdueLead => 'Overdue:';
+
+  @override
+  String get enpNbOverdueRule =>
+      'The book was due 10 days after month-end, even with no acts.';
+
+  @override
+  String get enpNbSubmitTitle => 'Submit notarial book';
+
+  @override
+  String get enpNbSubmitIntro =>
+      'This emails the monthly book to ENF accreditation and uploads it to the Supreme Court.';
+
+  @override
+  String get enpNbSubmitTo => 'Send to';
+
+  @override
+  String get enpNbSubmitSubject => 'Subject';
+
+  @override
+  String enpNbSubmitEmailSubject(String label) {
+    return 'Electronic Notarial Book — $label';
+  }
+
+  @override
+  String get enpNbSubmitBody => 'Body';
+
+  @override
+  String get enpNbSubmitAttachment => 'Attachment';
+
+  @override
+  String get enpNbSubmitSend => 'Send';
+
+  @override
+  String get enpNbSubmitSending => 'Submitting…';
+
+  @override
+  String get enpNbSubmitNeedText =>
+      'Add a subject and a message before sending.';
+
+  @override
+  String get enpNbSubmitFailed => 'Could not email the monthly notarial book.';
+
+  @override
+  String get enpNbEnfEmail => 'ens.enfaccreditation@judiciary.gov.ph';
+
+  @override
+  String get enpNbBulkTitle => 'Bulk SC sync';
+
+  @override
+  String get enpNbBulkIntro =>
+      'Submit every pending entry in your book to the Supreme Court.';
+
+  @override
+  String get enpNbBulkNone => 'No pending entries. Everything is synced.';
+
+  @override
+  String get enpNbBulkAction => 'Sync';
+
+  @override
+  String get enpNbBulkRunning => 'Syncing…';
+
+  @override
+  String get enpNbIncTitle => 'Record incomplete notarial act';
+
+  @override
+  String get enpNbIncIntro =>
+      'Log the reasons and circumstances when an electronic notarial act was not completed (ENB rule b).';
+
+  @override
+  String get enpNbIncDocTitle => 'Document / session title';
+
+  @override
+  String get enpNbIncDocHint => 'e.g. Deed of Sale, session aborted';
+
+  @override
+  String get enpNbIncActType => 'Intended notarial act type';
+
+  @override
+  String get enpNbIncPrincipal => 'Principal name';
+
+  @override
+  String get enpNbIncPrincipalHint => 'e.g. Juan Dela Cruz';
+
+  @override
+  String get enpNbIncReason => 'Reason not completed';
+
+  @override
+  String get enpNbIncCircumstances => 'Circumstances';
+
+  @override
+  String get enpNbIncRequired =>
+      'Title, principal name, reason and circumstances are required.';
+
+  @override
+  String get enpNbIncSave => 'Record in ENB';
+
+  @override
+  String get enpNbIncSaving => 'Saving…';
+
+  @override
+  String get enpNbIncDone =>
+      'Incomplete act recorded in the Electronic Notarial Book.';
+
+  @override
+  String get enpNbIncFailed => 'Could not record the incomplete act.';
+
+  @override
+  String get enpNbSigTitle => 'ENB signature';
+
+  @override
+  String get enpNbSigIntro =>
+      'This is the signature printed on your notarial register certification.';
+
+  @override
+  String get enpNbSigNone => 'No signature on file. Draw one below.';
+
+  @override
+  String get enpNbSigCurrent => 'Current signature';
+
+  @override
+  String get enpNbSigDraw => 'Draw your signature';
+
+  @override
+  String get enpNbSigClear => 'Clear';
+
+  @override
+  String get enpNbSigSave => 'Save signature';
+
+  @override
+  String get enpNbSigRemove => 'Remove saved signature';
+
+  @override
+  String get enpNbSigEmpty => 'Draw your signature before saving.';
+
+  @override
+  String get enpNbSigSaved => 'Signature saved.';
+
+  @override
+  String get enpNbSigRemoved => 'Signature removed.';
+
+  @override
+  String get enpNbSigFailed => 'Could not save the signature.';
+
+  @override
+  String get enpNbExportDone => 'Book exported.';
+
+  @override
+  String get enpNbExportPdfDone => 'Notarial register PDF ready to share.';
+
+  @override
+  String get enpNbExportEmpty => 'There are no entries to export.';
+
+  @override
+  String get enpNbExportFailed => 'Could not export the book.';
+
+  @override
+  String get enpNbDetailTitle => 'Entry';
+
+  @override
+  String get enpNbDetailNotarialAct => 'Notarial act';
+
+  @override
+  String get enpNbDetailPrincipals => 'Principals and witnesses';
+
+  @override
+  String get enpNbDetailLocation => 'Location';
+
+  @override
+  String get enpNbDetailPurpose => 'Purpose';
+
+  @override
+  String get enpNbDetailFee => 'Fee';
+
+  @override
+  String get enpNbDetailRemarks => 'Remarks';
+
+  @override
+  String get enpNbDetailNrid => 'Supreme Court registry';
+
+  @override
+  String get enpNbDetailDocument => 'Notarized document';
+
+  @override
+  String get enpNbDetailTrail => 'Verification trail';
+
+  @override
+  String get enpNbDetailSignatures => 'ENB electronic signatures';
+
+  @override
+  String get enpNbDetailAttestations => 'Notarial acknowledgments';
+
+  @override
+  String get enpNbDetailAccess => 'ENB access requests';
+
+  @override
+  String get enpNbDetailPrincipalsLabel => 'Principal(s)';
+
+  @override
+  String get enpNbDetailWitnessesLabel => 'Witnesses';
+
+  @override
+  String get enpNbDetailNone => 'None';
+
+  @override
+  String get enpNbDetailDateTime => 'Date and time';
+
+  @override
+  String get enpNbDetailDocPageBook => 'Doc / page / book';
+
+  @override
+  String get enpNbDetailMode => 'Mode';
+
+  @override
+  String get enpNbDetailPurposeNotarization => 'Purpose of notarization';
+
+  @override
+  String get enpNbDetailPurposeRequest => 'Purpose of request';
+
+  @override
+  String get enpNbDetailSigningMode => 'Signing mode';
+
+  @override
+  String get enpNbDetailPreSigned =>
+      'Pre-signed: the principal signed the uploaded PDF before the session; the ENP applied the notarial seal during the session.';
+
+  @override
+  String get enpNbDetailPrincipalId => 'Principal ID';
+
+  @override
+  String get enpNbDetailWitnessId => 'Witness ID';
+
+  @override
+  String get enpNbDetailNridLabel => 'NRID';
+
+  @override
+  String get enpNbDetailNrnLabel => 'Registry entry (NRN)';
+
+  @override
+  String get enpNbDetailEnvironment => 'SC environment';
+
+  @override
+  String get enpNbDetailProjectUuid => 'Project UUID';
+
+  @override
+  String get enpNbDetailPassword => 'Document password';
+
+  @override
+  String get enpNbDetailVerification => 'Verification code';
+
+  @override
+  String get enpNbDetailCopy => 'Copy';
+
+  @override
+  String get enpNbDetailCopied => 'Copied';
+
+  @override
+  String get enpNbDetailLoadCode => 'Load verification code';
+
+  @override
+  String get enpNbDetailCopyCode => 'Copy verification code';
+
+  @override
+  String get enpNbDetailCodeLoaded => 'Verification code loaded.';
+
+  @override
+  String get enpNbDetailNoCode =>
+      'No verification code is available for this document yet.';
+
+  @override
+  String get enpNbDetailView => 'View';
+
+  @override
+  String get enpNbDetailDownload => 'Download';
+
+  @override
+  String get enpNbDetailVerify => 'Verify document';
+
+  @override
+  String get enpNbDetailRevised =>
+      'A corrected copy was issued; this is the current code.';
+
+  @override
+  String get enpNbDetailOpening => 'Opening…';
+
+  @override
+  String get enpNbDetailPdfNotReady =>
+      'The notarized copy is still being prepared. Try again in a moment.';
+
+  @override
+  String get enpNbDetailPdfFailed => 'Could not open the notarized document.';
+
+  @override
+  String get enpNbDetailNoSignatures =>
+      'No electronic signatures recorded for this entry yet.';
+
+  @override
+  String get enpNbDetailSignaturesRule =>
+      'Rule 4 · live session · principal and witness e-signatures.';
+
+  @override
+  String get enpNbDetailTrailShow => 'Show';
+
+  @override
+  String get enpNbDetailTrailHide => 'Hide';
+
+  @override
+  String get enpNbDetailTrailEmpty => 'No activity recorded yet.';
+
+  @override
+  String get enpNbDetailTrailFailed =>
+      'We could not load the verification trail.';
+
+  @override
+  String get enpNbDetailCancelled => 'This booking was cancelled.';
+
+  @override
+  String get enpNbDetailReason => 'Reason';
+
+  @override
+  String get enpNbDetailCircumstances => 'Circumstances';
+
+  @override
+  String get enpNbDetailIsVoid => 'This notarial book entry is void.';
+
+  @override
+  String get enpNbDetailClientRequest => 'Client request';
+
+  @override
+  String get enpNbDetailSyncFailedTitle => 'SC sync failed';
+
+  @override
+  String get enpNbDetailAccessRequested => 'Requested';
+
+  @override
+  String get enpNbDetailReview => 'Review request';
+
+  @override
+  String get enpNbDetailUpgrade => 'Upgrade storage';
+
+  @override
+  String get enpNbDetailUpgradeTitle => 'Upgrade storage period';
+
+  @override
+  String get enpNbDetailUpgradeBody =>
+      'This keeps the notarized document for 1 more year and uses 1 token. Buy tokens on the web portal if you have none.';
+
+  @override
+  String get enpNbDetailUpgradeConfirm => 'Use 1 token';
+
+  @override
+  String get enpNbDetailUpgraded => 'Storage extended by 1 year.';
+
+  @override
+  String get enpNbDetailStorageExpired => 'Storage expired';
+
+  @override
+  String get enpNbDetailStorageExpiring => 'Storage expiring';
+
+  @override
+  String get enpNbDetailMarkVoid => 'Mark as void';
+
+  @override
+  String get enpNbDetailReviewVoid => 'Review and mark void';
+
+  @override
+  String get enpNbDetailMore => 'More actions';
+
+  @override
+  String get enpNbDetailLoadFailed => 'Could not load this entry.';
+
+  @override
+  String get enpNbVoidTitle => 'Mark this entry as void?';
+
+  @override
+  String get enpNbVoidBody =>
+      'This marks the notarial book entry as void. Enter the void reason. You cannot undo this from the book list.';
+
+  @override
+  String get enpNbVoidClientReason => 'Client reason';
+
+  @override
+  String get enpNbVoidReasonLabel => 'Void reason';
+
+  @override
+  String get enpNbVoidReasonHint => 'Enter the void reason…';
+
+  @override
+  String get enpNbVoidConfirm => 'Mark as void';
+
+  @override
+  String get enpNbVoidWorking => 'Voiding…';
+
+  @override
+  String get enpNbVoidDone => 'Entry marked as void.';
+
+  @override
+  String get enpNbVoidFailed => 'Could not void this entry.';
+
+  @override
+  String get enpNbVoidNeedReason => 'Enter a void reason.';
+
+  @override
+  String get enpNbDecideTitle => 'ENB access request';
+
+  @override
+  String get enpNbDecideGrant => 'Grant';
+
+  @override
+  String get enpNbDecideRefuse => 'Refuse';
+
+  @override
+  String get enpNbDecideRefusalLabel => 'Reason for refusing';
+
+  @override
+  String get enpNbDecideRefusalNeed => 'Enter a reason for refusing.';
+
+  @override
+  String get enpNbDecideSignatureNeed =>
+      'Your ENP signature is required to grant access. Add one under ENB signature.';
+
+  @override
+  String get enpNbDecideGranted => 'Access granted.';
+
+  @override
+  String get enpNbDecideRefused => 'Access refused.';
+
+  @override
+  String get enpNbDecideFailed => 'Could not record the decision.';
+
+  @override
+  String get enpNbDecideCtc =>
+      'Certified true copy requests are handled on the web portal.';
+
+  @override
+  String get enpNbRequestInspect => 'Inspect';
+
+  @override
+  String get enpNbRequestCopy => 'Copy';
+
+  @override
+  String get enpNbRequestDisposal => 'Disposal';
+
+  @override
+  String get enpNbOutcomePending => 'Pending';
+
+  @override
+  String get enpNbOutcomeGranted => 'Granted';
+
+  @override
+  String get enpNbOutcomeRefused => 'Refused';
+
+  @override
+  String get enpNbCancel => 'Cancel';
+
+  @override
+  String get enpNbClose => 'Close';
+
+  @override
+  String get enpNbDone => 'Done';
+
+  @override
+  String get enpToolsRetry => 'Retry';
+
+  @override
+  String get enpToolsCancel => 'Cancel';
+
+  @override
+  String get enpToolsClose => 'Close';
+
+  @override
+  String get enpToolsLoadFailed => 'Could not load this page.';
+
+  @override
+  String get enpToolsNoMatch => 'No results for these filters';
+
+  @override
+  String get enpToolsClearFilters => 'Clear filters';
+
+  @override
+  String get enpToolsAll => 'All';
+
+  @override
+  String get enpToolsRecSearchHint => 'Search by document name, ENP or date';
+
+  @override
+  String get enpToolsRecFilterAvailable => 'Available';
+
+  @override
+  String get enpToolsRecFilterExpiring => 'Expiring soon';
+
+  @override
+  String get enpToolsRecFilterExpired => 'Expired';
+
+  @override
+  String get enpToolsRecEmpty => 'No recordings yet';
+
+  @override
+  String get enpToolsRecEmptyHint =>
+      'Recordings of your sessions appear here for 90 days.';
+
+  @override
+  String get enpToolsRecLatest => 'Latest';
+
+  @override
+  String get enpToolsRecAccessInfo =>
+      'Online access lasts 90 days from the session date. Extend an appointment’s recordings to 1 year for ₱50; one payment covers all of its recordings.';
+
+  @override
+  String get enpToolsRecChargesTitle => 'Qredit charges';
+
+  @override
+  String get enpToolsRecChargesBody =>
+      '+1 Qredit if the client opts in to recording\n+1 Qredit if the ENP opts in to recording\nRecording fees are fixed and do not depend on the length of the recording.';
+
+  @override
+  String get enpToolsRecExtensionsTitle => 'Extension requests';
+
+  @override
+  String get enpToolsRecExtensionsEmpty => 'No extension requests';
+
+  @override
+  String get enpToolsRecPlay => 'Play';
+
+  @override
+  String get enpToolsRecPlayAll => 'Play all';
+
+  @override
+  String get enpToolsRecDownload => 'Download';
+
+  @override
+  String get enpToolsRecExtend => 'Extend access (1 year)';
+
+  @override
+  String get enpToolsRecDelete => 'Delete';
+
+  @override
+  String get enpToolsRecDeleteTitle => 'Delete this recording?';
+
+  @override
+  String get enpToolsRecDeleteBody => 'This cannot be undone.';
+
+  @override
+  String get enpToolsRecDeleted => 'Recording deleted';
+
+  @override
+  String get enpToolsRecOpenFailed => 'Could not open the recording.';
+
+  @override
+  String get enpToolsRecPrevious => 'Previous';
+
+  @override
+  String get enpToolsRecNext => 'Next';
+
+  @override
+  String get enpToolsRecExtendTitle => 'Extend recording access';
+
+  @override
+  String get enpToolsRecStep1 => 'Pay ₱50 by bank transfer';
+
+  @override
+  String get enpToolsRecStep2 => 'Upload your payment proof';
+
+  @override
+  String get enpToolsRecStep3 => 'Wait for confirmation';
+
+  @override
+  String get enpToolsRecRefLabel => 'Reference number';
+
+  @override
+  String get enpToolsRecRefHint => 'From your bank transfer';
+
+  @override
+  String get enpToolsRecRefMissing =>
+      'Enter the reference number from your bank transfer.';
+
+  @override
+  String get enpToolsRecProofLabel => 'Proof of payment';
+
+  @override
+  String get enpToolsRecProofPick => 'Choose a file';
+
+  @override
+  String get enpToolsRecProofMissing =>
+      'Attach a screenshot or receipt of your bank transfer.';
+
+  @override
+  String get enpToolsRecProofSend => 'Send proof';
+
+  @override
+  String get enpToolsRecProofSent => 'Proof of payment sent to Quanby';
+
+  @override
+  String get enpToolsRecCancelRequest => 'Cancel request';
+
+  @override
+  String get enpToolsRecStartFailed => 'Could not start the extension request.';
+
+  @override
+  String get enpToolsRecExpired => 'Expired';
+
+  @override
+  String get enpToolsBillSearchHint => 'Search companies';
+
+  @override
+  String get enpToolsBillGrant => 'Grant company';
+
+  @override
+  String get enpToolsBillGrantTitle => 'Grant a billing company';
+
+  @override
+  String get enpToolsBillCompanyName => 'Company name';
+
+  @override
+  String get enpToolsBillNotes => 'Notes';
+
+  @override
+  String get enpToolsBillNotesHint => 'Optional';
+
+  @override
+  String get enpToolsBillCompanyMissing => 'Enter the company name.';
+
+  @override
+  String get enpToolsBillGranted => 'Company added';
+
+  @override
+  String get enpToolsBillEmpty => 'No billing accounts yet';
+
+  @override
+  String get enpToolsBillEmptyHint =>
+      'Grant a company so its fees can be billed on a monthly retainer.';
+
+  @override
+  String get enpToolsBillFirmReadonly =>
+      'View firm billing companies and remaining retainer. Your firm admin sets retainers; you can use them when quoting.';
+
+  @override
+  String get enpToolsBillFirmEmptyHint =>
+      'Your firm admin grants billing companies. You can select them when quoting.';
+
+  @override
+  String get enpToolsBillUnbilled => 'Unbilled fees';
+
+  @override
+  String get enpToolsBillFilterTitle => 'Filter accounts';
+
+  @override
+  String get enpToolsBillStatus => 'Status';
+
+  @override
+  String get enpToolsBillRetainer => 'Retainer';
+
+  @override
+  String get enpToolsBillSort => 'Sort';
+
+  @override
+  String get enpToolsBillSortName => 'Name A–Z';
+
+  @override
+  String get enpToolsBillSortUnbilled => 'Most unbilled';
+
+  @override
+  String get enpToolsBillRetWith => 'With retainer';
+
+  @override
+  String get enpToolsBillRetWithout => 'No retainer';
+
+  @override
+  String get enpToolsBillNoRetainer => 'No retainer';
+
+  @override
+  String get enpToolsBillRetainerCard => 'Monthly retainer';
+
+  @override
+  String get enpToolsBillRemaining => 'remaining';
+
+  @override
+  String get enpToolsBillMonthly => 'Monthly amount';
+
+  @override
+  String get enpToolsBillPeriod => 'Period';
+
+  @override
+  String get enpToolsBillCoverage => 'Coverage';
+
+  @override
+  String get enpToolsBillSaveCoverage => 'Save coverage';
+
+  @override
+  String get enpToolsBillCoverageSaved => 'Coverage saved';
+
+  @override
+  String get enpToolsBillEndRetainer => 'End retainer';
+
+  @override
+  String get enpToolsBillEndTitle => 'End this retainer?';
+
+  @override
+  String get enpToolsBillEndBody =>
+      'The company stays, but no more fees are drawn against a retainer.';
+
+  @override
+  String get enpToolsBillEnded => 'Retainer ended';
+
+  @override
+  String get enpToolsBillSetRetainer => 'Set retainer';
+
+  @override
+  String get enpToolsBillSetTitle => 'Set monthly retainer';
+
+  @override
+  String get enpToolsBillAmount => 'Monthly amount (PHP)';
+
+  @override
+  String get enpToolsBillAmountInvalid => 'Enter a whole amount above zero.';
+
+  @override
+  String get enpToolsBillCoverageMissing =>
+      'Describe what the retainer covers.';
+
+  @override
+  String get enpToolsBillRetainerSaved => 'Retainer saved';
+
+  @override
+  String get enpToolsBillUsage => 'Retainer usage';
+
+  @override
+  String get enpToolsBillUsageEmpty => 'No usage yet';
+
+  @override
+  String get enpToolsBillStatements => 'Statements';
+
+  @override
+  String get enpToolsBillStatementsEmpty => 'No statements yet';
+
+  @override
+  String get enpToolsBillTerms => 'Payment terms';
+
+  @override
+  String get enpToolsQrAvailable => 'Available Qredits';
+
+  @override
+  String get enpToolsQrPending => 'Pending approval';
+
+  @override
+  String get enpToolsQrDebt => 'Outstanding debt';
+
+  @override
+  String get enpToolsQrPendingNote =>
+      'Paid and waiting for approval — not spendable yet.';
+
+  @override
+  String get enpToolsQrDebtNote => 'Clear this debt before starting a session.';
+
+  @override
+  String get enpToolsQrBuy => 'Buy / Request Qredits';
+
+  @override
+  String get enpToolsQrAvailableSoon => 'Available soon';
+
+  @override
+  String get enpToolsQrRedeem => 'Redeem voucher';
+
+  @override
+  String get enpToolsQrRedeemSub => 'Enter a 6-character voucher code';
+
+  @override
+  String get enpToolsQrCodeLabel => 'Voucher code';
+
+  @override
+  String get enpToolsQrCodeHint => 'ABC123';
+
+  @override
+  String get enpToolsQrCodeInvalid =>
+      'Voucher codes are 6 letters and numbers.';
+
+  @override
+  String get enpToolsQrRedeemAction => 'Redeem';
+
+  @override
+  String get enpToolsInviteIntro =>
+      'Clients scan this QR to upload documents straight to you.';
+
+  @override
+  String get enpToolsInviteShare => 'Share link';
+
+  @override
+  String get enpToolsInviteCopy => 'Copy link';
+
+  @override
+  String get enpToolsInviteCopied => 'Link copied';
+
+  @override
+  String get enpToolsInviteLoadFailed => 'Could not load your invite QR.';
+
+  @override
+  String enpToolsRecParts(num n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n parts',
+      one: '1 part',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String enpToolsRecPartOf(int i, int n) {
+    return 'Part $i of $n';
+  }
+
+  @override
+  String enpToolsRecDaysLeft(num d) {
+    String _temp0 = intl.Intl.pluralLogic(
+      d,
+      locale: localeName,
+      other: '$d days left',
+      one: '1 day left',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String enpToolsBillTermsDays(int d) {
+    return '$d days';
+  }
+
+  @override
+  String enpToolsQrRedeemed(num n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n Qredits added',
+      one: '1 Qredit added',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String enpToolsQrDebtRepaid(int n) {
+    return '$n applied to your debt';
+  }
+
+  @override
+  String enpToolsInviteQrLabel(String name) {
+    return 'Client upload QR for $name';
+  }
+
+  @override
+  String enpToolsInviteShareText(String name, String url) {
+    return 'Upload your documents to $name for notarization: $url';
+  }
+
+  @override
+  String get enpUpClientStepClient => 'Client and documents';
+
+  @override
+  String get enpUpClientStepDetails => 'Document details';
+
+  @override
+  String get enpUpClientStepQuote => 'Set quote and send';
+
+  @override
+  String get enpUpClientIntro =>
+      'Already have the correct document? Upload it for your client, fill in the document details, then send the quote. The client receives it ready to pay.';
+
+  @override
+  String get enpUpClientClientLabel => 'Client';
+
+  @override
+  String get enpUpClientClientPlaceholder => 'Choose a client';
+
+  @override
+  String get enpUpClientClientChange => 'Change';
+
+  @override
+  String get enpUpClientClientSearchHint => 'Search clients by name or email';
+
+  @override
+  String get enpUpClientClientSearchPrompt =>
+      'Type a client name or email to search registered clients.';
+
+  @override
+  String get enpUpClientClientNoMatch => 'No clients match that search.';
+
+  @override
+  String get enpUpClientClientLoading => 'Loading clients';
+
+  @override
+  String get enpUpClientClientLoadFailed => 'Could not load clients.';
+
+  @override
+  String get enpUpClientClientSheetTitle => 'Choose a client';
+
+  @override
+  String get enpUpClientSessionModeLabel => 'Session mode';
+
+  @override
+  String get enpUpClientModeRemote => 'Remote (online)';
+
+  @override
+  String get enpUpClientModeInPerson => 'In person';
+
+  @override
+  String get enpUpClientModeHybrid => 'Hybrid';
+
+  @override
+  String get enpUpClientAppearanceLabel => 'Client appearance';
+
+  @override
+  String get enpUpClientAppearanceInPerson => 'In person';
+
+  @override
+  String get enpUpClientAppearanceRemote => 'Online';
+
+  @override
+  String get enpUpClientTitleLabel => 'Title';
+
+  @override
+  String get enpUpClientTitleHint => 'Defaults from file name';
+
+  @override
+  String get enpUpClientNoteLabel => 'Note';
+
+  @override
+  String get enpUpClientNoteHint => 'Context for the client';
+
+  @override
+  String get enpUpClientOptional => 'optional';
+
+  @override
+  String get enpUpClientDocumentsHeading => 'Documents';
+
+  @override
+  String get enpUpClientDocumentsSelectClientFirst =>
+      'Select a client before attaching documents.';
+
+  @override
+  String get enpUpClientAddDocuments => 'Add documents';
+
+  @override
+  String get enpUpClientAddMore => 'Add more';
+
+  @override
+  String get enpUpClientUploading => 'Uploading';
+
+  @override
+  String get enpUpClientUploadFailed => 'Upload failed';
+
+  @override
+  String get enpUpClientRetry => 'Retry';
+
+  @override
+  String get enpUpClientRemove => 'Remove';
+
+  @override
+  String get enpUpClientUploaded => 'Uploaded';
+
+  @override
+  String get enpUpClientDocTypeLabel => 'Document type';
+
+  @override
+  String get enpUpClientDocTypeOtherLabel => 'Name of the document type';
+
+  @override
+  String get enpUpClientActLabel => 'Notarial act';
+
+  @override
+  String get enpUpClientPurposeLabel => 'Purpose of notarization';
+
+  @override
+  String get enpUpClientPurposeHint => 'Why the client needs this notarized';
+
+  @override
+  String get enpUpClientClientSignsLabel => 'The client signs this document';
+
+  @override
+  String get enpUpClientClientNotSigner =>
+      'The client is only the requester and does not sign';
+
+  @override
+  String get enpUpClientSignerCountLabel => 'Number of signers';
+
+  @override
+  String get enpUpClientSignerCountHelper =>
+      'You add each signer\'s name and email on the quote.';
+
+  @override
+  String get enpUpClientBack => 'Back';
+
+  @override
+  String get enpUpClientNext => 'Next';
+
+  @override
+  String get enpUpClientCancel => 'Cancel';
+
+  @override
+  String get enpUpClientLeaveTitle => 'Discard this upload?';
+
+  @override
+  String get enpUpClientLeaveBody =>
+      'The documents you attached stay with the client\'s account, but this request is not sent.';
+
+  @override
+  String get enpUpClientLeaveKeep => 'Keep editing';
+
+  @override
+  String get enpUpClientLeaveDiscard => 'Discard';
+
+  @override
+  String get enpUpClientErrSelectClient => 'Select a client to continue.';
+
+  @override
+  String get enpUpClientErrAttach =>
+      'Attach at least one document to continue.';
+
+  @override
+  String get enpUpClientErrUploading => 'Wait for the uploads to finish.';
+
+  @override
+  String get enpUpClientErrSigners => 'Set the number of signers (1 to 20).';
+
+  @override
+  String get enpUpClientErrType => 'Choose the document type.';
+
+  @override
+  String get enpUpClientErrTypeOther => 'Enter the name of the document type.';
+
+  @override
+  String get enpUpClientErrAct => 'Choose the notarial act.';
+
+  @override
+  String get enpUpClientErrPurpose => 'Enter the purpose of notarization.';
+
+  @override
+  String get enpUpClientErrNotEnp => 'This form is available to notaries.';
+
+  @override
+  String get enpUpClientErrNoProfile =>
+      'Your profile is still loading. Try again.';
+
+  @override
+  String get enpUpClientQuoteTitle => 'Set quote and send';
+
+  @override
+  String enpUpClientStepOf(int n) {
+    return 'Step $n of 3';
+  }
+
+  @override
+  String enpUpClientUploadedCount(num n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n documents attached',
+      one: '1 document attached',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String enpUpClientSentTo(String name) {
+    return 'Sent to $name. They can pay the quote right away.';
+  }
+
+  @override
+  String enpUpClientQuoteDescription(String name) {
+    return '$name receives the document with this quote and can pay right away.';
+  }
+
+  @override
+  String get qchatSearchHint => 'Search conversations';
+
+  @override
+  String get qchatSegmentAll => 'All';
+
+  @override
+  String get qchatSegmentArchived => 'Archived';
+
+  @override
+  String get qchatNoMatch => 'No conversations match';
+
+  @override
+  String get qchatNoArchived => 'No archived conversations';
+
+  @override
+  String get qchatClearFilters => 'Clear filters';
+
+  @override
+  String get qchatNewMessageSearchHint => 'Search people';
+
+  @override
+  String get qchatNewMessageTitle => 'New message';
+
+  @override
+  String get enpDailyGreetingMorning => 'Good morning';
+
+  @override
+  String get enpDailyGreetingAfternoon => 'Good afternoon';
+
+  @override
+  String get enpDailyGreetingEvening => 'Good evening';
+
+  @override
+  String enpDailyGreetingMorningNamed(String name) {
+    return 'Good morning, Atty. $name';
+  }
+
+  @override
+  String enpDailyGreetingAfternoonNamed(String name) {
+    return 'Good afternoon, Atty. $name';
+  }
+
+  @override
+  String enpDailyGreetingEveningNamed(String name) {
+    return 'Good evening, Atty. $name';
+  }
+
+  @override
+  String enpDailyInMinutes(int minutes) {
+    return 'in $minutes min';
+  }
+
+  @override
+  String enpDailyInHours(int hours) {
+    return 'in $hours h';
+  }
+
+  @override
+  String enpDailyInDays(int days) {
+    return 'in $days d';
+  }
+
+  @override
+  String enpIenUiSummaryDocs(num documents) {
+    String _temp0 = intl.Intl.pluralLogic(
+      documents,
+      locale: localeName,
+      other: '$documents documents',
+      one: '1 document',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get enpIenUiSummaryWitnessOne => ' · 1 witness';
+
+  @override
+  String enpIenUiSummaryWitnessMany(int witnesses) {
+    return ' · $witnesses witnesses';
+  }
+
+  @override
+  String get enpIenUiSummaryInPerson => ' · In-person';
+
+  @override
+  String enpIenUiCompletedRowSealed(String title) {
+    return '$title · sealed';
+  }
+
+  @override
+  String enpIenUiCompletedSealedEntry(String title, String entry) {
+    return '$title · sealed · Entry $entry';
+  }
+
+  @override
+  String get enpNbViewOnlyBody =>
+      'You can view, search and export this notary\'s notarial book and open its documents. Only the notary can submit, sync, record, void or change entries.';
+
+  @override
+  String get enpToolsExtAwaitingProof => 'Awaiting proof';
+
+  @override
+  String get enpToolsExtUnderReview => 'Under review';
+
+  @override
+  String get enpToolsExtRejected => 'Rejected';
+
+  @override
+  String get enpToolsExtConfirmed => 'Confirmed';
+
+  @override
+  String get enpToolsBillStatusActive => 'Active';
+
+  @override
+  String get enpToolsBillStatusSuspended => 'Suspended';
+
+  @override
+  String get enpToolsBillStatusClosed => 'Closed';
+
+  @override
+  String enpTplAddItem(String label) {
+    return 'Add $label';
+  }
+
+  @override
+  String enpTplRemoveItem(String label, int n) {
+    return 'Remove $label $n';
+  }
+
+  @override
+  String enpUpClientDocumentNumber(int index, String name) {
+    return 'Document $index of $name';
+  }
+
+  @override
+  String enpUpClientDocumentNumberOnly(int index) {
+    return 'Document $index of';
+  }
+
+  @override
+  String get enpCalDownload => 'Download';
+
+  @override
+  String get enpCalRetry => 'Retry';
+
+  @override
+  String get enpCalPrevMonth => 'Previous month';
+
+  @override
+  String get enpCalNextMonth => 'Next month';
+
+  @override
+  String get enpCalEmptyDay => 'No sessions on this day.';
+
+  @override
+  String enpCalSessionOne(int count) {
+    return '$count session';
+  }
+
+  @override
+  String enpCalSessionOther(int count) {
+    return '$count sessions';
+  }
+
+  @override
+  String get enpUpFewerSigners => 'Fewer signers';
+
+  @override
+  String get enpUpMoreSigners => 'More signers';
+
+  @override
+  String enpUpSavedToDownloads(String path) {
+    return 'Saved to Downloads: $path';
+  }
+
+  @override
+  String get enpUpIosFilesPath => 'Files → On My iPhone → NotarioPH';
+
+  @override
+  String enpUpSavedToPhone(String where) {
+    return 'Saved to your phone: $where';
+  }
+
+  @override
+  String get enpUpAttachedChooseClient =>
+      'Attached — choose a client to upload';
+
+  @override
+  String get enpUpDocTypeAffidavit => 'Affidavit';
+
+  @override
+  String get enpUpDocTypePowerOfAttorney => 'Special/General Power of Attorney';
+
+  @override
+  String get enpUpDocTypeDeed =>
+      'Deed (Sale, Donation, Assignment, Extrajudicial Settlement)';
+
+  @override
+  String get enpUpDocTypeContract =>
+      'Contract/Agreement (Lease, Loan, Employment, MOA/MOU)';
+
+  @override
+  String get enpUpDocTypeMortgage =>
+      'Mortgage/Security document (and releases)';
+
+  @override
+  String get enpUpDocTypeWaiver => 'Waiver/Release/Quitclaim';
+
+  @override
+  String get enpUpDocTypeConsent =>
+      'Consent/Authorization (e.g. parental travel consent)';
+
+  @override
+  String get enpUpDocTypeCertification => 'Certification/Sworn declaration';
+
+  @override
+  String get enpUpDocTypePromissory => 'Promissory note/Acknowledgment of debt';
+
+  @override
+  String get enpUpDocTypeNotarialWill => 'Notarial will';
+
+  @override
+  String get enpUpDocTypeOther => 'Other (free text)';
+
+  @override
+  String get enpUpActAcknowledgment => 'Acknowledgment';
+
+  @override
+  String get enpUpActJurat => 'Jurat';
+
+  @override
+  String get enpUpActOathAffirmation => 'Oath or affirmation';
+
+  @override
+  String get enpUpActCopyCertification => 'Copy certification';
+
+  @override
+  String get enpUpActSignatureWitnessing => 'Signature witnessing';
+
+  @override
+  String get enpUpClientFallback => 'Client';
+
+  @override
+  String get enpUpDocumentFallback => 'Document';
+
+  @override
+  String enpUpDocumentUploadTitle(int count) {
+    return 'Document upload ($count files)';
+  }
+
+  @override
+  String get enpNotarizedView => 'View';
+
+  @override
+  String get enpNotarizedDownload => 'Download';
+
+  @override
+  String get enpNotarizedShare => 'Share';
+
+  @override
+  String get enpNotarizedVerify => 'Verify';
+
+  @override
+  String get enpNotarizedRequestVoid => 'Request void';
+
+  @override
+  String get enpNotarizedSearchHint => 'Search notarized documents';
+
+  @override
+  String get enpNotarizedEmpty => 'No notarized documents yet.';
+
+  @override
+  String get enpNotarizedNoMatch => 'No documents match your search.';
+
+  @override
+  String get enpNotarizedStatusVoided => 'Voided';
+
+  @override
+  String get enpNotarizedStatusVoidRequested => 'Void requested';
+
+  @override
+  String get enpNotarizedStatusNotarized => 'Notarized';
+
+  @override
+  String enpNotarizedActionsSemantic(String title) {
+    return '$title, actions';
+  }
+
+  @override
+  String get enpNbTourTotalActsTitle => 'Total acts';
+
+  @override
+  String get enpNbTourTotalActsBody =>
+      'A running count of every notarial act recorded in your electronic notarial book across all monthly books.';
+
+  @override
+  String get enpNbTourPendingScTitle => 'Pending SC sync';
+
+  @override
+  String get enpNbTourPendingScBody =>
+      'How many acts still need to be synced to the Supreme Court registry. Aim to keep this at zero.';
+
+  @override
+  String get enpNbTourMonthNavTitle => 'Monthly book navigator';
+
+  @override
+  String get enpNbTourMonthNavBody =>
+      'Move between monthly books with Previous / Next month, and see how many entries each book holds.';
+
+  @override
+  String get enpNbTourSubmitTitle => 'Submit book to SCP / ENA';
+
+  @override
+  String get enpNbTourSubmitBody =>
+      'When a monthly book is complete, submit it to the Supreme Court Portal / Electronic Notarial Archive for filing.';
+
+  @override
+  String get enpNbTourSearchTitle => 'Search';
+
+  @override
+  String get enpNbTourSearchBody =>
+      'Quickly find an act by document title, document number, entry number, or NRID.';
+
+  @override
+  String get enpNbTourFilterTitle => 'Filter and sort';
+
+  @override
+  String get enpNbTourFilterBody =>
+      'Jump to a specific monthly book, narrow by act type, and order by latest page first or newest day first.';
+
+  @override
+  String get enpNbTourIncompleteTitle => 'Record incomplete act';
+
+  @override
+  String get enpNbTourIncompleteBody =>
+      'Manually log an act that couldn\'t be completed in-app, so your register stays accurate and complete. Open it from the ··· menu.';
+
+  @override
+  String get enpNbTourExportCsvTitle => 'Export CSV';
+
+  @override
+  String get enpNbTourExportCsvBody =>
+      'Download the currently filtered entries as a spreadsheet for your own records. Open it from the ··· menu.';
+
+  @override
+  String get enpNbTourExportPdfTitle => 'Export PDF';
+
+  @override
+  String get enpNbTourExportPdfBody =>
+      'Generate a printable notarial register PDF (same columns as the web Export PDF). Open it from the ··· menu.';
+
+  @override
+  String get enpNbTourActDetailsTitle => 'Act details';
+
+  @override
+  String get enpNbTourActDetailsBody =>
+      'Tap any row to open the full details of that act, including signers, acknowledgments, and access requests.';
+
+  @override
+  String get enpNbTourSyncTitle => 'Sync';
+
+  @override
+  String get enpNbTourSyncBody =>
+      'If an act isn\'t synced yet, use Sync pending to push it to the Supreme Court registry (or retry a failed sync).';
+
+  @override
+  String get enpNbSubmitWhoFallback => 'the electronic notary public';
+
+  @override
+  String get enpNbEntryOne => '1 entry';
+
+  @override
+  String enpNbEntryMany(int count) {
+    return '$count entries';
+  }
+
+  @override
+  String enpNbSubmitBodyTemplate(String who, String label, String entries) {
+    return 'Good day,\n\nAttached is the Electronic Notarial Book of $who for $label, containing $entries.\n\nRespectfully,';
+  }
+
+  @override
+  String enpNbSubmitAttachmentMeta(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count entries in this monthly book',
+      one: '$count entry in this monthly book',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String enpNbSyncPendingCount(int count) {
+    return 'Sync $count pending';
+  }
+
+  @override
+  String get enpNbEntryWord => 'entry';
+
+  @override
+  String get enpNbEntriesWord => 'entries';
+
+  @override
+  String get enpNbActWord => 'ACT';
+
+  @override
+  String get enpNbActsWord => 'ACTS';
+
+  @override
+  String enpNbPrincipalPrefix(String name) {
+    return 'Principal $name';
+  }
+
+  @override
+  String get enpNbFeeCompleted => 'Completed';
+
+  @override
+  String get enpNbEnvProduction => 'SC Production';
+
+  @override
+  String get enpNbEnvStaging => 'SC Staging';
+
+  @override
+  String get enpNbEnvLegacy => 'SC Legacy test';
+
+  @override
+  String get enpNbEnvStub => 'Stub (not sent)';
+
+  @override
+  String get enpNbPartiesInPh => 'All parties are within the Philippines';
+
+  @override
+  String get enpNbAddressMissing => 'Address not on file';
+
+  @override
+  String get enpNbIdTypeMissing => 'ID type not recorded';
+
+  @override
+  String get enpNbMonthFullJanuary => 'January';
+
+  @override
+  String get enpNbMonthShortJan => 'Jan';
+
+  @override
+  String get enpNbMonthFullFebruary => 'February';
+
+  @override
+  String get enpNbMonthShortFeb => 'Feb';
+
+  @override
+  String get enpNbMonthFullMarch => 'March';
+
+  @override
+  String get enpNbMonthShortMar => 'Mar';
+
+  @override
+  String get enpNbMonthFullApril => 'April';
+
+  @override
+  String get enpNbMonthShortApr => 'Apr';
+
+  @override
+  String get enpNbMonthFullMay => 'May';
+
+  @override
+  String get enpNbMonthShortMay => 'May';
+
+  @override
+  String get enpNbMonthFullJune => 'June';
+
+  @override
+  String get enpNbMonthShortJun => 'Jun';
+
+  @override
+  String get enpNbMonthFullJuly => 'July';
+
+  @override
+  String get enpNbMonthShortJul => 'Jul';
+
+  @override
+  String get enpNbMonthFullAugust => 'August';
+
+  @override
+  String get enpNbMonthShortAug => 'Aug';
+
+  @override
+  String get enpNbMonthFullSeptember => 'September';
+
+  @override
+  String get enpNbMonthShortSep => 'Sep';
+
+  @override
+  String get enpNbMonthFullOctober => 'October';
+
+  @override
+  String get enpNbMonthShortOct => 'Oct';
+
+  @override
+  String get enpNbMonthFullNovember => 'November';
+
+  @override
+  String get enpNbMonthShortNov => 'Nov';
+
+  @override
+  String get enpNbMonthFullDecember => 'December';
+
+  @override
+  String get enpNbMonthShortDec => 'Dec';
+
+  @override
+  String get enpNbScActJurat => 'Jurat';
+
+  @override
+  String get enpNbScActAffirmation => 'Affirmation or Oath';
+
+  @override
+  String get enpNbScActCopyCert => 'Copy Certification';
+
+  @override
+  String get enpNbScActAcknowledgment => 'Acknowledgment';
+
+  @override
+  String get enpNbActTypeDeedOfSale => 'Deed of Sale';
+
+  @override
+  String get enpNbActTypeAffidavit => 'Affidavit';
+
+  @override
+  String get enpNbActTypeSpecialPowerOfAttorney => 'Special Power of Attorney';
+
+  @override
+  String get enpNbActTypeGeneralPowerOfAttorney => 'General Power of Attorney';
+
+  @override
+  String get enpNbActTypeAcknowledgment => 'Acknowledgment';
+
+  @override
+  String get enpNbActTypeJurat => 'Jurat';
+
+  @override
+  String get enpNbActTypeOath => 'Oath / Affirmation';
+
+  @override
+  String get enpNbActTypeCopyCertification => 'Copy Certification';
+
+  @override
+  String get enpNbActTypeProtest => 'Protest';
+
+  @override
+  String get enpNbActTypeDeposition => 'Deposition';
+
+  @override
+  String get enpNbActTypeOther => 'Other';
+
+  @override
+  String get enpNbModeIen => 'IEN';
+
+  @override
+  String get enpNbModeHybrid => 'Hybrid';
+
+  @override
+  String get enpNbModeRen => 'REN';
+
+  @override
+  String get enpRrFilterTitle => 'Filter requests';
+
+  @override
+  String get enpRrFilterType => 'Type';
+
+  @override
+  String get enpRrAllTypes => 'All types';
+
+  @override
+  String get enpRrFilterStatus => 'Status';
+
+  @override
+  String get enpRrAllStatuses => 'All statuses';
+
+  @override
+  String get enpRrRetry => 'Retry';
+
+  @override
+  String get enpRrDetailRetry => 'Retry';
+
+  @override
+  String get enpRrKpiTotal => 'Total';
+
+  @override
+  String get enpRrKpiOpen => 'Open';
+
+  @override
+  String get enpRrKpiClosed => 'Closed';
+
+  @override
+  String get enpRrSearchHint => 'Search by title, reference or requester';
+
+  @override
+  String get enpRrEmpty =>
+      'No record requests yet. Inspection and reproduction requests about your notarial book appear here.';
+
+  @override
+  String get enpRrNoMatch => 'No requests match your search.';
+
+  @override
+  String get enpRrJoinVideo => 'Join video inspection';
+
+  @override
+  String get enpRrHeadingDetails => 'Request details';
+
+  @override
+  String get enpRrHeadingFee => 'Fee';
+
+  @override
+  String get enpRrFeeAmount => 'Amount';
+
+  @override
+  String get enpRrHowToPay => 'How to pay';
+
+  @override
+  String get enpRrPaymentRef => 'Payment reference';
+
+  @override
+  String get enpRrPaymentConfirmed => 'Payment confirmed';
+
+  @override
+  String get enpRrHeadingDocs => 'Documents';
+
+  @override
+  String get enpRrDocumentFallback => 'Document';
+
+  @override
+  String get enpRrOpenDocument => 'Open document';
+
+  @override
+  String get enpRrDownload => 'Download';
+
+  @override
+  String get enpRrOtherActions => 'Other actions';
+
+  @override
+  String get enpRrHistory => 'History';
+
+  @override
+  String get enpRrVirtualInspection => 'Virtual inspection';
+
+  @override
+  String get enpRrRoleEnp => 'ENP';
+
+  @override
+  String get enpRrRoleRequester => 'Requesting party';
+
+  @override
+  String get enpRrLeave => 'Leave';
+
+  @override
+  String get enpRrMute => 'Mute microphone';
+
+  @override
+  String get enpRrUnmute => 'Unmute microphone';
+
+  @override
+  String get enpRrCameraOff => 'Turn camera off';
+
+  @override
+  String get enpRrCameraOn => 'Turn camera on';
+
+  @override
+  String get enpRrJoining => 'Joining the inspection room…';
+
+  @override
+  String get enpRrMeetingRetry => 'Retry';
+
+  @override
+  String get enpRrBackToRequest => 'Back to the request';
+
+  @override
+  String get enpRrConnecting => 'Connecting…';
+
+  @override
+  String get enpRrYou => 'You';
+
+  @override
+  String get enpRrGuest => 'Guest';
+
+  @override
+  String get enpRrParticipant => 'Participant';
+
+  @override
+  String get enpRrFieldRequired => 'Required';
+
+  @override
+  String get enpRrPesoRange => 'Enter a whole peso amount from 1 to 1,000,000';
+
+  @override
+  String get enpRrChooseOne => 'Choose one';
+
+  @override
+  String get enpRrTickOne => 'Tick at least one';
+
+  @override
+  String get enpRrCancel => 'Cancel';
+
+  @override
+  String get enpRrFallbackTitle => 'Record request';
+
+  @override
+  String get enpRrStatusReceived => 'Received';
+
+  @override
+  String get enpRrStatusCancelled => 'Cancelled';
+
+  @override
+  String get enpRrStatusUnderReview => 'Under Review';
+
+  @override
+  String get enpRrStatusPendingRequirements =>
+      'Pending Additional Requirements';
+
+  @override
+  String get enpRrStatusApprovedScheduled => 'Approved – Scheduled';
+
+  @override
+  String get enpRrStatusDeclined => 'Declined';
+
+  @override
+  String get enpRrStatusCompleted => 'Completed';
+
+  @override
+  String get enpRrStatusNoShow => 'No-show';
+
+  @override
+  String get enpRrStatusAccepted => 'Accepted';
+
+  @override
+  String get enpRrStatusAwaitingPayment => 'Awaiting Payment';
+
+  @override
+  String get enpRrStatusPaid => 'Paid';
+
+  @override
+  String get enpRrStatusUnderVerification => 'Under Verification';
+
+  @override
+  String get enpRrStatusApproved => 'Approved';
+
+  @override
+  String get enpRrStatusReleased => 'Released';
+
+  @override
+  String get enpRrStatusUnableToVerify => 'Unable to Verify';
+
+  @override
+  String get enpRrKindInspection => 'Inspection';
+
+  @override
+  String get enpRrKindReproduction => 'Reproduction';
+
+  @override
+  String get enpRrNaturePhysical =>
+      'Physical inspection of the specified ENB entry';
+
+  @override
+  String get enpRrNaturePhysicalRepro =>
+      'Physical inspection and reproduction (a copy of the entry)';
+
+  @override
+  String get enpRrNatureVirtual =>
+      'Virtual inspection of the specified ENB entry';
+
+  @override
+  String get enpRrNatureVirtualRepro =>
+      'Virtual inspection and reproduction (a copy of the entry)';
+
+  @override
+  String get enpRrNatureCtc =>
+      'Certified true copy of the notarial record or a part of it';
+
+  @override
+  String get enpRrArrangePhysical => 'Physical, before the ENP';
+
+  @override
+  String get enpRrArrangeVirtual => 'Virtual, through the ENF';
+
+  @override
+  String get enpRrDenyInsufficientIdentity => 'Insufficient proof of identity';
+
+  @override
+  String get enpRrDenyInsufficientAuthority =>
+      'Insufficient proof of authority';
+
+  @override
+  String get enpRrDenyLawfulPurpose => 'Lawful purpose not established';
+
+  @override
+  String get enpRrDenyEntriesNotIdentified =>
+      'Requested entries not sufficiently identified';
+
+  @override
+  String get enpRrDenyOverlyBroad => 'Request is overly broad';
+
+  @override
+  String get enpRrDenyAccessRestricted =>
+      'Access is restricted under the applicable rules or data privacy laws';
+
+  @override
+  String get enpRrDenyImproperPurpose =>
+      'Reasonable grounds to believe the request is for an unlawful or improper purpose';
+
+  @override
+  String get enpRrDenySupportingDocsMissing =>
+      'Required supporting documents were not submitted';
+
+  @override
+  String get enpRrDenyOther => 'Other';
+
+  @override
+  String get enpRrIdVerified => 'Verified';
+
+  @override
+  String get enpRrIdPending => 'Pending';
+
+  @override
+  String get enpRrIdInsufficient => 'Insufficient';
+
+  @override
+  String get enpRrAssessApproved => 'Approved';
+
+  @override
+  String get enpRrAssessPendingRequirements =>
+      'Pending Additional Requirements';
+
+  @override
+  String get enpRrAssessDeclined => 'Declined';
+
+  @override
+  String get enpRrOutcomeCompleted => 'Inspection Completed';
+
+  @override
+  String get enpRrOutcomeCopyProvided => 'Copy Provided';
+
+  @override
+  String get enpRrOutcomeCtcIssued => 'CTC Issued if authorized';
+
+  @override
+  String get enpRrOutcomeDeclined => 'Inspection Declined';
+
+  @override
+  String get enpRrOutcomeRescheduled => 'Rescheduled';
+
+  @override
+  String get enpRrReproEnbEntry => 'Reproduction of the ENB entry';
+
+  @override
+  String get enpRrReproNotarialRecord =>
+      'Copy of the electronic notarial record';
+
+  @override
+  String get enpRrReproVerification => 'Verification of the notarization';
+
+  @override
+  String get enpRrReleaseElectronic => 'Delivered electronically';
+
+  @override
+  String get enpRrReleaseInspection => 'Made available for inspection';
+
+  @override
+  String get enpRrReleaseOther => 'Other arrangement';
+
+  @override
+  String get enpRrUnableNoMatch => 'No matching ENB entry was found';
+
+  @override
+  String get enpRrUnableIncomplete =>
+      'The details provided are incomplete or inaccurate';
+
+  @override
+  String get enpRrUnableMissingEntry =>
+      'The ENB entry number or date of notarization is missing';
+
+  @override
+  String get enpRrUnableUnavailable =>
+      'The records are unavailable or inaccessible';
+
+  @override
+  String get enpRrUnableAdditionalDocs =>
+      'Additional supporting documents are required';
+
+  @override
+  String get enpRrUnableCommission =>
+      'The commission details need confirmation from the appropriate authority';
+
+  @override
+  String get enpRrUnableOther => 'Other';
+
+  @override
+  String get enpRrNextRequesterSigned =>
+      'The requester signed the inspection entry. Record the outcome.';
+
+  @override
+  String get enpRrNextRequesterAttended =>
+      'The requester confirmed attendance. Hold the inspection, then record the outcome.';
+
+  @override
+  String get enpRrNextInspectionScheduled =>
+      'Inspection is scheduled. Waiting for the requester to confirm attendance.';
+
+  @override
+  String get enpRrNextOpenReview => 'Open the request to start the review.';
+
+  @override
+  String get enpRrNextApproveDeclineRequirements =>
+      'Approve, decline, or ask for additional requirements.';
+
+  @override
+  String get enpRrNextWaitingRequirements =>
+      'Waiting for the principal to submit the missing requirements.';
+
+  @override
+  String get enpRrNextPaymentSubmittedInspect =>
+      'The principal sent a payment for the inspection fee. Check it and confirm.';
+
+  @override
+  String get enpRrNextWaitingInspectionFee =>
+      'Waiting for the principal to pay the inspection fee.';
+
+  @override
+  String get enpRrNextFeePaidSchedule =>
+      'Inspection fee paid. Approve and schedule the inspection, or decline.';
+
+  @override
+  String get enpRrNextAcceptOrReturn =>
+      'Accept the request (1 Qredit is charged to you) or return it.';
+
+  @override
+  String get enpRrNextSendReproductionFee =>
+      'Send the reproduction fee and payment instructions.';
+
+  @override
+  String get enpRrNextPaymentSubmitted =>
+      'The principal sent a payment. Check it and confirm.';
+
+  @override
+  String get enpRrNextWaitingPay => 'Waiting for the principal to pay.';
+
+  @override
+  String get enpRrNextStartVerifying =>
+      'Payment confirmed. Start verifying the record.';
+
+  @override
+  String get enpRrNextApproveOrUnable =>
+      'Approve the reproduction or send a Notice of Unable to Verify.';
+
+  @override
+  String get enpRrNextWaitingAdditionalInfo =>
+      'Waiting for the principal to send the additional information.';
+
+  @override
+  String get enpRrNextApprovedScheduleInspection =>
+      'Approved and made available for inspection. Schedule the inspection.';
+
+  @override
+  String get enpRrNextApprovedRelease =>
+      'Approved. Release the reproduction to the principal.';
+
+  @override
+  String get enpRrActionFeeQuote => 'Send fee quote';
+
+  @override
+  String get enpRrActionReschedule => 'Reschedule';
+
+  @override
+  String get enpRrActionSchedule => 'Schedule inspection';
+
+  @override
+  String get enpRrActionApproveSchedule => 'Approve and schedule';
+
+  @override
+  String get enpRrActionDecline => 'Decline';
+
+  @override
+  String get enpRrActionRequestRequirements => 'Request requirements';
+
+  @override
+  String get enpRrActionSaveNotes => 'Save ENP-use-only notes';
+
+  @override
+  String get enpRrActionAccept => 'Accept request';
+
+  @override
+  String get enpRrActionReturn => 'Return request';
+
+  @override
+  String get enpRrActionConfirmPayment => 'Confirm payment';
+
+  @override
+  String get enpRrActionStartVerification => 'Start verification';
+
+  @override
+  String get enpRrActionApproveReproduction => 'Approve reproduction';
+
+  @override
+  String get enpRrActionUnableToVerify => 'Unable to verify';
+
+  @override
+  String get enpRrActionRecordRelease => 'Record release';
+
+  @override
+  String get enpRrActionRecordOutcome => 'Record outcome';
+
+  @override
+  String get enpRrActionMarkNoShow => 'Mark no-show';
+
+  @override
+  String get enpRrActionDescFeeQuote =>
+      'The principal pays directly. Give the fee and how to pay (account or e-wallet details and the reference to use).';
+
+  @override
+  String get enpRrActionDescReschedule =>
+      'Sets a new inspection and re-issues the Notice of Approval.';
+
+  @override
+  String get enpRrActionDescApproveSchedule =>
+      'Issues the Notice of Approval to the requester.';
+
+  @override
+  String get enpRrActionDescDecline =>
+      'Issues the Notice of Denial to the requester.';
+
+  @override
+  String get enpRrActionDescRequestRequirements =>
+      'Tells the principal what is still missing.';
+
+  @override
+  String get enpRrActionDescAccept =>
+      'Accepting charges 1 Qredit to you and lets you send the fee.';
+
+  @override
+  String get enpRrActionDescReturn =>
+      'Returns the request without a charge. The principal is told by email.';
+
+  @override
+  String get enpRrActionDescConfirmPayment =>
+      'Confirm only once the payment reached you. The request moves to Paid.';
+
+  @override
+  String get enpRrActionDescStartVerification =>
+      'Moves the request to Under Verification.';
+
+  @override
+  String get enpRrActionDescUnableToVerify =>
+      'Sends the Notice of Unable to Verify.';
+
+  @override
+  String get enpRrActionDescReleaseElectronic =>
+      'The copy is delivered electronically.';
+
+  @override
+  String get enpRrActionDescReleaseOther => 'Say how the copy was released.';
+
+  @override
+  String get enpRrActionDescMarkNoShow => 'Closes the request as a no-show.';
+
+  @override
+  String get enpRrFieldMethod => 'Inspection method';
+
+  @override
+  String get enpRrFieldDate => 'Inspection date';
+
+  @override
+  String get enpRrFieldTime => 'Inspection time';
+
+  @override
+  String get enpRrFieldVenue => 'Venue or virtual meeting details';
+
+  @override
+  String get enpRrFieldAuthorizedRep => 'Authorized representative';
+
+  @override
+  String get enpRrFieldApprovedItems => 'Approved items';
+
+  @override
+  String get enpRrFieldCopyAuthorized => 'Copy authorized';
+
+  @override
+  String get enpRrFieldAdditionalDocs => 'Additional documents to bring';
+
+  @override
+  String get enpRrFieldFeePhp => 'Fee (PHP, whole pesos)';
+
+  @override
+  String get enpRrFieldNotes => 'Notes';
+
+  @override
+  String get enpRrFieldPaymentInstructions => 'How to pay';
+
+  @override
+  String get enpRrFieldReasons => 'Reasons';
+
+  @override
+  String get enpRrFieldOtherReason => 'Other reason';
+
+  @override
+  String get enpRrFieldExplanation => 'Explanation of the decision';
+
+  @override
+  String get enpRrFieldReconsideration => 'Reconsideration';
+
+  @override
+  String get enpRrFieldWhatMissing => 'What is missing';
+
+  @override
+  String get enpRrFieldIdentity => 'Identity verification';
+
+  @override
+  String get enpRrFieldAssessment => 'Request assessment';
+
+  @override
+  String get enpRrFieldRemarks => 'Remarks';
+
+  @override
+  String get enpRrFieldReason => 'Reason';
+
+  @override
+  String get enpRrFieldReleaseInstructions => 'Release instructions';
+
+  @override
+  String get enpRrFieldOtherArrangement => 'Other arrangement';
+
+  @override
+  String get enpRrFieldAdditionalInfo => 'Additional information required';
+
+  @override
+  String get enpRrFieldOutcome => 'Inspection outcome';
+
+  @override
+  String get enpRrFieldEnpSignature => 'Your name as the ENP signature';
+
+  @override
+  String get enpRrFieldNote => 'Note';
+
+  @override
+  String get enpTplCatAffidavitOfLossTitle => 'Affidavit of Loss';
+
+  @override
+  String get enpTplCatAffidavitOfLossDesc =>
+      'Used to declare the loss of an important document or item and to report it to the appropriate authority.';
+
+  @override
+  String get enpTplCatAffidavitOfDiscrepancyTitle => 'Affidavit of Discrepancy';
+
+  @override
+  String get enpTplCatAffidavitOfDiscrepancyDesc =>
+      'Declares that two documents with discrepant information pertain to one and the same person.';
+
+  @override
+  String get enpTplCatSwornAffidavitNameDiscrepancyTitle =>
+      'Affidavit of Name Discrepancy (Stocks)';
+
+  @override
+  String get enpTplCatSwornAffidavitNameDiscrepancyDesc =>
+      'Attests that different name variations in records and stock documents refer to one and the same person.';
+
+  @override
+  String get enpTplCatJudicialAffidavitTitle =>
+      'Judicial Affidavit (Affirmation or Oath)';
+
+  @override
+  String get enpTplCatJudicialAffidavitDesc =>
+      'Judicial affidavit format with witness attestation, lawyer attestation, and oath section for court submission.';
+
+  @override
+  String get enpTplCatAffidavitOfUndertakingTitle =>
+      'Affidavit of Undertaking (LUC Form No. 2)';
+
+  @override
+  String get enpTplCatAffidavitOfUndertakingDesc =>
+      'Template for land conversion undertaking with dynamic occupant lines and compensation schedule rows.';
+
+  @override
+  String get enpTplCatAffidavitOfUndertakingWithMinorTitle =>
+      'Affidavit of Undertaking with Minor';
+
+  @override
+  String get enpTplCatAffidavitOfUndertakingWithMinorDesc =>
+      'Affidavit for a companion undertaking responsibility for a minor during travel.';
+
+  @override
+  String get enpTplCatAffidavitOfUndertakingPsaBirthMarriageCertificateTitle =>
+      'Affidavit of Undertaking to Submit PSA Copy of Birth/Marriage Certificate';
+
+  @override
+  String get enpTplCatAffidavitOfUndertakingPsaBirthMarriageCertificateDesc =>
+      'Affidavit for bar examinees who need to explain PSA birth or marriage certificate deficiencies and commit to submit corrected documents.';
+
+  @override
+  String get enpTplCatOmnibusSwornStatementTitle => 'Omnibus Sworn Statement';
+
+  @override
+  String get enpTplCatOmnibusSwornStatementDesc =>
+      'Procurement omnibus sworn statement template with bidder declarations and authorized signatory section.';
+
+  @override
+  String get enpTplCatCopyCertificationTitle => 'Copy Certification';
+
+  @override
+  String get enpTplCatCopyCertificationDesc =>
+      'Standard copy certification template for notarial attestation of conformity with an original document.';
+
+  @override
+  String get enpTplCatCopyRequestVerificationTitle => 'Copy Request';
+
+  @override
+  String get enpTplCatCopyRequestVerificationDesc =>
+      'Request letter to the Office of the Electronic Notary Administrator for verification of an electronic notarial commission and/or electronic notarization.';
+
+  @override
+  String get enpTplCatVerificationAndCertificationAgainstForumShoppingTitle =>
+      'Verification and Certification Against Forum Shopping';
+
+  @override
+  String get enpTplCatVerificationAndCertificationAgainstForumShoppingDesc =>
+      'Verification and certification for administrative complaints confirming truthfulness and non-forum shopping.';
+
+  @override
+  String get enpTplCatPetitionForVoluntaryConfinementTreatmentTitle =>
+      'Petition for Voluntary Confinement for Treatment';
+
+  @override
+  String get enpTplCatPetitionForVoluntaryConfinementTreatmentDesc =>
+      'Annex D petition for voluntary submission of a drug dependent to confinement, treatment, and rehabilitation with verification page.';
+
+  @override
+  String get enpTplCatGsisBoardOfTrusteesPetitionTitle =>
+      'GSIS Board of Trustees Petition';
+
+  @override
+  String get enpTplCatGsisBoardOfTrusteesPetitionDesc =>
+      'Petition template for GSIS Board of Trustees review with statement of facts, arguments, prayer, and verification/certification page.';
+
+  @override
+  String get enpTplCatSwornStatementAssetsLiabilitiesNetWorthTitle =>
+      'Sworn Statement of Assets, Liabilities and Net Worth';
+
+  @override
+  String get enpTplCatSwornStatementAssetsLiabilitiesNetWorthDesc =>
+      'Required statement of assets, liabilities, net worth, business interests, and relatives in government service.';
+
+  @override
+  String get enpTplCatAffidavitOfDesistanceTitle => 'Affidavit of Desistance';
+
+  @override
+  String get enpTplCatAffidavitOfDesistanceDesc =>
+      'Affidavit for voluntary withdrawal of a criminal complaint and request for dismissal.';
+
+  @override
+  String get enpTplCatDeedOfAbsoluteSaleTitle => 'Deed of Absolute Sale';
+
+  @override
+  String get enpTplCatDeedOfAbsoluteSaleDesc =>
+      'Deed for the absolute sale and transfer of land covered by a TCT, with seller and buyer details, technical description, marital consent, and witnesses.';
+
+  @override
+  String get enpTplCatDeedOfAbsoluteSaleLandTitle =>
+      'Deed of Absolute Sale (Contract Affecting Land)';
+
+  @override
+  String get enpTplCatDeedOfAbsoluteSaleLandDesc =>
+      'Deed of absolute sale for a contract affecting land, with seller, buyer and spouse details, technical description, and every party signing the left margin of each page.';
+
+  @override
+  String get enpTplCatDeedOfAbsoluteSaleMotorVehicleTitle =>
+      'Deed of Absolute Sale of Motor Vehicle';
+
+  @override
+  String get enpTplCatDeedOfAbsoluteSaleMotorVehicleDesc =>
+      'Deed for the absolute sale and transfer of a motor vehicle with seller and buyer details, vehicle particulars, and witnesses.';
+
+  @override
+  String get enpTplCatSpecialPowerOfAttorneyTitle =>
+      'Special Power of Attorney';
+
+  @override
+  String get enpTplCatSpecialPowerOfAttorneyDesc =>
+      'SPA document granting specific powers to an agent/attorney-in-fact to act on behalf of the principal for designated purposes.';
+
+  @override
+  String get enpTplCatDeedOfDonationTitle => 'Deed of Donation';
+
+  @override
+  String get enpTplCatDeedOfDonationDesc =>
+      'Deed for the donation of real property with donor and donee information, property details, love and affection consideration, and notarial acknowledgment.';
+
+  @override
+  String get enpTplCatContractOfLeaseTitle => 'Contract of Lease';
+
+  @override
+  String get enpTplCatContractOfLeaseDesc =>
+      'Lease agreement for residential property with lessor/lessee details, rental terms, conditions, and acknowledgment.';
+
+  @override
+  String get enpTplCatRealEstateMortgageTitle => 'Real Estate Mortgage';
+
+  @override
+  String get enpTplCatRealEstateMortgageDesc =>
+      'Mortgage agreement template covering mortgagor/mortgagee details, loan terms, collateral property description, and acknowledgment.';
+
+  @override
+  String get enpTplCatContractOfServicesTitle => 'Contract of Services';
+
+  @override
+  String get enpTplCatContractOfServicesDesc =>
+      'Service contract template for client-provider engagements with scope, billing terms, compliance clauses, and acknowledgment.';
+
+  @override
+  String get enpTplActJurat => 'Jurat';
+
+  @override
+  String get enpTplActAcknowledgment => 'Acknowledgment';
+
+  @override
+  String get enpTplActOathAffirmation => 'Oath and Affirmation';
+
+  @override
+  String get enpTplActCopyCertification => 'Copy Certification';
+
+  @override
+  String get enpTplOfflineBanner =>
+      'You are offline. Templates still work; saving and uploading need a connection.';
+
+  @override
+  String enpToolsRecRef(String ref) {
+    return 'Ref $ref';
+  }
+
+  @override
+  String get enpToolsRecFirstPart => 'This is the first part';
+
+  @override
+  String get enpToolsRecLastPart => 'This is the last part';
+
+  @override
+  String get enpToolsRecProofHelper => 'PDF, PNG, JPG or WEBP, up to 10MB';
+
+  @override
+  String get enpToolsRecNotReady => 'The request is not ready yet';
+
+  @override
+  String get enpToolsBillAccountFallback => 'Billing account';
+
+  @override
+  String get enpToolsProofType => 'Upload a PDF, PNG, JPG, or WEBP file.';
+
+  @override
+  String get enpToolsProofEmpty => 'File is empty.';
+
+  @override
+  String get enpToolsProofTooLarge => 'File must be 10MB or smaller.';
+
+  @override
+  String enpApptDetailConfirmedAt(String date) {
+    return 'Confirmed $date.';
+  }
+
+  @override
+  String get enpApptModeRen => 'REN';
+
+  @override
+  String get enpApptModeHybrid => 'REN · IEN';
+
+  @override
+  String get enpApptModeIen => 'IEN';
+
+  @override
+  String enpQuoteDurationMinutes(int count) {
+    return '$count minutes';
+  }
+
+  @override
+  String get enpDashOpenPortalFailed => 'Could not open the web portal.';
+
+  @override
+  String enpDashCommissionId(String id) {
+    return 'ID: $id';
+  }
+
+  @override
+  String enpDashCertIssued(String date, String certNo) {
+    return 'Issued $date · $certNo';
+  }
 }
 
 /// The translations for English (`en_XA`).
@@ -22367,5 +26002,3744 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String clientHomeBookPerson(String name, String role) {
     return '«Bôôķ $name, $role ng»';
+  }
+
+  @override
+  String get enpTplTitle => '«Ţémpļáţéš ng ang»';
+
+  @override
+  String get enpTplTabTemplates => '«Ţémpļáţéš ng ang»';
+
+  @override
+  String get enpTplTabMine => '«Mÿ ţémpļáţéš ng ang»';
+
+  @override
+  String get enpTplTabSaved => '«Šávéð ng»';
+
+  @override
+  String get enpTplUploadAction => '«Ûpļôáð Ŵôřð ţémpļáţé ng ang mga»';
+
+  @override
+  String get enpTplSearchHint => '«Šéářçĥ ţémpļáţéš ng ang»';
+
+  @override
+  String get enpTplFilterTitle => '«Fîļţéř ţémpļáţéš ng ang»';
+
+  @override
+  String get enpTplFilterAct => '«Ñôţářîáļ áçţ ng ang»';
+
+  @override
+  String get enpTplFilterSort => '«Šôřţ ng»';
+
+  @override
+  String get enpTplActAll => '«Áļļ ng»';
+
+  @override
+  String get enpTplSortDefault => '«Ðéfáûļţ ôřðéř ng ang»';
+
+  @override
+  String get enpTplSortName => '«Ñámé Á–Ž ng ang»';
+
+  @override
+  String get enpTplNoMatch => '«Ñô ţémpļáţéš máţçĥ ng ang mga»';
+
+  @override
+  String get enpTplNoMatchBody =>
+      '«Ţřÿ á ðîfféřéñţ ŵôřð ôř çļéář ţĥé fîļţéřš. ng ang mga sa ay»';
+
+  @override
+  String get enpTplClearFilters => '«Çļéář fîļţéřš ng ang»';
+
+  @override
+  String get enpTplShowAll => '«Šĥôŵ áļļ ng ang»';
+
+  @override
+  String get enpTplShowLess => '«Šĥôŵ ļéšš ng ang»';
+
+  @override
+  String get enpTplDraftPill => '«Ðřáfţ ng»';
+
+  @override
+  String get enpTplContinuePrefix => '«Çôñţîñûé ng ang»';
+
+  @override
+  String get enpTplRetry => '«Řéţřÿ ng»';
+
+  @override
+  String get enpTplNeedTitle => '«Ŵĥáţ ÿôû\'ļļ ñééð ng ang»';
+
+  @override
+  String get enpTplStartFilling => '«Šţářţ fîļļîñğ ng ang»';
+
+  @override
+  String get enpTplResumeDraft => '«Řéšûmé ðřáfţ ng ang»';
+
+  @override
+  String get enpTplStartOver => '«Šţářţ ôvéř ng ang»';
+
+  @override
+  String get enpTplPreviewSample => '«Přévîéŵ šámpļé ng ang»';
+
+  @override
+  String get enpTplStartOverTitle => '«Šţářţ ôvéř? ng ang»';
+
+  @override
+  String get enpTplStartOverBody =>
+      '«Ţĥîš çļéářš ţĥé ðřáfţ šávéð ôñ ţĥîš pĥôñé áñð ôpéñš á bļáñķ fôřm. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpTplWebOnlyTitle =>
+      '«Fîļļ-îñ îš ôñ ţĥé ŵéb fôř ţĥîš ţémpļáţé ng ang mga sa ay»';
+
+  @override
+  String get enpTplWebOnlyBody =>
+      '«Ţĥîš ţémpļáţé çáññôţ bé fîļļéð îñ ôñ ţĥé pĥôñé ÿéţ. Ôpéñ Ţémpļáţéš ôñ ţĥé ŵéb ţô fîļļ îţ îñ. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get enpTplSavedOnPhone => '«Šávéð ôñ ţĥîš pĥôñé ng ang mga»';
+
+  @override
+  String get enpTplSavedDocUnsaved => '«Ûñšávéð çĥáñğéš ng ang»';
+
+  @override
+  String get enpTplSavedDocSaved => '«Áļļ çĥáñğéš šávéð ng ang»';
+
+  @override
+  String get enpTplSaving => '«Šávîñğ… ng»';
+
+  @override
+  String get enpTplNotSaved => '«Ñôţ šávéð — šţôřáğé fûļļ ng ang mga»';
+
+  @override
+  String get enpTplBack => '«Báçķ ng»';
+
+  @override
+  String get enpTplPreviewLabel => '«Přévîéŵ ng»';
+
+  @override
+  String get enpTplPreviewTooltip => '«Přévîéŵ ðôçûméñţ ng ang»';
+
+  @override
+  String get enpTplMoreTooltip => '«Môřé ng»';
+
+  @override
+  String get enpTplMenuSaveAs => '«Šávé áš… ng ang»';
+
+  @override
+  String get enpTplMenuSaveChanges => '«Šávé çĥáñğéš ng ang»';
+
+  @override
+  String get enpTplMenuClear => '«Çļéář áļļ fîéļðš ng ang»';
+
+  @override
+  String get enpTplMenuExport => '«Éxpôřţ ng»';
+
+  @override
+  String get enpTplClearTitle => '«Çļéář áļļ fîéļðš? ng ang»';
+
+  @override
+  String get enpTplClearBody =>
+      '«Évéřÿ áñšŵéř îñ ţĥîš ðôçûméñţ îš řémôvéð. Ţĥîš çáññôţ bé ûñðôñé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpTplClearConfirm => '«Çļéář áļļ ng ang»';
+
+  @override
+  String get enpTplCancel => '«Çáñçéļ ng»';
+
+  @override
+  String get enpTplDraftRestored => '«Ðřáfţ řéšţôřéð ng ang»';
+
+  @override
+  String get enpTplUndo => '«Ûñðô ng»';
+
+  @override
+  String get enpTplLeaveTitle => '«Ļéávé ţĥîš ðôçûméñţ? ng ang mga»';
+
+  @override
+  String get enpTplLeaveBody =>
+      '«Ÿôûř ðřáfţ šţáÿš ôñ ţĥîš pĥôñé. ng ang mga sa»';
+
+  @override
+  String get enpTplKeepEditing => '«Ķéép éðîţîñğ ng ang»';
+
+  @override
+  String get enpTplLeave => '«Ļéávé ng»';
+
+  @override
+  String get enpTplSaveBeforeLeavingTitle =>
+      '«Šávé çĥáñğéš béfôřé ļéávîñğ? ng ang mga sa»';
+
+  @override
+  String get enpTplSaveChanges => '«Šávé ng»';
+
+  @override
+  String get enpTplDontSave => '«Ðôñ\'ţ šávé ng ang»';
+
+  @override
+  String get enpTplRequired => '«Ţĥîš fîéļð îš řéqûîřéð. ng ang mga»';
+
+  @override
+  String get enpTplInvalidDate => '«Éñţéř á váļîð ðáţé. ng ang mga»';
+
+  @override
+  String get enpTplPickDate => '«Pîçķ á ðáţé ng ang»';
+
+  @override
+  String get enpTplPickOption => '«Çĥôôšé ôñé ng ang»';
+
+  @override
+  String get enpTplTypeCustom => '«Ôř ţÿpé çûšţôm ng ang»';
+
+  @override
+  String get enpTplCustomHint => '«Ţÿpé ÿôûř ôŵñ ng ang»';
+
+  @override
+  String get enpTplUseCustom => '«Ûšé ţĥîš ng ang»';
+
+  @override
+  String get enpTplSearchOptions => '«Šéářçĥ ng»';
+
+  @override
+  String get enpTplRemoveTitle => '«Řémôvé ţĥîš éñţřÿ? ng ang mga»';
+
+  @override
+  String get enpTplRemove => '«Řémôvé ng»';
+
+  @override
+  String get enpTplNotarizationRen =>
+      '«ŘÉÑ — Řémôţé Éļéçţřôñîç Ñôţářîžáţîôñ ng ang mga sa ay»';
+
+  @override
+  String get enpTplNotarizationIen =>
+      '«ÎÉÑ — Îñ-péřšôñ Éļéçţřôñîç Ñôţářîžáţîôñ ng ang mga sa ay»';
+
+  @override
+  String get enpTplPreviewTitle => '«Přévîéŵ ng»';
+
+  @override
+  String get enpTplPreviewHeader => '«Přévîéŵ ng»';
+
+  @override
+  String get enpTplEmptyFieldsHint =>
+      '« Ţáp á ĥîğĥļîğĥţéð bļáñķ ţô fîļļ îţ. ng ang mga sa ay»';
+
+  @override
+  String get enpTplShowFullPage => '«Šĥôŵ fûļļ páğé ng ang»';
+
+  @override
+  String get enpTplFitWidth => '«Fîţ ŵîðţĥ ng ang»';
+
+  @override
+  String get enpTplSaveAndUse => '«Šávé áñð ûšé ng ang»';
+
+  @override
+  String get enpTplPreviewAlt => '«Ðôçûméñţ ţéxţ ng ang»';
+
+  @override
+  String get enpTplSaveToSaved => '«Šávé ţô Šávéð ðôçûméñţš ng ang mga»';
+
+  @override
+  String get enpTplSaveToSavedSub =>
+      '«Ñámé îţ; ûšéš ôñé šávéð šļôţ ng ang mga sa»';
+
+  @override
+  String get enpTplSaveToSavedEnpOnly =>
+      '«Šávîñğ îš fôř ÉÑP áççôûñţš. ng ang mga»';
+
+  @override
+  String get enpTplExportPdf => '«Éxpôřţ PÐF ng ang»';
+
+  @override
+  String get enpTplExportPdfSub => '«Přîñţ-řéáðÿ. Šĥářé ôř ķéép ng ang mga»';
+
+  @override
+  String get enpTplExportDocx => '«Éxpôřţ ÐÔÇX ng ang»';
+
+  @override
+  String get enpTplExportDocxSub => '«Éðîţábļé Ŵôřð ðôçûméñţ ng ang mga»';
+
+  @override
+  String get enpTplExportPdfDone => '«PÐF řéáðÿ ţô šĥářé. ng ang mga»';
+
+  @override
+  String get enpTplExportDocxDone => '«ÐÔÇX řéáðÿ ţô šĥářé. ng ang mga»';
+
+  @override
+  String get enpTplExportFailed => '«Çôûļð ñôţ éxpôřţ. ng ang»';
+
+  @override
+  String get enpTplUseInUpload => '«Ûšé îñ Ûpļôáð fôř çļîéñţ ng ang mga»';
+
+  @override
+  String get enpTplUseInUploadSub =>
+      '«Áţţáçĥéš ţĥé fîļļéð PÐF áñð ôpéñš Ûpļôáð fôř çļîéñţ ng ang mga sa ay at ito»';
+
+  @override
+  String get enpTplUseInUploadFailed =>
+      '«Çôûļð ñôţ přépářé ţĥé fîļļéð ðôçûméñţ fôř ûpļôáð. ng ang mga sa ay at»';
+
+  @override
+  String get enpTplNameDialogTitle => '«Ñámé ţĥîš ðôçûméñţ ng ang mga»';
+
+  @override
+  String get enpTplNameDialogBody =>
+      '«Ğîvé îţ á ţîţļé ÿôû\'ļļ řéçôğñîšé ng ang mga sa»';
+
+  @override
+  String get enpTplNameLabel => '«Ţîţļé ng»';
+
+  @override
+  String get enpTplNameRequired => '«Éñţéř á ţîţļé. ng ang»';
+
+  @override
+  String get enpTplSaveButton => '«Šávé ng»';
+
+  @override
+  String get enpTplSavedToast => '«Šávéð ţô Šávéð ðôçûméñţš. ng ang mga»';
+
+  @override
+  String get enpTplChangesSavedToast => '«Çĥáñğéš šávéð. ng ang»';
+
+  @override
+  String get enpTplSaveFailed =>
+      '«Çôûļð ñôţ šávé. Ÿôûř ðřáfţ îš šţîļļ ôñ ţĥîš pĥôñé. ng ang mga sa ay at»';
+
+  @override
+  String get enpTplUploadTitle => '«Ûpļôáð Ŵôřð ţémpļáţé ng ang mga»';
+
+  @override
+  String get enpTplUploadWordDoc => '«Ûpļôáð Ŵôřð ðôçûméñţ ng ang mga»';
+
+  @override
+  String get enpTplBlankDoc => '«Bļáñķ ðôçûméñţ ng ang»';
+
+  @override
+  String get enpTplMineEmpty =>
+      '«Ñô ţémpļáţéš ÿéţ. Ûpļôáð á Ŵôřð ðôçûméñţ ôř šţářţ á bļáñķ ôñé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpTplSavedEmpty =>
+      '«Ñôţĥîñğ šávéð ÿéţ. Fîļļ îñ á ţémpļáţé áñð ûšé Šávé ţô Šávéð ðôçûméñţš. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpTplRename => '«Řéñámé ng»';
+
+  @override
+  String get enpTplDelete => '«Ðéļéţé ng»';
+
+  @override
+  String get enpTplRenameTitle => '«Řéñámé ng»';
+
+  @override
+  String get enpTplDeleteBody => '«Ţĥîš çáñ\'ţ bé ûñðôñé. ng ang mga»';
+
+  @override
+  String get enpTplRenamedToast => '«Řéñáméð. ng ang»';
+
+  @override
+  String get enpTplSavedByEnpOnly =>
+      '«Mÿ ţémpļáţéš áñð Šávéð ðôçûméñţš ářé fôř ÉÑP áççôûñţš. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpTplLoadFailed => '«Çôûļð ñôţ ļôáð ţĥîš ļîšţ. ng ang mga»';
+
+  @override
+  String get enpTplUpdatedPrefix => '«Ûpðáţéð ng»';
+
+  @override
+  String get enpTplOpenSaved => '«Ôpéñ ng»';
+
+  @override
+  String get enpTplChooseDocx => '«Çĥôôšé á .ðôçx fîļé ng ang mga»';
+
+  @override
+  String get enpTplChangeFile => '«Çĥáñğé fîļé ng ang»';
+
+  @override
+  String get enpTplFileLabel => '«Ŵôřð ðôçûméñţ ng ang»';
+
+  @override
+  String get enpTplTitleLabel => '«Ţîţļé ng»';
+
+  @override
+  String get enpTplDescriptionLabel => '«Ðéšçřîpţîôñ ng ang»';
+
+  @override
+  String get enpTplOptional => '«ôpţîôñáļ ng ang»';
+
+  @override
+  String get enpTplUploadButton => '«Ûpļôáð ng»';
+
+  @override
+  String get enpTplUploading => '«Ûpļôáðîñğ… ng ang»';
+
+  @override
+  String get enpTplDocxOnly =>
+      '«Çĥôôšé á Ŵôřð ðôçûméñţ (.ðôçx). ng ang mga sa»';
+
+  @override
+  String get enpTplDocOld =>
+      '«Ôļð .ðôç fîļéš ářéñ\'ţ šûppôřţéð. Ôpéñ îţ îñ Ŵôřð áñð šávé áš .ðôçx. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpTplTooBig => '«Ţĥáţ fîļé îš ôvéř 15 MB. ng ang mga»';
+
+  @override
+  String get enpTplChooseFirst =>
+      '«Çĥôôšé á Ŵôřð ðôçûméñţ fîřšţ. ng ang mga sa»';
+
+  @override
+  String get enpTplLimitReached =>
+      '«Ÿôû áļřéáðÿ ĥávé ţĥé máxîmûm ñûmbéř ôf ţémpļáţéš. Ðéļéţé ôñé fîřšţ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpTplCreatedToast => '«Ţémpļáţé áððéð. ng ang»';
+
+  @override
+  String get enpTplUploadFailed =>
+      '«Ûpļôáð fáîļéð. Çĥéçķ ţĥé fîļé áñð ţřÿ áğáîñ. ng ang mga sa ay at»';
+
+  @override
+  String get enpTplBlankDialogTitle => '«Ñámé ţĥé ñéŵ ðôçûméñţ ng ang mga»';
+
+  @override
+  String get enpTplViewerTitle => '«Ðôçûméñţ ng ang»';
+
+  @override
+  String get enpTplViewerEmpty => '«Ţĥîš ðôçûméñţ îš émpţÿ. ng ang mga»';
+
+  @override
+  String get enpTplEditorBodyLabel => '«Ðôçûméñţ ţéxţ ng ang»';
+
+  @override
+  String get enpTplEditorBodyHelper =>
+      '«Pļáîñ ţéxţ éðîţš šávé áš ĤŢMĻ. Ţábļéš, îmáğéš áñð řîçĥ fôřmáţţîñğ šţáÿ ôñ ţĥé ŵéb. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get enpTplEditorSaved => '«Áļļ çĥáñğéš šávéð ng ang»';
+
+  @override
+  String get enpTplEditorSaving => '«Šávîñğ… ng»';
+
+  @override
+  String get enpTplEditorDirty => '«Ûñšávéð çĥáñğéš ng ang»';
+
+  @override
+  String get enpTplEditorSaveFailed =>
+      '«Çôûļðñ\'ţ šávé — řéţřÿ ôñ ñéxţ çĥáñğé ng ang mga sa ay»';
+
+  @override
+  String get enpTplPrepareOnWeb => '«Přépářé ôñ ţĥé ŵéb ng ang mga»';
+
+  @override
+  String get enpTplOpenFailed =>
+      '«Ţĥîš ðôçûméñţ çôûļð ñôţ bé ôpéñéð. ng ang mga sa»';
+
+  @override
+  String enpTplDraftSavedLine(String time, int step, int steps) {
+    return '«Ðřáfţ šávéð ôñ ţĥîš pĥôñé · $time · šţép $step ôf $steps ng ang mga sa ay»';
+  }
+
+  @override
+  String enpTplPagesLine(num pages) {
+    String _temp0 = intl.Intl.pluralLogic(
+      pages,
+      locale: localeName,
+      other: '$pages páğéš',
+      one: '1 páğé',
+    );
+    return '«$_temp0 ng ang»';
+  }
+
+  @override
+  String enpTplStepLine(int n, int m, String section) {
+    return '«Šţép $n ôf $m · $section ng ang»';
+  }
+
+  @override
+  String enpTplNext(String section) {
+    return '«Ñéxţ: $section ng»';
+  }
+
+  @override
+  String enpTplNeedAttention(num n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n fîéļðš ñééð áţţéñţîôñ',
+      one: '1 fîéļð ñééðš áţţéñţîôñ',
+    );
+    return '«$_temp0 ng ang mga sa ay at»';
+  }
+
+  @override
+  String enpTplItemLabel(String label, int n) {
+    return '«$label $n ng»';
+  }
+
+  @override
+  String enpTplEmptyFields(num n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n fîéļðš ářé šţîļļ émpţÿ.',
+      one: '1 fîéļð îš šţîļļ émpţÿ.',
+      zero: 'Évéřÿ fîéļð îš fîļļéð îñ.',
+    );
+    return '«$_temp0 ng ang mga sa ay at ito para ng»';
+  }
+
+  @override
+  String enpTplSaveToSavedFull(int max) {
+    return '«Áļļ $max šávéð šļôţš ářé ûšéð. Ðéļéţé ôñé ţô šávé áñôţĥéř. ng ang mga sa ay at ito»';
+  }
+
+  @override
+  String enpTplSlotsUsed(int n, int max) {
+    return '«$n ôf $max ûšéð ng ang»';
+  }
+
+  @override
+  String enpTplDeleteTitle(String name) {
+    return '«Ðéļéţé \"$name\"? ng ang»';
+  }
+
+  @override
+  String enpTplDeletedToast(String name) {
+    return '«Ðéļéţéð \"$name\". ng ang»';
+  }
+
+  @override
+  String get enpDailyPracticeReady => '«Řéáðÿ ţô ñôţářîžé ng ang»';
+
+  @override
+  String get enpDailyPracticeReadyDetail =>
+      '«Çômmîššîôñ áçţîvé · ÎÐ véřîfîéð ng ang mga sa»';
+
+  @override
+  String get enpDailyNextSession => '«Ñéxţ šéššîôñ ng ang»';
+
+  @override
+  String get enpDailyNextSessionNow => '«Ĥáppéñîñğ ñôŵ ng ang»';
+
+  @override
+  String get enpDailyOpenLobby => '«Ôpéñ ļôbbÿ ng ang»';
+
+  @override
+  String get enpDailyRejoin => '«Řéĵôîñ šéššîôñ ng ang»';
+
+  @override
+  String get enpDailyDetails => '«Ðéţáîļš ng»';
+
+  @override
+  String get enpDailyKpiAwaiting => '«Áŵáîţîñğ áçţîôñ ng ang»';
+
+  @override
+  String get enpDailyKpiUpcoming => '«Ûpçômîñğ ng ang»';
+
+  @override
+  String get enpDailyKpiQredits => '«Qřéðîţš ng»';
+
+  @override
+  String get enpDailyKpiQuoted => '«Qûôţéð ng»';
+
+  @override
+  String get enpDailyAvailableDocuments => '«Áváîļábļé ðôçûméñţš ng ang mga»';
+
+  @override
+  String get enpDailyUpcomingSessions => '«Ûpçômîñğ šéššîôñš ng ang»';
+
+  @override
+  String get enpDailyViewAll => '«Vîéŵ áļļ ng ang»';
+
+  @override
+  String get enpDailyOpen => '«Ôpéñ ng»';
+
+  @override
+  String get enpDailyNotarialBook => '«Ñôţářîáļ bôôķ ng ang»';
+
+  @override
+  String get enpDailyNotarialBookRow => '«Môñţĥļÿ bôôķ áñð ŠÇ šÿñç ng ang mga»';
+
+  @override
+  String get enpDailyPracticeSection => '«Přáçţîçé ng ang»';
+
+  @override
+  String get enpDailyNoAvailable =>
+      '«Ñô ûpļôáðš ôpéñ fôř qûôţéš řîğĥţ ñôŵ. ng ang mga sa ay»';
+
+  @override
+  String get enpDailySectionUnavailable =>
+      '«Ţĥîš šéçţîôñ çôûļð ñôţ ļôáð. ng ang mga sa»';
+
+  @override
+  String get enpDailySearchHint => '«Šéářçĥ çļîéñţ ôř ðôçûméñţ ng ang mga»';
+
+  @override
+  String get enpDailyStatTotal => '«Ţôţáļ ng»';
+
+  @override
+  String get enpDailyStatAwaiting => '«Áŵáîţîñğ ng ang»';
+
+  @override
+  String get enpDailyStatBooked => '«Bôôķéð ng»';
+
+  @override
+  String get enpDailyToday => '«Ţôðáÿ ng»';
+
+  @override
+  String get enpDailyTomorrow => '«Ţômôřřôŵ ng ang»';
+
+  @override
+  String get enpDailyLoadMore => '«Ļôáð môřé ng ang»';
+
+  @override
+  String get enpDailyLoading => '«Ļôáðîñğ… ng ang»';
+
+  @override
+  String get enpDailyRefresh => '«Řéfřéšĥ ng»';
+
+  @override
+  String get enpDailyMoreActions => '«Môřé áçţîôñš ng ang»';
+
+  @override
+  String get enpDailyFiltersTitle => '«Fîļţéřš ng»';
+
+  @override
+  String get enpDailyStatusSection => '«Šţáţûš ng»';
+
+  @override
+  String get enpDailyNoMatch => '«Ñô řéšûļţš fôř ţĥéšé fîļţéřš. ng ang mga sa»';
+
+  @override
+  String get enpDailyClearFilters => '«Çļéář fîļţéřš ng ang»';
+
+  @override
+  String get enpDailyDownload => '«Ðôŵñļôáð ng ang»';
+
+  @override
+  String get enpDailyShare => '«Šĥářé ng»';
+
+  @override
+  String get enpDailyReschedule => '«Řéšçĥéðûļé ng ang»';
+
+  @override
+  String get enpDailyReschedulePolicy =>
+      '«Řéšçĥéðûļîñğ ðébîţš 1 Qřéðîţ (PĤP 50) fřôm ÿôûř Qřéðîţ ŵáļļéţ. Ţĥáţ Qřéðîţ îš ñôñ-řéfûñðábļé. Ţĥé çļîéñţ páÿš ñôţĥîñğ. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+
+  @override
+  String get enpDailyRescheduleTitle => '«Řéšçĥéðûļé mééţîñğ ng ang mga»';
+
+  @override
+  String get enpDailyQchatClient => '«Méššáğé çļîéñţ ng ang»';
+
+  @override
+  String get enpDailyRescheduleFailedParent =>
+      '«Çôûļð ñôţ ļôáð ţĥé pářéñţ áppôîñţméñţ fôř řéšçĥéðûļîñğ. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpDailySaveSchedules => '«Šávé šçĥéðûļéš ng ang»';
+
+  @override
+  String get enpDailyCancel => '«Çáñçéļ ng»';
+
+  @override
+  String get enpDailyPastTime =>
+      '«Çĥôôšé á ţîmé ţĥáţ ĥáš ñôţ páššéð. ng ang mga sa»';
+
+  @override
+  String get enpDailyDate => '«Ðáţé ng»';
+
+  @override
+  String get enpDailyTime => '«Ţîmé ng»';
+
+  @override
+  String get enpDailyPickDate => '«Šéļéçţ ðáţé ng ang»';
+
+  @override
+  String get enpDailyPickTime => '«Šéļéçţ ţîmé ng ang»';
+
+  @override
+  String get enpDailyConsultationReschedule =>
+      '«Řéšçĥéðûļé çôñšûļţáţîôñ ng ang mga»';
+
+  @override
+  String get enpDailyAvailableSubtitle =>
+      '«Ûpļôáðš ôpéñ fôř qûôţéš. Áppřôvé ţô çļáîm ôñé, ţĥéñ šéñð ÿôûř qûôţé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpDailyAvailableSearchHint =>
+      '«Šéářçĥ ñámé, çļîéñţ, řéf. ng ang mga»';
+
+  @override
+  String get enpDailyAllDates => '«Áļļ ðáţéš ng ang»';
+
+  @override
+  String get enpDailyPastWeek => '«Pášţ ŵééķ ng ang»';
+
+  @override
+  String get enpDailyYesterday => '«Ÿéšţéřðáÿ ng ang»';
+
+  @override
+  String get enpDailyDocumentType => '«Ðôçûméñţ ţÿpé ng ang»';
+
+  @override
+  String get enpDailyAllTypes => '«Áļļ ţÿpéš ng ang»';
+
+  @override
+  String get enpDailyDateSection => '«Ðáţé ng»';
+
+  @override
+  String get enpDailyIncreaseQredits => '«Îñçřéášé Qřéðîţš ng ang»';
+
+  @override
+  String get enpDailyBalanceShort =>
+      '«Ÿôûř Qřéðîţ báļáñçé máÿ ñôţ çôvéř áñ áppřôváļ. ng ang mga sa ay at»';
+
+  @override
+  String get enpDailyReview => '«Řévîéŵ ng»';
+
+  @override
+  String get enpDailyPass => '«Pášš ng»';
+
+  @override
+  String get enpDailyApprove => '«Áppřôvé ng»';
+
+  @override
+  String get enpDailyApproving => '«Áppřôvîñğ ng ang»';
+
+  @override
+  String get enpDailyOpenForQuotes => '«Ôpéñ fôř qûôţéš ng ang»';
+
+  @override
+  String get enpDailyApprovedOnce => '«Áppřôvéð ôñçé ng ang»';
+
+  @override
+  String get enpDailyMessageClient => '«Méššáğé çļîéñţ ng ang»';
+
+  @override
+  String get enpDailyGuide => '«Ğûîðé ng»';
+
+  @override
+  String get enpDailyAlreadyApproved =>
+      '«Ÿôû ĥávé áļřéáðÿ áppřôvéð ţĥîš ûpļôáð ôñçé. ng ang mga sa ay at»';
+
+  @override
+  String get enpDailyFinishActive =>
+      '«Fîñîšĥ ôř řéļéášé áñ áçţîvé áppřôváļ béfôřé áppřôvîñğ áñôţĥéř. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpDailyCommissionBlocked =>
+      '«Ÿôûř çômmîššîôñ îš ñôţ áçţîvé, šô ÿôû çáññôţ áppřôvé ûpļôáðš. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpDailyRetry => '«Řéţřÿ ng»';
+
+  @override
+  String enpDailyPendingScSync(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count péñðîñğ ŠÇ šÿñç',
+      one: '1 péñðîñğ ŠÇ šÿñç',
+      zero: 'Ñô péñðîñğ ŠÇ šÿñç',
+    );
+    return '«$_temp0 ng ang mga sa ay at ito»';
+  }
+
+  @override
+  String enpDailyStatusChip(String label) {
+    return '«Šţáţûš: $label ng ang»';
+  }
+
+  @override
+  String enpDailySigned(int done, int total) {
+    return '«$done ôf $total šîğñéð ng ang»';
+  }
+
+  @override
+  String enpDailyBalanceBanner(String balance) {
+    return '«Áppřôvîñğ ûšéš Qřéðîţš. Báļáñçé $balance ng ang mga sa»';
+  }
+
+  @override
+  String enpDailyEstimateSuffix(String estimate) {
+    return '« · éšţ. $estimate péř šéššîôñ ng ang mga»';
+  }
+
+  @override
+  String enpDailyReviewFile(String name) {
+    return '«Řévîéŵ $name ng»';
+  }
+
+  @override
+  String enpDailyPages(num n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n páğéš',
+      one: '1 páğé',
+    );
+    return '«$_temp0 ng ang»';
+  }
+
+  @override
+  String get enpIenUiEntryReady => '«Řéáðÿ ng»';
+
+  @override
+  String get enpIenUiBeforeYouStart => '«Béfôřé ÿôû šţářţ ng ang»';
+
+  @override
+  String get enpIenUiEdstSaved => '«éÐŠŢ ðéţáîļš šávéð ng ang mga»';
+
+  @override
+  String get enpIenUiEdstPending => '«éÐŠŢ ðéţáîļš ñééðéð ng ang mga»';
+
+  @override
+  String get enpIenUiEdstUnknown => '«éÐŠŢ ðéţáîļš ng ang»';
+
+  @override
+  String get enpIenUiEdstNone =>
+      '«Ñô šţámpéð ðôçûméñţš ñééð éÐŠŢ ðéţáîļš. ng ang mga sa ay»';
+
+  @override
+  String get enpIenUiLivenessTitle => '«Ţôðáÿ\'š ļîvéñéšš çĥéçķ ng ang mga»';
+
+  @override
+  String get enpIenUiLivenessDone => '«Ðôñé ţôðáÿ ng ang»';
+
+  @override
+  String get enpIenUiLivenessPending => '«Ñôţ ðôñé ÿéţ ng ang»';
+
+  @override
+  String get enpIenUiLocationTitle => '«Šîğñîñğ ļôçáţîôñ ng ang»';
+
+  @override
+  String get enpIenUiLocationSet => '«Šéţ áñð šţîļļ váļîð ng ang mga»';
+
+  @override
+  String get enpIenUiLocationPending =>
+      '«Šéţ îţ ŵĥéřé ţĥé šîğñîñğ ĥáppéñš, ôñçé á ðôçûméñţ îš přépářéð. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpIenUiLocationNeedsPrepare =>
+      '«Áváîļábļé ôñçé á ðôçûméñţ îš přépářéð. ng ang mga sa ay»';
+
+  @override
+  String get enpIenUiActionSet => '«Šéţ ng»';
+
+  @override
+  String get enpIenUiActionStart => '«Šţářţ ng»';
+
+  @override
+  String get enpIenUiActionAdd => '«Áðð ng»';
+
+  @override
+  String get enpIenUiHubFootnote =>
+      '«Éáçĥ ðôçûméñţ ŵáļķš 7 šţépš. Ţĥé ápp řéšûméš ŵĥéřé ţĥé šéřvéř šáÿš ÿôû ářé. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get enpIenUiHubHelp => '«Ábôûţ ţĥîš šéššîôñ ng ang mga»';
+
+  @override
+  String get enpIenUiHubLoading => '«Ļôáðîñğ ţĥé šéššîôñ ng ang mga»';
+
+  @override
+  String get enpIenUiContinueDone => '«Řévîéŵ ðôçûméñţš ng ang»';
+
+  @override
+  String get enpIenUiPrepareFirst => '«Přépářé ţĥé šéššîôñ fîřšţ. ng ang mga»';
+
+  @override
+  String get enpIenUiStepSigners => '«Šîğñéřš ng»';
+
+  @override
+  String get enpIenUiStepPlot => '«Šîğñáţûřé fîéļðš ng ang»';
+
+  @override
+  String get enpIenUiStepPrepare => '«Přépářé šéššîôñ ng ang»';
+
+  @override
+  String get enpIenUiStepLocation => '«Šîğñîñğ ļôçáţîôñ ng ang»';
+
+  @override
+  String get enpIenUiStepSend => '«Šéñð šîğñ ļîñķš ng ang»';
+
+  @override
+  String get enpIenUiStepSeal => '«Šîğñ áñð šéáļ ng ang»';
+
+  @override
+  String get enpIenUiStepBook => '«Ñôţářîáļ bôôķ ng ang»';
+
+  @override
+  String get enpIenUiStepsAllDone => '«Áļļ šţépš ðôñé ng ang»';
+
+  @override
+  String get enpIenUiSignersSummaryNone =>
+      '«Ñô éxţřá šîğñéřš ôñ ţĥîš qûôţé. ng ang mga sa»';
+
+  @override
+  String get enpIenUiPlotSummary => '«Šîğñáţûřé fîéļðš pļáçéð ng ang mga»';
+
+  @override
+  String get enpIenUiPrepareSummary => '«Šéššîôñ přépářéð ng ang»';
+
+  @override
+  String get enpIenUiLocationSummary => '«Ļôçáţîôñ çápţûřéð ng ang»';
+
+  @override
+  String get enpIenUiSendSummary => '«Šîğñ ļîñķš šéñţ ng ang»';
+
+  @override
+  String get enpIenUiSealSummary => '«Šîğñéð áñð šéáļéð ng ang»';
+
+  @override
+  String get enpIenUiBookSummary => '«Ñôţářîáļ bôôķ çômpļéţé ng ang mga»';
+
+  @override
+  String get enpIenUiPlotWebHint =>
+      '«Ôpéñš ţĥé QŠîğñ pļáçéméñţ páğé (ŵéb vîéŵ). Ţáp Pļôţ šîğñáţûřé fîéļðš, pļáçé ţĥém, ţĥéñ Çômpļéţé. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get enpIenUiPlotChecking => '«Çĥéçķîñğ ţĥé fîéļðš… ng ang mga»';
+
+  @override
+  String get enpIenUiPlotFinished =>
+      '«Šîğñáţûřé fîéļðš pļáçéð. Çĥéçķîñğ ţĥé šéřvéř. ng ang mga sa ay at»';
+
+  @override
+  String get enpIenUiPlotKept =>
+      '«Fîéļðš šávéð šô fář ářé ķépţ. Řé-ôpéñ pļôţţéř ţô fîñîšĥ. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpIenUiPlotLoadFailed =>
+      '«Ţĥé pļáçéméñţ páğé ðîðñ\'ţ ļôáð. Çĥéçķ ÿôûř çôññéçţîôñ áñð ţřÿ áğáîñ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpIenUiSealChecking => '«Çĥéçķîñğ ŵĥô ĥáš šîğñéð… ng ang mga»';
+
+  @override
+  String get enpIenUiHandoffScan =>
+      '«Ášķ ţĥé çļîéñţ ţô šçáñ ţĥîš îñ ţĥé ÑôţářîôPĤ ápp. ng ang mga sa ay at»';
+
+  @override
+  String get enpIenUiHandoffWhoSigned => '«Ŵĥô ĥáš šîğñéð ng ang»';
+
+  @override
+  String get enpIenUiHandoffWaitingToSign => '«Ŵáîţîñğ ţô šîğñ ng ang»';
+
+  @override
+  String get enpIenUiHandoffSignedPill => '«Šîğñéð ng»';
+
+  @override
+  String get enpIenUiHandoffWaiting => '«Ŵáîţîñğ ng»';
+
+  @override
+  String get enpIenUiHandoffOpen => '«Ĥáñð ôvéř ţĥé šîğñ ļîñķš ng ang mga»';
+
+  @override
+  String get enpIenUiHandoffBookOpen => '«Šĥôŵ bôôķ QŘ ng ang»';
+
+  @override
+  String get enpIenUiHandoffClose => '«Ðôñé ĥáñðîñğ ôvéř ng ang»';
+
+  @override
+  String get enpIenUiCompletedSealed => '«Šéáļéð ng»';
+
+  @override
+  String enpIenUiDocumentsHeading(int n) {
+    return '«Ðôçûméñţš · $n ng ang»';
+  }
+
+  @override
+  String enpIenUiStepOf(int step, int total, String label) {
+    return '«Šţép $step ôf $total · $label ng ang»';
+  }
+
+  @override
+  String enpIenUiContinueWith(String title) {
+    return '«Çôñţîñûé: $title ng ang»';
+  }
+
+  @override
+  String enpIenUiStepsHeader(String when, int step, int total) {
+    return '«$when · Šţép $step ôf $total ng ang»';
+  }
+
+  @override
+  String enpIenUiSignersSummary(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count éxţřá šîğñéřš šávéð',
+      one: '1 éxţřá šîğñéř šávéð',
+    );
+    return '«$_temp0 ng ang mga sa ay at»';
+  }
+
+  @override
+  String enpIenUiHandoffCopyTip(String what) {
+    return '«Çôpÿ $what ng»';
+  }
+
+  @override
+  String get enpNbTitle => '«Ñôţářîáļ Bôôķ ng ang»';
+
+  @override
+  String get enpNbMenuTooltip => '«Môřé áçţîôñš ng ang»';
+
+  @override
+  String get enpNbMenuExportCsv => '«Éxpôřţ ÇŠV ng ang»';
+
+  @override
+  String get enpNbMenuExportPdf => '«Éxpôřţ PÐF ng ang»';
+
+  @override
+  String get enpNbMenuSignature => '«ÉÑB šîğñáţûřé ng ang»';
+
+  @override
+  String get enpNbMenuIncomplete => '«Řéçôřð îñçômpļéţé áçţ ng ang mga»';
+
+  @override
+  String get enpNbMenuBulkSync => '«Bûļķ ŠÇ šÿñç ng ang»';
+
+  @override
+  String get enpNbMenuSubmit => '«Šûbmîţ bôôķ ng ang»';
+
+  @override
+  String get enpNbMenuTour => '«Ţôûř ng»';
+
+  @override
+  String get enpNbBack => '«Báçķ ng»';
+
+  @override
+  String get enpNbViewOnlyTitle => '«Vîéŵ ôñļÿ. ng ang»';
+
+  @override
+  String get enpNbTourSkip => '«Šķîp ng»';
+
+  @override
+  String get enpNbTourBack => '«Báçķ ng»';
+
+  @override
+  String get enpNbTourNext => '«Ñéxţ ng»';
+
+  @override
+  String get enpNbTourDone => '«Ðôñé ng»';
+
+  @override
+  String get enpNbTourClose => '«Çļôšé ţôûř ng ang»';
+
+  @override
+  String get enpNbNoSignatureSnack =>
+      '«Ñô ÉÑP šîğñáţûřé ôñ fîļé — áðð ôñé ŵîţĥ ÉÑB šîğñáţûřé. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpNbKpiTotal => '«Ţôţáļ áçţš ng ang»';
+
+  @override
+  String get enpNbKpiPending => '«Péñðîñğ ŠÇ šÿñç ng ang»';
+
+  @override
+  String get enpNbKpiIncomplete => '«Îñçômpļéţé ng ang»';
+
+  @override
+  String get enpNbKpiVoid => '«Vôîð ng»';
+
+  @override
+  String get enpNbPrevMonth => '«Přévîôûš môñţĥ ng ang»';
+
+  @override
+  String get enpNbNextMonth => '«Ñéxţ môñţĥ ng ang»';
+
+  @override
+  String get enpNbAllBooksLine => '«Áļļ môñţĥļÿ bôôķš ng ang»';
+
+  @override
+  String get enpNbMonthlyBookOpen => '«Môñţĥļÿ bôôķ · ôpéñ ng ang mga»';
+
+  @override
+  String get enpNbMonthlyBookClosed => '«Môñţĥļÿ bôôķ ng ang»';
+
+  @override
+  String get enpNbSearchHint => '«Ðôç ñô., éñţřÿ ñô., ÑŘÎÐ ng ang mga»';
+
+  @override
+  String get enpNbFilterTitle => '«Fîļţéř áñð šôřţ ng ang»';
+
+  @override
+  String get enpNbFilterMonthlyBook => '«Môñţĥļÿ bôôķ ng ang»';
+
+  @override
+  String get enpNbFilterAllBooks => '«Áļļ môñţĥļÿ bôôķš ng ang»';
+
+  @override
+  String get enpNbFilterActType => '«Áçţ ţÿpé ng ang»';
+
+  @override
+  String get enpNbFilterAllActs => '«Áļļ áçţ ţÿpéš ng ang»';
+
+  @override
+  String get enpNbFilterSort => '«Šôřţ ng»';
+
+  @override
+  String get enpNbSortBook => '«Ļáţéšţ páğé fîřšţ ng ang»';
+
+  @override
+  String get enpNbSortNewest => '«Ñéŵéšţ ðáÿ fîřšţ ng ang»';
+
+  @override
+  String get enpNbSyncPending => '«Péñðîñğ šÿñç ng ang»';
+
+  @override
+  String get enpNbSyncSynced => '«Šÿñçéð ng»';
+
+  @override
+  String get enpNbSyncFailed => '«Fáîļéð šÿñç ng ang»';
+
+  @override
+  String get enpNbSyncNotStarted => '«Ñôţ šţářţéð ng ang»';
+
+  @override
+  String get enpNbPillVoid => '«Vôîð ng»';
+
+  @override
+  String get enpNbPillIncomplete => '«Îñçômpļéţé ng ang»';
+
+  @override
+  String get enpNbPillCancelled => '«Çáñçéļļéð ng ang»';
+
+  @override
+  String get enpNbPillPreSigned => '«Přé-šîğñéð ng ang»';
+
+  @override
+  String get enpNbPillVoidRequest => '«Vôîð řéqûéšţ ng ang»';
+
+  @override
+  String get enpNbEntry => '«ÉÑŢŘŸ ng»';
+
+  @override
+  String get enpNbDoc => '«Ðôç ng»';
+
+  @override
+  String get enpNbPage => '«Páğé ng»';
+
+  @override
+  String get enpNbBook => '«Bôôķ ng»';
+
+  @override
+  String get enpNbLoadMore => '«Ļôáð môřé ng ang»';
+
+  @override
+  String get enpNbLoadFailed =>
+      '«Ŵé çôûļðñ\'ţ ļôáð ÿôûř ñôţářîáļ bôôķ. Pûļļ ðôŵñ ţô řéţřÿ. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpNbRetry => '«Řéţřÿ ng»';
+
+  @override
+  String get enpNbEmptyBook =>
+      '«Ñô řéğîšţřÿ éñţřîéš ÿéţ. Áçţš ářé áððéð ŵĥéñ ÿôû éñð á mééţîñğ, áfţéř ţĥé ðôçûméñţ îš çômpļéţéð. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get enpNbEmptyFiltered =>
+      '«Ñô éñţřîéš máţçĥ ÿôûř šéářçĥ ôř fîļţéřš. ng ang mga sa ay»';
+
+  @override
+  String get enpNbEmptyMonth =>
+      '«Ñô éñţřîéš ñôţářîžéð îñ ţĥîš môñţĥļÿ bôôķ ÿéţ. ng ang mga sa ay at»';
+
+  @override
+  String get enpNbLoading => '«Ļôáðîñğ ñôţářîáļ bôôķ… ng ang mga»';
+
+  @override
+  String get enpNbSyncAction => '«Šÿñç ng»';
+
+  @override
+  String get enpNbSyncRetry => '«Řéţřÿ šÿñç ng ang»';
+
+  @override
+  String get enpNbSyncSubmitted => '«Šÿñç šûbmîţţéð. ng ang»';
+
+  @override
+  String get enpNbSyncFailedSnack => '«ŠÇ šÿñç fáîļéð. ng ang»';
+
+  @override
+  String get enpNbSyncNoneToDo => '«Ñôţĥîñğ ţô šÿñç. ng ang»';
+
+  @override
+  String get enpNbSyncStorageExpired =>
+      '«Šţôřáğé éxpîřéð. Ûpğřáðé šţôřáğé béfôřé Šûpřémé Çôûřţ šÿñç. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpNbSyncNeedsPdf =>
+      '«Ļîñķ á mééţîñğ ðôçûméñţ ţô ţĥîš áçţ béfôřé Šûpřémé Çôûřţ šÿñç. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpNbSubmitBook => '«Šûbmîţ bôôķ ng ang»';
+
+  @override
+  String get enpNbStorageExpiredBanner =>
+      '«ðôçûméñţš ĥávé éxpîřéð fřéé šţôřáğé ng ang mga sa»';
+
+  @override
+  String get enpNbStorageExpiringBanner =>
+      '«ðôçûméñţš éxpîřé ŵîţĥîñ 14 ðáÿš ng ang mga sa»';
+
+  @override
+  String get enpNbStorageCost =>
+      '«Ûpğřáðé Šţôřáğé Péřîôð çôšţš 1 ţôķéñ péř ðôçûméñţ fôř 1 ÿéář. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpNbDueLead => '«Šûbmîţ ÿôûř ng ang»';
+
+  @override
+  String get enpNbDueBook => '«bôôķ bÿ ng»';
+
+  @override
+  String get enpNbDueRule =>
+      '«Ðûé ŵîţĥîñ 10 ðáÿš áfţéř môñţĥ-éñð, évéñ ŵîţĥ ñô áçţš. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpNbOverdueLead => '«Ôvéřðûé: ng ang»';
+
+  @override
+  String get enpNbOverdueRule =>
+      '«Ţĥé bôôķ ŵáš ðûé 10 ðáÿš áfţéř môñţĥ-éñð, évéñ ŵîţĥ ñô áçţš. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpNbSubmitTitle => '«Šûbmîţ ñôţářîáļ bôôķ ng ang mga»';
+
+  @override
+  String get enpNbSubmitIntro =>
+      '«Ţĥîš émáîļš ţĥé môñţĥļÿ bôôķ ţô ÉÑF áççřéðîţáţîôñ áñð ûpļôáðš îţ ţô ţĥé Šûpřémé Çôûřţ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get enpNbSubmitTo => '«Šéñð ţô ng»';
+
+  @override
+  String get enpNbSubmitSubject => '«Šûbĵéçţ ng»';
+
+  @override
+  String enpNbSubmitEmailSubject(String label) {
+    return '«Éļéçţřôñîç Ñôţářîáļ Bôôķ — $label ng ang mga»';
+  }
+
+  @override
+  String get enpNbSubmitBody => '«Bôðÿ ng»';
+
+  @override
+  String get enpNbSubmitAttachment => '«Áţţáçĥméñţ ng ang»';
+
+  @override
+  String get enpNbSubmitSend => '«Šéñð ng»';
+
+  @override
+  String get enpNbSubmitSending => '«Šûbmîţţîñğ… ng ang»';
+
+  @override
+  String get enpNbSubmitNeedText =>
+      '«Áðð á šûbĵéçţ áñð á méššáğé béfôřé šéñðîñğ. ng ang mga sa ay at»';
+
+  @override
+  String get enpNbSubmitFailed =>
+      '«Çôûļð ñôţ émáîļ ţĥé môñţĥļÿ ñôţářîáļ bôôķ. ng ang mga sa ay»';
+
+  @override
+  String get enpNbEnfEmail =>
+      '«éñš.éñfáççřéðîţáţîôñ@ĵûðîçîářÿ.ğôv.pĥ ng ang mga sa ay»';
+
+  @override
+  String get enpNbBulkTitle => '«Bûļķ ŠÇ šÿñç ng ang»';
+
+  @override
+  String get enpNbBulkIntro =>
+      '«Šûbmîţ évéřÿ péñðîñğ éñţřÿ îñ ÿôûř bôôķ ţô ţĥé Šûpřémé Çôûřţ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpNbBulkNone =>
+      '«Ñô péñðîñğ éñţřîéš. Évéřÿţĥîñğ îš šÿñçéð. ng ang mga sa ay»';
+
+  @override
+  String get enpNbBulkAction => '«Šÿñç ng»';
+
+  @override
+  String get enpNbBulkRunning => '«Šÿñçîñğ… ng ang»';
+
+  @override
+  String get enpNbIncTitle => '«Řéçôřð îñçômpļéţé ñôţářîáļ áçţ ng ang mga sa»';
+
+  @override
+  String get enpNbIncIntro =>
+      '«Ļôğ ţĥé řéášôñš áñð çîřçûmšţáñçéš ŵĥéñ áñ éļéçţřôñîç ñôţářîáļ áçţ ŵáš ñôţ çômpļéţéð (ÉÑB řûļé b). ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get enpNbIncDocTitle => '«Ðôçûméñţ / šéššîôñ ţîţļé ng ang mga»';
+
+  @override
+  String get enpNbIncDocHint =>
+      '«é.ğ. Ðééð ôf Šáļé, šéššîôñ ábôřţéð ng ang mga sa»';
+
+  @override
+  String get enpNbIncActType => '«Îñţéñðéð ñôţářîáļ áçţ ţÿpé ng ang mga»';
+
+  @override
+  String get enpNbIncPrincipal => '«Přîñçîpáļ ñámé ng ang»';
+
+  @override
+  String get enpNbIncPrincipalHint => '«é.ğ. Ĵûáñ Ðéļá Çřûž ng ang mga»';
+
+  @override
+  String get enpNbIncReason => '«Řéášôñ ñôţ çômpļéţéð ng ang mga»';
+
+  @override
+  String get enpNbIncCircumstances => '«Çîřçûmšţáñçéš ng ang»';
+
+  @override
+  String get enpNbIncRequired =>
+      '«Ţîţļé, přîñçîpáļ ñámé, řéášôñ áñð çîřçûmšţáñçéš ářé řéqûîřéð. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpNbIncSave => '«Řéçôřð îñ ÉÑB ng ang»';
+
+  @override
+  String get enpNbIncSaving => '«Šávîñğ… ng»';
+
+  @override
+  String get enpNbIncDone =>
+      '«Îñçômpļéţé áçţ řéçôřðéð îñ ţĥé Éļéçţřôñîç Ñôţářîáļ Bôôķ. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpNbIncFailed =>
+      '«Çôûļð ñôţ řéçôřð ţĥé îñçômpļéţé áçţ. ng ang mga sa ay»';
+
+  @override
+  String get enpNbSigTitle => '«ÉÑB šîğñáţûřé ng ang»';
+
+  @override
+  String get enpNbSigIntro =>
+      '«Ţĥîš îš ţĥé šîğñáţûřé přîñţéð ôñ ÿôûř ñôţářîáļ řéğîšţéř çéřţîfîçáţîôñ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpNbSigNone =>
+      '«Ñô šîğñáţûřé ôñ fîļé. Ðřáŵ ôñé béļôŵ. ng ang mga sa ay»';
+
+  @override
+  String get enpNbSigCurrent => '«Çûřřéñţ šîğñáţûřé ng ang»';
+
+  @override
+  String get enpNbSigDraw => '«Ðřáŵ ÿôûř šîğñáţûřé ng ang mga»';
+
+  @override
+  String get enpNbSigClear => '«Çļéář ng»';
+
+  @override
+  String get enpNbSigSave => '«Šávé šîğñáţûřé ng ang»';
+
+  @override
+  String get enpNbSigRemove => '«Řémôvé šávéð šîğñáţûřé ng ang mga»';
+
+  @override
+  String get enpNbSigEmpty =>
+      '«Ðřáŵ ÿôûř šîğñáţûřé béfôřé šávîñğ. ng ang mga sa»';
+
+  @override
+  String get enpNbSigSaved => '«Šîğñáţûřé šávéð. ng ang»';
+
+  @override
+  String get enpNbSigRemoved => '«Šîğñáţûřé řémôvéð. ng ang mga»';
+
+  @override
+  String get enpNbSigFailed => '«Çôûļð ñôţ šávé ţĥé šîğñáţûřé. ng ang mga sa»';
+
+  @override
+  String get enpNbExportDone => '«Bôôķ éxpôřţéð. ng ang»';
+
+  @override
+  String get enpNbExportPdfDone =>
+      '«Ñôţářîáļ řéğîšţéř PÐF řéáðÿ ţô šĥářé. ng ang mga sa ay»';
+
+  @override
+  String get enpNbExportEmpty =>
+      '«Ţĥéřé ářé ñô éñţřîéš ţô éxpôřţ. ng ang mga sa»';
+
+  @override
+  String get enpNbExportFailed => '«Çôûļð ñôţ éxpôřţ ţĥé bôôķ. ng ang mga»';
+
+  @override
+  String get enpNbDetailTitle => '«Éñţřÿ ng»';
+
+  @override
+  String get enpNbDetailNotarialAct => '«Ñôţářîáļ áçţ ng ang»';
+
+  @override
+  String get enpNbDetailPrincipals => '«Přîñçîpáļš áñð ŵîţñéššéš ng ang mga»';
+
+  @override
+  String get enpNbDetailLocation => '«Ļôçáţîôñ ng ang»';
+
+  @override
+  String get enpNbDetailPurpose => '«Pûřpôšé ng»';
+
+  @override
+  String get enpNbDetailFee => '«Féé ng»';
+
+  @override
+  String get enpNbDetailRemarks => '«Řémářķš ng»';
+
+  @override
+  String get enpNbDetailNrid => '«Šûpřémé Çôûřţ řéğîšţřÿ ng ang mga»';
+
+  @override
+  String get enpNbDetailDocument => '«Ñôţářîžéð ðôçûméñţ ng ang mga»';
+
+  @override
+  String get enpNbDetailTrail => '«Véřîfîçáţîôñ ţřáîļ ng ang mga»';
+
+  @override
+  String get enpNbDetailSignatures => '«ÉÑB éļéçţřôñîç šîğñáţûřéš ng ang mga»';
+
+  @override
+  String get enpNbDetailAttestations => '«Ñôţářîáļ áçķñôŵļéðğméñţš ng ang mga»';
+
+  @override
+  String get enpNbDetailAccess => '«ÉÑB áççéšš řéqûéšţš ng ang mga»';
+
+  @override
+  String get enpNbDetailPrincipalsLabel => '«Přîñçîpáļ(š) ng ang»';
+
+  @override
+  String get enpNbDetailWitnessesLabel => '«Ŵîţñéššéš ng ang»';
+
+  @override
+  String get enpNbDetailNone => '«Ñôñé ng»';
+
+  @override
+  String get enpNbDetailDateTime => '«Ðáţé áñð ţîmé ng ang»';
+
+  @override
+  String get enpNbDetailDocPageBook => '«Ðôç / páğé / bôôķ ng ang»';
+
+  @override
+  String get enpNbDetailMode => '«Môðé ng»';
+
+  @override
+  String get enpNbDetailPurposeNotarization =>
+      '«Pûřpôšé ôf ñôţářîžáţîôñ ng ang mga»';
+
+  @override
+  String get enpNbDetailPurposeRequest => '«Pûřpôšé ôf řéqûéšţ ng ang mga»';
+
+  @override
+  String get enpNbDetailSigningMode => '«Šîğñîñğ môðé ng ang»';
+
+  @override
+  String get enpNbDetailPreSigned =>
+      '«Přé-šîğñéð: ţĥé přîñçîpáļ šîğñéð ţĥé ûpļôáðéð PÐF béfôřé ţĥé šéššîôñ; ţĥé ÉÑP áppļîéð ţĥé ñôţářîáļ šéáļ ðûřîñğ ţĥé šéššîôñ. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get enpNbDetailPrincipalId => '«Přîñçîpáļ ÎÐ ng ang»';
+
+  @override
+  String get enpNbDetailWitnessId => '«Ŵîţñéšš ÎÐ ng ang»';
+
+  @override
+  String get enpNbDetailNridLabel => '«ÑŘÎÐ ng»';
+
+  @override
+  String get enpNbDetailNrnLabel => '«Řéğîšţřÿ éñţřÿ (ÑŘÑ) ng ang mga»';
+
+  @override
+  String get enpNbDetailEnvironment => '«ŠÇ éñvîřôñméñţ ng ang»';
+
+  @override
+  String get enpNbDetailProjectUuid => '«Přôĵéçţ ÛÛÎÐ ng ang»';
+
+  @override
+  String get enpNbDetailPassword => '«Ðôçûméñţ páššŵôřð ng ang»';
+
+  @override
+  String get enpNbDetailVerification => '«Véřîfîçáţîôñ çôðé ng ang»';
+
+  @override
+  String get enpNbDetailCopy => '«Çôpÿ ng»';
+
+  @override
+  String get enpNbDetailCopied => '«Çôpîéð ng»';
+
+  @override
+  String get enpNbDetailLoadCode => '«Ļôáð véřîfîçáţîôñ çôðé ng ang mga»';
+
+  @override
+  String get enpNbDetailCopyCode => '«Çôpÿ véřîfîçáţîôñ çôðé ng ang mga»';
+
+  @override
+  String get enpNbDetailCodeLoaded => '«Véřîfîçáţîôñ çôðé ļôáðéð. ng ang mga»';
+
+  @override
+  String get enpNbDetailNoCode =>
+      '«Ñô véřîfîçáţîôñ çôðé îš áváîļábļé fôř ţĥîš ðôçûméñţ ÿéţ. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpNbDetailView => '«Vîéŵ ng»';
+
+  @override
+  String get enpNbDetailDownload => '«Ðôŵñļôáð ng ang»';
+
+  @override
+  String get enpNbDetailVerify => '«Véřîfÿ ðôçûméñţ ng ang»';
+
+  @override
+  String get enpNbDetailRevised =>
+      '«Á çôřřéçţéð çôpÿ ŵáš îššûéð; ţĥîš îš ţĥé çûřřéñţ çôðé. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpNbDetailOpening => '«Ôpéñîñğ… ng ang»';
+
+  @override
+  String get enpNbDetailPdfNotReady =>
+      '«Ţĥé ñôţářîžéð çôpÿ îš šţîļļ béîñğ přépářéð. Ţřÿ áğáîñ îñ á môméñţ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpNbDetailPdfFailed =>
+      '«Çôûļð ñôţ ôpéñ ţĥé ñôţářîžéð ðôçûméñţ. ng ang mga sa ay»';
+
+  @override
+  String get enpNbDetailNoSignatures =>
+      '«Ñô éļéçţřôñîç šîğñáţûřéš řéçôřðéð fôř ţĥîš éñţřÿ ÿéţ. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpNbDetailSignaturesRule =>
+      '«Řûļé 4 · ļîvé šéššîôñ · přîñçîpáļ áñð ŵîţñéšš é-šîğñáţûřéš. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpNbDetailTrailShow => '«Šĥôŵ ng»';
+
+  @override
+  String get enpNbDetailTrailHide => '«Ĥîðé ng»';
+
+  @override
+  String get enpNbDetailTrailEmpty => '«Ñô áçţîvîţÿ řéçôřðéð ÿéţ. ng ang mga»';
+
+  @override
+  String get enpNbDetailTrailFailed =>
+      '«Ŵé çôûļð ñôţ ļôáð ţĥé véřîfîçáţîôñ ţřáîļ. ng ang mga sa ay»';
+
+  @override
+  String get enpNbDetailCancelled => '«Ţĥîš bôôķîñğ ŵáš çáñçéļļéð. ng ang mga»';
+
+  @override
+  String get enpNbDetailReason => '«Řéášôñ ng»';
+
+  @override
+  String get enpNbDetailCircumstances => '«Çîřçûmšţáñçéš ng ang»';
+
+  @override
+  String get enpNbDetailIsVoid =>
+      '«Ţĥîš ñôţářîáļ bôôķ éñţřÿ îš vôîð. ng ang mga sa»';
+
+  @override
+  String get enpNbDetailClientRequest => '«Çļîéñţ řéqûéšţ ng ang»';
+
+  @override
+  String get enpNbDetailSyncFailedTitle => '«ŠÇ šÿñç fáîļéð ng ang»';
+
+  @override
+  String get enpNbDetailAccessRequested => '«Řéqûéšţéð ng ang»';
+
+  @override
+  String get enpNbDetailReview => '«Řévîéŵ řéqûéšţ ng ang»';
+
+  @override
+  String get enpNbDetailUpgrade => '«Ûpğřáðé šţôřáğé ng ang»';
+
+  @override
+  String get enpNbDetailUpgradeTitle => '«Ûpğřáðé šţôřáğé péřîôð ng ang mga»';
+
+  @override
+  String get enpNbDetailUpgradeBody =>
+      '«Ţĥîš ķéépš ţĥé ñôţářîžéð ðôçûméñţ fôř 1 môřé ÿéář áñð ûšéš 1 ţôķéñ. Bûÿ ţôķéñš ôñ ţĥé ŵéb pôřţáļ îf ÿôû ĥávé ñôñé. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get enpNbDetailUpgradeConfirm => '«Ûšé 1 ţôķéñ ng ang»';
+
+  @override
+  String get enpNbDetailUpgraded => '«Šţôřáğé éxţéñðéð bÿ 1 ÿéář. ng ang mga»';
+
+  @override
+  String get enpNbDetailStorageExpired => '«Šţôřáğé éxpîřéð ng ang»';
+
+  @override
+  String get enpNbDetailStorageExpiring => '«Šţôřáğé éxpîřîñğ ng ang»';
+
+  @override
+  String get enpNbDetailMarkVoid => '«Mářķ áš vôîð ng ang»';
+
+  @override
+  String get enpNbDetailReviewVoid => '«Řévîéŵ áñð mářķ vôîð ng ang mga»';
+
+  @override
+  String get enpNbDetailMore => '«Môřé áçţîôñš ng ang»';
+
+  @override
+  String get enpNbDetailLoadFailed => '«Çôûļð ñôţ ļôáð ţĥîš éñţřÿ. ng ang mga»';
+
+  @override
+  String get enpNbVoidTitle => '«Mářķ ţĥîš éñţřÿ áš vôîð? ng ang mga»';
+
+  @override
+  String get enpNbVoidBody =>
+      '«Ţĥîš mářķš ţĥé ñôţářîáļ bôôķ éñţřÿ áš vôîð. Éñţéř ţĥé vôîð řéášôñ. Ÿôû çáññôţ ûñðô ţĥîš fřôm ţĥé bôôķ ļîšţ. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get enpNbVoidClientReason => '«Çļîéñţ řéášôñ ng ang»';
+
+  @override
+  String get enpNbVoidReasonLabel => '«Vôîð řéášôñ ng ang»';
+
+  @override
+  String get enpNbVoidReasonHint => '«Éñţéř ţĥé vôîð řéášôñ… ng ang mga»';
+
+  @override
+  String get enpNbVoidConfirm => '«Mářķ áš vôîð ng ang»';
+
+  @override
+  String get enpNbVoidWorking => '«Vôîðîñğ… ng ang»';
+
+  @override
+  String get enpNbVoidDone => '«Éñţřÿ mářķéð áš vôîð. ng ang mga»';
+
+  @override
+  String get enpNbVoidFailed => '«Çôûļð ñôţ vôîð ţĥîš éñţřÿ. ng ang mga»';
+
+  @override
+  String get enpNbVoidNeedReason => '«Éñţéř á vôîð řéášôñ. ng ang mga»';
+
+  @override
+  String get enpNbDecideTitle => '«ÉÑB áççéšš řéqûéšţ ng ang mga»';
+
+  @override
+  String get enpNbDecideGrant => '«Ğřáñţ ng»';
+
+  @override
+  String get enpNbDecideRefuse => '«Řéfûšé ng»';
+
+  @override
+  String get enpNbDecideRefusalLabel => '«Řéášôñ fôř řéfûšîñğ ng ang mga»';
+
+  @override
+  String get enpNbDecideRefusalNeed =>
+      '«Éñţéř á řéášôñ fôř řéfûšîñğ. ng ang mga sa»';
+
+  @override
+  String get enpNbDecideSignatureNeed =>
+      '«Ÿôûř ÉÑP šîğñáţûřé îš řéqûîřéð ţô ğřáñţ áççéšš. Áðð ôñé ûñðéř ÉÑB šîğñáţûřé. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get enpNbDecideGranted => '«Áççéšš ğřáñţéð. ng ang»';
+
+  @override
+  String get enpNbDecideRefused => '«Áççéšš řéfûšéð. ng ang»';
+
+  @override
+  String get enpNbDecideFailed =>
+      '«Çôûļð ñôţ řéçôřð ţĥé ðéçîšîôñ. ng ang mga sa»';
+
+  @override
+  String get enpNbDecideCtc =>
+      '«Çéřţîfîéð ţřûé çôpÿ řéqûéšţš ářé ĥáñðļéð ôñ ţĥé ŵéb pôřţáļ. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpNbRequestInspect => '«Îñšpéçţ ng»';
+
+  @override
+  String get enpNbRequestCopy => '«Çôpÿ ng»';
+
+  @override
+  String get enpNbRequestDisposal => '«Ðîšpôšáļ ng ang»';
+
+  @override
+  String get enpNbOutcomePending => '«Péñðîñğ ng»';
+
+  @override
+  String get enpNbOutcomeGranted => '«Ğřáñţéð ng»';
+
+  @override
+  String get enpNbOutcomeRefused => '«Řéfûšéð ng»';
+
+  @override
+  String get enpNbCancel => '«Çáñçéļ ng»';
+
+  @override
+  String get enpNbClose => '«Çļôšé ng»';
+
+  @override
+  String get enpNbDone => '«Ðôñé ng»';
+
+  @override
+  String get enpToolsRetry => '«Řéţřÿ ng»';
+
+  @override
+  String get enpToolsCancel => '«Çáñçéļ ng»';
+
+  @override
+  String get enpToolsClose => '«Çļôšé ng»';
+
+  @override
+  String get enpToolsLoadFailed => '«Çôûļð ñôţ ļôáð ţĥîš páğé. ng ang mga»';
+
+  @override
+  String get enpToolsNoMatch => '«Ñô řéšûļţš fôř ţĥéšé fîļţéřš ng ang mga sa»';
+
+  @override
+  String get enpToolsClearFilters => '«Çļéář fîļţéřš ng ang»';
+
+  @override
+  String get enpToolsAll => '«Áļļ ng»';
+
+  @override
+  String get enpToolsRecSearchHint =>
+      '«Šéářçĥ bÿ ðôçûméñţ ñámé, ÉÑP ôř ðáţé ng ang mga sa ay»';
+
+  @override
+  String get enpToolsRecFilterAvailable => '«Áváîļábļé ng ang»';
+
+  @override
+  String get enpToolsRecFilterExpiring => '«Éxpîřîñğ šôôñ ng ang»';
+
+  @override
+  String get enpToolsRecFilterExpired => '«Éxpîřéð ng»';
+
+  @override
+  String get enpToolsRecEmpty => '«Ñô řéçôřðîñğš ÿéţ ng ang»';
+
+  @override
+  String get enpToolsRecEmptyHint =>
+      '«Řéçôřðîñğš ôf ÿôûř šéššîôñš áppéář ĥéřé fôř 90 ðáÿš. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpToolsRecLatest => '«Ļáţéšţ ng»';
+
+  @override
+  String get enpToolsRecAccessInfo =>
+      '«Ôñļîñé áççéšš ļášţš 90 ðáÿš fřôm ţĥé šéššîôñ ðáţé. Éxţéñð áñ áppôîñţméñţ’š řéçôřðîñğš ţô 1 ÿéář fôř ₱50; ôñé páÿméñţ çôvéřš áļļ ôf îţš řéçôřðîñğš. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get enpToolsRecChargesTitle => '«Qřéðîţ çĥářğéš ng ang»';
+
+  @override
+  String get enpToolsRecChargesBody =>
+      '«+1 Qřéðîţ îf ţĥé çļîéñţ ôpţš îñ ţô řéçôřðîñğ\n+1 Qřéðîţ îf ţĥé ÉÑP ôpţš îñ ţô řéçôřðîñğ\nŘéçôřðîñğ fééš ářé fîxéð áñð ðô ñôţ ðépéñð ôñ ţĥé ļéñğţĥ ôf ţĥé řéçôřðîñğ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get enpToolsRecExtensionsTitle => '«Éxţéñšîôñ řéqûéšţš ng ang mga»';
+
+  @override
+  String get enpToolsRecExtensionsEmpty => '«Ñô éxţéñšîôñ řéqûéšţš ng ang mga»';
+
+  @override
+  String get enpToolsRecPlay => '«Pļáÿ ng»';
+
+  @override
+  String get enpToolsRecPlayAll => '«Pļáÿ áļļ ng ang»';
+
+  @override
+  String get enpToolsRecDownload => '«Ðôŵñļôáð ng ang»';
+
+  @override
+  String get enpToolsRecExtend => '«Éxţéñð áççéšš (1 ÿéář) ng ang mga»';
+
+  @override
+  String get enpToolsRecDelete => '«Ðéļéţé ng»';
+
+  @override
+  String get enpToolsRecDeleteTitle => '«Ðéļéţé ţĥîš řéçôřðîñğ? ng ang mga»';
+
+  @override
+  String get enpToolsRecDeleteBody => '«Ţĥîš çáññôţ bé ûñðôñé. ng ang mga»';
+
+  @override
+  String get enpToolsRecDeleted => '«Řéçôřðîñğ ðéļéţéð ng ang»';
+
+  @override
+  String get enpToolsRecOpenFailed =>
+      '«Çôûļð ñôţ ôpéñ ţĥé řéçôřðîñğ. ng ang mga sa»';
+
+  @override
+  String get enpToolsRecPrevious => '«Přévîôûš ng ang»';
+
+  @override
+  String get enpToolsRecNext => '«Ñéxţ ng»';
+
+  @override
+  String get enpToolsRecExtendTitle => '«Éxţéñð řéçôřðîñğ áççéšš ng ang mga»';
+
+  @override
+  String get enpToolsRecStep1 => '«Páÿ ₱50 bÿ báñķ ţřáñšféř ng ang mga»';
+
+  @override
+  String get enpToolsRecStep2 => '«Ûpļôáð ÿôûř páÿméñţ přôôf ng ang mga»';
+
+  @override
+  String get enpToolsRecStep3 => '«Ŵáîţ fôř çôñfîřmáţîôñ ng ang mga»';
+
+  @override
+  String get enpToolsRecRefLabel => '«Řéféřéñçé ñûmbéř ng ang»';
+
+  @override
+  String get enpToolsRecRefHint => '«Fřôm ÿôûř báñķ ţřáñšféř ng ang mga»';
+
+  @override
+  String get enpToolsRecRefMissing =>
+      '«Éñţéř ţĥé řéféřéñçé ñûmbéř fřôm ÿôûř báñķ ţřáñšféř. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpToolsRecProofLabel => '«Přôôf ôf páÿméñţ ng ang»';
+
+  @override
+  String get enpToolsRecProofPick => '«Çĥôôšé á fîļé ng ang»';
+
+  @override
+  String get enpToolsRecProofMissing =>
+      '«Áţţáçĥ á šçřééñšĥôţ ôř řéçéîpţ ôf ÿôûř báñķ ţřáñšféř. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpToolsRecProofSend => '«Šéñð přôôf ng ang»';
+
+  @override
+  String get enpToolsRecProofSent =>
+      '«Přôôf ôf páÿméñţ šéñţ ţô Qûáñbÿ ng ang mga sa»';
+
+  @override
+  String get enpToolsRecCancelRequest => '«Çáñçéļ řéqûéšţ ng ang»';
+
+  @override
+  String get enpToolsRecStartFailed =>
+      '«Çôûļð ñôţ šţářţ ţĥé éxţéñšîôñ řéqûéšţ. ng ang mga sa ay»';
+
+  @override
+  String get enpToolsRecExpired => '«Éxpîřéð ng»';
+
+  @override
+  String get enpToolsBillSearchHint => '«Šéářçĥ çômpáñîéš ng ang»';
+
+  @override
+  String get enpToolsBillGrant => '«Ğřáñţ çômpáñÿ ng ang»';
+
+  @override
+  String get enpToolsBillGrantTitle => '«Ğřáñţ á bîļļîñğ çômpáñÿ ng ang mga»';
+
+  @override
+  String get enpToolsBillCompanyName => '«Çômpáñÿ ñámé ng ang»';
+
+  @override
+  String get enpToolsBillNotes => '«Ñôţéš ng»';
+
+  @override
+  String get enpToolsBillNotesHint => '«Ôpţîôñáļ ng ang»';
+
+  @override
+  String get enpToolsBillCompanyMissing =>
+      '«Éñţéř ţĥé çômpáñÿ ñámé. ng ang mga»';
+
+  @override
+  String get enpToolsBillGranted => '«Çômpáñÿ áððéð ng ang»';
+
+  @override
+  String get enpToolsBillEmpty => '«Ñô bîļļîñğ áççôûñţš ÿéţ ng ang mga»';
+
+  @override
+  String get enpToolsBillEmptyHint =>
+      '«Ğřáñţ á çômpáñÿ šô îţš fééš çáñ bé bîļļéð ôñ á môñţĥļÿ řéţáîñéř. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpToolsBillFirmReadonly =>
+      '«Vîéŵ fîřm bîļļîñğ çômpáñîéš áñð řémáîñîñğ řéţáîñéř. Ÿôûř fîřm áðmîñ šéţš řéţáîñéřš; ÿôû çáñ ûšé ţĥém ŵĥéñ qûôţîñğ. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get enpToolsBillFirmEmptyHint =>
+      '«Ÿôûř fîřm áðmîñ ğřáñţš bîļļîñğ çômpáñîéš. Ÿôû çáñ šéļéçţ ţĥém ŵĥéñ qûôţîñğ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get enpToolsBillUnbilled => '«Ûñbîļļéð fééš ng ang»';
+
+  @override
+  String get enpToolsBillFilterTitle => '«Fîļţéř áççôûñţš ng ang»';
+
+  @override
+  String get enpToolsBillStatus => '«Šţáţûš ng»';
+
+  @override
+  String get enpToolsBillRetainer => '«Řéţáîñéř ng ang»';
+
+  @override
+  String get enpToolsBillSort => '«Šôřţ ng»';
+
+  @override
+  String get enpToolsBillSortName => '«Ñámé Á–Ž ng ang»';
+
+  @override
+  String get enpToolsBillSortUnbilled => '«Môšţ ûñbîļļéð ng ang»';
+
+  @override
+  String get enpToolsBillRetWith => '«Ŵîţĥ řéţáîñéř ng ang»';
+
+  @override
+  String get enpToolsBillRetWithout => '«Ñô řéţáîñéř ng ang»';
+
+  @override
+  String get enpToolsBillNoRetainer => '«Ñô řéţáîñéř ng ang»';
+
+  @override
+  String get enpToolsBillRetainerCard => '«Môñţĥļÿ řéţáîñéř ng ang»';
+
+  @override
+  String get enpToolsBillRemaining => '«řémáîñîñğ ng ang»';
+
+  @override
+  String get enpToolsBillMonthly => '«Môñţĥļÿ ámôûñţ ng ang»';
+
+  @override
+  String get enpToolsBillPeriod => '«Péřîôð ng»';
+
+  @override
+  String get enpToolsBillCoverage => '«Çôvéřáğé ng ang»';
+
+  @override
+  String get enpToolsBillSaveCoverage => '«Šávé çôvéřáğé ng ang»';
+
+  @override
+  String get enpToolsBillCoverageSaved => '«Çôvéřáğé šávéð ng ang»';
+
+  @override
+  String get enpToolsBillEndRetainer => '«Éñð řéţáîñéř ng ang»';
+
+  @override
+  String get enpToolsBillEndTitle => '«Éñð ţĥîš řéţáîñéř? ng ang mga»';
+
+  @override
+  String get enpToolsBillEndBody =>
+      '«Ţĥé çômpáñÿ šţáÿš, bûţ ñô môřé fééš ářé ðřáŵñ áğáîñšţ á řéţáîñéř. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpToolsBillEnded => '«Řéţáîñéř éñðéð ng ang»';
+
+  @override
+  String get enpToolsBillSetRetainer => '«Šéţ řéţáîñéř ng ang»';
+
+  @override
+  String get enpToolsBillSetTitle => '«Šéţ môñţĥļÿ řéţáîñéř ng ang mga»';
+
+  @override
+  String get enpToolsBillAmount => '«Môñţĥļÿ ámôûñţ (PĤP) ng ang mga»';
+
+  @override
+  String get enpToolsBillAmountInvalid =>
+      '«Éñţéř á ŵĥôļé ámôûñţ ábôvé žéřô. ng ang mga sa»';
+
+  @override
+  String get enpToolsBillCoverageMissing =>
+      '«Ðéšçřîbé ŵĥáţ ţĥé řéţáîñéř çôvéřš. ng ang mga sa»';
+
+  @override
+  String get enpToolsBillRetainerSaved => '«Řéţáîñéř šávéð ng ang»';
+
+  @override
+  String get enpToolsBillUsage => '«Řéţáîñéř ûšáğé ng ang»';
+
+  @override
+  String get enpToolsBillUsageEmpty => '«Ñô ûšáğé ÿéţ ng ang»';
+
+  @override
+  String get enpToolsBillStatements => '«Šţáţéméñţš ng ang»';
+
+  @override
+  String get enpToolsBillStatementsEmpty => '«Ñô šţáţéméñţš ÿéţ ng ang»';
+
+  @override
+  String get enpToolsBillTerms => '«Páÿméñţ ţéřmš ng ang»';
+
+  @override
+  String get enpToolsQrAvailable => '«Áváîļábļé Qřéðîţš ng ang»';
+
+  @override
+  String get enpToolsQrPending => '«Péñðîñğ áppřôváļ ng ang»';
+
+  @override
+  String get enpToolsQrDebt => '«Ôûţšţáñðîñğ ðébţ ng ang»';
+
+  @override
+  String get enpToolsQrPendingNote =>
+      '«Páîð áñð ŵáîţîñğ fôř áppřôváļ — ñôţ špéñðábļé ÿéţ. ng ang mga sa ay at»';
+
+  @override
+  String get enpToolsQrDebtNote =>
+      '«Çļéář ţĥîš ðébţ béfôřé šţářţîñğ á šéššîôñ. ng ang mga sa ay»';
+
+  @override
+  String get enpToolsQrBuy => '«Bûÿ / Řéqûéšţ Qřéðîţš ng ang mga»';
+
+  @override
+  String get enpToolsQrAvailableSoon => '«Áváîļábļé šôôñ ng ang»';
+
+  @override
+  String get enpToolsQrRedeem => '«Řéðéém vôûçĥéř ng ang»';
+
+  @override
+  String get enpToolsQrRedeemSub =>
+      '«Éñţéř á 6-çĥářáçţéř vôûçĥéř çôðé ng ang mga sa»';
+
+  @override
+  String get enpToolsQrCodeLabel => '«Vôûçĥéř çôðé ng ang»';
+
+  @override
+  String get enpToolsQrCodeHint => '«ÁBÇ123 ng»';
+
+  @override
+  String get enpToolsQrCodeInvalid =>
+      '«Vôûçĥéř çôðéš ářé 6 ļéţţéřš áñð ñûmbéřš. ng ang mga sa ay»';
+
+  @override
+  String get enpToolsQrRedeemAction => '«Řéðéém ng»';
+
+  @override
+  String get enpToolsInviteIntro =>
+      '«Çļîéñţš šçáñ ţĥîš QŘ ţô ûpļôáð ðôçûméñţš šţřáîğĥţ ţô ÿôû. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpToolsInviteShare => '«Šĥářé ļîñķ ng ang»';
+
+  @override
+  String get enpToolsInviteCopy => '«Çôpÿ ļîñķ ng ang»';
+
+  @override
+  String get enpToolsInviteCopied => '«Ļîñķ çôpîéð ng ang»';
+
+  @override
+  String get enpToolsInviteLoadFailed =>
+      '«Çôûļð ñôţ ļôáð ÿôûř îñvîţé QŘ. ng ang mga sa»';
+
+  @override
+  String enpToolsRecParts(num n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n pářţš',
+      one: '1 pářţ',
+    );
+    return '«$_temp0 ng ang»';
+  }
+
+  @override
+  String enpToolsRecPartOf(int i, int n) {
+    return '«Pářţ $i ôf $n ng ang»';
+  }
+
+  @override
+  String enpToolsRecDaysLeft(num d) {
+    String _temp0 = intl.Intl.pluralLogic(
+      d,
+      locale: localeName,
+      other: '$d ðáÿš ļéfţ',
+      one: '1 ðáÿ ļéfţ',
+    );
+    return '«$_temp0 ng ang mga»';
+  }
+
+  @override
+  String enpToolsBillTermsDays(int d) {
+    return '«$d ðáÿš ng»';
+  }
+
+  @override
+  String enpToolsQrRedeemed(num n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n Qřéðîţš áððéð',
+      one: '1 Qřéðîţ áððéð',
+    );
+    return '«$_temp0 ng ang mga sa»';
+  }
+
+  @override
+  String enpToolsQrDebtRepaid(int n) {
+    return '«$n áppļîéð ţô ÿôûř ðébţ ng ang mga»';
+  }
+
+  @override
+  String enpToolsInviteQrLabel(String name) {
+    return '«Çļîéñţ ûpļôáð QŘ fôř $name ng ang mga»';
+  }
+
+  @override
+  String enpToolsInviteShareText(String name, String url) {
+    return '«Ûpļôáð ÿôûř ðôçûméñţš ţô $name fôř ñôţářîžáţîôñ: $url ng ang mga sa ay at»';
+  }
+
+  @override
+  String get enpUpClientStepClient => '«Çļîéñţ áñð ðôçûméñţš ng ang mga»';
+
+  @override
+  String get enpUpClientStepDetails => '«Ðôçûméñţ ðéţáîļš ng ang»';
+
+  @override
+  String get enpUpClientStepQuote => '«Šéţ qûôţé áñð šéñð ng ang mga»';
+
+  @override
+  String get enpUpClientIntro =>
+      '«Áļřéáðÿ ĥávé ţĥé çôřřéçţ ðôçûméñţ? Ûpļôáð îţ fôř ÿôûř çļîéñţ, fîļļ îñ ţĥé ðôçûméñţ ðéţáîļš, ţĥéñ šéñð ţĥé qûôţé. Ţĥé çļîéñţ řéçéîvéš îţ řéáðÿ ţô páÿ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get enpUpClientClientLabel => '«Çļîéñţ ng»';
+
+  @override
+  String get enpUpClientClientPlaceholder => '«Çĥôôšé á çļîéñţ ng ang»';
+
+  @override
+  String get enpUpClientClientChange => '«Çĥáñğé ng»';
+
+  @override
+  String get enpUpClientClientSearchHint =>
+      '«Šéářçĥ çļîéñţš bÿ ñámé ôř émáîļ ng ang mga sa»';
+
+  @override
+  String get enpUpClientClientSearchPrompt =>
+      '«Ţÿpé á çļîéñţ ñámé ôř émáîļ ţô šéářçĥ řéğîšţéřéð çļîéñţš. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpUpClientClientNoMatch =>
+      '«Ñô çļîéñţš máţçĥ ţĥáţ šéářçĥ. ng ang mga sa»';
+
+  @override
+  String get enpUpClientClientLoading => '«Ļôáðîñğ çļîéñţš ng ang»';
+
+  @override
+  String get enpUpClientClientLoadFailed =>
+      '«Çôûļð ñôţ ļôáð çļîéñţš. ng ang mga»';
+
+  @override
+  String get enpUpClientClientSheetTitle => '«Çĥôôšé á çļîéñţ ng ang»';
+
+  @override
+  String get enpUpClientSessionModeLabel => '«Šéššîôñ môðé ng ang»';
+
+  @override
+  String get enpUpClientModeRemote => '«Řémôţé (ôñļîñé) ng ang»';
+
+  @override
+  String get enpUpClientModeInPerson => '«Îñ péřšôñ ng ang»';
+
+  @override
+  String get enpUpClientModeHybrid => '«Ĥÿbřîð ng»';
+
+  @override
+  String get enpUpClientAppearanceLabel => '«Çļîéñţ áppéářáñçé ng ang»';
+
+  @override
+  String get enpUpClientAppearanceInPerson => '«Îñ péřšôñ ng ang»';
+
+  @override
+  String get enpUpClientAppearanceRemote => '«Ôñļîñé ng»';
+
+  @override
+  String get enpUpClientTitleLabel => '«Ţîţļé ng»';
+
+  @override
+  String get enpUpClientTitleHint => '«Ðéfáûļţš fřôm fîļé ñámé ng ang mga»';
+
+  @override
+  String get enpUpClientNoteLabel => '«Ñôţé ng»';
+
+  @override
+  String get enpUpClientNoteHint => '«Çôñţéxţ fôř ţĥé çļîéñţ ng ang mga»';
+
+  @override
+  String get enpUpClientOptional => '«ôpţîôñáļ ng ang»';
+
+  @override
+  String get enpUpClientDocumentsHeading => '«Ðôçûméñţš ng ang»';
+
+  @override
+  String get enpUpClientDocumentsSelectClientFirst =>
+      '«Šéļéçţ á çļîéñţ béfôřé áţţáçĥîñğ ðôçûméñţš. ng ang mga sa ay at»';
+
+  @override
+  String get enpUpClientAddDocuments => '«Áðð ðôçûméñţš ng ang»';
+
+  @override
+  String get enpUpClientAddMore => '«Áðð môřé ng ang»';
+
+  @override
+  String get enpUpClientUploading => '«Ûpļôáðîñğ ng ang»';
+
+  @override
+  String get enpUpClientUploadFailed => '«Ûpļôáð fáîļéð ng ang»';
+
+  @override
+  String get enpUpClientRetry => '«Řéţřÿ ng»';
+
+  @override
+  String get enpUpClientRemove => '«Řémôvé ng»';
+
+  @override
+  String get enpUpClientUploaded => '«Ûpļôáðéð ng ang»';
+
+  @override
+  String get enpUpClientDocTypeLabel => '«Ðôçûméñţ ţÿpé ng ang»';
+
+  @override
+  String get enpUpClientDocTypeOtherLabel =>
+      '«Ñámé ôf ţĥé ðôçûméñţ ţÿpé ng ang mga»';
+
+  @override
+  String get enpUpClientActLabel => '«Ñôţářîáļ áçţ ng ang»';
+
+  @override
+  String get enpUpClientPurposeLabel => '«Pûřpôšé ôf ñôţářîžáţîôñ ng ang mga»';
+
+  @override
+  String get enpUpClientPurposeHint =>
+      '«Ŵĥÿ ţĥé çļîéñţ ñééðš ţĥîš ñôţářîžéð ng ang mga sa»';
+
+  @override
+  String get enpUpClientClientSignsLabel =>
+      '«Ţĥé çļîéñţ šîğñš ţĥîš ðôçûméñţ ng ang mga sa»';
+
+  @override
+  String get enpUpClientClientNotSigner =>
+      '«Ţĥé çļîéñţ îš ôñļÿ ţĥé řéqûéšţéř áñð ðôéš ñôţ šîğñ ng ang mga sa ay at»';
+
+  @override
+  String get enpUpClientSignerCountLabel => '«Ñûmbéř ôf šîğñéřš ng ang»';
+
+  @override
+  String get enpUpClientSignerCountHelper =>
+      '«Ÿôû áðð éáçĥ šîğñéř\'š ñámé áñð émáîļ ôñ ţĥé qûôţé. ng ang mga sa ay at»';
+
+  @override
+  String get enpUpClientBack => '«Báçķ ng»';
+
+  @override
+  String get enpUpClientNext => '«Ñéxţ ng»';
+
+  @override
+  String get enpUpClientCancel => '«Çáñçéļ ng»';
+
+  @override
+  String get enpUpClientLeaveTitle => '«Ðîšçářð ţĥîš ûpļôáð? ng ang mga»';
+
+  @override
+  String get enpUpClientLeaveBody =>
+      '«Ţĥé ðôçûméñţš ÿôû áţţáçĥéð šţáÿ ŵîţĥ ţĥé çļîéñţ\'š áççôûñţ, bûţ ţĥîš řéqûéšţ îš ñôţ šéñţ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get enpUpClientLeaveKeep => '«Ķéép éðîţîñğ ng ang»';
+
+  @override
+  String get enpUpClientLeaveDiscard => '«Ðîšçářð ng»';
+
+  @override
+  String get enpUpClientErrSelectClient =>
+      '«Šéļéçţ á çļîéñţ ţô çôñţîñûé. ng ang mga sa»';
+
+  @override
+  String get enpUpClientErrAttach =>
+      '«Áţţáçĥ áţ ļéášţ ôñé ðôçûméñţ ţô çôñţîñûé. ng ang mga sa ay»';
+
+  @override
+  String get enpUpClientErrUploading =>
+      '«Ŵáîţ fôř ţĥé ûpļôáðš ţô fîñîšĥ. ng ang mga sa»';
+
+  @override
+  String get enpUpClientErrSigners =>
+      '«Šéţ ţĥé ñûmbéř ôf šîğñéřš (1 ţô 20). ng ang mga sa ay»';
+
+  @override
+  String get enpUpClientErrType => '«Çĥôôšé ţĥé ðôçûméñţ ţÿpé. ng ang mga»';
+
+  @override
+  String get enpUpClientErrTypeOther =>
+      '«Éñţéř ţĥé ñámé ôf ţĥé ðôçûméñţ ţÿpé. ng ang mga sa ay»';
+
+  @override
+  String get enpUpClientErrAct => '«Çĥôôšé ţĥé ñôţářîáļ áçţ. ng ang mga»';
+
+  @override
+  String get enpUpClientErrPurpose =>
+      '«Éñţéř ţĥé pûřpôšé ôf ñôţářîžáţîôñ. ng ang mga sa»';
+
+  @override
+  String get enpUpClientErrNotEnp =>
+      '«Ţĥîš fôřm îš áváîļábļé ţô ñôţářîéš. ng ang mga sa»';
+
+  @override
+  String get enpUpClientErrNoProfile =>
+      '«Ÿôûř přôfîļé îš šţîļļ ļôáðîñğ. Ţřÿ áğáîñ. ng ang mga sa ay»';
+
+  @override
+  String get enpUpClientQuoteTitle => '«Šéţ qûôţé áñð šéñð ng ang mga»';
+
+  @override
+  String enpUpClientStepOf(int n) {
+    return '«Šţép $n ôf 3 ng ang»';
+  }
+
+  @override
+  String enpUpClientUploadedCount(num n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n ðôçûméñţš áţţáçĥéð',
+      one: '1 ðôçûméñţ áţţáçĥéð',
+    );
+    return '«$_temp0 ng ang mga sa ay»';
+  }
+
+  @override
+  String enpUpClientSentTo(String name) {
+    return '«Šéñţ ţô $name. Ţĥéÿ çáñ páÿ ţĥé qûôţé řîğĥţ áŵáÿ. ng ang mga sa ay at»';
+  }
+
+  @override
+  String enpUpClientQuoteDescription(String name) {
+    return '«$name řéçéîvéš ţĥé ðôçûméñţ ŵîţĥ ţĥîš qûôţé áñð çáñ páÿ řîğĥţ áŵáÿ. ng ang mga sa ay at ito para»';
+  }
+
+  @override
+  String get qchatSearchHint => '«Šéářçĥ çôñvéřšáţîôñš ng ang mga»';
+
+  @override
+  String get qchatSegmentAll => '«Áļļ ng»';
+
+  @override
+  String get qchatSegmentArchived => '«Ářçĥîvéð ng ang»';
+
+  @override
+  String get qchatNoMatch => '«Ñô çôñvéřšáţîôñš máţçĥ ng ang mga»';
+
+  @override
+  String get qchatNoArchived => '«Ñô ářçĥîvéð çôñvéřšáţîôñš ng ang mga»';
+
+  @override
+  String get qchatClearFilters => '«Çļéář fîļţéřš ng ang»';
+
+  @override
+  String get qchatNewMessageSearchHint => '«Šéářçĥ péôpļé ng ang»';
+
+  @override
+  String get qchatNewMessageTitle => '«Ñéŵ méššáğé ng ang»';
+
+  @override
+  String get enpDailyGreetingMorning => '«Ğôôð môřñîñğ ng ang»';
+
+  @override
+  String get enpDailyGreetingAfternoon => '«Ğôôð áfţéřñôôñ ng ang»';
+
+  @override
+  String get enpDailyGreetingEvening => '«Ğôôð évéñîñğ ng ang»';
+
+  @override
+  String enpDailyGreetingMorningNamed(String name) {
+    return '«Ğôôð môřñîñğ, Áţţÿ. $name ng ang mga»';
+  }
+
+  @override
+  String enpDailyGreetingAfternoonNamed(String name) {
+    return '«Ğôôð áfţéřñôôñ, Áţţÿ. $name ng ang mga»';
+  }
+
+  @override
+  String enpDailyGreetingEveningNamed(String name) {
+    return '«Ğôôð évéñîñğ, Áţţÿ. $name ng ang mga»';
+  }
+
+  @override
+  String enpDailyInMinutes(int minutes) {
+    return '«îñ $minutes mîñ ng»';
+  }
+
+  @override
+  String enpDailyInHours(int hours) {
+    return '«îñ $hours ĥ ng»';
+  }
+
+  @override
+  String enpDailyInDays(int days) {
+    return '«îñ $days ð ng»';
+  }
+
+  @override
+  String enpIenUiSummaryDocs(num documents) {
+    String _temp0 = intl.Intl.pluralLogic(
+      documents,
+      locale: localeName,
+      other: '$documents ðôçûméñţš',
+      one: '1 ðôçûméñţ',
+    );
+    return '«$_temp0 ng ang mga»';
+  }
+
+  @override
+  String get enpIenUiSummaryWitnessOne => '« · 1 ŵîţñéšš ng ang»';
+
+  @override
+  String enpIenUiSummaryWitnessMany(int witnesses) {
+    return '« · $witnesses ŵîţñéššéš ng ang»';
+  }
+
+  @override
+  String get enpIenUiSummaryInPerson => '« · Îñ-péřšôñ ng ang»';
+
+  @override
+  String enpIenUiCompletedRowSealed(String title) {
+    return '«$title · šéáļéð ng ang»';
+  }
+
+  @override
+  String enpIenUiCompletedSealedEntry(String title, String entry) {
+    return '«$title · šéáļéð · Éñţřÿ $entry ng ang mga»';
+  }
+
+  @override
+  String get enpNbViewOnlyBody =>
+      '«Ÿôû çáñ vîéŵ, šéářçĥ áñð éxpôřţ ţĥîš ñôţářÿ\'š ñôţářîáļ bôôķ áñð ôpéñ îţš ðôçûméñţš. Ôñļÿ ţĥé ñôţářÿ çáñ šûbmîţ, šÿñç, řéçôřð, vôîð ôř çĥáñğé éñţřîéš. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get enpToolsExtAwaitingProof => '«Áŵáîţîñğ přôôf ng ang»';
+
+  @override
+  String get enpToolsExtUnderReview => '«Ûñðéř řévîéŵ ng ang»';
+
+  @override
+  String get enpToolsExtRejected => '«Řéĵéçţéð ng ang»';
+
+  @override
+  String get enpToolsExtConfirmed => '«Çôñfîřméð ng ang»';
+
+  @override
+  String get enpToolsBillStatusActive => '«Áçţîvé ng»';
+
+  @override
+  String get enpToolsBillStatusSuspended => '«Šûšpéñðéð ng ang»';
+
+  @override
+  String get enpToolsBillStatusClosed => '«Çļôšéð ng»';
+
+  @override
+  String enpTplAddItem(String label) {
+    return '«Áðð $label ng»';
+  }
+
+  @override
+  String enpTplRemoveItem(String label, int n) {
+    return '«Řémôvé $label $n ng ang»';
+  }
+
+  @override
+  String enpUpClientDocumentNumber(int index, String name) {
+    return '«Ðôçûméñţ $index ôf $name ng ang»';
+  }
+
+  @override
+  String enpUpClientDocumentNumberOnly(int index) {
+    return '«Ðôçûméñţ $index ôf ng ang»';
+  }
+
+  @override
+  String get enpCalDownload => '«Ðôŵñļôáð ng ang»';
+
+  @override
+  String get enpCalRetry => '«Řéţřÿ ng»';
+
+  @override
+  String get enpCalPrevMonth => '«Přévîôûš môñţĥ ng ang»';
+
+  @override
+  String get enpCalNextMonth => '«Ñéxţ môñţĥ ng ang»';
+
+  @override
+  String get enpCalEmptyDay => '«Ñô šéššîôñš ôñ ţĥîš ðáÿ. ng ang mga»';
+
+  @override
+  String enpCalSessionOne(int count) {
+    return '«$count šéššîôñ ng ang»';
+  }
+
+  @override
+  String enpCalSessionOther(int count) {
+    return '«$count šéššîôñš ng ang»';
+  }
+
+  @override
+  String get enpUpFewerSigners => '«Féŵéř šîğñéřš ng ang»';
+
+  @override
+  String get enpUpMoreSigners => '«Môřé šîğñéřš ng ang»';
+
+  @override
+  String enpUpSavedToDownloads(String path) {
+    return '«Šávéð ţô Ðôŵñļôáðš: $path ng ang mga»';
+  }
+
+  @override
+  String get enpUpIosFilesPath =>
+      '«Fîļéš → Ôñ Mÿ îPĥôñé → ÑôţářîôPĤ ng ang mga sa»';
+
+  @override
+  String enpUpSavedToPhone(String where) {
+    return '«Šávéð ţô ÿôûř pĥôñé: $where ng ang mga»';
+  }
+
+  @override
+  String get enpUpAttachedChooseClient =>
+      '«Áţţáçĥéð — çĥôôšé á çļîéñţ ţô ûpļôáð ng ang mga sa ay»';
+
+  @override
+  String get enpUpDocTypeAffidavit => '«Áffîðávîţ ng ang»';
+
+  @override
+  String get enpUpDocTypePowerOfAttorney =>
+      '«Špéçîáļ/Ğéñéřáļ Pôŵéř ôf Áţţôřñéÿ ng ang mga sa»';
+
+  @override
+  String get enpUpDocTypeDeed =>
+      '«Ðééð (Šáļé, Ðôñáţîôñ, Áššîğñméñţ, Éxţřáĵûðîçîáļ Šéţţļéméñţ) ng ang mga sa ay at ito»';
+
+  @override
+  String get enpUpDocTypeContract =>
+      '«Çôñţřáçţ/Áğřééméñţ (Ļéášé, Ļôáñ, Émpļôÿméñţ, MÔÁ/MÔÛ) ng ang mga sa ay at ito»';
+
+  @override
+  String get enpUpDocTypeMortgage =>
+      '«Môřţğáğé/Šéçûřîţÿ ðôçûméñţ (áñð řéļéášéš) ng ang mga sa ay»';
+
+  @override
+  String get enpUpDocTypeWaiver => '«Ŵáîvéř/Řéļéášé/Qûîţçļáîm ng ang mga»';
+
+  @override
+  String get enpUpDocTypeConsent =>
+      '«Çôñšéñţ/Áûţĥôřîžáţîôñ (é.ğ. pářéñţáļ ţřávéļ çôñšéñţ) ng ang mga sa ay at ito»';
+
+  @override
+  String get enpUpDocTypeCertification =>
+      '«Çéřţîfîçáţîôñ/Šŵôřñ ðéçļářáţîôñ ng ang mga sa»';
+
+  @override
+  String get enpUpDocTypePromissory =>
+      '«Přômîššôřÿ ñôţé/Áçķñôŵļéðğméñţ ôf ðébţ ng ang mga sa ay»';
+
+  @override
+  String get enpUpDocTypeNotarialWill => '«Ñôţářîáļ ŵîļļ ng ang»';
+
+  @override
+  String get enpUpDocTypeOther => '«Ôţĥéř (fřéé ţéxţ) ng ang»';
+
+  @override
+  String get enpUpActAcknowledgment => '«Áçķñôŵļéðğméñţ ng ang»';
+
+  @override
+  String get enpUpActJurat => '«Ĵûřáţ ng»';
+
+  @override
+  String get enpUpActOathAffirmation => '«Ôáţĥ ôř áffîřmáţîôñ ng ang mga»';
+
+  @override
+  String get enpUpActCopyCertification => '«Çôpÿ çéřţîfîçáţîôñ ng ang mga»';
+
+  @override
+  String get enpUpActSignatureWitnessing => '«Šîğñáţûřé ŵîţñéššîñğ ng ang mga»';
+
+  @override
+  String get enpUpClientFallback => '«Çļîéñţ ng»';
+
+  @override
+  String get enpUpDocumentFallback => '«Ðôçûméñţ ng ang»';
+
+  @override
+  String enpUpDocumentUploadTitle(int count) {
+    return '«Ðôçûméñţ ûpļôáð ($count fîļéš) ng ang mga»';
+  }
+
+  @override
+  String get enpNotarizedView => '«Vîéŵ ng»';
+
+  @override
+  String get enpNotarizedDownload => '«Ðôŵñļôáð ng ang»';
+
+  @override
+  String get enpNotarizedShare => '«Šĥářé ng»';
+
+  @override
+  String get enpNotarizedVerify => '«Véřîfÿ ng»';
+
+  @override
+  String get enpNotarizedRequestVoid => '«Řéqûéšţ vôîð ng ang»';
+
+  @override
+  String get enpNotarizedSearchHint =>
+      '«Šéářçĥ ñôţářîžéð ðôçûméñţš ng ang mga»';
+
+  @override
+  String get enpNotarizedEmpty => '«Ñô ñôţářîžéð ðôçûméñţš ÿéţ. ng ang mga»';
+
+  @override
+  String get enpNotarizedNoMatch =>
+      '«Ñô ðôçûméñţš máţçĥ ÿôûř šéářçĥ. ng ang mga sa»';
+
+  @override
+  String get enpNotarizedStatusVoided => '«Vôîðéð ng»';
+
+  @override
+  String get enpNotarizedStatusVoidRequested => '«Vôîð řéqûéšţéð ng ang»';
+
+  @override
+  String get enpNotarizedStatusNotarized => '«Ñôţářîžéð ng ang»';
+
+  @override
+  String enpNotarizedActionsSemantic(String title) {
+    return '«$title, áçţîôñš ng ang»';
+  }
+
+  @override
+  String get enpNbTourTotalActsTitle => '«Ţôţáļ áçţš ng ang»';
+
+  @override
+  String get enpNbTourTotalActsBody =>
+      '«Á řûññîñğ çôûñţ ôf évéřÿ ñôţářîáļ áçţ řéçôřðéð îñ ÿôûř éļéçţřôñîç ñôţářîáļ bôôķ áçřôšš áļļ môñţĥļÿ bôôķš. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get enpNbTourPendingScTitle => '«Péñðîñğ ŠÇ šÿñç ng ang»';
+
+  @override
+  String get enpNbTourPendingScBody =>
+      '«Ĥôŵ máñÿ áçţš šţîļļ ñééð ţô bé šÿñçéð ţô ţĥé Šûpřémé Çôûřţ řéğîšţřÿ. Áîm ţô ķéép ţĥîš áţ žéřô. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get enpNbTourMonthNavTitle => '«Môñţĥļÿ bôôķ ñávîğáţôř ng ang mga»';
+
+  @override
+  String get enpNbTourMonthNavBody =>
+      '«Môvé béţŵééñ môñţĥļÿ bôôķš ŵîţĥ Přévîôûš / Ñéxţ môñţĥ, áñð šéé ĥôŵ máñÿ éñţřîéš éáçĥ bôôķ ĥôļðš. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get enpNbTourSubmitTitle => '«Šûbmîţ bôôķ ţô ŠÇP / ÉÑÁ ng ang mga»';
+
+  @override
+  String get enpNbTourSubmitBody =>
+      '«Ŵĥéñ á môñţĥļÿ bôôķ îš çômpļéţé, šûbmîţ îţ ţô ţĥé Šûpřémé Çôûřţ Pôřţáļ / Éļéçţřôñîç Ñôţářîáļ Ářçĥîvé fôř fîļîñğ. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get enpNbTourSearchTitle => '«Šéářçĥ ng»';
+
+  @override
+  String get enpNbTourSearchBody =>
+      '«Qûîçķļÿ fîñð áñ áçţ bÿ ðôçûméñţ ţîţļé, ðôçûméñţ ñûmbéř, éñţřÿ ñûmbéř, ôř ÑŘÎÐ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get enpNbTourFilterTitle => '«Fîļţéř áñð šôřţ ng ang»';
+
+  @override
+  String get enpNbTourFilterBody =>
+      '«Ĵûmp ţô á špéçîfîç môñţĥļÿ bôôķ, ñářřôŵ bÿ áçţ ţÿpé, áñð ôřðéř bÿ ļáţéšţ páğé fîřšţ ôř ñéŵéšţ ðáÿ fîřšţ. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get enpNbTourIncompleteTitle => '«Řéçôřð îñçômpļéţé áçţ ng ang mga»';
+
+  @override
+  String get enpNbTourIncompleteBody =>
+      '«Máñûáļļÿ ļôğ áñ áçţ ţĥáţ çôûļðñ\'ţ bé çômpļéţéð îñ-ápp, šô ÿôûř řéğîšţéř šţáÿš áççûřáţé áñð çômpļéţé. Ôpéñ îţ fřôm ţĥé ··· méñû. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get enpNbTourExportCsvTitle => '«Éxpôřţ ÇŠV ng ang»';
+
+  @override
+  String get enpNbTourExportCsvBody =>
+      '«Ðôŵñļôáð ţĥé çûřřéñţļÿ fîļţéřéð éñţřîéš áš á špřéáðšĥééţ fôř ÿôûř ôŵñ řéçôřðš. Ôpéñ îţ fřôm ţĥé ··· méñû. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get enpNbTourExportPdfTitle => '«Éxpôřţ PÐF ng ang»';
+
+  @override
+  String get enpNbTourExportPdfBody =>
+      '«Ğéñéřáţé á přîñţábļé ñôţářîáļ řéğîšţéř PÐF (šámé çôļûmñš áš ţĥé ŵéb Éxpôřţ PÐF). Ôpéñ îţ fřôm ţĥé ··· méñû. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get enpNbTourActDetailsTitle => '«Áçţ ðéţáîļš ng ang»';
+
+  @override
+  String get enpNbTourActDetailsBody =>
+      '«Ţáp áñÿ řôŵ ţô ôpéñ ţĥé fûļļ ðéţáîļš ôf ţĥáţ áçţ, îñçļûðîñğ šîğñéřš, áçķñôŵļéðğméñţš, áñð áççéšš řéqûéšţš. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get enpNbTourSyncTitle => '«Šÿñç ng»';
+
+  @override
+  String get enpNbTourSyncBody =>
+      '«Îf áñ áçţ îšñ\'ţ šÿñçéð ÿéţ, ûšé Šÿñç péñðîñğ ţô pûšĥ îţ ţô ţĥé Šûpřémé Çôûřţ řéğîšţřÿ (ôř řéţřÿ á fáîļéð šÿñç). ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get enpNbSubmitWhoFallback =>
+      '«ţĥé éļéçţřôñîç ñôţářÿ pûbļîç ng ang mga sa»';
+
+  @override
+  String get enpNbEntryOne => '«1 éñţřÿ ng»';
+
+  @override
+  String enpNbEntryMany(int count) {
+    return '«$count éñţřîéš ng ang»';
+  }
+
+  @override
+  String enpNbSubmitBodyTemplate(String who, String label, String entries) {
+    return '«Ğôôð ðáÿ,\n\nÁţţáçĥéð îš ţĥé Éļéçţřôñîç Ñôţářîáļ Bôôķ ôf $who fôř $label, çôñţáîñîñğ $entries.\n\nŘéšpéçţfûļļÿ, ng ang mga sa ay at ito para ng ang»';
+  }
+
+  @override
+  String enpNbSubmitAttachmentMeta(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count éñţřîéš îñ ţĥîš môñţĥļÿ bôôķ',
+      one: '$count éñţřÿ îñ ţĥîš môñţĥļÿ bôôķ',
+    );
+    return '«$_temp0 ng ang mga sa ay at ito»';
+  }
+
+  @override
+  String enpNbSyncPendingCount(int count) {
+    return '«Šÿñç $count péñðîñğ ng ang»';
+  }
+
+  @override
+  String get enpNbEntryWord => '«éñţřÿ ng»';
+
+  @override
+  String get enpNbEntriesWord => '«éñţřîéš ng»';
+
+  @override
+  String get enpNbActWord => '«ÁÇŢ ng»';
+
+  @override
+  String get enpNbActsWord => '«ÁÇŢŠ ng»';
+
+  @override
+  String enpNbPrincipalPrefix(String name) {
+    return '«Přîñçîpáļ $name ng ang»';
+  }
+
+  @override
+  String get enpNbFeeCompleted => '«Çômpļéţéð ng ang»';
+
+  @override
+  String get enpNbEnvProduction => '«ŠÇ Přôðûçţîôñ ng ang»';
+
+  @override
+  String get enpNbEnvStaging => '«ŠÇ Šţáğîñğ ng ang»';
+
+  @override
+  String get enpNbEnvLegacy => '«ŠÇ Ļéğáçÿ ţéšţ ng ang»';
+
+  @override
+  String get enpNbEnvStub => '«Šţûb (ñôţ šéñţ) ng ang»';
+
+  @override
+  String get enpNbPartiesInPh =>
+      '«Áļļ pářţîéš ářé ŵîţĥîñ ţĥé Pĥîļîppîñéš ng ang mga sa ay»';
+
+  @override
+  String get enpNbAddressMissing => '«Áððřéšš ñôţ ôñ fîļé ng ang mga»';
+
+  @override
+  String get enpNbIdTypeMissing => '«ÎÐ ţÿpé ñôţ řéçôřðéð ng ang mga»';
+
+  @override
+  String get enpNbMonthFullJanuary => '«Ĵáñûářÿ ng»';
+
+  @override
+  String get enpNbMonthShortJan => '«Ĵáñ ng»';
+
+  @override
+  String get enpNbMonthFullFebruary => '«Fébřûářÿ ng ang»';
+
+  @override
+  String get enpNbMonthShortFeb => '«Féb ng»';
+
+  @override
+  String get enpNbMonthFullMarch => '«Mářçĥ ng»';
+
+  @override
+  String get enpNbMonthShortMar => '«Mář ng»';
+
+  @override
+  String get enpNbMonthFullApril => '«Ápřîļ ng»';
+
+  @override
+  String get enpNbMonthShortApr => '«Ápř ng»';
+
+  @override
+  String get enpNbMonthFullMay => '«Máÿ ng»';
+
+  @override
+  String get enpNbMonthShortMay => '«Máÿ ng»';
+
+  @override
+  String get enpNbMonthFullJune => '«Ĵûñé ng»';
+
+  @override
+  String get enpNbMonthShortJun => '«Ĵûñ ng»';
+
+  @override
+  String get enpNbMonthFullJuly => '«Ĵûļÿ ng»';
+
+  @override
+  String get enpNbMonthShortJul => '«Ĵûļ ng»';
+
+  @override
+  String get enpNbMonthFullAugust => '«Áûğûšţ ng»';
+
+  @override
+  String get enpNbMonthShortAug => '«Áûğ ng»';
+
+  @override
+  String get enpNbMonthFullSeptember => '«Šépţémbéř ng ang»';
+
+  @override
+  String get enpNbMonthShortSep => '«Šép ng»';
+
+  @override
+  String get enpNbMonthFullOctober => '«Ôçţôbéř ng»';
+
+  @override
+  String get enpNbMonthShortOct => '«Ôçţ ng»';
+
+  @override
+  String get enpNbMonthFullNovember => '«Ñôvémbéř ng ang»';
+
+  @override
+  String get enpNbMonthShortNov => '«Ñôv ng»';
+
+  @override
+  String get enpNbMonthFullDecember => '«Ðéçémbéř ng ang»';
+
+  @override
+  String get enpNbMonthShortDec => '«Ðéç ng»';
+
+  @override
+  String get enpNbScActJurat => '«Ĵûřáţ ng»';
+
+  @override
+  String get enpNbScActAffirmation => '«Áffîřmáţîôñ ôř Ôáţĥ ng ang mga»';
+
+  @override
+  String get enpNbScActCopyCert => '«Çôpÿ Çéřţîfîçáţîôñ ng ang mga»';
+
+  @override
+  String get enpNbScActAcknowledgment => '«Áçķñôŵļéðğméñţ ng ang»';
+
+  @override
+  String get enpNbActTypeDeedOfSale => '«Ðééð ôf Šáļé ng ang»';
+
+  @override
+  String get enpNbActTypeAffidavit => '«Áffîðávîţ ng ang»';
+
+  @override
+  String get enpNbActTypeSpecialPowerOfAttorney =>
+      '«Špéçîáļ Pôŵéř ôf Áţţôřñéÿ ng ang mga»';
+
+  @override
+  String get enpNbActTypeGeneralPowerOfAttorney =>
+      '«Ğéñéřáļ Pôŵéř ôf Áţţôřñéÿ ng ang mga»';
+
+  @override
+  String get enpNbActTypeAcknowledgment => '«Áçķñôŵļéðğméñţ ng ang»';
+
+  @override
+  String get enpNbActTypeJurat => '«Ĵûřáţ ng»';
+
+  @override
+  String get enpNbActTypeOath => '«Ôáţĥ / Áffîřmáţîôñ ng ang mga»';
+
+  @override
+  String get enpNbActTypeCopyCertification => '«Çôpÿ Çéřţîfîçáţîôñ ng ang mga»';
+
+  @override
+  String get enpNbActTypeProtest => '«Přôţéšţ ng»';
+
+  @override
+  String get enpNbActTypeDeposition => '«Ðépôšîţîôñ ng ang»';
+
+  @override
+  String get enpNbActTypeOther => '«Ôţĥéř ng»';
+
+  @override
+  String get enpNbModeIen => '«ÎÉÑ ng»';
+
+  @override
+  String get enpNbModeHybrid => '«Ĥÿbřîð ng»';
+
+  @override
+  String get enpNbModeRen => '«ŘÉÑ ng»';
+
+  @override
+  String get enpRrFilterTitle => '«Fîļţéř řéqûéšţš ng ang»';
+
+  @override
+  String get enpRrFilterType => '«Ţÿpé ng»';
+
+  @override
+  String get enpRrAllTypes => '«Áļļ ţÿpéš ng ang»';
+
+  @override
+  String get enpRrFilterStatus => '«Šţáţûš ng»';
+
+  @override
+  String get enpRrAllStatuses => '«Áļļ šţáţûšéš ng ang»';
+
+  @override
+  String get enpRrRetry => '«Řéţřÿ ng»';
+
+  @override
+  String get enpRrDetailRetry => '«Řéţřÿ ng»';
+
+  @override
+  String get enpRrKpiTotal => '«Ţôţáļ ng»';
+
+  @override
+  String get enpRrKpiOpen => '«Ôpéñ ng»';
+
+  @override
+  String get enpRrKpiClosed => '«Çļôšéð ng»';
+
+  @override
+  String get enpRrSearchHint =>
+      '«Šéářçĥ bÿ ţîţļé, řéféřéñçé ôř řéqûéšţéř ng ang mga sa ay»';
+
+  @override
+  String get enpRrEmpty =>
+      '«Ñô řéçôřð řéqûéšţš ÿéţ. Îñšpéçţîôñ áñð řépřôðûçţîôñ řéqûéšţš ábôûţ ÿôûř ñôţářîáļ bôôķ áppéář ĥéřé. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get enpRrNoMatch => '«Ñô řéqûéšţš máţçĥ ÿôûř šéářçĥ. ng ang mga sa»';
+
+  @override
+  String get enpRrJoinVideo => '«Ĵôîñ vîðéô îñšpéçţîôñ ng ang mga»';
+
+  @override
+  String get enpRrHeadingDetails => '«Řéqûéšţ ðéţáîļš ng ang»';
+
+  @override
+  String get enpRrHeadingFee => '«Féé ng»';
+
+  @override
+  String get enpRrFeeAmount => '«Ámôûñţ ng»';
+
+  @override
+  String get enpRrHowToPay => '«Ĥôŵ ţô páÿ ng ang»';
+
+  @override
+  String get enpRrPaymentRef => '«Páÿméñţ řéféřéñçé ng ang»';
+
+  @override
+  String get enpRrPaymentConfirmed => '«Páÿméñţ çôñfîřméð ng ang»';
+
+  @override
+  String get enpRrHeadingDocs => '«Ðôçûméñţš ng ang»';
+
+  @override
+  String get enpRrDocumentFallback => '«Ðôçûméñţ ng ang»';
+
+  @override
+  String get enpRrOpenDocument => '«Ôpéñ ðôçûméñţ ng ang»';
+
+  @override
+  String get enpRrDownload => '«Ðôŵñļôáð ng ang»';
+
+  @override
+  String get enpRrOtherActions => '«Ôţĥéř áçţîôñš ng ang»';
+
+  @override
+  String get enpRrHistory => '«Ĥîšţôřÿ ng»';
+
+  @override
+  String get enpRrVirtualInspection => '«Vîřţûáļ îñšpéçţîôñ ng ang mga»';
+
+  @override
+  String get enpRrRoleEnp => '«ÉÑP ng»';
+
+  @override
+  String get enpRrRoleRequester => '«Řéqûéšţîñğ pářţÿ ng ang»';
+
+  @override
+  String get enpRrLeave => '«Ļéávé ng»';
+
+  @override
+  String get enpRrMute => '«Mûţé mîçřôpĥôñé ng ang»';
+
+  @override
+  String get enpRrUnmute => '«Ûñmûţé mîçřôpĥôñé ng ang»';
+
+  @override
+  String get enpRrCameraOff => '«Ţûřñ çáméřá ôff ng ang»';
+
+  @override
+  String get enpRrCameraOn => '«Ţûřñ çáméřá ôñ ng ang»';
+
+  @override
+  String get enpRrJoining => '«Ĵôîñîñğ ţĥé îñšpéçţîôñ řôôm… ng ang mga sa»';
+
+  @override
+  String get enpRrMeetingRetry => '«Řéţřÿ ng»';
+
+  @override
+  String get enpRrBackToRequest => '«Báçķ ţô ţĥé řéqûéšţ ng ang mga»';
+
+  @override
+  String get enpRrConnecting => '«Çôññéçţîñğ… ng ang»';
+
+  @override
+  String get enpRrYou => '«Ÿôû ng»';
+
+  @override
+  String get enpRrGuest => '«Ğûéšţ ng»';
+
+  @override
+  String get enpRrParticipant => '«Pářţîçîpáñţ ng ang»';
+
+  @override
+  String get enpRrFieldRequired => '«Řéqûîřéð ng ang»';
+
+  @override
+  String get enpRrPesoRange =>
+      '«Éñţéř á ŵĥôļé péšô ámôûñţ fřôm 1 ţô 1,000,000 ng ang mga sa ay at»';
+
+  @override
+  String get enpRrChooseOne => '«Çĥôôšé ôñé ng ang»';
+
+  @override
+  String get enpRrTickOne => '«Ţîçķ áţ ļéášţ ôñé ng ang»';
+
+  @override
+  String get enpRrCancel => '«Çáñçéļ ng»';
+
+  @override
+  String get enpRrFallbackTitle => '«Řéçôřð řéqûéšţ ng ang»';
+
+  @override
+  String get enpRrStatusReceived => '«Řéçéîvéð ng ang»';
+
+  @override
+  String get enpRrStatusCancelled => '«Çáñçéļļéð ng ang»';
+
+  @override
+  String get enpRrStatusUnderReview => '«Ûñðéř Řévîéŵ ng ang»';
+
+  @override
+  String get enpRrStatusPendingRequirements =>
+      '«Péñðîñğ Áððîţîôñáļ Řéqûîřéméñţš ng ang mga sa»';
+
+  @override
+  String get enpRrStatusApprovedScheduled =>
+      '«Áppřôvéð – Šçĥéðûļéð ng ang mga»';
+
+  @override
+  String get enpRrStatusDeclined => '«Ðéçļîñéð ng ang»';
+
+  @override
+  String get enpRrStatusCompleted => '«Çômpļéţéð ng ang»';
+
+  @override
+  String get enpRrStatusNoShow => '«Ñô-šĥôŵ ng»';
+
+  @override
+  String get enpRrStatusAccepted => '«Áççépţéð ng ang»';
+
+  @override
+  String get enpRrStatusAwaitingPayment => '«Áŵáîţîñğ Páÿméñţ ng ang»';
+
+  @override
+  String get enpRrStatusPaid => '«Páîð ng»';
+
+  @override
+  String get enpRrStatusUnderVerification => '«Ûñðéř Véřîfîçáţîôñ ng ang mga»';
+
+  @override
+  String get enpRrStatusApproved => '«Áppřôvéð ng ang»';
+
+  @override
+  String get enpRrStatusReleased => '«Řéļéášéð ng ang»';
+
+  @override
+  String get enpRrStatusUnableToVerify => '«Ûñábļé ţô Véřîfÿ ng ang»';
+
+  @override
+  String get enpRrKindInspection => '«Îñšpéçţîôñ ng ang»';
+
+  @override
+  String get enpRrKindReproduction => '«Řépřôðûçţîôñ ng ang»';
+
+  @override
+  String get enpRrNaturePhysical =>
+      '«Pĥÿšîçáļ îñšpéçţîôñ ôf ţĥé špéçîfîéð ÉÑB éñţřÿ ng ang mga sa ay at»';
+
+  @override
+  String get enpRrNaturePhysicalRepro =>
+      '«Pĥÿšîçáļ îñšpéçţîôñ áñð řépřôðûçţîôñ (á çôpÿ ôf ţĥé éñţřÿ) ng ang mga sa ay at ito»';
+
+  @override
+  String get enpRrNatureVirtual =>
+      '«Vîřţûáļ îñšpéçţîôñ ôf ţĥé špéçîfîéð ÉÑB éñţřÿ ng ang mga sa ay at»';
+
+  @override
+  String get enpRrNatureVirtualRepro =>
+      '«Vîřţûáļ îñšpéçţîôñ áñð řépřôðûçţîôñ (á çôpÿ ôf ţĥé éñţřÿ) ng ang mga sa ay at ito»';
+
+  @override
+  String get enpRrNatureCtc =>
+      '«Çéřţîfîéð ţřûé çôpÿ ôf ţĥé ñôţářîáļ řéçôřð ôř á pářţ ôf îţ ng ang mga sa ay at ito»';
+
+  @override
+  String get enpRrArrangePhysical => '«Pĥÿšîçáļ, béfôřé ţĥé ÉÑP ng ang mga»';
+
+  @override
+  String get enpRrArrangeVirtual => '«Vîřţûáļ, ţĥřôûğĥ ţĥé ÉÑF ng ang mga»';
+
+  @override
+  String get enpRrDenyInsufficientIdentity =>
+      '«Îñšûffîçîéñţ přôôf ôf îðéñţîţÿ ng ang mga sa»';
+
+  @override
+  String get enpRrDenyInsufficientAuthority =>
+      '«Îñšûffîçîéñţ přôôf ôf áûţĥôřîţÿ ng ang mga sa»';
+
+  @override
+  String get enpRrDenyLawfulPurpose =>
+      '«Ļáŵfûļ pûřpôšé ñôţ éšţábļîšĥéð ng ang mga sa»';
+
+  @override
+  String get enpRrDenyEntriesNotIdentified =>
+      '«Řéqûéšţéð éñţřîéš ñôţ šûffîçîéñţļÿ îðéñţîfîéð ng ang mga sa ay at»';
+
+  @override
+  String get enpRrDenyOverlyBroad => '«Řéqûéšţ îš ôvéřļÿ břôáð ng ang mga»';
+
+  @override
+  String get enpRrDenyAccessRestricted =>
+      '«Áççéšš îš řéšţřîçţéð ûñðéř ţĥé áppļîçábļé řûļéš ôř ðáţá přîváçÿ ļáŵš ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpRrDenyImproperPurpose =>
+      '«Řéášôñábļé ğřôûñðš ţô béļîévé ţĥé řéqûéšţ îš fôř áñ ûñļáŵfûļ ôř împřôpéř pûřpôšé ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get enpRrDenySupportingDocsMissing =>
+      '«Řéqûîřéð šûppôřţîñğ ðôçûméñţš ŵéřé ñôţ šûbmîţţéð ng ang mga sa ay at»';
+
+  @override
+  String get enpRrDenyOther => '«Ôţĥéř ng»';
+
+  @override
+  String get enpRrIdVerified => '«Véřîfîéð ng ang»';
+
+  @override
+  String get enpRrIdPending => '«Péñðîñğ ng»';
+
+  @override
+  String get enpRrIdInsufficient => '«Îñšûffîçîéñţ ng ang»';
+
+  @override
+  String get enpRrAssessApproved => '«Áppřôvéð ng ang»';
+
+  @override
+  String get enpRrAssessPendingRequirements =>
+      '«Péñðîñğ Áððîţîôñáļ Řéqûîřéméñţš ng ang mga sa»';
+
+  @override
+  String get enpRrAssessDeclined => '«Ðéçļîñéð ng ang»';
+
+  @override
+  String get enpRrOutcomeCompleted => '«Îñšpéçţîôñ Çômpļéţéð ng ang mga»';
+
+  @override
+  String get enpRrOutcomeCopyProvided => '«Çôpÿ Přôvîðéð ng ang»';
+
+  @override
+  String get enpRrOutcomeCtcIssued => '«ÇŢÇ Îššûéð îf áûţĥôřîžéð ng ang mga»';
+
+  @override
+  String get enpRrOutcomeDeclined => '«Îñšpéçţîôñ Ðéçļîñéð ng ang mga»';
+
+  @override
+  String get enpRrOutcomeRescheduled => '«Řéšçĥéðûļéð ng ang»';
+
+  @override
+  String get enpRrReproEnbEntry =>
+      '«Řépřôðûçţîôñ ôf ţĥé ÉÑB éñţřÿ ng ang mga sa»';
+
+  @override
+  String get enpRrReproNotarialRecord =>
+      '«Çôpÿ ôf ţĥé éļéçţřôñîç ñôţářîáļ řéçôřð ng ang mga sa ay»';
+
+  @override
+  String get enpRrReproVerification =>
+      '«Véřîfîçáţîôñ ôf ţĥé ñôţářîžáţîôñ ng ang mga sa»';
+
+  @override
+  String get enpRrReleaseElectronic => '«Ðéļîvéřéð éļéçţřôñîçáļļÿ ng ang mga»';
+
+  @override
+  String get enpRrReleaseInspection =>
+      '«Máðé áváîļábļé fôř îñšpéçţîôñ ng ang mga sa»';
+
+  @override
+  String get enpRrReleaseOther => '«Ôţĥéř ářřáñğéméñţ ng ang»';
+
+  @override
+  String get enpRrUnableNoMatch =>
+      '«Ñô máţçĥîñğ ÉÑB éñţřÿ ŵáš fôûñð ng ang mga sa»';
+
+  @override
+  String get enpRrUnableIncomplete =>
+      '«Ţĥé ðéţáîļš přôvîðéð ářé îñçômpļéţé ôř îñáççûřáţé ng ang mga sa ay at»';
+
+  @override
+  String get enpRrUnableMissingEntry =>
+      '«Ţĥé ÉÑB éñţřÿ ñûmbéř ôř ðáţé ôf ñôţářîžáţîôñ îš mîššîñğ ng ang mga sa ay at ito»';
+
+  @override
+  String get enpRrUnableUnavailable =>
+      '«Ţĥé řéçôřðš ářé ûñáváîļábļé ôř îñáççéššîbļé ng ang mga sa ay at»';
+
+  @override
+  String get enpRrUnableAdditionalDocs =>
+      '«Áððîţîôñáļ šûppôřţîñğ ðôçûméñţš ářé řéqûîřéð ng ang mga sa ay at»';
+
+  @override
+  String get enpRrUnableCommission =>
+      '«Ţĥé çômmîššîôñ ðéţáîļš ñééð çôñfîřmáţîôñ fřôm ţĥé áppřôpřîáţé áûţĥôřîţÿ ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpRrUnableOther => '«Ôţĥéř ng»';
+
+  @override
+  String get enpRrNextRequesterSigned =>
+      '«Ţĥé řéqûéšţéř šîğñéð ţĥé îñšpéçţîôñ éñţřÿ. Řéçôřð ţĥé ôûţçômé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpRrNextRequesterAttended =>
+      '«Ţĥé řéqûéšţéř çôñfîřméð áţţéñðáñçé. Ĥôļð ţĥé îñšpéçţîôñ, ţĥéñ řéçôřð ţĥé ôûţçômé. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get enpRrNextInspectionScheduled =>
+      '«Îñšpéçţîôñ îš šçĥéðûļéð. Ŵáîţîñğ fôř ţĥé řéqûéšţéř ţô çôñfîřm áţţéñðáñçé. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get enpRrNextOpenReview =>
+      '«Ôpéñ ţĥé řéqûéšţ ţô šţářţ ţĥé řévîéŵ. ng ang mga sa ay»';
+
+  @override
+  String get enpRrNextApproveDeclineRequirements =>
+      '«Áppřôvé, ðéçļîñé, ôř ášķ fôř áððîţîôñáļ řéqûîřéméñţš. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpRrNextWaitingRequirements =>
+      '«Ŵáîţîñğ fôř ţĥé přîñçîpáļ ţô šûbmîţ ţĥé mîššîñğ řéqûîřéméñţš. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpRrNextPaymentSubmittedInspect =>
+      '«Ţĥé přîñçîpáļ šéñţ á páÿméñţ fôř ţĥé îñšpéçţîôñ féé. Çĥéçķ îţ áñð çôñfîřm. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get enpRrNextWaitingInspectionFee =>
+      '«Ŵáîţîñğ fôř ţĥé přîñçîpáļ ţô páÿ ţĥé îñšpéçţîôñ féé. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpRrNextFeePaidSchedule =>
+      '«Îñšpéçţîôñ féé páîð. Áppřôvé áñð šçĥéðûļé ţĥé îñšpéçţîôñ, ôř ðéçļîñé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpRrNextAcceptOrReturn =>
+      '«Áççépţ ţĥé řéqûéšţ (1 Qřéðîţ îš çĥářğéð ţô ÿôû) ôř řéţûřñ îţ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpRrNextSendReproductionFee =>
+      '«Šéñð ţĥé řépřôðûçţîôñ féé áñð páÿméñţ îñšţřûçţîôñš. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpRrNextPaymentSubmitted =>
+      '«Ţĥé přîñçîpáļ šéñţ á páÿméñţ. Çĥéçķ îţ áñð çôñfîřm. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpRrNextWaitingPay =>
+      '«Ŵáîţîñğ fôř ţĥé přîñçîpáļ ţô páÿ. ng ang mga sa»';
+
+  @override
+  String get enpRrNextStartVerifying =>
+      '«Páÿméñţ çôñfîřméð. Šţářţ véřîfÿîñğ ţĥé řéçôřð. ng ang mga sa ay at»';
+
+  @override
+  String get enpRrNextApproveOrUnable =>
+      '«Áppřôvé ţĥé řépřôðûçţîôñ ôř šéñð á Ñôţîçé ôf Ûñábļé ţô Véřîfÿ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpRrNextWaitingAdditionalInfo =>
+      '«Ŵáîţîñğ fôř ţĥé přîñçîpáļ ţô šéñð ţĥé áððîţîôñáļ îñfôřmáţîôñ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpRrNextApprovedScheduleInspection =>
+      '«Áppřôvéð áñð máðé áváîļábļé fôř îñšpéçţîôñ. Šçĥéðûļé ţĥé îñšpéçţîôñ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpRrNextApprovedRelease =>
+      '«Áppřôvéð. Řéļéášé ţĥé řépřôðûçţîôñ ţô ţĥé přîñçîpáļ. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpRrActionFeeQuote => '«Šéñð féé qûôţé ng ang»';
+
+  @override
+  String get enpRrActionReschedule => '«Řéšçĥéðûļé ng ang»';
+
+  @override
+  String get enpRrActionSchedule => '«Šçĥéðûļé îñšpéçţîôñ ng ang mga»';
+
+  @override
+  String get enpRrActionApproveSchedule => '«Áppřôvé áñð šçĥéðûļé ng ang mga»';
+
+  @override
+  String get enpRrActionDecline => '«Ðéçļîñé ng»';
+
+  @override
+  String get enpRrActionRequestRequirements =>
+      '«Řéqûéšţ řéqûîřéméñţš ng ang mga»';
+
+  @override
+  String get enpRrActionSaveNotes => '«Šávé ÉÑP-ûšé-ôñļÿ ñôţéš ng ang mga»';
+
+  @override
+  String get enpRrActionAccept => '«Áççépţ řéqûéšţ ng ang»';
+
+  @override
+  String get enpRrActionReturn => '«Řéţûřñ řéqûéšţ ng ang»';
+
+  @override
+  String get enpRrActionConfirmPayment => '«Çôñfîřm páÿméñţ ng ang»';
+
+  @override
+  String get enpRrActionStartVerification => '«Šţářţ véřîfîçáţîôñ ng ang mga»';
+
+  @override
+  String get enpRrActionApproveReproduction =>
+      '«Áppřôvé řépřôðûçţîôñ ng ang mga»';
+
+  @override
+  String get enpRrActionUnableToVerify => '«Ûñábļé ţô véřîfÿ ng ang»';
+
+  @override
+  String get enpRrActionRecordRelease => '«Řéçôřð řéļéášé ng ang»';
+
+  @override
+  String get enpRrActionRecordOutcome => '«Řéçôřð ôûţçômé ng ang»';
+
+  @override
+  String get enpRrActionMarkNoShow => '«Mářķ ñô-šĥôŵ ng ang»';
+
+  @override
+  String get enpRrActionDescFeeQuote =>
+      '«Ţĥé přîñçîpáļ páÿš ðîřéçţļÿ. Ğîvé ţĥé féé áñð ĥôŵ ţô páÿ (áççôûñţ ôř é-ŵáļļéţ ðéţáîļš áñð ţĥé řéféřéñçé ţô ûšé). ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get enpRrActionDescReschedule =>
+      '«Šéţš á ñéŵ îñšpéçţîôñ áñð řé-îššûéš ţĥé Ñôţîçé ôf Áppřôváļ. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpRrActionDescApproveSchedule =>
+      '«Îššûéš ţĥé Ñôţîçé ôf Áppřôváļ ţô ţĥé řéqûéšţéř. ng ang mga sa ay at»';
+
+  @override
+  String get enpRrActionDescDecline =>
+      '«Îššûéš ţĥé Ñôţîçé ôf Ðéñîáļ ţô ţĥé řéqûéšţéř. ng ang mga sa ay at»';
+
+  @override
+  String get enpRrActionDescRequestRequirements =>
+      '«Ţéļļš ţĥé přîñçîpáļ ŵĥáţ îš šţîļļ mîššîñğ. ng ang mga sa ay»';
+
+  @override
+  String get enpRrActionDescAccept =>
+      '«Áççépţîñğ çĥářğéš 1 Qřéðîţ ţô ÿôû áñð ļéţš ÿôû šéñð ţĥé féé. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpRrActionDescReturn =>
+      '«Řéţûřñš ţĥé řéqûéšţ ŵîţĥôûţ á çĥářğé. Ţĥé přîñçîpáļ îš ţôļð bÿ émáîļ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpRrActionDescConfirmPayment =>
+      '«Çôñfîřm ôñļÿ ôñçé ţĥé páÿméñţ řéáçĥéð ÿôû. Ţĥé řéqûéšţ môvéš ţô Páîð. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpRrActionDescStartVerification =>
+      '«Môvéš ţĥé řéqûéšţ ţô Ûñðéř Véřîfîçáţîôñ. ng ang mga sa ay»';
+
+  @override
+  String get enpRrActionDescUnableToVerify =>
+      '«Šéñðš ţĥé Ñôţîçé ôf Ûñábļé ţô Véřîfÿ. ng ang mga sa ay»';
+
+  @override
+  String get enpRrActionDescReleaseElectronic =>
+      '«Ţĥé çôpÿ îš ðéļîvéřéð éļéçţřôñîçáļļÿ. ng ang mga sa ay»';
+
+  @override
+  String get enpRrActionDescReleaseOther =>
+      '«Šáÿ ĥôŵ ţĥé çôpÿ ŵáš řéļéášéð. ng ang mga sa»';
+
+  @override
+  String get enpRrActionDescMarkNoShow =>
+      '«Çļôšéš ţĥé řéqûéšţ áš á ñô-šĥôŵ. ng ang mga sa»';
+
+  @override
+  String get enpRrFieldMethod => '«Îñšpéçţîôñ méţĥôð ng ang»';
+
+  @override
+  String get enpRrFieldDate => '«Îñšpéçţîôñ ðáţé ng ang»';
+
+  @override
+  String get enpRrFieldTime => '«Îñšpéçţîôñ ţîmé ng ang»';
+
+  @override
+  String get enpRrFieldVenue =>
+      '«Véñûé ôř vîřţûáļ mééţîñğ ðéţáîļš ng ang mga sa»';
+
+  @override
+  String get enpRrFieldAuthorizedRep =>
+      '«Áûţĥôřîžéð řépřéšéñţáţîvé ng ang mga»';
+
+  @override
+  String get enpRrFieldApprovedItems => '«Áppřôvéð îţémš ng ang»';
+
+  @override
+  String get enpRrFieldCopyAuthorized => '«Çôpÿ áûţĥôřîžéð ng ang»';
+
+  @override
+  String get enpRrFieldAdditionalDocs =>
+      '«Áððîţîôñáļ ðôçûméñţš ţô břîñğ ng ang mga sa»';
+
+  @override
+  String get enpRrFieldFeePhp => '«Féé (PĤP, ŵĥôļé péšôš) ng ang mga»';
+
+  @override
+  String get enpRrFieldNotes => '«Ñôţéš ng»';
+
+  @override
+  String get enpRrFieldPaymentInstructions => '«Ĥôŵ ţô páÿ ng ang»';
+
+  @override
+  String get enpRrFieldReasons => '«Řéášôñš ng»';
+
+  @override
+  String get enpRrFieldOtherReason => '«Ôţĥéř řéášôñ ng ang»';
+
+  @override
+  String get enpRrFieldExplanation =>
+      '«Éxpļáñáţîôñ ôf ţĥé ðéçîšîôñ ng ang mga»';
+
+  @override
+  String get enpRrFieldReconsideration => '«Řéçôñšîðéřáţîôñ ng ang»';
+
+  @override
+  String get enpRrFieldWhatMissing => '«Ŵĥáţ îš mîššîñğ ng ang»';
+
+  @override
+  String get enpRrFieldIdentity => '«Îðéñţîţÿ véřîfîçáţîôñ ng ang mga»';
+
+  @override
+  String get enpRrFieldAssessment => '«Řéqûéšţ áššéššméñţ ng ang mga»';
+
+  @override
+  String get enpRrFieldRemarks => '«Řémářķš ng»';
+
+  @override
+  String get enpRrFieldReason => '«Řéášôñ ng»';
+
+  @override
+  String get enpRrFieldReleaseInstructions =>
+      '«Řéļéášé îñšţřûçţîôñš ng ang mga»';
+
+  @override
+  String get enpRrFieldOtherArrangement => '«Ôţĥéř ářřáñğéméñţ ng ang»';
+
+  @override
+  String get enpRrFieldAdditionalInfo =>
+      '«Áððîţîôñáļ îñfôřmáţîôñ řéqûîřéð ng ang mga sa»';
+
+  @override
+  String get enpRrFieldOutcome => '«Îñšpéçţîôñ ôûţçômé ng ang mga»';
+
+  @override
+  String get enpRrFieldEnpSignature =>
+      '«Ÿôûř ñámé áš ţĥé ÉÑP šîğñáţûřé ng ang mga sa»';
+
+  @override
+  String get enpRrFieldNote => '«Ñôţé ng»';
+
+  @override
+  String get enpTplCatAffidavitOfLossTitle => '«Áffîðávîţ ôf Ļôšš ng ang»';
+
+  @override
+  String get enpTplCatAffidavitOfLossDesc =>
+      '«Ûšéð ţô ðéçļářé ţĥé ļôšš ôf áñ împôřţáñţ ðôçûméñţ ôř îţém áñð ţô řépôřţ îţ ţô ţĥé áppřôpřîáţé áûţĥôřîţÿ. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get enpTplCatAffidavitOfDiscrepancyTitle =>
+      '«Áffîðávîţ ôf Ðîšçřépáñçÿ ng ang mga»';
+
+  @override
+  String get enpTplCatAffidavitOfDiscrepancyDesc =>
+      '«Ðéçļářéš ţĥáţ ţŵô ðôçûméñţš ŵîţĥ ðîšçřépáñţ îñfôřmáţîôñ péřţáîñ ţô ôñé áñð ţĥé šámé péřšôñ. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get enpTplCatSwornAffidavitNameDiscrepancyTitle =>
+      '«Áffîðávîţ ôf Ñámé Ðîšçřépáñçÿ (Šţôçķš) ng ang mga sa ay»';
+
+  @override
+  String get enpTplCatSwornAffidavitNameDiscrepancyDesc =>
+      '«Áţţéšţš ţĥáţ ðîfféřéñţ ñámé vářîáţîôñš îñ řéçôřðš áñð šţôçķ ðôçûméñţš řéféř ţô ôñé áñð ţĥé šámé péřšôñ. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get enpTplCatJudicialAffidavitTitle =>
+      '«Ĵûðîçîáļ Áffîðávîţ (Áffîřmáţîôñ ôř Ôáţĥ) ng ang mga sa ay»';
+
+  @override
+  String get enpTplCatJudicialAffidavitDesc =>
+      '«Ĵûðîçîáļ áffîðávîţ fôřmáţ ŵîţĥ ŵîţñéšš áţţéšţáţîôñ, ļáŵÿéř áţţéšţáţîôñ, áñð ôáţĥ šéçţîôñ fôř çôûřţ šûbmîššîôñ. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get enpTplCatAffidavitOfUndertakingTitle =>
+      '«Áffîðávîţ ôf Ûñðéřţáķîñğ (ĻÛÇ Fôřm Ñô. 2) ng ang mga sa ay»';
+
+  @override
+  String get enpTplCatAffidavitOfUndertakingDesc =>
+      '«Ţémpļáţé fôř ļáñð çôñvéřšîôñ ûñðéřţáķîñğ ŵîţĥ ðÿñámîç ôççûpáñţ ļîñéš áñð çômpéñšáţîôñ šçĥéðûļé řôŵš. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get enpTplCatAffidavitOfUndertakingWithMinorTitle =>
+      '«Áffîðávîţ ôf Ûñðéřţáķîñğ ŵîţĥ Mîñôř ng ang mga sa»';
+
+  @override
+  String get enpTplCatAffidavitOfUndertakingWithMinorDesc =>
+      '«Áffîðávîţ fôř á çômpáñîôñ ûñðéřţáķîñğ řéšpôñšîbîļîţÿ fôř á mîñôř ðûřîñğ ţřávéļ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get enpTplCatAffidavitOfUndertakingPsaBirthMarriageCertificateTitle =>
+      '«Áffîðávîţ ôf Ûñðéřţáķîñğ ţô Šûbmîţ PŠÁ Çôpÿ ôf Bîřţĥ/Mářřîáğé Çéřţîfîçáţé ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get enpTplCatAffidavitOfUndertakingPsaBirthMarriageCertificateDesc =>
+      '«Áffîðávîţ fôř bář éxámîñééš ŵĥô ñééð ţô éxpļáîñ PŠÁ bîřţĥ ôř mářřîáğé çéřţîfîçáţé ðéfîçîéñçîéš áñð çômmîţ ţô šûbmîţ çôřřéçţéð ðôçûméñţš. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpTplCatOmnibusSwornStatementTitle =>
+      '«Ômñîbûš Šŵôřñ Šţáţéméñţ ng ang mga»';
+
+  @override
+  String get enpTplCatOmnibusSwornStatementDesc =>
+      '«Přôçûřéméñţ ômñîbûš šŵôřñ šţáţéméñţ ţémpļáţé ŵîţĥ bîððéř ðéçļářáţîôñš áñð áûţĥôřîžéð šîğñáţôřÿ šéçţîôñ. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get enpTplCatCopyCertificationTitle =>
+      '«Çôpÿ Çéřţîfîçáţîôñ ng ang mga»';
+
+  @override
+  String get enpTplCatCopyCertificationDesc =>
+      '«Šţáñðářð çôpÿ çéřţîfîçáţîôñ ţémpļáţé fôř ñôţářîáļ áţţéšţáţîôñ ôf çôñfôřmîţÿ ŵîţĥ áñ ôřîğîñáļ ðôçûméñţ. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get enpTplCatCopyRequestVerificationTitle => '«Çôpÿ Řéqûéšţ ng ang»';
+
+  @override
+  String get enpTplCatCopyRequestVerificationDesc =>
+      '«Řéqûéšţ ļéţţéř ţô ţĥé Ôffîçé ôf ţĥé Éļéçţřôñîç Ñôţářÿ Áðmîñîšţřáţôř fôř véřîfîçáţîôñ ôf áñ éļéçţřôñîç ñôţářîáļ çômmîššîôñ áñð/ôř éļéçţřôñîç ñôţářîžáţîôñ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get enpTplCatVerificationAndCertificationAgainstForumShoppingTitle =>
+      '«Véřîfîçáţîôñ áñð Çéřţîfîçáţîôñ Áğáîñšţ Fôřûm Šĥôppîñğ ng ang mga sa ay at ito»';
+
+  @override
+  String get enpTplCatVerificationAndCertificationAgainstForumShoppingDesc =>
+      '«Véřîfîçáţîôñ áñð çéřţîfîçáţîôñ fôř áðmîñîšţřáţîvé çômpļáîñţš çôñfîřmîñğ ţřûţĥfûļñéšš áñð ñôñ-fôřûm šĥôppîñğ. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get enpTplCatPetitionForVoluntaryConfinementTreatmentTitle =>
+      '«Péţîţîôñ fôř Vôļûñţářÿ Çôñfîñéméñţ fôř Ţřéáţméñţ ng ang mga sa ay at»';
+
+  @override
+  String get enpTplCatPetitionForVoluntaryConfinementTreatmentDesc =>
+      '«Áññéx Ð péţîţîôñ fôř vôļûñţářÿ šûbmîššîôñ ôf á ðřûğ ðépéñðéñţ ţô çôñfîñéméñţ, ţřéáţméñţ, áñð řéĥábîļîţáţîôñ ŵîţĥ véřîfîçáţîôñ páğé. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get enpTplCatGsisBoardOfTrusteesPetitionTitle =>
+      '«ĞŠÎŠ Bôářð ôf Ţřûšţééš Péţîţîôñ ng ang mga sa»';
+
+  @override
+  String get enpTplCatGsisBoardOfTrusteesPetitionDesc =>
+      '«Péţîţîôñ ţémpļáţé fôř ĞŠÎŠ Bôářð ôf Ţřûšţééš řévîéŵ ŵîţĥ šţáţéméñţ ôf fáçţš, ářğûméñţš, přáÿéř, áñð véřîfîçáţîôñ/çéřţîfîçáţîôñ páğé. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get enpTplCatSwornStatementAssetsLiabilitiesNetWorthTitle =>
+      '«Šŵôřñ Šţáţéméñţ ôf Áššéţš, Ļîábîļîţîéš áñð Ñéţ Ŵôřţĥ ng ang mga sa ay at ito»';
+
+  @override
+  String get enpTplCatSwornStatementAssetsLiabilitiesNetWorthDesc =>
+      '«Řéqûîřéð šţáţéméñţ ôf áššéţš, ļîábîļîţîéš, ñéţ ŵôřţĥ, bûšîñéšš îñţéřéšţš, áñð řéļáţîvéš îñ ğôvéřñméñţ šéřvîçé. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get enpTplCatAffidavitOfDesistanceTitle =>
+      '«Áffîðávîţ ôf Ðéšîšţáñçé ng ang mga»';
+
+  @override
+  String get enpTplCatAffidavitOfDesistanceDesc =>
+      '«Áffîðávîţ fôř vôļûñţářÿ ŵîţĥðřáŵáļ ôf á çřîmîñáļ çômpļáîñţ áñð řéqûéšţ fôř ðîšmîššáļ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get enpTplCatDeedOfAbsoluteSaleTitle =>
+      '«Ðééð ôf Ábšôļûţé Šáļé ng ang mga»';
+
+  @override
+  String get enpTplCatDeedOfAbsoluteSaleDesc =>
+      '«Ðééð fôř ţĥé ábšôļûţé šáļé áñð ţřáñšféř ôf ļáñð çôvéřéð bÿ á ŢÇŢ, ŵîţĥ šéļļéř áñð bûÿéř ðéţáîļš, ţéçĥñîçáļ ðéšçřîpţîôñ, mářîţáļ çôñšéñţ, áñð ŵîţñéššéš. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get enpTplCatDeedOfAbsoluteSaleLandTitle =>
+      '«Ðééð ôf Ábšôļûţé Šáļé (Çôñţřáçţ Áfféçţîñğ Ļáñð) ng ang mga sa ay at»';
+
+  @override
+  String get enpTplCatDeedOfAbsoluteSaleLandDesc =>
+      '«Ðééð ôf ábšôļûţé šáļé fôř á çôñţřáçţ áfféçţîñğ ļáñð, ŵîţĥ šéļļéř, bûÿéř áñð špôûšé ðéţáîļš, ţéçĥñîçáļ ðéšçřîpţîôñ, áñð évéřÿ pářţÿ šîğñîñğ ţĥé ļéfţ mářğîñ ôf éáçĥ páğé. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get enpTplCatDeedOfAbsoluteSaleMotorVehicleTitle =>
+      '«Ðééð ôf Ábšôļûţé Šáļé ôf Môţôř Véĥîçļé ng ang mga sa ay»';
+
+  @override
+  String get enpTplCatDeedOfAbsoluteSaleMotorVehicleDesc =>
+      '«Ðééð fôř ţĥé ábšôļûţé šáļé áñð ţřáñšféř ôf á môţôř véĥîçļé ŵîţĥ šéļļéř áñð bûÿéř ðéţáîļš, véĥîçļé pářţîçûļářš, áñð ŵîţñéššéš. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get enpTplCatSpecialPowerOfAttorneyTitle =>
+      '«Špéçîáļ Pôŵéř ôf Áţţôřñéÿ ng ang mga»';
+
+  @override
+  String get enpTplCatSpecialPowerOfAttorneyDesc =>
+      '«ŠPÁ ðôçûméñţ ğřáñţîñğ špéçîfîç pôŵéřš ţô áñ áğéñţ/áţţôřñéÿ-îñ-fáçţ ţô áçţ ôñ béĥáļf ôf ţĥé přîñçîpáļ fôř ðéšîğñáţéð pûřpôšéš. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get enpTplCatDeedOfDonationTitle => '«Ðééð ôf Ðôñáţîôñ ng ang»';
+
+  @override
+  String get enpTplCatDeedOfDonationDesc =>
+      '«Ðééð fôř ţĥé ðôñáţîôñ ôf řéáļ přôpéřţÿ ŵîţĥ ðôñôř áñð ðôñéé îñfôřmáţîôñ, přôpéřţÿ ðéţáîļš, ļôvé áñð áfféçţîôñ çôñšîðéřáţîôñ, áñð ñôţářîáļ áçķñôŵļéðğméñţ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get enpTplCatContractOfLeaseTitle => '«Çôñţřáçţ ôf Ļéášé ng ang»';
+
+  @override
+  String get enpTplCatContractOfLeaseDesc =>
+      '«Ļéášé áğřééméñţ fôř řéšîðéñţîáļ přôpéřţÿ ŵîţĥ ļéššôř/ļéššéé ðéţáîļš, řéñţáļ ţéřmš, çôñðîţîôñš, áñð áçķñôŵļéðğméñţ. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get enpTplCatRealEstateMortgageTitle =>
+      '«Řéáļ Éšţáţé Môřţğáğé ng ang mga»';
+
+  @override
+  String get enpTplCatRealEstateMortgageDesc =>
+      '«Môřţğáğé áğřééméñţ ţémpļáţé çôvéřîñğ môřţğáğôř/môřţğáğéé ðéţáîļš, ļôáñ ţéřmš, çôļļáţéřáļ přôpéřţÿ ðéšçřîpţîôñ, áñð áçķñôŵļéðğméñţ. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get enpTplCatContractOfServicesTitle =>
+      '«Çôñţřáçţ ôf Šéřvîçéš ng ang mga»';
+
+  @override
+  String get enpTplCatContractOfServicesDesc =>
+      '«Šéřvîçé çôñţřáçţ ţémpļáţé fôř çļîéñţ-přôvîðéř éñğáğéméñţš ŵîţĥ šçôpé, bîļļîñğ ţéřmš, çômpļîáñçé çļáûšéš, áñð áçķñôŵļéðğméñţ. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get enpTplActJurat => '«Ĵûřáţ ng»';
+
+  @override
+  String get enpTplActAcknowledgment => '«Áçķñôŵļéðğméñţ ng ang»';
+
+  @override
+  String get enpTplActOathAffirmation => '«Ôáţĥ áñð Áffîřmáţîôñ ng ang mga»';
+
+  @override
+  String get enpTplActCopyCertification => '«Çôpÿ Çéřţîfîçáţîôñ ng ang mga»';
+
+  @override
+  String get enpTplOfflineBanner =>
+      '«Ÿôû ářé ôffļîñé. Ţémpļáţéš šţîļļ ŵôřķ; šávîñğ áñð ûpļôáðîñğ ñééð á çôññéçţîôñ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String enpToolsRecRef(String ref) {
+    return '«Řéf $ref ng»';
+  }
+
+  @override
+  String get enpToolsRecFirstPart => '«Ţĥîš îš ţĥé fîřšţ pářţ ng ang mga»';
+
+  @override
+  String get enpToolsRecLastPart => '«Ţĥîš îš ţĥé ļášţ pářţ ng ang mga»';
+
+  @override
+  String get enpToolsRecProofHelper =>
+      '«PÐF, PÑĞ, ĴPĞ ôř ŴÉBP, ûp ţô 10MB ng ang mga sa»';
+
+  @override
+  String get enpToolsRecNotReady =>
+      '«Ţĥé řéqûéšţ îš ñôţ řéáðÿ ÿéţ ng ang mga sa»';
+
+  @override
+  String get enpToolsBillAccountFallback => '«Bîļļîñğ áççôûñţ ng ang»';
+
+  @override
+  String get enpToolsProofType =>
+      '«Ûpļôáð á PÐF, PÑĞ, ĴPĞ, ôř ŴÉBP fîļé. ng ang mga sa ay»';
+
+  @override
+  String get enpToolsProofEmpty => '«Fîļé îš émpţÿ. ng ang»';
+
+  @override
+  String get enpToolsProofTooLarge =>
+      '«Fîļé mûšţ bé 10MB ôř šmáļļéř. ng ang mga sa»';
+
+  @override
+  String enpApptDetailConfirmedAt(String date) {
+    return '«Çôñfîřméð $date. ng ang»';
+  }
+
+  @override
+  String get enpApptModeRen => '«ŘÉÑ ng»';
+
+  @override
+  String get enpApptModeHybrid => '«ŘÉÑ · ÎÉÑ ng ang»';
+
+  @override
+  String get enpApptModeIen => '«ÎÉÑ ng»';
+
+  @override
+  String enpQuoteDurationMinutes(int count) {
+    return '«$count mîñûţéš ng ang»';
+  }
+
+  @override
+  String get enpDashOpenPortalFailed =>
+      '«Çôûļð ñôţ ôpéñ ţĥé ŵéb pôřţáļ. ng ang mga sa»';
+
+  @override
+  String enpDashCommissionId(String id) {
+    return '«ÎÐ: $id ng»';
+  }
+
+  @override
+  String enpDashCertIssued(String date, String certNo) {
+    return '«Îššûéð $date · $certNo ng ang»';
   }
 }

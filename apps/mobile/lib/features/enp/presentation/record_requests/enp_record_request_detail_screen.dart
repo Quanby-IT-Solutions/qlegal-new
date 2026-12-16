@@ -110,6 +110,7 @@ class _EnpRecordRequestDetailScreenState
   }
 
   Future<void> _downloadDocument(Map<String, dynamic> doc) async {
+    final AppL10n l10n = context.l10n;
     try {
       final RecordRequestDocument? file = await _loadDocumentBytes(doc);
       if (file == null) return;
@@ -117,6 +118,7 @@ class _EnpRecordRequestDetailScreenState
       final EnpSavedDownload saved = await enpSaveToSystemDownloads(
         bytes: bytes,
         fileName: file.filename,
+        l10n: l10n,
       );
       if (!mounted) return;
       setState(() => _notice = saved.message);
@@ -139,6 +141,7 @@ class _EnpRecordRequestDetailScreenState
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
     final AsyncValue<RecordRequestDetail> async = ref.watch(
       enpRecordRequestDetailProvider(widget.requestId),
     );
@@ -146,7 +149,7 @@ class _EnpRecordRequestDetailScreenState
         _latest ?? (async.hasValue ? async.value : null);
     final List<RecordAction> actions = detail == null
         ? const <RecordAction>[]
-        : recordActionsFor(detail);
+        : recordActionsFor(detail, l10n);
     final List<RecordAction> footer = actions
         .where((RecordAction a) => a.primary)
         .take(2)
@@ -162,7 +165,7 @@ class _EnpRecordRequestDetailScreenState
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             EnpPageHeader(
-              title: context.l10n.enpRecordRequestTitle,
+              title: l10n.enpRecordRequestTitle,
               subtitle: detail?.referenceNo.isEmpty ?? true
                   ? null
                   : detail!.referenceNo,
@@ -192,8 +195,8 @@ class _EnpRecordRequestDetailScreenState
                     AppSpacing.xl,
                   ),
                   children: detail == null
-                      ? _placeholder(theme, async)
-                      : _content(context, detail, others),
+                      ? _placeholder(theme, async, l10n)
+                      : _content(context, detail, others, l10n),
                 ),
               ),
             ),
@@ -218,6 +221,7 @@ class _EnpRecordRequestDetailScreenState
   List<Widget> _placeholder(
     ThemeData theme,
     AsyncValue<RecordRequestDetail> async,
+    AppL10n l10n,
   ) {
     if (async.hasError) {
       return <Widget>[
@@ -237,7 +241,7 @@ class _EnpRecordRequestDetailScreenState
             onPressed: () => ref.invalidate(
               enpRecordRequestDetailProvider(widget.requestId),
             ),
-            child: const Text('Retry'),
+            child: Text(l10n.enpRrDetailRetry),
           ),
         ),
       ];
@@ -253,10 +257,11 @@ class _EnpRecordRequestDetailScreenState
     BuildContext context,
     RecordRequestDetail d,
     List<RecordAction> others,
+    AppL10n l10n,
   ) {
     final ThemeData theme = Theme.of(context);
     final DateFormat stamp = DateFormat.yMMMd().add_jm();
-    final String? next = d.nextStep;
+    final String? next = d.nextStep(l10n);
     final Map<String, dynamic> fee = d.fee;
     final List<Widget> detailRows = <Widget>[
       for (final MapEntry<String, dynamic> e in d.letterFields.entries)
@@ -278,7 +283,7 @@ class _EnpRecordRequestDetailScreenState
         const SizedBox(height: AppSpacing.sm),
       ],
       Text(
-        d.documentTitle.isEmpty ? d.kindLabel : d.documentTitle,
+        d.documentTitle.isEmpty ? d.kindLabel(l10n) : d.documentTitle,
         style: theme.textTheme.headlineSmall?.copyWith(
           color: AppPalette.navy,
           fontWeight: FontWeight.w700,
@@ -290,10 +295,10 @@ class _EnpRecordRequestDetailScreenState
         runSpacing: AppSpacing.xs,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: <Widget>[
-          QStatusBadge.enp(label: d.statusLabel, status: d.status),
+          QStatusBadge.enp(label: d.statusLabel(l10n), status: d.status),
           Text(
             <String>[
-              d.kindLabel,
+              d.kindLabel(l10n),
               if (d.requesterName.isNotEmpty) d.requesterName,
             ].join(' · '),
             style: theme.textTheme.bodyMedium?.copyWith(
@@ -327,39 +332,42 @@ class _EnpRecordRequestDetailScreenState
           key: const Key('record-join-virtual-inspection'),
           onPressed: _joinInspection,
           icon: const Icon(Icons.videocam_outlined),
-          label: const Text('Join video inspection'),
+          label: Text(l10n.enpRrJoinVideo),
         ),
       ],
       if (detailRows.isNotEmpty) ...<Widget>[
         const SizedBox(height: AppSpacing.lg),
-        _Heading('Request details'),
+        _Heading(l10n.enpRrHeadingDetails),
         const SizedBox(height: AppSpacing.xs),
         QSoftGroup(dividerInset: AppSpacing.md, children: detailRows),
       ],
       if (fee['feePhp'] != null) ...<Widget>[
         const SizedBox(height: AppSpacing.lg),
-        _Heading('Fee'),
+        _Heading(l10n.enpRrHeadingFee),
         const SizedBox(height: AppSpacing.xs),
         QSoftGroup(
           dividerInset: AppSpacing.md,
           children: <Widget>[
-            _InfoRow(label: 'Amount', value: '₱${fee['feePhp']}'),
+            _InfoRow(label: l10n.enpRrFeeAmount, value: '₱${fee['feePhp']}'),
             if (_scalar(fee['paymentInstructions']) case final String v
                 when v.isNotEmpty)
-              _InfoRow(label: 'How to pay', value: v),
+              _InfoRow(label: l10n.enpRrHowToPay, value: v),
             if (_scalar(fee['paymentReference']) case final String v
                 when v.isNotEmpty)
-              _InfoRow(label: 'Payment reference', value: v),
+              _InfoRow(label: l10n.enpRrPaymentRef, value: v),
             if (_scalar(fee['paymentConfirmedAt']) case final String v
                 when v.isNotEmpty)
-              _InfoRow(label: 'Payment confirmed', value: _date(stamp, v)),
+              _InfoRow(
+                label: l10n.enpRrPaymentConfirmed,
+                value: _date(stamp, v),
+              ),
           ],
         ),
       ],
       if (d.supportingFiles.isNotEmpty ||
           d.availableDocuments.isNotEmpty) ...<Widget>[
         const SizedBox(height: AppSpacing.lg),
-        _Heading('Documents'),
+        _Heading(l10n.enpRrHeadingDocs),
         const SizedBox(height: AppSpacing.xs),
         for (final Map<String, dynamic> doc in <Map<String, dynamic>>[
           ...d.availableDocuments,
@@ -373,20 +381,20 @@ class _EnpRecordRequestDetailScreenState
                       doc['filename'] ??
                       doc['title'],
                 ).isEmpty
-                ? 'Document'
+                ? l10n.enpRrDocumentFallback
                 : _scalar(
                     doc['label'] ??
                         doc['name'] ??
                         doc['filename'] ??
                         doc['title'],
                   ),
-            semanticLabel: 'Open document',
+            semanticLabel: l10n.enpRrOpenDocument,
             onTap: () => _openDocument(doc),
             trailing: IconButton(
               key: Key(
                 'record-download-${_scalar(doc['id'] ?? doc['key'] ?? doc['document'])}',
               ),
-              tooltip: 'Download',
+              tooltip: l10n.enpRrDownload,
               onPressed: () => _downloadDocument(doc),
               icon: const Icon(Icons.download_outlined),
             ),
@@ -396,7 +404,7 @@ class _EnpRecordRequestDetailScreenState
       ],
       if (others.isNotEmpty) ...<Widget>[
         const SizedBox(height: AppSpacing.lg),
-        _Heading('Other actions'),
+        _Heading(l10n.enpRrOtherActions),
         const SizedBox(height: AppSpacing.xs),
         for (final RecordAction a in others) ...<Widget>[
           OutlinedButton(
@@ -414,7 +422,7 @@ class _EnpRecordRequestDetailScreenState
       ],
       if (d.history.isNotEmpty) ...<Widget>[
         const SizedBox(height: AppSpacing.lg),
-        _Heading('History'),
+        _Heading(l10n.enpRrHistory),
         const SizedBox(height: AppSpacing.xs),
         QSoftGroup(
           dividerInset: AppSpacing.md,
@@ -422,7 +430,7 @@ class _EnpRecordRequestDetailScreenState
             for (final Map<String, dynamic> h in d.history.reversed)
               _InfoRow(
                 label: _date(stamp, _scalar(h['at'] ?? h['createdAt'])),
-                value: _historyText(h),
+                value: _historyText(h, l10n),
               ),
           ],
         ),
@@ -431,11 +439,11 @@ class _EnpRecordRequestDetailScreenState
   }
 }
 
-String _historyText(Map<String, dynamic> h) {
+String _historyText(Map<String, dynamic> h, AppL10n l10n) {
   final String status = _scalar(h['status'] ?? h['toStatus']);
   final String note = _scalar(h['note'] ?? h['message'] ?? h['event']);
   return <String>[
-    if (status.isNotEmpty) recordStatusLabel(status),
+    if (status.isNotEmpty) recordStatusLabel(status, l10n),
     if (note.isNotEmpty) note,
   ].join(' · ');
 }

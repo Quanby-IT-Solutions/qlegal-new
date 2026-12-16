@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
@@ -198,6 +199,7 @@ class _ActionSheetState extends State<_ActionSheet> {
   bool _visible(ActionField f) => f.visibleWhen?.call(_snapshot) ?? true;
 
   Future<void> _send() async {
+    final AppL10n l10n = context.l10n;
     final Map<String, Object?> now = _snapshot;
     final Map<String, String> errors = <String, String>{};
     final Map<String, dynamic> body = <String, dynamic>{};
@@ -208,23 +210,23 @@ class _ActionSheetState extends State<_ActionSheet> {
         case ActionFieldKind.text:
         case ActionFieldKind.multiline:
           final String v = _controllers[f.key]!.text.trim();
-          if (v.isEmpty && needed) errors[f.key] = 'Required';
+          if (v.isEmpty && needed) errors[f.key] = l10n.enpRrFieldRequired;
           body[f.key] = v;
         case ActionFieldKind.pesos:
           final String raw = _controllers[f.key]!.text.trim();
           final int? n = int.tryParse(raw);
           if (n == null || n < 1 || n > 1000000) {
-            errors[f.key] = 'Enter a whole peso amount from 1 to 1,000,000';
+            errors[f.key] = l10n.enpRrPesoRange;
           } else {
             body[f.key] = n;
           }
         case ActionFieldKind.choice:
           final String? v = _values[f.key] as String?;
-          if (v == null && needed) errors[f.key] = 'Choose one';
+          if (v == null && needed) errors[f.key] = l10n.enpRrChooseOne;
           if (v != null) body[f.key] = v;
         case ActionFieldKind.checks:
           final Set<String> v = _values[f.key]! as Set<String>;
-          if (v.isEmpty && needed) errors[f.key] = 'Tick at least one';
+          if (v.isEmpty && needed) errors[f.key] = l10n.enpRrTickOne;
           body[f.key] = <String>[
             for (final String k in f.options.keys)
               if (v.contains(k)) k,
@@ -323,7 +325,7 @@ class _ActionSheetState extends State<_ActionSheet> {
               OutlinedButton(
                 key: const Key('record-action-cancel'),
                 onPressed: _busy ? null : () => Navigator.of(context).pop(),
-                child: const Text('Cancel'),
+                child: Text(context.l10n.enpRrCancel),
               ),
               FilledButton(
                 key: const Key('record-action-submit'),

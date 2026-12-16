@@ -131,6 +131,7 @@ Map<String, dynamic> _act(
 };
 
 void main() {
+  final AppL10n l10n = lookupAppL10n(AppLocale.english);
   final UserProfile enp = UserProfile.fromJson(<String, Object?>{
     'id': 'enp-1',
     'name': 'Maria Santos',
@@ -222,19 +223,19 @@ void main() {
     WidgetTester tester,
   ) async {
     await pump(tester);
-    expect(find.text(NbStrings.title), findsOneWidget);
+    expect(find.text(NbStrings.title(l10n)), findsOneWidget);
     expect(find.text(bookMonthLabel(currentBookKey())), findsOneWidget);
-    expect(find.text(NbStrings.monthlyBookOpen), findsOneWidget);
+    expect(find.text(NbStrings.monthlyBookOpen(l10n)), findsOneWidget);
     // KPI: 3 acts this month, 2 pending (a pending, c failed does not count), 1 incomplete.
-    expect(find.text(NbStrings.kpiTotal), findsOneWidget);
-    expect(find.text(NbStrings.kpiPending), findsOneWidget);
+    expect(find.text(NbStrings.kpiTotal(l10n)), findsOneWidget);
+    expect(find.text(NbStrings.kpiPending(l10n)), findsOneWidget);
     expect(find.text('Sync 1 pending'), findsOneWidget);
     expect(find.text('Deed of Absolute Sale'), findsOneWidget);
     expect(find.text('Affidavit of Loss'), findsOneWidget);
     expect(find.text('Last Month Deed'), findsNothing);
-    expect(find.text(NbStrings.syncPending), findsOneWidget);
-    expect(find.text(NbStrings.syncSynced), findsOneWidget);
-    expect(find.text(NbStrings.syncFailed), findsOneWidget);
+    expect(find.text(NbStrings.syncPending(l10n)), findsOneWidget);
+    expect(find.text(NbStrings.syncSynced(l10n)), findsOneWidget);
+    expect(find.text(NbStrings.syncFailed(l10n)), findsOneWidget);
     expect(find.text('0042'), findsOneWidget);
     expect(find.textContaining('3 ACTS'), findsOneWidget);
     expect(find.byKey(const Key('nb-compliance')), findsOneWidget);
@@ -276,7 +277,7 @@ void main() {
     await tester.enterText(find.byKey(const Key('q-search-field')), 'zzz');
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('nb-empty')), findsOneWidget);
-    expect(find.text(NbStrings.emptyFiltered), findsOneWidget);
+    expect(find.text(NbStrings.emptyFiltered(l10n)), findsOneWidget);
   });
 
   testWidgets('the filter sheet filters by act type and applies', (
@@ -285,7 +286,7 @@ void main() {
     await pump(tester);
     await tester.tap(find.byKey(const Key('q-filter-button')));
     await tester.pumpAndSettle();
-    expect(find.text(NbStrings.filterTitle), findsOneWidget);
+    expect(find.text(NbStrings.filterTitle(l10n)), findsOneWidget);
     await tester.tap(find.byKey(const Key('nb-filter-type')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Jurat').last);
@@ -302,7 +303,7 @@ void main() {
     final _FakeClient client = await pump(tester);
     await tester.tap(find.byKey(const Key('nb-sync-pending')));
     await tester.pumpAndSettle();
-    expect(find.text(NbStrings.bulkTitle), findsOneWidget);
+    expect(find.text(NbStrings.bulkTitle(l10n)), findsOneWidget);
     await tester.tap(find.byKey(const Key('nb-bulk-run')));
     await tester.pumpAndSettle();
     // Only act `a` is pending and has its notarized file linked.
@@ -317,8 +318,8 @@ void main() {
     final _FakeClient client = await pump(tester);
     await tester.tap(find.byKey(const Key('nb-submit-book')));
     await tester.pumpAndSettle();
-    expect(find.text(NbStrings.submitTitle), findsOneWidget);
-    expect(find.text(NbStrings.enfEmail), findsOneWidget);
+    expect(find.text(NbStrings.submitTitle(l10n)), findsOneWidget);
+    expect(find.text(NbStrings.enfEmail(l10n)), findsOneWidget);
     await tester.tap(find.byKey(const Key('nb-submit-send')));
     await tester.pumpAndSettle();
     expect(client.emailed, hasLength(1));
@@ -339,11 +340,11 @@ void main() {
     final _FakeClient client = await pump(tester);
     await tester.tap(find.byKey(const Key('nb-menu')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(NbStrings.menuIncomplete));
+    await tester.tap(find.text(NbStrings.menuIncomplete(l10n)));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('nb-inc-save')));
     await tester.pumpAndSettle();
-    expect(find.text(NbStrings.incRequired), findsWidgets);
+    expect(find.text(NbStrings.incRequired(l10n)), findsWidgets);
     expect(client.incomplete, isEmpty);
 
     await tester.enterText(
@@ -376,18 +377,18 @@ void main() {
       await tester.tap(find.byKey(const Key('nb-row-a')));
       await tester.pumpAndSettle();
       expect(find.text('Entry 0042'), findsOneWidget);
-      expect(find.text(NbStrings.detailNotarialAct), findsWidgets);
-      expect(find.text(NbStrings.detailPrincipals), findsOneWidget);
+      expect(find.text(NbStrings.detailNotarialAct(l10n)), findsWidgets);
+      expect(find.text(NbStrings.detailPrincipals(l10n)), findsOneWidget);
       expect(find.byKey(const Key('nb-entry-sync')), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('nb-entry-menu')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(NbStrings.detailMarkVoid));
+      await tester.tap(find.text(NbStrings.detailMarkVoid(l10n)));
       await tester.pumpAndSettle();
-      expect(find.text(NbStrings.voidTitle), findsOneWidget);
+      expect(find.text(NbStrings.voidTitle(l10n)), findsOneWidget);
       await tester.tap(find.byKey(const Key('nb-void-confirm')));
       await tester.pumpAndSettle();
-      expect(find.text(NbStrings.voidNeedReason), findsOneWidget);
+      expect(find.text(NbStrings.voidNeedReason(l10n)), findsOneWidget);
       expect(client.voided, isEmpty);
 
       await tester.enterText(
@@ -397,7 +398,7 @@ void main() {
       await tester.tap(find.byKey(const Key('nb-void-confirm')));
       await tester.pumpAndSettle();
       expect(client.voided, <(String, String)>[('a', 'Wrong principal')]);
-      expect(find.text(NbStrings.detailIsVoid), findsOneWidget);
+      expect(find.text(NbStrings.detailIsVoid(l10n)), findsOneWidget);
     },
   );
 
@@ -453,14 +454,14 @@ void main() {
     );
     // The CTC request is shown but not actionable on mobile.
     expect(find.byKey(const Key('nb-access-review-req-2')), findsNothing);
-    expect(find.text(NbStrings.decideCtc), findsOneWidget);
+    expect(find.text(NbStrings.decideCtc(l10n)), findsOneWidget);
     await tester.tap(find.byKey(const Key('nb-access-review-req-1')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('nb-decide-refuse')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('nb-decide-refuse-confirm')));
     await tester.pumpAndSettle();
-    expect(find.text(NbStrings.decideRefusalNeed), findsOneWidget);
+    expect(find.text(NbStrings.decideRefusalNeed(l10n)), findsOneWidget);
     await tester.enterText(
       find.byKey(const Key('nb-decide-reason')),
       'Not a party',
@@ -496,6 +497,6 @@ void main() {
     WidgetTester tester,
   ) async {
     await pump(tester, acts: <Map<String, dynamic>>[]);
-    expect(find.text(NbStrings.emptyBook), findsOneWidget);
+    expect(find.text(NbStrings.emptyBook(l10n)), findsOneWidget);
   });
 }

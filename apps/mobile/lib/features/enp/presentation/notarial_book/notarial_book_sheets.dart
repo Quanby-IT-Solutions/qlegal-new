@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
+import 'package:mobile/core/l10n/l10n.dart';
+
 import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart' show enpError;
@@ -148,29 +150,38 @@ class _SubmitBookSheet extends StatefulWidget {
 }
 
 class _SubmitBookSheetState extends State<_SubmitBookSheet> {
+  AppL10n get l10n => context.l10n;
+
   late final TextEditingController _subject;
   late final TextEditingController _body;
   bool _busy = false;
   String? _error;
+  bool _seeded = false;
 
   @override
   void initState() {
     super.initState();
-    final String label = bookMonthLabel(widget.bookKey);
+    _subject = TextEditingController();
+    _body = TextEditingController();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_seeded) return;
+    _seeded = true;
+    final AppL10n l10n = this.l10n;
+    final String label = bookMonthLabel(widget.bookKey, l10n);
     final String who = widget.enpName.trim().isEmpty
-        ? 'the electronic notary public'
+        ? l10n.enpNbSubmitWhoFallback
         : (widget.enpEmail == null
               ? widget.enpName.trim()
               : '${widget.enpName.trim()} (${widget.enpEmail})');
     final String entries = widget.entryCount == 1
-        ? '1 entry'
-        : '${widget.entryCount} entries';
-    _subject = TextEditingController(text: 'Electronic Notarial Book — $label');
-    _body = TextEditingController(
-      text:
-          'Good day,\n\nAttached is the Electronic Notarial Book for $label '
-          '($entries), submitted by $who.\n\nThank you.',
-    );
+        ? l10n.enpNbEntryOne
+        : l10n.enpNbEntryMany(widget.entryCount);
+    _subject.text = l10n.enpNbSubmitEmailSubject(label);
+    _body.text = l10n.enpNbSubmitBodyTemplate(who, label, entries);
   }
 
   @override
@@ -184,7 +195,7 @@ class _SubmitBookSheetState extends State<_SubmitBookSheet> {
     final String subject = _subject.text.trim();
     final String body = _body.text.trim();
     if (subject.isEmpty || body.isEmpty) {
-      setState(() => _error = NbStrings.submitNeedText);
+      setState(() => _error = NbStrings.submitNeedText(l10n));
       return;
     }
     setState(() {
@@ -202,7 +213,7 @@ class _SubmitBookSheetState extends State<_SubmitBookSheet> {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         SnackBar(
           content: Text(
-            result.message.isEmpty ? NbStrings.submitSend : result.message,
+            result.message.isEmpty ? NbStrings.submitSend(l10n) : result.message,
           ),
         ),
       );
@@ -210,7 +221,7 @@ class _SubmitBookSheetState extends State<_SubmitBookSheet> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = _message(e, NbStrings.submitFailed);
+        _error = _message(e, NbStrings.submitFailed(l10n));
       });
     }
   }
@@ -219,21 +230,21 @@ class _SubmitBookSheetState extends State<_SubmitBookSheet> {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     return _SheetFrame(
-      title: NbStrings.submitTitle,
-      intro: '${bookMonthLabel(widget.bookKey)}. ${NbStrings.submitIntro}',
+      title: NbStrings.submitTitle(l10n),
+      intro: '${bookMonthLabel(widget.bookKey, l10n)}. ${NbStrings.submitIntro(l10n)}',
       body: <Widget>[
         QFormField(
-          label: NbStrings.submitTo,
+          label: NbStrings.submitTo(l10n),
           child: TextField(
             key: const Key('nb-submit-to'),
-            controller: TextEditingController(text: NbStrings.enfEmail),
+            controller: TextEditingController(text: NbStrings.enfEmail(l10n)),
             readOnly: true,
             decoration: _decoration(context),
           ),
         ),
         const SizedBox(height: AppSpacing.lg),
         QFormField(
-          label: NbStrings.submitSubject,
+          label: NbStrings.submitSubject(l10n),
           required: true,
           child: TextField(
             key: const Key('nb-submit-subject'),
@@ -244,7 +255,7 @@ class _SubmitBookSheetState extends State<_SubmitBookSheet> {
         ),
         const SizedBox(height: AppSpacing.lg),
         QFormField(
-          label: NbStrings.submitBody,
+          label: NbStrings.submitBody(l10n),
           required: true,
           child: TextField(
             key: const Key('nb-submit-body'),
@@ -257,7 +268,7 @@ class _SubmitBookSheetState extends State<_SubmitBookSheet> {
         ),
         const SizedBox(height: AppSpacing.lg),
         Text(
-          NbStrings.submitAttachment,
+          NbStrings.submitAttachment(l10n),
           style: theme.textTheme.labelLarge?.copyWith(
             color: AppPalette.navy,
             fontWeight: FontWeight.w600,
@@ -275,8 +286,7 @@ class _SubmitBookSheetState extends State<_SubmitBookSheet> {
               Expanded(
                 child: Text(
                   'notarial-book-${widget.bookKey}.pdf\n'
-                  '${widget.entryCount == 1 ? '1 entry' : '${widget.entryCount} entries'} '
-                  'in this monthly book',
+                  '${l10n.enpNbSubmitAttachmentMeta(widget.entryCount)}',
                   style: theme.textTheme.bodyMedium,
                 ),
               ),
@@ -290,16 +300,16 @@ class _SubmitBookSheetState extends State<_SubmitBookSheet> {
       ],
       footer: <Widget>[
         QButton.secondary(
-          label: NbStrings.cancel,
+          label: NbStrings.cancel(l10n),
           onPressed: _busy ? null : () => Navigator.of(context).pop(false),
-          disabledReason: NbStrings.submitSending,
+          disabledReason: NbStrings.submitSending(l10n),
         ),
         QButton.primary(
           key: const Key('nb-submit-send'),
-          label: NbStrings.submitSend,
+          label: NbStrings.submitSend(l10n),
           onPressed: _send,
           isLoading: _busy,
-          loadingLabel: NbStrings.submitSending,
+          loadingLabel: NbStrings.submitSending(l10n),
         ),
       ],
     );
@@ -330,6 +340,8 @@ class _BulkSyncSheet extends StatefulWidget {
 }
 
 class _BulkSyncSheetState extends State<_BulkSyncSheet> {
+  AppL10n get l10n => context.l10n;
+
   bool _busy = false;
   String? _error;
 
@@ -353,7 +365,7 @@ class _BulkSyncSheetState extends State<_BulkSyncSheet> {
         SnackBar(
           content: Text(
             r.failed == 0
-                ? NbStrings.syncSubmitted
+                ? NbStrings.syncSubmitted(l10n)
                 : '${r.submitted} submitted, ${r.failed} failed.',
           ),
         ),
@@ -362,7 +374,7 @@ class _BulkSyncSheetState extends State<_BulkSyncSheet> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = _message(e, NbStrings.syncFailedSnack);
+        _error = _message(e, NbStrings.syncFailedSnack(l10n));
       });
     }
   }
@@ -373,8 +385,8 @@ class _BulkSyncSheetState extends State<_BulkSyncSheet> {
     final List<EnbAct> eligible = _eligible;
     final int skipped = widget.pending.length - eligible.length;
     return _SheetFrame(
-      title: NbStrings.bulkTitle,
-      intro: widget.pending.isEmpty ? NbStrings.bulkNone : NbStrings.bulkIntro,
+      title: NbStrings.bulkTitle(l10n),
+      intro: widget.pending.isEmpty ? NbStrings.bulkNone(l10n) : NbStrings.bulkIntro(l10n),
       body: <Widget>[
         if (widget.pending.isNotEmpty)
           QSoftGroup(
@@ -407,7 +419,7 @@ class _BulkSyncSheetState extends State<_BulkSyncSheet> {
         if (skipped > 0) ...<Widget>[
           const SizedBox(height: AppSpacing.sm),
           Text(
-            '$skipped skipped: ${NbStrings.syncNeedsPdf}',
+            '$skipped skipped: ${NbStrings.syncNeedsPdf(l10n)}',
             style: theme.textTheme.bodySmall?.copyWith(
               color: AppSemanticColors.textSecondary,
             ),
@@ -420,17 +432,17 @@ class _BulkSyncSheetState extends State<_BulkSyncSheet> {
       ],
       footer: <Widget>[
         QButton.secondary(
-          label: NbStrings.cancel,
+          label: NbStrings.cancel(l10n),
           onPressed: _busy ? null : () => Navigator.of(context).pop(false),
-          disabledReason: NbStrings.bulkRunning,
+          disabledReason: NbStrings.bulkRunning(l10n),
         ),
         QButton.primary(
           key: const Key('nb-bulk-run'),
-          label: '${NbStrings.bulkAction} ${eligible.length}',
+          label: '${NbStrings.bulkAction(l10n)} ${eligible.length}',
           onPressed: eligible.isEmpty ? null : _run,
-          disabledReason: NbStrings.bulkNone,
+          disabledReason: NbStrings.bulkNone(l10n),
           isLoading: _busy,
-          loadingLabel: NbStrings.bulkRunning,
+          loadingLabel: NbStrings.bulkRunning(l10n),
         ),
       ],
     );
@@ -459,6 +471,8 @@ class _IncompleteActSheet extends StatefulWidget {
 }
 
 class _IncompleteActSheetState extends State<_IncompleteActSheet> {
+  AppL10n get l10n => context.l10n;
+
   final TextEditingController _title = TextEditingController();
   final TextEditingController _principal = TextEditingController();
   final TextEditingController _reason = TextEditingController();
@@ -478,7 +492,7 @@ class _IncompleteActSheetState extends State<_IncompleteActSheet> {
   }
 
   String? _need(TextEditingController c) =>
-      _submitted && c.text.trim().isEmpty ? NbStrings.incRequired : null;
+      _submitted && c.text.trim().isEmpty ? NbStrings.incRequired(l10n) : null;
 
   Future<void> _save() async {
     setState(() => _submitted = true);
@@ -504,12 +518,12 @@ class _IncompleteActSheetState extends State<_IncompleteActSheet> {
       Navigator.of(context).pop(true);
       ScaffoldMessenger.maybeOf(
         context,
-      )?.showSnackBar(const SnackBar(content: Text(NbStrings.incDone)));
+      )?.showSnackBar(SnackBar(content: Text(NbStrings.incDone(l10n))));
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = _message(e, NbStrings.incFailed);
+        _error = _message(e, NbStrings.incFailed(l10n));
       });
     }
   }
@@ -517,11 +531,11 @@ class _IncompleteActSheetState extends State<_IncompleteActSheet> {
   @override
   Widget build(BuildContext context) {
     return _SheetFrame(
-      title: NbStrings.incTitle,
-      intro: NbStrings.incIntro,
+      title: NbStrings.incTitle(l10n),
+      intro: NbStrings.incIntro(l10n),
       body: <Widget>[
         QFormField(
-          label: NbStrings.incDocTitle,
+          label: NbStrings.incDocTitle(l10n),
           required: true,
           error: _need(_title),
           child: TextField(
@@ -531,21 +545,22 @@ class _IncompleteActSheetState extends State<_IncompleteActSheet> {
             onChanged: (_) => setState(() {}),
             decoration: _decoration(
               context,
-              hint: NbStrings.incDocHint,
+              hint: NbStrings.incDocHint(l10n),
               error: _need(_title) != null,
             ),
           ),
         ),
         const SizedBox(height: AppSpacing.lg),
         QFormField(
-          label: NbStrings.incActType,
+          label: NbStrings.incActType(l10n),
           child: DropdownButtonFormField<String>(
             key: const Key('nb-inc-type'),
             initialValue: _actType,
             isExpanded: true,
             decoration: _decoration(context),
             items: <DropdownMenuItem<String>>[
-              for (final MapEntry<String, String> e in actTypeLabels.entries)
+              for (final MapEntry<String, String> e
+                  in actTypeLabels(l10n).entries)
                 DropdownMenuItem<String>(value: e.key, child: Text(e.value)),
             ],
             onChanged: _busy
@@ -555,7 +570,7 @@ class _IncompleteActSheetState extends State<_IncompleteActSheet> {
         ),
         const SizedBox(height: AppSpacing.lg),
         QFormField(
-          label: NbStrings.incPrincipal,
+          label: NbStrings.incPrincipal(l10n),
           required: true,
           error: _need(_principal),
           child: TextField(
@@ -566,14 +581,14 @@ class _IncompleteActSheetState extends State<_IncompleteActSheet> {
             onChanged: (_) => setState(() {}),
             decoration: _decoration(
               context,
-              hint: NbStrings.incPrincipalHint,
+              hint: NbStrings.incPrincipalHint(l10n),
               error: _need(_principal) != null,
             ),
           ),
         ),
         const SizedBox(height: AppSpacing.lg),
         QFormField(
-          label: NbStrings.incReason,
+          label: NbStrings.incReason(l10n),
           required: true,
           error: _need(_reason),
           child: TextField(
@@ -588,7 +603,7 @@ class _IncompleteActSheetState extends State<_IncompleteActSheet> {
         ),
         const SizedBox(height: AppSpacing.lg),
         QFormField(
-          label: NbStrings.incCircumstances,
+          label: NbStrings.incCircumstances(l10n),
           required: true,
           error: _need(_circumstances),
           child: TextField(
@@ -611,16 +626,16 @@ class _IncompleteActSheetState extends State<_IncompleteActSheet> {
       ],
       footer: <Widget>[
         QButton.secondary(
-          label: NbStrings.cancel,
+          label: NbStrings.cancel(l10n),
           onPressed: _busy ? null : () => Navigator.of(context).pop(false),
-          disabledReason: NbStrings.incSaving,
+          disabledReason: NbStrings.incSaving(l10n),
         ),
         QButton.primary(
           key: const Key('nb-inc-save'),
-          label: NbStrings.incSave,
+          label: NbStrings.incSave(l10n),
           onPressed: _save,
           isLoading: _busy,
-          loadingLabel: NbStrings.incSaving,
+          loadingLabel: NbStrings.incSaving(l10n),
         ),
       ],
     );
@@ -652,6 +667,8 @@ class _VoidSheet extends StatefulWidget {
 }
 
 class _VoidSheetState extends State<_VoidSheet> {
+  AppL10n get l10n => context.l10n;
+
   late final TextEditingController _reason = TextEditingController(
     text: widget.act.voidRequestReason ?? widget.act.voidReason ?? '',
   );
@@ -683,7 +700,7 @@ class _VoidSheetState extends State<_VoidSheet> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = _message(e, NbStrings.voidFailed);
+        _error = _message(e, NbStrings.voidFailed(l10n));
       });
     }
   }
@@ -693,8 +710,8 @@ class _VoidSheetState extends State<_VoidSheet> {
     final ThemeData theme = Theme.of(context);
     final EnbAct act = widget.act;
     return _SheetFrame(
-      title: NbStrings.voidTitle,
-      intro: NbStrings.voidBody,
+      title: NbStrings.voidTitle(l10n),
+      intro: NbStrings.voidBody(l10n),
       body: <Widget>[
         if (act.hasPendingVoidRequest) ...<Widget>[
           QSoftCard(
@@ -702,7 +719,7 @@ class _VoidSheetState extends State<_VoidSheet> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  NbStrings.voidClientReason.toUpperCase(),
+                  NbStrings.voidClientReason(l10n).toUpperCase(),
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: AppSemanticColors.textSecondary,
                     letterSpacing: 0.6,
@@ -716,8 +733,8 @@ class _VoidSheetState extends State<_VoidSheet> {
                 if (act.voidRequestedAt != null) ...<Widget>[
                   const SizedBox(height: AppSpacing.xxs),
                   Text(
-                    '${NbStrings.detailAccessRequested} '
-                    '${formatManilaDateTime(act.voidRequestedAt!)}',
+                    '${NbStrings.detailAccessRequested(l10n)} '
+                    '${formatManilaDateTime(act.voidRequestedAt!, l10n)}',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: AppSemanticColors.textSecondary,
                     ),
@@ -729,10 +746,10 @@ class _VoidSheetState extends State<_VoidSheet> {
           const SizedBox(height: AppSpacing.lg),
         ],
         QFormField(
-          label: NbStrings.voidReasonLabel,
+          label: NbStrings.voidReasonLabel(l10n),
           required: true,
           error: _tried && _reason.text.trim().isEmpty
-              ? NbStrings.voidNeedReason
+              ? NbStrings.voidNeedReason(l10n)
               : null,
           child: TextField(
             key: const Key('nb-void-reason'),
@@ -744,7 +761,7 @@ class _VoidSheetState extends State<_VoidSheet> {
             onChanged: (_) => setState(() {}),
             decoration: _decoration(
               context,
-              hint: NbStrings.voidReasonHint,
+              hint: NbStrings.voidReasonHint(l10n),
               error: _tried && _reason.text.trim().isEmpty,
             ),
           ),
@@ -756,16 +773,16 @@ class _VoidSheetState extends State<_VoidSheet> {
       ],
       footer: <Widget>[
         QButton.secondary(
-          label: NbStrings.cancel,
+          label: NbStrings.cancel(l10n),
           onPressed: _busy ? null : () => Navigator.of(context).pop(false),
-          disabledReason: NbStrings.voidWorking,
+          disabledReason: NbStrings.voidWorking(l10n),
         ),
         QButton.destructive(
           key: const Key('nb-void-confirm'),
-          label: NbStrings.voidConfirm,
+          label: NbStrings.voidConfirm(l10n),
           onPressed: _confirm,
           isLoading: _busy,
-          loadingLabel: NbStrings.voidWorking,
+          loadingLabel: NbStrings.voidWorking(l10n),
         ),
       ],
     );
@@ -797,6 +814,8 @@ class _SignatureSheet extends StatefulWidget {
 }
 
 class _SignatureSheetState extends State<_SignatureSheet> {
+  AppL10n get l10n => context.l10n;
+
   final QSignatureController _controller = QSignatureController();
   bool _busy = false;
   String? _error;
@@ -819,7 +838,7 @@ class _SignatureSheetState extends State<_SignatureSheet> {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         SnackBar(
           content: Text(
-            dataUrl == null ? NbStrings.sigRemoved : NbStrings.sigSaved,
+            dataUrl == null ? NbStrings.sigRemoved(l10n) : NbStrings.sigSaved(l10n),
           ),
         ),
       );
@@ -827,7 +846,7 @@ class _SignatureSheetState extends State<_SignatureSheet> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = _message(e, NbStrings.sigFailed);
+        _error = _message(e, NbStrings.sigFailed(l10n));
       });
     }
   }
@@ -839,7 +858,7 @@ class _SignatureSheetState extends State<_SignatureSheet> {
   Future<void> _saveDrawn() async {
     final String? png = await encodeSignatureAsPngDataUrl(_controller.value);
     if (png == null) {
-      if (mounted) setState(() => _error = NbStrings.sigEmpty);
+      if (mounted) setState(() => _error = NbStrings.sigEmpty(l10n));
       return;
     }
     await _save(png);
@@ -850,11 +869,11 @@ class _SignatureSheetState extends State<_SignatureSheet> {
     final ThemeData theme = Theme.of(context);
     final String? shown = widget.current.ledger ?? widget.current.resolved;
     return _SheetFrame(
-      title: NbStrings.sigTitle,
-      intro: NbStrings.sigIntro,
+      title: NbStrings.sigTitle(l10n),
+      intro: NbStrings.sigIntro(l10n),
       body: <Widget>[
         Text(
-          shown == null ? NbStrings.sigNone : NbStrings.sigCurrent,
+          shown == null ? NbStrings.sigNone(l10n) : NbStrings.sigCurrent(l10n),
           style: theme.textTheme.labelLarge?.copyWith(
             color: AppPalette.navy,
             fontWeight: FontWeight.w600,
@@ -875,7 +894,7 @@ class _SignatureSheetState extends State<_SignatureSheet> {
         ],
         const SizedBox(height: AppSpacing.lg),
         Text(
-          NbStrings.sigDraw,
+          NbStrings.sigDraw(l10n),
           style: theme.textTheme.labelLarge?.copyWith(
             color: AppPalette.navy,
             fontWeight: FontWeight.w600,
@@ -884,13 +903,13 @@ class _SignatureSheetState extends State<_SignatureSheet> {
         const SizedBox(height: AppSpacing.xs),
         QSignaturePad(
           controller: _controller,
-          instruction: NbStrings.sigDraw,
-          clearLabel: NbStrings.sigClear,
-          confirmLabel: NbStrings.sigSave,
-          emptyConfirmReason: NbStrings.sigEmpty,
-          semanticLabel: NbStrings.sigDraw,
+          instruction: NbStrings.sigDraw(l10n),
+          clearLabel: NbStrings.sigClear(l10n),
+          confirmLabel: NbStrings.sigSave(l10n),
+          emptyConfirmReason: NbStrings.sigEmpty(l10n),
+          semanticLabel: NbStrings.sigDraw(l10n),
           tapAlternative: QTapEquivalent(
-            label: NbStrings.sigRemove,
+            label: NbStrings.sigRemove(l10n),
             onTap: () => _removeSaved(hasSaved: shown != null),
           ),
           onConfirmed: (QSignature _) => unawaited(_saveDrawn()),
@@ -902,9 +921,9 @@ class _SignatureSheetState extends State<_SignatureSheet> {
       ],
       footer: <Widget>[
         QButton.secondary(
-          label: NbStrings.close,
+          label: NbStrings.close(l10n),
           onPressed: _busy ? null : () => Navigator.of(context).pop(false),
-          disabledReason: NbStrings.incSaving,
+          disabledReason: NbStrings.incSaving(l10n),
         ),
       ],
     );
@@ -975,6 +994,8 @@ class _DecideSheet extends StatefulWidget {
 }
 
 class _DecideSheetState extends State<_DecideSheet> {
+  AppL10n get l10n => context.l10n;
+
   final TextEditingController _reason = TextEditingController();
   bool _busy = false;
   bool _refusing = false;
@@ -988,11 +1009,11 @@ class _DecideSheetState extends State<_DecideSheet> {
 
   Future<void> _decide({required bool grant}) async {
     if (grant && widget.signature == null) {
-      setState(() => _error = NbStrings.decideSignatureNeed);
+      setState(() => _error = NbStrings.decideSignatureNeed(l10n));
       return;
     }
     if (!grant && _reason.text.trim().isEmpty) {
-      setState(() => _error = NbStrings.decideRefusalNeed);
+      setState(() => _error = NbStrings.decideRefusalNeed(l10n));
       return;
     }
     setState(() {
@@ -1011,7 +1032,7 @@ class _DecideSheetState extends State<_DecideSheet> {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         SnackBar(
           content: Text(
-            grant ? NbStrings.decideGranted : NbStrings.decideRefused,
+            grant ? NbStrings.decideGranted(l10n) : NbStrings.decideRefused(l10n),
           ),
         ),
       );
@@ -1019,7 +1040,7 @@ class _DecideSheetState extends State<_DecideSheet> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = _message(e, NbStrings.decideFailed);
+        _error = _message(e, NbStrings.decideFailed(l10n));
       });
     }
   }
@@ -1029,7 +1050,7 @@ class _DecideSheetState extends State<_DecideSheet> {
     final ThemeData theme = Theme.of(context);
     final EnbAccessRequest r = widget.request;
     return _SheetFrame(
-      title: NbStrings.decideTitle,
+      title: NbStrings.decideTitle(l10n),
       body: <Widget>[
         QSoftCard(
           child: Column(
@@ -1044,8 +1065,8 @@ class _DecideSheetState extends State<_DecideSheet> {
               ),
               const SizedBox(height: AppSpacing.xxs),
               Text(
-                '${accessTypeLabel(r.requestType)} · '
-                '${NbStrings.detailAccessRequested} ${formatManilaDate(r.requestedAt)}',
+                '${accessTypeLabel(l10n, r.requestType)} · '
+                '${NbStrings.detailAccessRequested(l10n)} ${formatManilaDate(r.requestedAt, l10n)}',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: AppSemanticColors.textSecondary,
                 ),
@@ -1058,7 +1079,7 @@ class _DecideSheetState extends State<_DecideSheet> {
         if (_refusing) ...<Widget>[
           const SizedBox(height: AppSpacing.lg),
           QFormField(
-            label: NbStrings.decideRefusalLabel,
+            label: NbStrings.decideRefusalLabel(l10n),
             required: true,
             child: TextField(
               key: const Key('nb-decide-reason'),
@@ -1072,7 +1093,7 @@ class _DecideSheetState extends State<_DecideSheet> {
         ] else if (widget.signature != null) ...<Widget>[
           const SizedBox(height: AppSpacing.lg),
           Text(
-            NbStrings.sigCurrent,
+            NbStrings.sigCurrent(l10n),
             style: theme.textTheme.labelLarge?.copyWith(
               color: AppPalette.navy,
               fontWeight: FontWeight.w600,
@@ -1089,35 +1110,35 @@ class _DecideSheetState extends State<_DecideSheet> {
       footer: _refusing
           ? <Widget>[
               QButton.secondary(
-                label: NbStrings.cancel,
+                label: NbStrings.cancel(l10n),
                 onPressed: _busy
                     ? null
                     : () => setState(() => _refusing = false),
-                disabledReason: NbStrings.incSaving,
+                disabledReason: NbStrings.incSaving(l10n),
               ),
               QButton.destructive(
                 key: const Key('nb-decide-refuse-confirm'),
-                label: NbStrings.decideRefuse,
+                label: NbStrings.decideRefuse(l10n),
                 onPressed: () => _decide(grant: false),
                 isLoading: _busy,
-                loadingLabel: NbStrings.incSaving,
+                loadingLabel: NbStrings.incSaving(l10n),
               ),
             ]
           : <Widget>[
               QButton.secondary(
                 key: const Key('nb-decide-refuse'),
-                label: NbStrings.decideRefuse,
+                label: NbStrings.decideRefuse(l10n),
                 onPressed: _busy
                     ? null
                     : () => setState(() => _refusing = true),
-                disabledReason: NbStrings.incSaving,
+                disabledReason: NbStrings.incSaving(l10n),
               ),
               QButton.primary(
                 key: const Key('nb-decide-grant'),
-                label: NbStrings.decideGrant,
+                label: NbStrings.decideGrant(l10n),
                 onPressed: () => _decide(grant: true),
                 isLoading: _busy,
-                loadingLabel: NbStrings.incSaving,
+                loadingLabel: NbStrings.incSaving(l10n),
               ),
             ],
     );
@@ -1125,10 +1146,10 @@ class _DecideSheetState extends State<_DecideSheet> {
 }
 
 /// "Inspect", "Copy" or "Disposal".
-String accessTypeLabel(String type) => switch (type) {
-  'copy' => NbStrings.requestCopy,
-  'disposal' => NbStrings.requestDisposal,
-  _ => NbStrings.requestInspect,
+String accessTypeLabel(AppL10n l10n, String type) => switch (type) {
+  'copy' => NbStrings.requestCopy(l10n),
+  'disposal' => NbStrings.requestDisposal(l10n),
+  _ => NbStrings.requestInspect(l10n),
 };
 
 // ---------------------------------------------------------------------------

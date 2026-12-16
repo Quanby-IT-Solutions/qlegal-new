@@ -20,6 +20,7 @@ class EnpQreditsScreen extends ConsumerWidget {
   const EnpQreditsScreen({super.key});
 
   Future<void> _redeem(BuildContext context, WidgetRef ref) async {
+    final l10n = context.l10n;
     final EnpVoucherResult? result =
         await showModalBottomSheet<EnpVoucherResult>(
           context: context,
@@ -44,9 +45,9 @@ class EnpQreditsScreen extends ConsumerWidget {
         SnackBar(
           content: Text(
             <String>[
-              EnpToolsStrings.qrRedeemed(result.qredits),
+              EnpToolsStrings.qrRedeemed(l10n, result.qredits),
               if (result.debtRepaid > 0)
-                EnpToolsStrings.qrDebtRepaid(result.debtRepaid),
+                EnpToolsStrings.qrDebtRepaid(l10n, result.debtRepaid),
             ].join('. '),
           ),
         ),
@@ -56,6 +57,7 @@ class EnpQreditsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     final AsyncValue<EnpQreditBalance> balance = ref.watch(
       enpQreditBalanceProvider,
     );
@@ -72,7 +74,7 @@ class EnpQreditsScreen extends ConsumerWidget {
           loading: () => ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: enpToolsPagePadding,
-            children: const <Widget>[QSkeletonKpi(cells: 3)],
+            children: <Widget>[QSkeletonKpi(cells: 3)],
           ),
           error: (Object e, _) => EnpToolsError(
             error: e,
@@ -87,12 +89,12 @@ class EnpQreditsScreen extends ConsumerWidget {
                 key: const Key('enp-qredits-balance'),
                 child: Semantics(
                   container: true,
-                  label: '${EnpToolsStrings.qrAvailable}: ${b.available}',
+                  label: '${EnpToolsStrings.qrAvailable(l10n)}: ${b.available}',
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
-                        EnpToolsStrings.qrAvailable,
+                        EnpToolsStrings.qrAvailable(l10n),
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                       Text(
@@ -113,8 +115,8 @@ class EnpQreditsScreen extends ConsumerWidget {
                           key: const Key('enp-qredits-pending'),
                           icon: Icons.hourglass_empty,
                           title:
-                              '${EnpToolsStrings.qrPending}: ${b.pendingApproval}',
-                          body: EnpToolsStrings.qrPendingNote,
+                              '${EnpToolsStrings.qrPending(l10n)}: ${b.pendingApproval}',
+                          body: EnpToolsStrings.qrPendingNote(l10n),
                         ),
                       ],
                       if (b.debt > 0) ...<Widget>[
@@ -122,8 +124,8 @@ class EnpQreditsScreen extends ConsumerWidget {
                         _Note(
                           key: const Key('enp-qredits-debt'),
                           icon: Icons.warning_amber_rounded,
-                          title: '${EnpToolsStrings.qrDebt}: ${b.debt}',
-                          body: EnpToolsStrings.qrDebtNote,
+                          title: '${EnpToolsStrings.qrDebt(l10n)}: ${b.debt}',
+                          body: EnpToolsStrings.qrDebtNote(l10n),
                         ),
                       ],
                     ],
@@ -137,9 +139,9 @@ class EnpQreditsScreen extends ConsumerWidget {
                   ListTile(
                     key: const Key('enp-qredits-buy'),
                     leading: const Icon(Icons.add_card_outlined),
-                    title: const Text(EnpToolsStrings.qrBuy),
-                    trailing: const QStatusBadge(
-                      label: EnpToolsStrings.qrAvailableSoon,
+                    title: Text(EnpToolsStrings.qrBuy(l10n)),
+                    trailing: QStatusBadge(
+                      label: EnpToolsStrings.qrAvailableSoon(l10n),
                       tone: QStatusTone.neutral,
                     ),
                     enabled: false,
@@ -148,8 +150,8 @@ class EnpQreditsScreen extends ConsumerWidget {
                     key: const Key('enp-qredits-redeem'),
                     minTileHeight: AppSizing.minTouchTarget,
                     leading: const Icon(Icons.confirmation_number_outlined),
-                    title: const Text(EnpToolsStrings.qrRedeem),
-                    subtitle: const Text(EnpToolsStrings.qrRedeemSub),
+                    title: Text(EnpToolsStrings.qrRedeem(l10n)),
+                    subtitle: Text(EnpToolsStrings.qrRedeemSub(l10n)),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => _redeem(context, ref),
                   ),
@@ -224,6 +226,8 @@ class _RedeemSheet extends StatefulWidget {
 }
 
 class _RedeemSheetState extends State<_RedeemSheet> {
+  AppL10n get l10n => context.l10n;
+
   final TextEditingController _code = TextEditingController();
   String? _codeError;
   String? _error;
@@ -238,7 +242,7 @@ class _RedeemSheetState extends State<_RedeemSheet> {
   Future<void> _submit() async {
     final String code = normaliseVoucherCode(_code.text);
     if (!isValidVoucherCode(code)) {
-      setState(() => _codeError = EnpToolsStrings.qrCodeInvalid);
+      setState(() => _codeError = EnpToolsStrings.qrCodeInvalid(l10n));
       return;
     }
     setState(() {
@@ -271,17 +275,17 @@ class _RedeemSheetState extends State<_RedeemSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Text(
-            EnpToolsStrings.qrRedeem,
+            EnpToolsStrings.qrRedeem(l10n),
             style: Theme.of(
               context,
             ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: AppSpacing.md),
           QFormField(
-            label: EnpToolsStrings.qrCodeLabel,
+            label: EnpToolsStrings.qrCodeLabel(l10n),
             required: true,
             error: _codeError,
-            helper: EnpToolsStrings.qrRedeemSub,
+            helper: EnpToolsStrings.qrRedeemSub(l10n),
             child: TextField(
               key: const Key('enp-qredits-code'),
               controller: _code,
@@ -292,7 +296,7 @@ class _RedeemSheetState extends State<_RedeemSheet> {
               ],
               decoration: QFormField.decoration(
                 context,
-                hint: EnpToolsStrings.qrCodeHint,
+                hint: EnpToolsStrings.qrCodeHint(l10n),
                 hasError: _codeError != null,
               ),
             ),
@@ -319,9 +323,9 @@ class _RedeemSheetState extends State<_RedeemSheet> {
           const SizedBox(height: AppSpacing.md),
           QButton.primary(
             key: const Key('enp-qredits-redeem-submit'),
-            label: EnpToolsStrings.qrRedeemAction,
+            label: EnpToolsStrings.qrRedeemAction(l10n),
             isLoading: _busy,
-            loadingLabel: EnpToolsStrings.qrRedeemAction,
+            loadingLabel: EnpToolsStrings.qrRedeemAction(l10n),
             onPressed: _submit,
           ),
         ],
