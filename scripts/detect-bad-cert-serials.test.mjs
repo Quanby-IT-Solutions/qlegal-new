@@ -4,8 +4,10 @@ import { describe, it } from "node:test"
 
 import {
 	assertApplyAllowed,
+	chainHasAffectedCertificate,
 	isAffectedStoredSerial,
 	markRevokedLockedRow,
+	publicError,
 	reissueLockedRow,
 	rollNumberOf,
 	subjectAttributes,
@@ -68,6 +70,22 @@ describe("assertApplyAllowed", () => {
 				...confirmed,
 				PGHOST: "localhost",
 			})
+		)
+	})
+
+	it("names --mark-revoked when that mode is refused", () => {
+		assert.throws(
+			() => assertApplyAllowed("postgres://user:pw@localhost/qlegal", {}, "mark-revoked"),
+			/Refusing --mark-revoked/
+		)
+		assert.throws(
+			() =>
+				assertApplyAllowed(
+					"postgres://user:pw@localhost/qlegal",
+					{ ...confirmed, PGHOST: "db.internal" },
+					"mark-revoked"
+				),
+			/Refusing --mark-revoked because PGHOST/
 		)
 	})
 
@@ -177,6 +195,33 @@ describe("reissueLockedRow", () => {
 	})
 })
 
+describe("publicError", () => {
+	it("drops connection strings, secrets, and email addresses", () => {
+		const text = publicError(
+			new Error(
+				"connect postgres://user:secret@db.example/qlegal failed password=hunter2 ada@example.com"
+			)
+		)
+		assert.equal(text.includes("postgres://"), false)
+		assert.equal(text.includes("secret@"), false)
+		assert.equal(text.includes("hunter2"), false)
+		assert.equal(text.includes("ada@example.com"), false)
+	})
+})
+
+describe("chainHasAffectedCertificate", () => {
+	it("flags a leaf whose chain contains a bad-serial certificate and does not rewrite it", () => {
+		const bad = affectedCustody("CA", "R-1", "ca@example.test")
+		const good = affectedCustody("CA", "R-1", "ca@example.test")
+		assert.equal(chainHasAffectedCertificate(bad.row.certificate_pem), true)
+		const healthy = subjectCert("CA", "R-1", "ca@example.test")
+		const healthyPem = forge.pki.certificateToPem(healthy)
+		assert.equal(chainHasAffectedCertificate(healthyPem), false)
+		assert.equal(chainHasAffectedCertificate(`${healthyPem}\n${bad.row.certificate_pem}`), true)
+		assert.equal(good.dbSerial.startsWith("0000"), true)
+	})
+})
+
 describe("markRevokedLockedRow", () => {
 	it("sets revoked_at on the stored serial and does not write a new certificate", async () => {
 		const stored = affectedCustody("Ada Notary", "R-777", "ada@example.test")
@@ -194,6 +239,24 @@ describe("markRevokedLockedRow", () => {
 		assert.equal(audit.params[0], "operator-1")
 		assert.equal(JSON.parse(audit.params[2]).previousSerial, stored.dbSerial)
 		assert.ok(sql.some(text => text.includes("COMMIT")))
+	})
+
+	it("flags a missing or mismatched profile roll and does not set revoked_at", async () => {
+		const stored = affectedCustody("Ada Notary", "R-777", "ada@example.test")
+		for (const profileRoll of ["u-bad", null]) {
+			const client = fakeClient({
+				row: stored.row,
+				profileRoll,
+				missingProfile: profileRoll === null,
+			})
+			const outcome = await markRevokedLockedRow(client, stored.row, { operatorId: "operator-1" })
+			assert.equal(outcome, "review")
+			assert.equal(
+				client.queries.some(query => query.sql.includes("set revoked_at")),
+				false
+			)
+			assert.ok(client.queries.some(query => query.sql.includes("ROLLBACK")))
+		}
 	})
 })
 
@@ -267,7 +330,13 @@ function affectedCustody(name, roll, email) {
 	}
 }
 
-function fakeClient({ row, profileRoll, failReplace = false, role = "admin" }) {
+function fakeClient({
+	row,
+	profileRoll,
+	failReplace = false,
+	role = "admin",
+	missingProfile = false,
+}) {
 	const queries = []
 	return {
 		queries,
@@ -275,7 +344,10 @@ function fakeClient({ row, profileRoll, failReplace = false, role = "admin" }) {
 			queries.push({ sql, params })
 			if (sql.includes("platform_role")) return { rows: [{ platform_role: role }], rowCount: 1 }
 			if (sql.includes("for update")) return { rows: [row], rowCount: 1 }
-			if (sql.includes("enp_profiles")) return { rows: [{ roll_no: profileRoll }], rowCount: 1 }
+			if (sql.includes("enp_profiles")) {
+				if (missingProfile) return { rows: [], rowCount: 0 }
+				return { rows: [{ roll_no: profileRoll }], rowCount: 1 }
+			}
 			if (sql.includes("encrypted_private_key")) {
 				if (failReplace) return { rows: [], rowCount: 0 }
 				return { rows: [], rowCount: 1 }
