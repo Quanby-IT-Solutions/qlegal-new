@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile/core/auth/auth.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/support/support.dart';
-import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:mobile/core/navigation/step_back.dart';
@@ -27,9 +26,6 @@ import 'package:mobile/core/navigation/route_registry.dart';
 import 'package:mobile/features/notifications/data/push_gateway.dart';
 import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
 import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
-import 'package:mobile/features/onboarding/presentation/providers/intent_provider.dart';
-import 'package:mobile/features/onboarding/presentation/screens/choose_option_screen.dart';
-import 'package:mobile/features/onboarding/presentation/screens/how_it_works_screen.dart';
 import 'package:mobile/core/navigation/app_shell.dart';
 import 'package:mobile/features/auth/presentation/screens/otp_route.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
@@ -71,10 +67,8 @@ import 'package:mobile/features/onboarding/presentation/screens/confirm_email_ro
 import 'package:mobile/features/onboarding/presentation/screens/terms_acceptance_route.dart';
 import 'package:mobile/features/onboarding/presentation/terms_acceptance.dart';
 import 'package:mobile/features/onboarding/presentation/email_confirmation.dart';
+import 'package:mobile/features/onboarding/presentation/screens/sign_up_route.dart';
 import 'package:mobile/features/onboarding/presentation/screens/verify_email_route.dart';
-import 'package:mobile/features/onboarding/presentation/screens/your_email_route.dart';
-import 'package:mobile/features/onboarding/presentation/screens/your_name_route.dart';
-import 'package:mobile/features/onboarding/presentation/screens/welcome_screen.dart';
 import 'package:mobile/features/delivery/domain/enp_commission_status.dart';
 import 'package:mobile/features/delivery/presentation/screens/certified_copy_route.dart';
 import 'package:mobile/features/delivery/presentation/screens/scan_document_code_screen.dart';
@@ -88,20 +82,9 @@ part 'app_router.g.dart';
 class AppRoutes {
   AppRoutes._();
 
-  /// ONB-1 — Annex A screen 1. The first screen a user without a session sees.
-  static const welcome = '/onboarding/welcome';
-
-  /// ONB-2 — Annex A screen 2.
-  static const howItWorks = '/onboarding/how-it-works';
-
-  /// ONB-3 — Annex A screen 3.
-  static const chooseOption = '/onboarding/choose-option';
-
-  /// ONB-4 — Annex A screen 4.
-  static const yourName = '/onboarding/your-name';
-
-  /// ONB-5 — Annex A screen 5.
-  static const yourEmail = '/onboarding/your-email';
+  /// The single sign-up page (auth redesign). Replaced Annex A screens 1 to 5: the
+  /// landing page, how it works, the chooser and the two-step name/email stepper.
+  static const signUp = '/onboarding/sign-up';
 
   /// ONB-6 — Annex A screen 6.
   static const verifyEmail = '/onboarding/verify-email';
@@ -582,94 +565,10 @@ GoRouter appRouter(Ref ref) {
     },
     routes: [
       GoRoute(
-        path: AppRoutes.welcome,
-        name: AppRoutes.welcome,
-        pageBuilder: (context, state) => QPage.hierarchical(
-          context,
-          state,
-          child: WelcomeScreen(
-            // Pushed, not `go` — see `stepBack`. A forward step that replaces the stack throws
-            // away whatever entered the flow, and every back button after it has to guess.
-            onGetStarted: () => context.push(AppRoutes.howItWorks),
-            // AUTH-1 owns the sign-in flow; ONB-1 owns only the entry to it. Pushed, like
-            // Get started (MQA-1): with `go` the stack was replaced, so Android's Back on
-            // Sign in closed the app instead of returning here.
-            onSignIn: () => context.push(AppRoutes.login),
-            // **Always shown, and the condition it replaced was unsatisfiable.**
-            //
-            // AC 4 scopes this entry to "a returning user without a session", and it was
-            // gated on `hasCompletedOnboardingProvider` to express that. But on a fresh
-            // install the app **cannot tell** a returning user from a new one — the flag is
-            // a local preference, so a reinstall or a new handset reads false for someone
-            // who has had an account for a year. Worse, the flag being true is exactly the
-            // state in which rule 2 above redirects Welcome to `/login` before this builder
-            // runs, so the control appeared only where it could never be seen and was hidden
-            // wherever the user was actually stuck (`WN-082`).
-            //
-            // The costs are not symmetric. A first-time user ignores a subordinate link; a
-            // returning user without one walks five screens or — as ONB-1's own AC 4 note
-            // warns — "makes a second account".
-            showSignIn: true,
-            // The language shortcut. Wired here because the screen stays provider-free
-            // (see `WelcomeScreen.languageControl`); draws nothing until the catalogue
-            // offers a second locale. **Kept last on purpose** — ONB1-T10 asserts against
-            // a fixed-length slice of this call, and an argument added above `showSignIn`
-            // pushes it out of the window.
-            languageControl: const QLanguageChip(),
-          ),
-        ),
-      ),
-      GoRoute(
-        path: AppRoutes.howItWorks,
-        name: AppRoutes.howItWorks,
-        pageBuilder: (context, state) => QPage.hierarchical(
-          context,
-          state,
-          child: HowItWorksScreen(
-            onContinue: () => context.push(AppRoutes.chooseOption),
-            onSignIn: () => context.push(AppRoutes.login),
-            // SF-21: back returns to screen 1 with nothing lost — this screen collects no
-            // input, so "nothing lost" is a property of the screen rather than of a guard.
-            onBack: () => stepBack(context, AppRoutes.welcome),
-          ),
-        ),
-      ),
-      GoRoute(
-        path: AppRoutes.chooseOption,
-        name: AppRoutes.chooseOption,
-        pageBuilder: (context, state) => QPage.hierarchical(
-          context,
-          state,
-          child: Consumer(
-            builder: (context, ref, _) => ChooseOptionScreen(
-              selected: ref.watch(onboardingIntentControllerProvider),
-              // Records the choice and nothing else: picking a row is reversible, and
-              // advancing on the tap took the decision away from the user.
-              onChoose: (intent) => ref
-                  .read(onboardingIntentControllerProvider.notifier)
-                  .choose(intent),
-              onContinue: () => context.push(AppRoutes.yourName),
-              // **Screen 1 is for people opening the app for the first time.** A
-              // user who reached screen 3 by tapping "Sign Up" on the sign-in screen has
-              // already found the app; sending them back to "Let's get started" offers a
-              // tour of a building they are standing in (`WN-112`'s reasoning, applied to
-              // the way out as well as the way in).
-              onBack: () => stepBack(context, AppRoutes.howItWorks),
-            ),
-          ),
-        ),
-      ),
-      GoRoute(
-        path: AppRoutes.yourName,
-        name: AppRoutes.yourName,
+        path: AppRoutes.signUp,
+        name: AppRoutes.signUp,
         pageBuilder: (context, state) =>
-            QPage.hierarchical(context, state, child: const YourNameRoute()),
-      ),
-      GoRoute(
-        path: AppRoutes.yourEmail,
-        name: AppRoutes.yourEmail,
-        pageBuilder: (context, state) =>
-            QPage.hierarchical(context, state, child: const YourEmailRoute()),
+            QPage.hierarchical(context, state, child: const SignUpRoute()),
       ),
       GoRoute(
         path: AppRoutes.verifyEmail,

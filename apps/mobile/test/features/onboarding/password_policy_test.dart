@@ -10,7 +10,7 @@ import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/onboarding/data/email_registrar.dart';
 import 'package:mobile/features/onboarding/domain/password_policy.dart';
 import 'package:mobile/features/onboarding/domain/registration_details.dart';
-import 'package:mobile/features/onboarding/presentation/screens/your_email_screen.dart';
+import 'package:mobile/features/onboarding/presentation/screens/sign_up_screen.dart';
 
 /// MQA-1 F3 — the phone mirrors the server's five password rules and shows the server's
 /// own sentence when it still refuses one.
@@ -127,23 +127,46 @@ void main() {
           supportedLocales: AppLocale.supported,
           home: AnalyticsScope(
             service: AnalyticsService.disabled(),
-            child: YourEmailScreen(
+            child: SignUpScreen(
               // The phone's own rules passed; the server still refused (policy drift).
-              onSubmit: (String _, String _) async => EmailSubmission.failed(
-                FailureMapper.fromStatus(400, body: body),
-              ),
+              onSubmit: (RegistrationDetails _, String _) async =>
+                  EmailSubmission.failed(
+                    FailureMapper.fromStatus(400, body: body),
+                  ),
               onAdvance: () {},
               onSignInWith: (String _) {},
-              onBack: () {},
+              onLogin: () {},
+              onGoogle: () {},
+              onOpenTerms: () {},
+              onOpenPrivacy: () {},
             ),
           ),
         ),
       );
       await tester.pump();
-      await tester.enterText(find.byType(TextField).first, 'juan@example.ph');
-      await tester.enterText(find.byType(TextField).at(1), 'Correct-horse1');
-      await tester.enterText(find.byType(TextField).at(2), 'Correct-horse1');
-      await tester.tap(find.text('Continue'));
+      await tester.enterText(
+        find.byKey(const Key('sign-up-first-name')).first,
+        'Juan',
+      );
+      await tester.enterText(
+        find.byKey(const Key('sign-up-last-name')).first,
+        'Dela Cruz',
+      );
+      await tester.enterText(
+        find.byKey(const Key('sign-up-email')).first,
+        'juan@example.ph',
+      );
+      await tester.enterText(
+        find.byKey(const Key('sign-up-password')).first,
+        'Correct-horse1',
+      );
+      await tester.enterText(
+        find.byKey(const Key('sign-up-confirm-password')).first,
+        'Correct-horse1',
+      );
+      await tester.tap(find.byKey(const Key('sign-up-terms')));
+      await tester.pump();
+      await tester.tap(find.text('Create account'));
       await tester.pumpAndSettle();
 
       expect(
@@ -153,7 +176,10 @@ void main() {
       expect(find.byType(QErrorView), findsNothing);
 
       // Editing the password drops the stale sentence.
-      await tester.enterText(find.byType(TextField).at(1), 'Correct-horse2');
+      await tester.enterText(
+        find.byKey(const Key('sign-up-password')).first,
+        'Correct-horse2',
+      );
       await tester.pump();
       expect(find.textContaining('Password must include'), findsNothing);
     });

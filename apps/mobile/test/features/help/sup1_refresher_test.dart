@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
-import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/navigation/route_decision.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/onboarding/presentation/screens/how_it_works_screen.dart';
@@ -24,27 +23,6 @@ import '../../support/harness.dart';
 /// route cannot be used does not have to be rediscovered.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-
-  group('the diagnosis', () {
-    test('a signed-in user on the onboarding screen is sent Home', () {
-      expect(RouteRules.isOnboardingScreen(AppRoutes.howItWorks), isTrue);
-
-      final RouteDecision decision = RouteRules.resolve(
-        location: AppRoutes.howItWorks,
-        hasSession: true,
-        isOnboardingDone: true,
-        resume: null,
-        resumeApplied: true,
-      );
-
-      expect(
-        decision.redirect,
-        AppRoutes.home,
-        reason:
-            'this is what made the row look dead — navigating there bounces',
-      );
-    });
-  });
 
   group('the refresher', () {
     testWidgets('shows the same screen, without the onboarding way forward', (

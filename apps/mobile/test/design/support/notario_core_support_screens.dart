@@ -45,27 +45,27 @@ final List<DocumentSummary> _documents = <DocumentSummary>[
 final List<NotarioScreenEntry> notarioCoreSupportScreens = <NotarioScreenEntry>[
   _entry(
     'home',
-    '18-main-home-dashboard-final.png',
+    '14-main-home-dashboard-final.png',
     (_) => _tabRoot(AppRoutes.home, _home(true)),
   ),
   _entry(
     'home',
-    '19-main-home-empty-final.png',
+    '15-main-home-empty-final.png',
     (_) => _tabRoot(AppRoutes.home, _home(false)),
   ),
   _entry(
     'documents',
-    '20-documents-list-final.png',
+    '16-documents-list-final.png',
     (_) => _tabRoot(AppRoutes.documents, _documentList(isStale: false)),
   ),
   _entry(
     'documents',
-    '21-documents-list-offline-final.png',
+    '17-documents-list-offline-final.png',
     (_) => _tabRoot(AppRoutes.documents, _documentList(isStale: true)),
   ),
   _entry(
     'documents',
-    '22-documents-preview-final.png',
+    '18-documents-preview-final.png',
     (_) => DocumentPreviewScreen(
       onGetHelp: _noop,
       document: const PreviewDocument(
@@ -80,13 +80,13 @@ final List<NotarioScreenEntry> notarioCoreSupportScreens = <NotarioScreenEntry>[
   ),
   _entry(
     'notifications',
-    '23-notifications-centre-final.png',
+    '19-notifications-centre-final.png',
     (_) => _tabRoot(AppRoutes.notifications, _notifications()),
   ),
   // `WN-260` — web's `/messages?conversation=<id>`, at the same address here.
   _entry(
     'messages',
-    '24-messages-final.png',
+    '20-messages-final.png',
     (_) => MessagesScreen(
       conversations: <DmConversation>[
         DmConversation(
@@ -105,12 +105,12 @@ final List<NotarioScreenEntry> notarioCoreSupportScreens = <NotarioScreenEntry>[
   ),
   _entry(
     'help',
-    '25-help-centre-final.png',
+    '21-help-centre-final.png',
     (_) => _tabRoot(AppRoutes.help, _help()),
   ),
   _entry(
     'help',
-    '26-help-topic-final.png',
+    '22-help-topic-final.png',
     (_) => HelpTopicScreen(
       title: 'Proving who you are',
       body:
@@ -124,7 +124,7 @@ final List<NotarioScreenEntry> notarioCoreSupportScreens = <NotarioScreenEntry>[
   ),
   _entry(
     'help',
-    '27-help-support-chat-final.png',
+    '23-help-support-chat-final.png',
     (_) => SupportChatScreen(
       messages: <DirectMessage>[
         DirectMessage(

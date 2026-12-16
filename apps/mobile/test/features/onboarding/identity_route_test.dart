@@ -92,7 +92,7 @@ void main() {
         GoRoute(
           // Screen 5: what is under screen 7 now that sign-up skips "Verify your
           // email" (CON-DEV-10).
-          path: AppRoutes.yourEmail,
+          path: AppRoutes.signUp,
           builder: (BuildContext context, GoRouterState state) =>
               const Scaffold(body: Text('screen 5')),
         ),

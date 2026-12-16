@@ -38,11 +38,7 @@ abstract final class RouteRules {
   /// rather than dragging them to their furthest point (SF-21).
   static bool isOnboardingScreen(String location) {
     final String at = path(location);
-    return at == AppRoutes.welcome ||
-        at == AppRoutes.howItWorks ||
-        at == AppRoutes.chooseOption ||
-        at == AppRoutes.yourName ||
-        at == AppRoutes.yourEmail ||
+    return at == AppRoutes.signUp ||
         at == AppRoutes.verifyEmail ||
         at == AppRoutes.identityIntro ||
         at == AppRoutes.idCapture ||
@@ -65,6 +61,8 @@ abstract final class RouteRules {
         at == AppRoutes.mfaOtp ||
         at == AppRoutes.recovery ||
         at == AppRoutes.recoveryEmail ||
+        // The Terms and Privacy Policy, linked from sign-up before any account exists.
+        at.startsWith(AppRoutes.settingsLegal) ||
         at.startsWith(AppRoutes.invitation);
   }
 
@@ -285,6 +283,9 @@ abstract final class RouteRules {
       if (!resumeApplied &&
           resume != null &&
           resume.step != OnboardingStep.success &&
+          // Sign-up is not somewhere to resume to either (auth redesign): a signed-out
+          // app opens on Login, and sign-up is one tap from there.
+          resume.step != OnboardingStep.signUp &&
           !(hasSession && onAuthRoute)) {
         final OnboardingStep? here = OnboardingStep.forRoute(path(location));
         // Only ever forward. A user quick enough to tap through before the vault read
@@ -303,10 +304,9 @@ abstract final class RouteRules {
         // Already somewhere in Annex A — leave them there.
         if (onOnboardingScreen || onSuccess) return allow;
 
-        // Still resolving: screen 1 is where an unplaced user waits, and where a first run
-        // genuinely belongs — so the wait costs nothing when the answer is "start at the
-        // beginning".
-        return (redirect: AppRoutes.welcome, applyResume: false);
+        // Everyone else lands on Login: the landing page was removed in the auth
+        // redesign, and sign-up is reached from Login.
+        return (redirect: AppRoutes.login, applyResume: false);
       }
 
       // **A session issued *during* onboarding must not eject the user from the flow that

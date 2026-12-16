@@ -23,7 +23,6 @@ import 'package:mobile/features/onboarding/presentation/screens/success_route.da
 import 'package:mobile/features/onboarding/presentation/screens/success_screen.dart';
 import 'package:mobile/services/storage/onboarding_storage_service.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
-import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../core/shell/in_memory_secure_store.dart';
 
@@ -210,12 +209,7 @@ void main() {
 
       await tester.tap(find.byKey(const Key('success-sign-out')));
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.descendant(
-          of: find.byType(QConfirmationDialog),
-          matching: find.widgetWithText(QButton, 'Sign out'),
-        ),
-      );
+      await tester.tap(find.byKey(const Key('sign-out-confirm')));
       await tester.pumpAndSettle();
 
       expect(find.text('sign in'), findsOneWidget);

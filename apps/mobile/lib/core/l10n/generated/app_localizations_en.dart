@@ -14639,6 +14639,148 @@ class AppL10nEn extends AppL10n {
   String enpDashCertIssued(String date, String certNo) {
     return 'Issued $date · $certNo';
   }
+
+  @override
+  String get authLoginHeroLineOne => 'Sign in to get your';
+
+  @override
+  String get authLoginHeroLineTwo => 'documents notarized';
+
+  @override
+  String get authLoginHeroHighlight => 'documents';
+
+  @override
+  String get authLoginTitle => 'Login';
+
+  @override
+  String get authNoAccountPrompt => 'Don\'t have an account?';
+
+  @override
+  String get authSignUpLink => 'Sign up';
+
+  @override
+  String get authEmailHint => 'Email address';
+
+  @override
+  String get authPasswordHint => 'Password';
+
+  @override
+  String get authRememberMe => 'Remember me';
+
+  @override
+  String get authForgotPassword => 'Forgot password?';
+
+  @override
+  String get authLoginAction => 'Login';
+
+  @override
+  String get authOrContinueWith => 'Or continue with';
+
+  @override
+  String get authContinueWithGoogle => 'Continue with Google';
+
+  @override
+  String get authSignUpHeroLineOne => 'Create your';
+
+  @override
+  String get authSignUpHeroLineTwo => 'account';
+
+  @override
+  String get authSignUpHeroHighlight => 'account';
+
+  @override
+  String get authSignUpTitle => 'Sign up';
+
+  @override
+  String get authHaveAccountPrompt => 'Already have an account?';
+
+  @override
+  String get authLoginLink => 'Login';
+
+  @override
+  String get authFirstNameHint => 'First name';
+
+  @override
+  String get authMiddleNameHint => 'Middle name';
+
+  @override
+  String get authLastNameHint => 'Last name';
+
+  @override
+  String get authSuffixHint => 'Suffix (e.g. Jr.)';
+
+  @override
+  String get authConfirmPasswordHint => 'Confirm password';
+
+  @override
+  String get authTermsPrefix => 'I agree to the';
+
+  @override
+  String get authTermsLink => 'Terms';
+
+  @override
+  String get authTermsJoiner => 'and';
+
+  @override
+  String get authPrivacyLink => 'Privacy Policy';
+
+  @override
+  String get authCreateAccountAction => 'Create account';
+
+  @override
+  String get authFirstNameRequired => 'First name is required';
+
+  @override
+  String get authLastNameRequired => 'Last name is required';
+
+  @override
+  String get authEmailRequired => 'Email is required';
+
+  @override
+  String get authPasswordRequired => 'Password is required';
+
+  @override
+  String get authConfirmPasswordRequired => 'Confirm your password';
+
+  @override
+  String get authEmailInvalid => 'Enter a valid email address';
+
+  @override
+  String authPasswordMinLength(int count) {
+    return 'Use at least $count characters';
+  }
+
+  @override
+  String get authPasswordAddLowercase => 'Add a lowercase letter';
+
+  @override
+  String get authPasswordAddUppercase => 'Add an uppercase letter';
+
+  @override
+  String get authPasswordAddNumber => 'Add a number';
+
+  @override
+  String get authPasswordAddSpecial => 'Add a special character';
+
+  @override
+  String get authPasswordsDontMatch => 'Passwords don\'t match';
+
+  @override
+  String get authTermsRequiredAnnouncement =>
+      'Agree to the Terms and Privacy Policy to continue';
+
+  @override
+  String get authSignOutTitle => 'Sign out of Notario?';
+
+  @override
+  String get authSignOutMessage =>
+      'You\'ll need to log in again to see your requests.';
+
+  @override
+  String get authStaySignedIn => 'Stay signed in';
+
+  @override
+  String get authSignOutAction => 'Sign out';
 }
 
 /// The translations for English (`en_XA`).
@@ -29742,4 +29884,147 @@ class AppL10nEnXa extends AppL10nEn {
   String enpDashCertIssued(String date, String certNo) {
     return '«Îššûéð $date · $certNo ng ang»';
   }
+
+  @override
+  String get authLoginHeroLineOne => '«Šîğñ îñ ţô ğéţ ÿôûř ng ang mga»';
+
+  @override
+  String get authLoginHeroLineTwo => '«ðôçûméñţš ñôţářîžéð ng ang mga»';
+
+  @override
+  String get authLoginHeroHighlight => '«ðôçûméñţš ng ang»';
+
+  @override
+  String get authLoginTitle => '«Ļôğîñ ng»';
+
+  @override
+  String get authNoAccountPrompt => '«Ðôñ\'ţ ĥávé áñ áççôûñţ? ng ang mga»';
+
+  @override
+  String get authSignUpLink => '«Šîğñ ûp ng»';
+
+  @override
+  String get authEmailHint => '«Émáîļ áððřéšš ng ang»';
+
+  @override
+  String get authPasswordHint => '«Páššŵôřð ng ang»';
+
+  @override
+  String get authRememberMe => '«Řémémbéř mé ng ang»';
+
+  @override
+  String get authForgotPassword => '«Fôřğôţ páššŵôřð? ng ang»';
+
+  @override
+  String get authLoginAction => '«Ļôğîñ ng»';
+
+  @override
+  String get authOrContinueWith => '«Ôř çôñţîñûé ŵîţĥ ng ang»';
+
+  @override
+  String get authContinueWithGoogle => '«Çôñţîñûé ŵîţĥ Ğôôğļé ng ang mga»';
+
+  @override
+  String get authSignUpHeroLineOne => '«Çřéáţé ÿôûř ng ang»';
+
+  @override
+  String get authSignUpHeroLineTwo => '«áççôûñţ ng»';
+
+  @override
+  String get authSignUpHeroHighlight => '«áççôûñţ ng»';
+
+  @override
+  String get authSignUpTitle => '«Šîğñ ûp ng»';
+
+  @override
+  String get authHaveAccountPrompt => '«Áļřéáðÿ ĥávé áñ áççôûñţ? ng ang mga»';
+
+  @override
+  String get authLoginLink => '«Ļôğîñ ng»';
+
+  @override
+  String get authFirstNameHint => '«Fîřšţ ñámé ng ang»';
+
+  @override
+  String get authMiddleNameHint => '«Mîððļé ñámé ng ang»';
+
+  @override
+  String get authLastNameHint => '«Ļášţ ñámé ng ang»';
+
+  @override
+  String get authSuffixHint => '«Šûffîx (é.ğ. Ĵř.) ng ang»';
+
+  @override
+  String get authConfirmPasswordHint => '«Çôñfîřm páššŵôřð ng ang»';
+
+  @override
+  String get authTermsPrefix => '«Î áğřéé ţô ţĥé ng ang»';
+
+  @override
+  String get authTermsLink => '«Ţéřmš ng»';
+
+  @override
+  String get authTermsJoiner => '«áñð ng»';
+
+  @override
+  String get authPrivacyLink => '«Přîváçÿ Pôļîçÿ ng ang»';
+
+  @override
+  String get authCreateAccountAction => '«Çřéáţé áççôûñţ ng ang»';
+
+  @override
+  String get authFirstNameRequired => '«Fîřšţ ñámé îš řéqûîřéð ng ang mga»';
+
+  @override
+  String get authLastNameRequired => '«Ļášţ ñámé îš řéqûîřéð ng ang mga»';
+
+  @override
+  String get authEmailRequired => '«Émáîļ îš řéqûîřéð ng ang»';
+
+  @override
+  String get authPasswordRequired => '«Páššŵôřð îš řéqûîřéð ng ang mga»';
+
+  @override
+  String get authConfirmPasswordRequired =>
+      '«Çôñfîřm ÿôûř páššŵôřð ng ang mga»';
+
+  @override
+  String get authEmailInvalid => '«Éñţéř á váļîð émáîļ áððřéšš ng ang mga»';
+
+  @override
+  String authPasswordMinLength(int count) {
+    return '«Ûšé áţ ļéášţ $count çĥářáçţéřš ng ang mga»';
+  }
+
+  @override
+  String get authPasswordAddLowercase => '«Áðð á ļôŵéřçášé ļéţţéř ng ang mga»';
+
+  @override
+  String get authPasswordAddUppercase => '«Áðð áñ ûppéřçášé ļéţţéř ng ang mga»';
+
+  @override
+  String get authPasswordAddNumber => '«Áðð á ñûmbéř ng ang»';
+
+  @override
+  String get authPasswordAddSpecial => '«Áðð á špéçîáļ çĥářáçţéř ng ang mga»';
+
+  @override
+  String get authPasswordsDontMatch => '«Páššŵôřðš ðôñ\'ţ máţçĥ ng ang mga»';
+
+  @override
+  String get authTermsRequiredAnnouncement =>
+      '«Áğřéé ţô ţĥé Ţéřmš áñð Přîváçÿ Pôļîçÿ ţô çôñţîñûé ng ang mga sa ay at»';
+
+  @override
+  String get authSignOutTitle => '«Šîğñ ôûţ ôf Ñôţářîô? ng ang mga»';
+
+  @override
+  String get authSignOutMessage =>
+      '«Ÿôû\'ļļ ñééð ţô ļôğ îñ áğáîñ ţô šéé ÿôûř řéqûéšţš. ng ang mga sa ay at»';
+
+  @override
+  String get authStaySignedIn => '«Šţáÿ šîğñéð îñ ng ang»';
+
+  @override
+  String get authSignOutAction => '«Šîğñ ôûţ ng ang»';
 }

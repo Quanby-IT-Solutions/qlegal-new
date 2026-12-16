@@ -7,9 +7,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/notifications/data/notification_permission.dart';
 import 'package:mobile/features/notifications/presentation/widgets/notification_pre_prompt.dart';
-import 'package:mobile/features/onboarding/data/email_registrar.dart';
 import 'package:mobile/features/onboarding/presentation/screens/camera_permission_screens.dart';
-import 'package:mobile/features/onboarding/presentation/screens/your_email_screen.dart';
 import 'package:mobile/features/onboarding/presentation/widgets/verify_email_content.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -64,58 +62,6 @@ void main() {
       reason: 'under the sentence it read as a stray leftover',
     );
   });
-
-  testWidgets(
-    'a valid password is confirmed once on screen, and still announced',
-    (WidgetTester tester) async {
-      await tester.binding.setSurfaceSize(const Size(390, 2600));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      final List<String> announced = <String>[];
-      tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<
-        dynamic
-      >(SystemChannels.accessibility, (dynamic message) async {
-        final Map<dynamic, dynamic> data =
-            (message as Map<dynamic, dynamic>)['data'] as Map<dynamic, dynamic>;
-        announced.add(data['message'] as String? ?? '');
-      });
-      addTearDown(
-        () => tester.binding.defaultBinaryMessenger
-            .setMockDecodedMessageHandler<dynamic>(
-              SystemChannels.accessibility,
-              null,
-            ),
-      );
-      await tester.pumpWidget(
-        app(
-          YourEmailScreen(
-            onSubmit: (String _, String _) async =>
-                const EmailSubmission.accepted(),
-            onBack: () {},
-            onAdvance: () {},
-            onSignInWith: (String _) {},
-          ),
-        ),
-      );
-      await tester.enterText(find.byType(TextField).at(0), 'lola@example.ph');
-      await tester.enterText(find.byType(TextField).at(1), 'Correct-horse1');
-      await tester.enterText(find.byType(TextField).at(2), 'Correct-horse1');
-      await tester.pump();
-
-      expect(
-        find.text('Your account details are valid!'),
-        findsNothing,
-        reason: 'the ticked rules already say it',
-      );
-      expect(
-        announced.where(
-          (String m) => m.startsWith('Your account details are valid!'),
-        ),
-        hasLength(1),
-        reason:
-            'a screen-reader user has no ticks to see; said once, not per keystroke',
-      );
-    },
-  );
 
   for (final (String name, Widget screen) in <(String, Widget)>[
     (

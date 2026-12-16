@@ -1,44 +1,21 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
 import 'package:mobile/core/auth/auth_provider.dart';
 import 'package:mobile/core/l10n/l10n.dart';
-import 'package:mobile/shared/widgets/widgets.dart';
 
-/// Confirms and performs sign-out (SF-24) — the sequence Settings' "Sign out" runs.
+/// Asks before signing out, then signs out.
 ///
-/// **One place for the confirm-and-clear sequence, two callers.** Settings' own sign-out
-/// and the invitation screen's "Sign in as {invitedEmail}" — which has to sign the
-/// wrong account out before sending the user to sign in as the right one — both need the
-/// same dialog, the same copy, and the same partial-purge handling:
-/// [SessionController.signOut] clears the session even when the local purge fails, so the
-/// caller still has to tell the user something on the device could not be cleared. Two
-/// copies of that would be two places to keep in sync every time the confirmation wording
-/// changes.
+/// The redesigned confirmation is an iOS-style action sheet (standing rule: every
+/// confirmation we redesign uses this style): a title, a one-line consequence, a blue
+/// "Stay signed in" as the default action and a red destructive "Sign out", in one group
+/// with no separate cancel button. Dismissing the sheet keeps the session.
 ///
-/// **Navigation is deliberately not included.** Both callers go to sign-in afterward, but
-/// the invitation screen also records a return path back to itself first — a second step
-/// Settings has no use for — so this stops at "signed out or not" and leaves what happens
-/// next to the caller.
-///
-/// Returns whether the user is now signed out. `false` means they cancelled at the dialog.
-/// A `true` that followed a partial purge still means signed out —
-/// [SessionController.signOut]'s own contract is that a user who asked to be signed out is
-/// signed out either way.
+/// Returns whether the user chose to sign out.
 Future<bool> confirmAndSignOut(BuildContext context, WidgetRef ref) async {
   final AppL10n l10n = context.l10n;
-  final bool confirmed = await QConfirmationDialog.show(
-    context,
-    title: l10n.setSignOutConfirmTitle,
-    consequence: l10n.setSignOutConfirmBody,
-    confirmLabel: l10n.setSignOut,
-    cancelLabel: l10n.commonCancel,
-    // A reading dialog, not a destructive one: at 200% the message scrolls whole with
-    // its buttons (MQA-13 H).
-    scrollActionsAtLargeText: true,
-  );
+  final bool confirmed = await showSignOutSheet(context);
   if (!confirmed) return false;
-
   try {
     await ref.read(sessionControllerProvider).signOut();
   } on Object {
@@ -49,4 +26,32 @@ Future<bool> confirmAndSignOut(BuildContext context, WidgetRef ref) async {
     }
   }
   return true;
+}
+
+/// The sign-out action sheet on its own; true when "Sign out" was chosen.
+Future<bool> showSignOutSheet(BuildContext context) async {
+  final AppL10n l10n = context.l10n;
+  final bool? choice = await showCupertinoModalPopup<bool>(
+    context: context,
+    builder: (BuildContext sheetContext) => CupertinoActionSheet(
+      key: const Key('sign-out-sheet'),
+      title: Text(l10n.authSignOutTitle),
+      message: Text(l10n.authSignOutMessage),
+      actions: <CupertinoActionSheetAction>[
+        CupertinoActionSheetAction(
+          key: const Key('sign-out-stay'),
+          isDefaultAction: true,
+          onPressed: () => Navigator.of(sheetContext).pop(false),
+          child: Text(l10n.authStaySignedIn),
+        ),
+        CupertinoActionSheetAction(
+          key: const Key('sign-out-confirm'),
+          isDestructiveAction: true,
+          onPressed: () => Navigator.of(sheetContext).pop(true),
+          child: Text(l10n.authSignOutAction),
+        ),
+      ],
+    ),
+  );
+  return choice ?? false;
 }

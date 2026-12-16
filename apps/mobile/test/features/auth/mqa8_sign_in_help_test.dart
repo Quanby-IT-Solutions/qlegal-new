@@ -60,7 +60,9 @@ void main() {
   }
 
   Future<void> signIn(WidgetTester tester) async {
-    await tester.tap(find.text('Sign in'));
+    await tester.ensureVisible(find.byKey(const Key('login-primary')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('login-primary')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
   }

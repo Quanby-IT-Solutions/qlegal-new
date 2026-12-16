@@ -18552,5 +18552,58 @@
                 "type": "String"
           }
     }
-  }
+  },
+  "authLoginHeroLineOne": "Sign in to get your",
+  "authLoginHeroLineTwo": "documents notarized",
+  "authLoginHeroHighlight": "documents",
+  "authLoginTitle": "Login",
+  "authNoAccountPrompt": "Don't have an account?",
+  "authSignUpLink": "Sign up",
+  "authEmailHint": "Email address",
+  "authPasswordHint": "Password",
+  "authRememberMe": "Remember me",
+  "authForgotPassword": "Forgot password?",
+  "authLoginAction": "Login",
+  "authOrContinueWith": "Or continue with",
+  "authContinueWithGoogle": "Continue with Google",
+  "authSignUpHeroLineOne": "Create your",
+  "authSignUpHeroLineTwo": "account",
+  "authSignUpHeroHighlight": "account",
+  "authSignUpTitle": "Sign up",
+  "authHaveAccountPrompt": "Already have an account?",
+  "authLoginLink": "Login",
+  "authFirstNameHint": "First name",
+  "authMiddleNameHint": "Middle name",
+  "authLastNameHint": "Last name",
+  "authSuffixHint": "Suffix (e.g. Jr.)",
+  "authConfirmPasswordHint": "Confirm password",
+  "authTermsPrefix": "I agree to the",
+  "authTermsLink": "Terms",
+  "authTermsJoiner": "and",
+  "authPrivacyLink": "Privacy Policy",
+  "authCreateAccountAction": "Create account",
+  "authFirstNameRequired": "First name is required",
+  "authLastNameRequired": "Last name is required",
+  "authEmailRequired": "Email is required",
+  "authPasswordRequired": "Password is required",
+  "authConfirmPasswordRequired": "Confirm your password",
+  "authEmailInvalid": "Enter a valid email address",
+  "authPasswordMinLength": "Use at least {count} characters",
+  "@authPasswordMinLength": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "authPasswordAddLowercase": "Add a lowercase letter",
+  "authPasswordAddUppercase": "Add an uppercase letter",
+  "authPasswordAddNumber": "Add a number",
+  "authPasswordAddSpecial": "Add a special character",
+  "authPasswordsDontMatch": "Passwords don't match",
+  "authTermsRequiredAnnouncement": "Agree to the Terms and Privacy Policy to continue",
+  "authSignOutTitle": "Sign out of Notario?",
+  "authSignOutMessage": "You'll need to log in again to see your requests.",
+  "authStaySignedIn": "Stay signed in",
+  "authSignOutAction": "Sign out"
 }

@@ -33,7 +33,7 @@ import 'package:mobile/features/onboarding/presentation/providers/intent_provide
 import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
 import 'package:mobile/features/onboarding/presentation/screens/confirm_email_route.dart';
 import 'package:mobile/features/onboarding/presentation/screens/verify_email_route.dart';
-import 'package:mobile/features/onboarding/presentation/screens/your_email_route.dart';
+import 'package:mobile/features/onboarding/presentation/screens/sign_up_route.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/presentation/screens/profile_screen.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
@@ -285,8 +285,8 @@ void main() {
       WidgetTester tester, {
       OnboardingIntent intent = OnboardingIntent.notarize,
     }) async {
-      await DraftStore(vault).save(YourEmailRoute.draftId, <String, String>{
-        YourEmailRoute.emailKey: 'juan@example.ph',
+      await DraftStore(vault).save(SignUpRoute.draftId, <String, String>{
+        SignUpRoute.emailKey: 'juan@example.ph',
       });
       final GoRouter router = GoRouter(
         initialLocation: '/onboarding/verify-email',
@@ -462,9 +462,14 @@ void main() {
       );
       // The Google shortcut hands off through the shared rule and never visits the email
       // step: the server keeps a Google account verified.
-      final String name = File(
-        'lib/features/onboarding/presentation/screens/your_name_route.dart',
+      // Since the auth redesign the shortcut lives on the one sign-up page.
+      final String page = File(
+        'lib/features/onboarding/presentation/screens/sign_up_route.dart',
       ).readAsStringSync();
+      final String name = page.substring(
+        page.indexOf('Future<void> _goAfterShortcut()'),
+        page.indexOf('void _openLegal('),
+      );
       expect(name, isNot(contains('AppRoutes.verifyEmail')));
       expect(name, contains('resolveSignUpHandOff'));
     });

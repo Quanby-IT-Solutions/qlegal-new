@@ -9,7 +9,9 @@ import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/auth/presentation/screens/login_screen.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/navigation/app_shell.dart';
-import 'package:mobile/features/onboarding/presentation/screens/choose_option_screen.dart';
+import 'package:mobile/features/onboarding/data/email_registrar.dart';
+import 'package:mobile/features/onboarding/domain/registration_details.dart';
+import 'package:mobile/features/onboarding/presentation/screens/sign_up_screen.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../support/harness.dart';
@@ -124,16 +126,21 @@ void main() {
       expect(await covered(tester, const LoginScreen()), isEmpty);
     });
 
-    testWidgets('Annex A screen 3, which also lays itself out', (
+    testWidgets('sign-up, which also lays itself out', (
       WidgetTester tester,
     ) async {
       expect(
         await covered(
           tester,
-          ChooseOptionScreen(
-            onChoose: (_) {},
-            onContinue: () {},
-            onBack: () {},
+          SignUpScreen(
+            onSubmit: (RegistrationDetails _, String _) async =>
+                const EmailSubmission.accepted(),
+            onAdvance: () {},
+            onSignInWith: (String _) {},
+            onLogin: () {},
+            onGoogle: () {},
+            onOpenTerms: () {},
+            onOpenPrivacy: () {},
           ),
         ),
         isEmpty,

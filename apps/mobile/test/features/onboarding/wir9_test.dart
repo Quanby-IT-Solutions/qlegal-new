@@ -145,7 +145,7 @@ void main() {
         final _Adapter a = _Adapter(body: '{"step":"profile","success":true}');
         final bool sent = await HttpOnboardingProgressSource(
           shellLike(a),
-        ).recordStep(OnboardingStep.yourName);
+        ).recordStep(OnboardingStep.signUp);
         expect(sent, isTrue);
         expect(a.sent.single.data, <String, Object?>{
           'step': 'profile',
@@ -174,26 +174,13 @@ void main() {
       }
     });
 
-    test('a screen the server does not model sends nothing', () async {
-      // Inventing a step for a screen the server's coarser vocabulary does not have would
-      // move the user's server-side position backwards.
-      final _Adapter a = _Adapter();
-      expect(
-        await HttpOnboardingProgressSource(
-          shellLike(a),
-        ).recordStep(OnboardingStep.welcome),
-        isFalse,
-      );
-      expect(a.sent, isEmpty);
-    });
-
     test('a failure is swallowed — the user did complete the step', () async {
       // ONB-11 writes locally first and this follows, so resume keeps working with no
       // network at all. Telling the user their completed step failed would be false.
       expect(
         await HttpOnboardingProgressSource(
           shellLike(_Adapter(status: 500)),
-        ).recordStep(OnboardingStep.yourName),
+        ).recordStep(OnboardingStep.signUp),
         isFalse,
       );
     });
