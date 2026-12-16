@@ -2,20 +2,21 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
-import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/core/navigation/page_transitions.dart';
 import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart' show enpError;
+import 'package:mobile/features/enp/presentation/create/enp_upload_for_client_screen.dart';
 import 'package:mobile/features/enp/presentation/templates/template_controller.dart';
+import 'package:mobile/features/enp/presentation/templates/template_export.dart';
 import 'package:mobile/features/enp/presentation/templates/template_model.dart';
 import 'package:mobile/features/enp/presentation/templates/templates_client.dart';
 import 'package:mobile/features/enp/presentation/templates/templates_dialogs.dart';
 import 'package:mobile/features/enp/presentation/templates/templates_strings.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
-enum _UseAction { save, saveChanges, upload }
+enum _UseAction { save, saveChanges, upload, exportPdf, exportDocx }
 
 /// Saves the form to Saved documents under [title] (web `createSavedDocument`), reporting
 /// the outcome in a snack bar. Returns true when saved.
@@ -52,6 +53,82 @@ Future<bool> saveTemplateAs(
         ),
       );
     return false;
+  }
+}
+
+Future<void> _export(
+  BuildContext context,
+  TemplateFillController c,
+  TemplateInfo info,
+  TemplateExportFormat format,
+) async {
+  final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+  try {
+    final List<DocBlock> blocks = c.spec.document(c.values);
+    final String title = c.savedDocumentTitle ?? info.title;
+    final TemplateExportResult exported = await exportTemplateDocument(
+      blocks: blocks,
+      title: title,
+      format: format,
+    );
+    await shareExportedFile(
+      bytes: exported.bytes,
+      fileName: exported.fileName,
+    );
+    if (!context.mounted) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            format == TemplateExportFormat.pdf
+                ? TemplatesStrings.exportPdfDone
+                : TemplatesStrings.exportDocxDone,
+          ),
+        ),
+      );
+  } catch (e) {
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('${TemplatesStrings.exportFailed} ${enpError(e)}'),
+        ),
+      );
+  }
+}
+
+Future<void> _useInUpload(
+  BuildContext context,
+  TemplateFillController c,
+  TemplateInfo info,
+) async {
+  final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+  try {
+    final List<DocBlock> blocks = c.spec.document(c.values);
+    final String title = c.savedDocumentTitle ?? info.title;
+    final ({String name, String path}) file = await writeFilledPdfTemp(
+      blocks: blocks,
+      title: title,
+    );
+    if (!context.mounted) return;
+    await Navigator.of(context).push<void>(
+      QPage.imperative<void>(
+        builder: (BuildContext _) => EnpUploadForClientScreen(
+          initialFiles: <InitialUploadFile>[
+            InitialUploadFile(name: file.name, path: file.path),
+          ],
+        ),
+      ),
+    );
+  } catch (e) {
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('${TemplatesStrings.useInUploadFailed} ${enpError(e)}'),
+        ),
+      );
   }
 }
 
@@ -107,14 +184,12 @@ Future<void> showTemplateSaveUseSheet(
             ),
           );
       }
+    case _UseAction.exportPdf:
+      await _export(context, c, info, TemplateExportFormat.pdf);
+    case _UseAction.exportDocx:
+      await _export(context, c, info, TemplateExportFormat.docx);
     case _UseAction.upload:
-      final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(content: Text(TemplatesStrings.useInUploadNote)),
-        );
-      await context.push<void>(AppRoutes.enpUploadForClient);
+      await _useInUpload(context, c, info);
   }
 }
 
@@ -179,19 +254,19 @@ class _SaveUseSheet extends ConsumerWidget {
                       ? null
                       : () => Navigator.of(context).pop(_UseAction.save),
                 ),
-                const _ActionRow(
-                  key: Key('tpl-use-pdf'),
+                _ActionRow(
+                  key: const Key('tpl-use-pdf'),
                   icon: Icons.picture_as_pdf_outlined,
                   title: TemplatesStrings.exportPdf,
                   subtitle: TemplatesStrings.exportPdfSub,
-                  onTap: null,
+                  onTap: () => Navigator.of(context).pop(_UseAction.exportPdf),
                 ),
-                const _ActionRow(
-                  key: Key('tpl-use-docx'),
+                _ActionRow(
+                  key: const Key('tpl-use-docx'),
                   icon: Icons.description_outlined,
                   title: TemplatesStrings.exportDocx,
                   subtitle: TemplatesStrings.exportDocxSub,
-                  onTap: null,
+                  onTap: () => Navigator.of(context).pop(_UseAction.exportDocx),
                 ),
                 _ActionRow(
                   key: const Key('tpl-use-upload'),
@@ -201,14 +276,6 @@ class _SaveUseSheet extends ConsumerWidget {
                   onTap: () => Navigator.of(context).pop(_UseAction.upload),
                 ),
               ],
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              TemplatesStrings.exportUnavailable,
-              key: const Key('tpl-export-note'),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: AppSemanticColors.textSecondary,
-              ),
             ),
           ],
         ),

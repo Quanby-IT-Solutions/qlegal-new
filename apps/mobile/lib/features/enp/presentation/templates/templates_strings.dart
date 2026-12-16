@@ -113,12 +113,14 @@ abstract final class TemplatesStrings {
   static const String exportPdfSub = 'Print-ready. Share or keep';
   static const String exportDocx = 'Export DOCX';
   static const String exportDocxSub = 'Editable Word document';
-  static const String exportUnavailable =
-      'Export is not available on the phone yet. Use Templates on the web to export this document.';
+  static const String exportPdfDone = 'PDF ready to share.';
+  static const String exportDocxDone = 'DOCX ready to share.';
+  static const String exportFailed = 'Could not export.';
   static const String useInUpload = 'Use in Upload for client';
-  static const String useInUploadSub = 'Opens Upload for client';
-  static const String useInUploadNote =
-      'Opens Upload for client. The file is not attached automatically yet; export it on the web first.';
+  static const String useInUploadSub =
+      'Attaches the filled PDF and opens Upload for client';
+  static const String useInUploadFailed =
+      'Could not prepare the filled document for upload.';
   static const String nameDialogTitle = 'Name this document';
   static const String nameDialogBody = "Give it a title you'll recognise";
   static const String nameLabel = 'Title';
@@ -172,11 +174,16 @@ abstract final class TemplatesStrings {
       'Upload failed. Check the file and try again.';
   static const String blankDialogTitle = 'Name the new document';
 
-  // Personal template viewer
+  // Personal template editor (web TipTap → PATCH contentHtml)
   static const String viewerTitle = 'Document';
   static const String viewerEmpty = 'This document is empty.';
-  static const String viewerWebNote =
-      'Editing and formatting your Word document happens on the web. Prepare placeholders on the web.';
+  static const String editorBodyLabel = 'Document text';
+  static const String editorBodyHelper =
+      'Plain text edits save as HTML. Tables, images and rich formatting stay on the web.';
+  static const String editorSaved = 'All changes saved';
+  static const String editorSaving = 'Saving…';
+  static const String editorDirty = 'Unsaved changes';
+  static const String editorSaveFailed = "Couldn't save — retry on next change";
   static const String prepareOnWeb = 'Prepare on the web';
   static const String openFailed = 'This document could not be opened.';
 }
