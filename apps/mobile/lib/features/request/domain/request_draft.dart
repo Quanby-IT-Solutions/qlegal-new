@@ -835,6 +835,10 @@ class RequestDraft {
     scheduledAt: scheduledAt,
   );
 
+  /// Takes the chosen notary off the draft, as when an ENP invite's upload is cancelled.
+  RequestDraft withoutNotary() =>
+      _withWho(notaryId: null, notaryName: null, scheduledAt: scheduledAt);
+
   /// Clears the time, as when a new length no longer fits after the chosen start.
   RequestDraft withoutTime() =>
       _withWho(notaryId: notaryId, notaryName: notaryName, scheduledAt: null);

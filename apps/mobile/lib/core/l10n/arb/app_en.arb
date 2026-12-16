@@ -13607,5 +13607,21 @@
   "clientHomeBookNow": "Book now ›",
   "@clientHomeBookNow": {"description":"Client Home Our ENPs carousel: plain text under an ENP's name. The whole card opens the Book sheet."},
   "clientHomeBookPerson": "Book {name}, {role}",
-  "@clientHomeBookPerson": {"description":"Screen reader label of an Our ENPs card on client Home. role is ENP or Lawyer; online is appended when the person is online.", "placeholders": {"name": {"type": "String"}, "role": {"type": "String"}}}
+  "@clientHomeBookPerson": {"description":"Screen reader label of an Our ENPs card on client Home. role is ENP or Lawyer; online is appended when the person is online.", "placeholders": {"name": {"type": "String"}, "role": {"type": "String"}}},
+  "enpInviteUpload": "Upload",
+  "@enpInviteUpload": {"description": "Client ENP invite: the light grey pill on the notary card that opens the session mode sheet with this notary already chosen."},
+  "sessionModeBookingWith": "Booking with",
+  "@sessionModeBookingWith": {"description": "Session mode sheet: grey label before the ENP's name when a notary is already chosen (from an invite QR)."},
+  "enpInviteCancelTitle": "Cancel this upload?",
+  "@enpInviteCancelTitle": {"description": "Client ENP invite: title of the action sheet shown when the session mode sheet is dismissed."},
+  "enpInviteCancelMessage": "{name} will be removed. You'll need to scan their QR code again to send them documents.",
+  "@enpInviteCancelMessage": {"description": "Client ENP invite: message of the cancel action sheet. name is the notary's display name.", "placeholders": {"name": {"type": "String"}}},
+  "enpInviteKeepGoing": "Keep going",
+  "@enpInviteKeepGoing": {"description": "Client ENP invite cancel sheet: returns to the session mode sheet."},
+  "enpInviteCancelUpload": "Cancel upload",
+  "@enpInviteCancelUpload": {"description": "Client ENP invite cancel sheet: removes the notary and closes the upload."},
+  "scanUploadFromGallery": "Upload from gallery",
+  "@scanUploadFromGallery": {"description": "Scan QR screen: reads a QR code from a photo in the gallery instead of the camera."},
+  "scanGalleryNoQr": "No QR code found in this image.",
+  "@scanGalleryNoQr": {"description": "Scan QR screen: inline error when a gallery photo has no QR code."}
 }

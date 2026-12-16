@@ -804,7 +804,6 @@ void main() {
         _app(
           ScanDocumentCodeScreen(
             onCode: codes.add,
-            onTypeInstead: () {},
             onBack: () {},
             onEnpClientInvite: (_) {},
             onAppLink: links.add,

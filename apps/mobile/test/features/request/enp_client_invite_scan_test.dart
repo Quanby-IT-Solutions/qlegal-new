@@ -223,7 +223,7 @@ void main() {
       onRetry: onRetry ?? () {},
     );
 
-    testWidgets('a resolved invite names the notary and offers to continue', (
+    testWidgets('a resolved invite names the notary and offers to upload', (
       WidgetTester tester,
     ) async {
       final List<ResolvedEnpClientInvite> continued =
@@ -242,10 +242,16 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('Send your documents to this notary'), findsOneWidget);
+      // Client home redesign: one profile card with "Upload +", no heading, Continue or
+      // "Find another notary".
+      expect(find.text('Send your documents to this notary'), findsNothing);
       expect(find.text('Atty. Maria Santos'), findsOneWidget);
+      expect(find.byKey(const Key('enp-invite-continue')), findsNothing);
+      expect(find.byKey(const Key('enp-invite-find-notary')), findsNothing);
 
-      await tester.tap(find.byKey(const Key('enp-invite-continue')));
+      await tester.ensureVisible(find.byKey(const Key('enp-invite-upload')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('enp-invite-upload')));
       await tester.pump();
       expect(continued.single.enpId, 'enp-1');
     });

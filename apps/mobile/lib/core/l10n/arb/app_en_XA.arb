@@ -3055,5 +3055,13 @@
   "clientHomeGreetingAfternoon": "«Ğôôð áfţéřñôôñ, ng»",
   "clientHomeGreetingEvening": "«Ğôôð évéñîñğ, ng»",
   "clientHomeBookNow": "«Ɓôôk ñôw › ñg»",
-  "clientHomeBookPerson": "«Ɓôôk {name}, {role} ñg»"
+  "clientHomeBookPerson": "«Ɓôôk {name}, {role} ñg»",
+  "enpInviteUpload": "«Ûpļôáð ng ang mga»",
+  "sessionModeBookingWith": "«Ɓôôķîñğ ŵîţĥ ng ang mga»",
+  "enpInviteCancelTitle": "«Çáñçéļ ţĥîš ûpļôáð? ng ang mga»",
+  "enpInviteCancelMessage": "«{name} ŵîļļ ƀé řémôvéð. Ÿôû'ļļ ñééð ţô šçáñ ţĥéîř QŘ çôðé áğáîñ ţô šéñð ţĥém ðôçûméñţš. ng ang mga»",
+  "enpInviteKeepGoing": "«Ķéép ğôîñğ ng ang mga»",
+  "enpInviteCancelUpload": "«Çáñçéļ ûpļôáð ng ang mga»",
+  "scanUploadFromGallery": "«Ûpļôáð fřôm ğáļļéřÿ ng ang mga»",
+  "scanGalleryNoQr": "«Ñô QŘ çôðé fôûñð îñ ţĥîš îmáğé. ng ang mga»"
 }

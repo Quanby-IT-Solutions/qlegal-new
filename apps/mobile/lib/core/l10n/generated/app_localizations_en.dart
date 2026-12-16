@@ -10837,6 +10837,32 @@ class AppL10nEn extends AppL10n {
   String clientHomeBookPerson(String name, String role) {
     return 'Book $name, $role';
   }
+
+  @override
+  String get enpInviteUpload => 'Upload';
+
+  @override
+  String get sessionModeBookingWith => 'Booking with';
+
+  @override
+  String get enpInviteCancelTitle => 'Cancel this upload?';
+
+  @override
+  String enpInviteCancelMessage(String name) {
+    return '$name will be removed. You\'ll need to scan their QR code again to send them documents.';
+  }
+
+  @override
+  String get enpInviteKeepGoing => 'Keep going';
+
+  @override
+  String get enpInviteCancelUpload => 'Cancel upload';
+
+  @override
+  String get scanUploadFromGallery => 'Upload from gallery';
+
+  @override
+  String get scanGalleryNoQr => 'No QR code found in this image.';
 }
 
 /// The translations for English (`en_XA`).
@@ -22025,4 +22051,30 @@ class AppL10nEnXa extends AppL10nEn {
   String clientHomeBookPerson(String name, String role) {
     return '«Ɓôôk $name, $role ñg»';
   }
+
+  @override
+  String get enpInviteUpload => '«Ûpļôáð ng ang mga»';
+
+  @override
+  String get sessionModeBookingWith => '«Ɓôôķîñğ ŵîţĥ ng ang mga»';
+
+  @override
+  String get enpInviteCancelTitle => '«Çáñçéļ ţĥîš ûpļôáð? ng ang mga»';
+
+  @override
+  String enpInviteCancelMessage(String name) {
+    return '«$name ŵîļļ ƀé řémôvéð. Ÿôû\'ļļ ñééð ţô šçáñ ţĥéîř QŘ çôðé áğáîñ ţô šéñð ţĥém ðôçûméñţš. ng ang mga»';
+  }
+
+  @override
+  String get enpInviteKeepGoing => '«Ķéép ğôîñğ ng ang mga»';
+
+  @override
+  String get enpInviteCancelUpload => '«Çáñçéļ ûpļôáð ng ang mga»';
+
+  @override
+  String get scanUploadFromGallery => '«Ûpļôáð fřôm ğáļļéřÿ ng ang mga»';
+
+  @override
+  String get scanGalleryNoQr => '«Ñô QŘ çôðé fôûñð îñ ţĥîš îmáğé. ng ang mga»';
 }

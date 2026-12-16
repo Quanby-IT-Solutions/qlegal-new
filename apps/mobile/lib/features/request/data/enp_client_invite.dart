@@ -34,12 +34,18 @@ class ResolvedEnpClientInvite {
     this.enpId,
     this.enpDisplayName,
     this.photoUrl,
+    this.location,
   });
 
   final EnpClientInviteOutcome outcome;
   final String? enpId;
   final String? enpDisplayName;
   final String? photoUrl;
+
+  /// Where the notary is. **The invite contract has no location** (`enp-client-invite.schema.ts`
+  /// answers `enpId`, `enpDisplayName` and `photoUrl` only), so [fromJson] never sets this and
+  /// the card's location row stays hidden until the server sends one.
+  final String? location;
 
   /// **An invite with no `enpId` is not ready, whatever else it holds.** The whole point of
   /// the link is which notary it names, and a screen offering to send documents to nobody
