@@ -211,7 +211,13 @@ class _EnpUploadForClientScreenState
       setState(() {});
       return;
     }
-    final UserProfile? profile = ref.read(currentProfileProvider).value;
+    UserProfile? profile;
+    try {
+      profile = await ref.read(currentProfileProvider.future);
+    } on Object {
+      profile = null;
+    }
+    if (!mounted) return;
     final EnpClientOption? client = _client;
     if (profile == null || client == null) {
       setState(() => _banner = UploadForClientStrings.errNoProfile);
@@ -243,23 +249,17 @@ class _EnpUploadForClientScreenState
           loadSavedExternalPayment: appts.savedExternalPayment,
           loadBillingCompanies: appts.billingCompanies,
           onSend: (Map<String, dynamic> quote) async {
-            await api.createWithQuote(<String, dynamic>{
-              ...quote,
-              'clientUserId': client.id,
-              if (client.email.isNotEmpty) 'clientEmail': client.email,
-              'title': title,
-              if (note.isNotEmpty) 'note': note,
-              'sessionMode': _mode,
-              if (_mode == 'hybrid') 'clientAppearanceMode': _appearance,
-              'documents': <Map<String, dynamic>>[
-                for (final UploadDocumentDraft d in drafts)
-                  d.toPayload(
-                    clientName: client.name,
-                    sessionMode: _mode,
-                    appearance: _appearance,
-                  ),
-              ],
-            });
+            await api.createWithQuote(
+              buildUploadWithQuoteBody(
+                quote: quote,
+                client: client,
+                title: title,
+                note: note,
+                sessionMode: _mode,
+                appearance: _appearance,
+                drafts: drafts,
+              ),
+            );
             if (mounted) Navigator.of(context).pop(true);
           },
         ),

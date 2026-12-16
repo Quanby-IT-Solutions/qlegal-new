@@ -266,3 +266,32 @@ Map<String, dynamic> buildDraftReview({
     'updatedAt': now,
   };
 }
+
+/// The `POST /document-review-requests/enp/upload-with-quote` body: the quote sheet's own
+/// body plus the client, the title, the session mode and one `documents` entry per file
+/// (web `CreateEnpInitiatedDocumentReviewSchema`).
+Map<String, dynamic> buildUploadWithQuoteBody({
+  required Map<String, dynamic> quote,
+  required EnpClientOption client,
+  required String title,
+  required String note,
+  required String sessionMode,
+  required String appearance,
+  required List<UploadDocumentDraft> drafts,
+}) => <String, dynamic>{
+  ...quote,
+  'clientUserId': client.id,
+  if (client.email.isNotEmpty) 'clientEmail': client.email,
+  'title': title,
+  if (note.isNotEmpty) 'note': note,
+  'sessionMode': sessionMode,
+  if (sessionMode == 'hybrid') 'clientAppearanceMode': appearance,
+  'documents': <Map<String, dynamic>>[
+    for (final UploadDocumentDraft d in drafts)
+      d.toPayload(
+        clientName: client.name,
+        sessionMode: sessionMode,
+        appearance: appearance,
+      ),
+  ],
+};
