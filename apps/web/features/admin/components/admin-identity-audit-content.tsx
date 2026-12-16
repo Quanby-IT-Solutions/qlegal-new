@@ -56,6 +56,8 @@ import {
 } from "@/features/admin/api/admin.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
+import { AdminIdentityApproveDialog } from "./admin-identity-approve-dialog"
+
 const PAGE_SIZE = 10
 
 const STATUS_BADGE: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
@@ -189,6 +191,7 @@ export function AdminIdentityAuditContent() {
 	const [page, setPage] = React.useState(0)
 	const [declinePrompt, setDeclinePrompt] = React.useState<AdminIdentityAudit | null>(null)
 	const [declineReason, setDeclineReason] = React.useState<AdminManualDeclineReason | "">("")
+	const [approvePrompt, setApprovePrompt] = React.useState<AdminIdentityAudit | null>(null)
 
 	const searchQuery = deferredSearch.trim().toLowerCase()
 
@@ -461,6 +464,16 @@ export function AdminIdentityAuditContent() {
 																			? "Fetch ID images"
 																			: "Sync from HyperVerge"}
 																</Button>
+															) : entry.adminApprovable ? (
+																<Button
+																	type="button"
+																	size="sm"
+																	variant="outline"
+																	onClick={() => setApprovePrompt(entry)}
+																	title={`Approve ${entry.userEmail}'s declined KYC`}
+																>
+																	Approve
+																</Button>
 															) : (
 																<span className="text-muted-foreground text-xs">—</span>
 															)}
@@ -568,6 +581,9 @@ export function AdminIdentityAuditContent() {
 					</DialogFooter>
 				</DialogContent>
 			</Dialog>
+			{isSuperAdmin ? (
+				<AdminIdentityApproveDialog entry={approvePrompt} onClose={() => setApprovePrompt(null)} />
+			) : null}
 		</Card>
 	)
 }
