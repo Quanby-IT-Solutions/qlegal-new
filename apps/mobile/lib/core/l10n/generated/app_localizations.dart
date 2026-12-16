@@ -18117,12 +18117,6 @@ abstract class AppL10n {
   /// **'Specializations'**
   String get directoryFilterTitle;
 
-  /// Client home redesign: closes the specialization filter sheet.
-  ///
-  /// In en, this message translates to:
-  /// **'Done'**
-  String get directoryFilterDone;
-
   /// Client home redesign: first chip once specializations are selected.
   ///
   /// In en, this message translates to:
@@ -18260,6 +18254,132 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Copied'**
   String get qrContentCopied;
+
+  /// Client redesign filter sheet: centred title.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter'**
+  String get clientFilterTitle;
+
+  /// Client redesign filter sheet: spoken label of the X at the top left.
+  ///
+  /// In en, this message translates to:
+  /// **'Close filters'**
+  String get clientFilterClose;
+
+  /// Client redesign filter sheet: clears every selection in the sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get clientFilterClear;
+
+  /// Client redesign filter sheet: applies the selection; count is how many items match it.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{See 1 result} other{See {count} results}}'**
+  String clientFilterSeeResults(int count);
+
+  /// Client redesign filter sheet: shows the rest of a long section.
+  ///
+  /// In en, this message translates to:
+  /// **'See more'**
+  String get clientFilterSeeMore;
+
+  /// Client redesign filter sheet: collapses a long section again.
+  ///
+  /// In en, this message translates to:
+  /// **'See less'**
+  String get clientFilterSeeLess;
+
+  /// Client redesign: Our ENPs filter section for ENP or lawyer.
+  ///
+  /// In en, this message translates to:
+  /// **'Role'**
+  String get directoryFilterRole;
+
+  /// Client redesign: Our ENPs filter section for who is online now.
+  ///
+  /// In en, this message translates to:
+  /// **'Availability'**
+  String get directoryFilterAvailability;
+
+  /// Client Requests page title.
+  ///
+  /// In en, this message translates to:
+  /// **'Requests'**
+  String get requestsTitle;
+
+  /// Client Requests page: spoken label of the filter button left of the search field.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter requests'**
+  String get requestsFilter;
+
+  /// Client Requests filter section: request status.
+  ///
+  /// In en, this message translates to:
+  /// **'Status'**
+  String get requestsFilterStatus;
+
+  /// Client Requests filter section: when the request is scheduled.
+  ///
+  /// In en, this message translates to:
+  /// **'Date'**
+  String get requestsFilterDate;
+
+  /// Client Requests date filter: scheduled after now.
+  ///
+  /// In en, this message translates to:
+  /// **'Upcoming'**
+  String get requestsDateUpcoming;
+
+  /// Client Requests date filter: today in Philippine time.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get requestsDateToday;
+
+  /// Client Requests date filter: Monday to Sunday of this week.
+  ///
+  /// In en, this message translates to:
+  /// **'This week'**
+  String get requestsDateThisWeek;
+
+  /// Client Requests date filter: before now.
+  ///
+  /// In en, this message translates to:
+  /// **'Past'**
+  String get requestsDatePast;
+
+  /// Client Requests filter section: online or in person.
+  ///
+  /// In en, this message translates to:
+  /// **'Session mode'**
+  String get requestsFilterSessionMode;
+
+  /// Client Requests session mode filter: a video session.
+  ///
+  /// In en, this message translates to:
+  /// **'Online'**
+  String get requestsModeOnline;
+
+  /// Client Requests session mode filter: signing in person.
+  ///
+  /// In en, this message translates to:
+  /// **'In person'**
+  String get requestsModeInPerson;
+
+  /// Client Requests page when the filters match nothing.
+  ///
+  /// In en, this message translates to:
+  /// **'No requests match these filters.'**
+  String get requestsNoFilterMatches;
+
+  /// Client Requests card when no notary or lawyer has taken the request yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Not assigned yet'**
+  String get requestsNotAssigned;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

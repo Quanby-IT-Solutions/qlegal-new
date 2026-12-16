@@ -10675,9 +10675,6 @@ class AppL10nEn extends AppL10n {
   String get directoryFilterTitle => 'Specializations';
 
   @override
-  String get directoryFilterDone => 'Done';
-
-  @override
   String directorySelectedCount(int count) {
     return '$count selected';
   }
@@ -10751,6 +10748,77 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get qrContentCopied => 'Copied';
+
+  @override
+  String get clientFilterTitle => 'Filter';
+
+  @override
+  String get clientFilterClose => 'Close filters';
+
+  @override
+  String get clientFilterClear => 'Clear';
+
+  @override
+  String clientFilterSeeResults(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'See $count results',
+      one: 'See 1 result',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get clientFilterSeeMore => 'See more';
+
+  @override
+  String get clientFilterSeeLess => 'See less';
+
+  @override
+  String get directoryFilterRole => 'Role';
+
+  @override
+  String get directoryFilterAvailability => 'Availability';
+
+  @override
+  String get requestsTitle => 'Requests';
+
+  @override
+  String get requestsFilter => 'Filter requests';
+
+  @override
+  String get requestsFilterStatus => 'Status';
+
+  @override
+  String get requestsFilterDate => 'Date';
+
+  @override
+  String get requestsDateUpcoming => 'Upcoming';
+
+  @override
+  String get requestsDateToday => 'Today';
+
+  @override
+  String get requestsDateThisWeek => 'This week';
+
+  @override
+  String get requestsDatePast => 'Past';
+
+  @override
+  String get requestsFilterSessionMode => 'Session mode';
+
+  @override
+  String get requestsModeOnline => 'Online';
+
+  @override
+  String get requestsModeInPerson => 'In person';
+
+  @override
+  String get requestsNoFilterMatches => 'No requests match these filters.';
+
+  @override
+  String get requestsNotAssigned => 'Not assigned yet';
 }
 
 /// The translations for English (`en_XA`).
@@ -21777,9 +21845,6 @@ class AppL10nEnXa extends AppL10nEn {
   String get directoryFilterTitle => '«Spécîálîzátîôns ng»';
 
   @override
-  String get directoryFilterDone => '«Dôné ng»';
-
-  @override
   String directorySelectedCount(int count) {
     return '$count selected';
   }
@@ -21853,4 +21918,75 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get qrContentCopied => '«Côpîéd ng»';
+
+  @override
+  String get clientFilterTitle => '«Fîltér ng»';
+
+  @override
+  String get clientFilterClose => '«Clôsé fîltérs ng»';
+
+  @override
+  String get clientFilterClear => '«Cléár ng»';
+
+  @override
+  String clientFilterSeeResults(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Šéé $count réšûlţš',
+      one: 'Šéé 1 réšûlţ',
+    );
+    return '«$_temp0 ng ang»';
+  }
+
+  @override
+  String get clientFilterSeeMore => '«Séé môré ng»';
+
+  @override
+  String get clientFilterSeeLess => '«Séé léss ng»';
+
+  @override
+  String get directoryFilterRole => '«Rôlé ng»';
+
+  @override
+  String get directoryFilterAvailability => '«Aváîlábîlîty ng»';
+
+  @override
+  String get requestsTitle => '«Réqûésts ng»';
+
+  @override
+  String get requestsFilter => '«Fîltér réqûésts ng»';
+
+  @override
+  String get requestsFilterStatus => '«Státûs ng»';
+
+  @override
+  String get requestsFilterDate => '«Dáté ng»';
+
+  @override
+  String get requestsDateUpcoming => '«Upcômîng ng»';
+
+  @override
+  String get requestsDateToday => '«Tôdáy ng»';
+
+  @override
+  String get requestsDateThisWeek => '«Thîs wéék ng»';
+
+  @override
+  String get requestsDatePast => '«Pást ng»';
+
+  @override
+  String get requestsFilterSessionMode => '«Séssîôn môdé ng»';
+
+  @override
+  String get requestsModeOnline => '«Onlîné ng»';
+
+  @override
+  String get requestsModeInPerson => '«In pérsôn ng»';
+
+  @override
+  String get requestsNoFilterMatches => '«Nô réqûésts mátch thésé fîltérs. ng»';
+
+  @override
+  String get requestsNotAssigned => '«Nôt ássîgnéd yét ng»';
 }
