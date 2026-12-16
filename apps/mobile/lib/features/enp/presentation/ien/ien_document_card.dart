@@ -413,70 +413,96 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
         : current < 0
         ? steps.length
         : current + 1;
+    final Widget? overflow = project == null ? null : _overflow(project);
     return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.row.title, maxLines: 2),
-        actions: [if (project != null) ..._menu(project)],
-      ),
-      body: RefreshIndicator(
-        onRefresh: _load,
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: QReadableWidth(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (steps != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                    child: Text(
-                      IenStrings.stepsHeader(l10n, 
-                        widget.when ?? l10n.enpIenTitle,
-                        stepNo,
-                        steps.length,
-                      ),
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: AppSemanticColors.textSecondary,
-                      ),
-                    ),
-                  ),
-                if (_loading && project == null)
-                  const QSkeletonRows(count: 4)
-                else if (project == null)
-                  OutlinedButton(
-                    onPressed: () {
-                      setState(() => _loading = true);
-                      unawaited(_load());
-                    },
-                    child: Text(l10n.enpIenRetry),
-                  )
-                else ...[
-                  if (_ended) _completedPanel(),
-                  QVerticalStepper(steps: steps!),
-                  if (project.signersLocked && _slots.editable > 0) ...[
-                    const SizedBox(height: AppSpacing.sm),
-                    IenCallout(
-                      text: l10n.enpIenSignersLocked,
-                      tone: IenCalloutTone.warning,
-                    ),
-                  ],
-                ],
-                if (_error != null) ...[
-                  const SizedBox(height: AppSpacing.sm),
-                  IenCallout(
-                    text: _error!,
-                    tone: IenCalloutTone.error,
-                    live: true,
-                  ),
-                ],
-                if (_info != null) ...[
-                  const SizedBox(height: AppSpacing.sm),
-                  IenCallout(text: _info!, live: true),
-                ],
-              ],
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.xs,
+                AppSpacing.xs,
+                AppSpacing.md,
+                AppSpacing.xs,
+              ),
+              child: QPageHeader.pushed(
+                title: widget.row.title,
+                onBack: () => Navigator.of(context).maybePop(),
+                trailing: overflow,
+              ),
             ),
-          ),
+            Expanded(
+              child: RefreshIndicator(
+                onRefresh: _load,
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: QReadableWidth(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (steps != null)
+                          Padding(
+                            padding: const EdgeInsets.only(
+                              bottom: AppSpacing.sm,
+                            ),
+                            child: Text(
+                              IenStrings.stepsHeader(
+                                l10n,
+                                widget.when ?? l10n.enpIenTitle,
+                                stepNo,
+                                steps.length,
+                              ),
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(
+                                    color: AppSemanticColors.textSecondary,
+                                  ),
+                            ),
+                          ),
+                        if (_loading && project == null)
+                          QPageLoadingState(label: IenStrings.hubLoading(l10n))
+                        else if (project == null)
+                          QPageErrorState(
+                            message: l10n.enpIenRetry,
+                            onRetry: () {
+                              setState(() => _loading = true);
+                              unawaited(_load());
+                            },
+                          )
+                        else ...[
+                          if (_ended) _completedPanel(),
+                          QVerticalStepper(steps: steps!),
+                          if (project.signersLocked &&
+                              _slots.editable > 0) ...[
+                            const SizedBox(height: AppSpacing.sm),
+                            IenCallout(
+                              text: l10n.enpIenSignersLocked,
+                              tone: IenCalloutTone.warning,
+                            ),
+                          ],
+                        ],
+                        if (_error != null) ...[
+                          const SizedBox(height: AppSpacing.sm),
+                          IenCallout(
+                            text: _error!,
+                            tone: IenCalloutTone.error,
+                            live: true,
+                          ),
+                        ],
+                        if (_info != null) ...[
+                          const SizedBox(height: AppSpacing.sm),
+                          IenCallout(text: _info!, live: true),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
       bottomNavigationBar: footer == null
@@ -486,36 +512,34 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
   }
 
   /// Edit signers and Re-open plotter: secondary actions of steps that have collapsed.
-  List<Widget> _menu(IenProject p) {
+  Widget? _overflow(IenProject p) {
     final l10n = context.l10n;
     final locked = p.signersLocked;
     final canEditSigners =
         _slots.editable > 0 && !locked && _signersSaved && !_dirty && !_editing;
     final plotLocked = p.prepared && !p.isPreSigned;
     final canReplot = p.plotDone && !plotLocked && p.plotReady;
-    if (!canEditSigners && !canReplot) return const [];
-    return [
-      PopupMenuButton<String>(
-        tooltip: MaterialLocalizations.of(context).showMenuTooltip,
-        enabled: _idle,
-        onSelected: (v) {
-          if (v == 'edit') setState(() => _editing = true);
-          if (v == 'replot') unawaited(_plot());
-        },
-        itemBuilder: (_) => [
-          if (canEditSigners)
-            PopupMenuItem<String>(
-              value: 'edit',
-              child: Text(l10n.enpIenEditSigners),
-            ),
-          if (canReplot)
-            PopupMenuItem<String>(
-              value: 'replot',
-              child: Text(l10n.enpIenPlotReopen),
-            ),
-        ],
-      ),
-    ];
+    if (!canEditSigners && !canReplot) return null;
+    return QHeaderOverflowButton(
+      tooltip: MaterialLocalizations.of(context).showMenuTooltip,
+      onSelected: (String v) {
+        if (!_idle) return;
+        if (v == 'edit') setState(() => _editing = true);
+        if (v == 'replot') unawaited(_plot());
+      },
+      itemBuilder: (_) => <PopupMenuEntry<String>>[
+        if (canEditSigners)
+          PopupMenuItem<String>(
+            value: 'edit',
+            child: Text(l10n.enpIenEditSigners),
+          ),
+        if (canReplot)
+          PopupMenuItem<String>(
+            value: 'replot',
+            child: Text(l10n.enpIenPlotReopen),
+          ),
+      ],
+    );
   }
 
   // ---------------------------------------------------------------- steps

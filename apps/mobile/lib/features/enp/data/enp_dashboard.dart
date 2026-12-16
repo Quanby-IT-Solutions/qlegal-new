@@ -85,25 +85,9 @@ class DashboardData {
       .toList();
   num get earnings =>
       quoted.fold<num>(0, (sum, a) => sum + (a.data['quoteTotalPhp'] as num));
+  /// Web bento list: same filter as [enpUpcomingAppointments], capped at 4.
   List<EnpRecord> upcoming(DateTime now) =>
-      (appointments
-              .where(
-                (a) =>
-                    !['cancelled', 'declined', 'ended'].contains(a.status) &&
-                    (a
-                            .date('scheduledAt')
-                            ?.isBefore(
-                              now.subtract(const Duration(hours: 1)),
-                            ) ==
-                        false),
-              )
-              .toList()
-            ..sort(
-              (a, b) =>
-                  a.date('scheduledAt')!.compareTo(b.date('scheduledAt')!),
-            ))
-          .take(4)
-          .toList();
+      enpUpcomingAppointments(appointments, now).take(4).toList();
 
   /// Documents by what they are, for the "Document type overview" donut (UI pass 1014).
   ///

@@ -150,8 +150,8 @@ void main() {
     expect(find.byKey(const Key('enp-available-2')), findsNothing);
     expect(find.byKey(const Key('enp-available-3')), findsNothing);
     expect(find.byKey(const Key('enp-available-4')), findsNothing);
-    expect(find.text('Doc 1.pdf'), findsOneWidget);
-    expect(find.text('Affidavit · 2 pages'), findsOneWidget);
+    expect(find.text('Doc 1'), findsOneWidget);
+    expect(find.textContaining('Affidavit · 2 pages'), findsOneWidget);
     expect(find.text(DailyStrings.openForQuotes(l10n)), findsOneWidget);
     expect(api.calls.where((o) => o.method != 'GET'), isEmpty);
   });
@@ -167,10 +167,10 @@ void main() {
   ) async {
     final api = _Api([_row('1')], failList: true);
     await _mount(tester, api);
-    expect(find.text(DailyStrings.retry(l10n)), findsOneWidget);
+    expect(find.text(l10n.shellRetryAction), findsOneWidget);
     expect(find.byKey(const Key('enp-available-empty')), findsNothing);
     api.failList = false;
-    await tester.tap(find.text(DailyStrings.retry(l10n)));
+    await tester.tap(find.text(l10n.shellRetryAction));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('enp-available-1')), findsOneWidget);
   });
@@ -280,31 +280,36 @@ void main() {
   });
 
   testWidgets(
-    'Pass appears only on the notary\'s own deck turn and calls the API',
+    'pool-open line shows Open for when ≤24h remain; Pass is gone',
     (tester) async {
-      final turn = DateTime.now()
-          .add(const Duration(minutes: 2))
+      final until = DateTime.now()
+          .add(const Duration(hours: 23, minutes: 40))
           .toUtc()
           .toIso8601String();
       final api = _Api([
-        _row('1', {'deckOfferedToViewer': true, 'deckOfferExpiresAt': turn}),
+        _row('1', {'offersOpenUntil': until}),
         _row('2'),
       ]);
       await _mount(tester, api);
-      Finder pass(String id) => find.descendant(
-        of: find.byKey(Key('enp-available-$id')),
-        matching: find.widgetWithText(OutlinedButton, DailyStrings.pass(l10n)),
+      expect(find.byKey(const Key('enp-pool-open-1')), findsOneWidget);
+      expect(find.textContaining('Open for'), findsWidgets);
+      expect(find.text('Pass'), findsNothing);
+      expect(find.textContaining('Your turn'), findsNothing);
+      // Review + Approve side by side on every open card.
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('enp-available-1')),
+          matching: find.widgetWithText(OutlinedButton, DailyStrings.review(l10n)),
+        ),
+        findsOneWidget,
       );
-      expect(pass('1'), findsOneWidget);
-      expect(pass('2'), findsNothing);
-      expect(find.byKey(const Key('enp-deck-countdown-1')), findsOneWidget);
-      expect(find.textContaining('Your turn'), findsOneWidget);
-
-      await tester.tap(pass('1'));
-      await tester.pumpAndSettle();
-      final passes = api.calls.where((o) => o.method == 'POST');
-      expect(passes, hasLength(1));
-      expect(passes.single.path, contains('/1/'));
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('enp-available-1')),
+          matching: find.widgetWithText(FilledButton, DailyStrings.approve(l10n)),
+        ),
+        findsOneWidget,
+      );
       await tester.pumpWidget(const SizedBox());
     },
   );

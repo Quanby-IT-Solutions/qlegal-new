@@ -71,15 +71,9 @@ class EnpRecord {
     return '$documentFallback · $short';
   }
 
-  static String _stripDocExt(String name) => name
-      .replaceAll(RegExp(r'\.(pdf|docx?)$', caseSensitive: false), '')
-      .trim();
+  static String _stripDocExt(String name) => enpStripDocExt(name);
 
-  static bool _looksLikeRawFileId(String value) {
-    final String v = value.replaceAll(RegExp(r'[\s\-_]'), '');
-    if (v.length < 20) return false;
-    return RegExp(r'^[0-9a-fA-F]+$').hasMatch(v);
-  }
+  static bool _looksLikeRawFileId(String value) => enpLooksLikeRawFileId(value);
 
   String get status => text('status');
   String get clientName => text('clientName');
@@ -119,23 +113,33 @@ class EnpRecord {
       !flag('alreadyApprovedByViewer') &&
       !flag('viewerBusyWithExclusiveUpload');
 
-  /// Decking: the pool offers each upload to one notary at a time. True while
-  /// this upload is reserved exclusively for the viewer; everyone else cannot
-  /// see or approve it until the window ends or they pass.
-  bool get deckOfferedToViewer => flag('deckOfferedToViewer');
+  /// When the open-pool upload stops accepting claims (server `offersOpenUntil`,
+  /// else createdAt + 24 h). Used for the "Open for {time left}" line.
+  DateTime? get poolOpenUntil {
+    final DateTime? until = date('offersOpenUntil');
+    if (until != null) return until;
+    final DateTime? created = date('createdAt');
+    return created?.add(const Duration(hours: 24));
+  }
 
-  /// When the viewer's exclusive window lapses and the deck moves on.
-  DateTime? get deckOfferExpiresAt => date('deckOfferExpiresAt');
+  /// True while the upload still has time left in the shared pool and that
+  /// remaining window is at most 24 h (spec §2.8 / §12).
+  bool poolOpenVisible([DateTime? now]) {
+    final DateTime? until = poolOpenUntil;
+    if (until == null) return false;
+    final Duration left = until.difference(now ?? DateTime.now());
+    return left > Duration.zero && left <= const Duration(hours: 24);
+  }
 
-  /// True only while the viewer's window is actually live. The server flag is
-  /// as fresh as the last fetch, so gating the UI on it alone left the badge,
-  /// countdown, and Pass button on screen after the timer ended until a manual
-  /// refresh. [now] is injectable for tests.
-  bool deckTurnActive([DateTime? now]) {
-    if (!deckOfferedToViewer) return false;
-    final DateTime? expiresAt = deckOfferExpiresAt;
-    if (expiresAt == null) return false;
-    return expiresAt.isAfter(now ?? DateTime.now());
+  /// First name + last initial for the incoming-request card (spec §9.3).
+  String get clientShortName {
+    final String raw = clientName.trim();
+    if (raw.isEmpty) return '';
+    final List<String> parts = raw.split(RegExp(r'\s+'));
+    if (parts.length == 1) return parts.first;
+    final String last = parts.last;
+    final String initial = last.isEmpty ? '' : '${last[0].toUpperCase()}.';
+    return '${parts.first} $initial'.trim();
   }
 
   bool ownedBy(String id) => text('enpId') == id;
@@ -157,12 +161,157 @@ class EnpRecord {
       ? (isConsultation ? 'Awaiting lawyer' : 'Awaiting notary')
       : reviewStatuses[status] ?? sessionStatuses[status] ?? _humanised(status);
 
+  /// Scheduled end = [scheduledAt] + [durationMinutes] (web meeting window).
+  /// Null when there is no start or no positive duration.
+  DateTime? scheduledEndAt() {
+    final DateTime? start = date('scheduledAt');
+    final int mins = number('durationMinutes');
+    if (start == null || mins <= 0) return null;
+    return start.add(Duration(minutes: mins));
+  }
+
+  /// True once start + duration has passed (ENP-008 / N-02 / N-06).
+  bool scheduleWindowEnded([DateTime? now]) {
+    final DateTime? end = scheduledEndAt();
+    if (end == null) return false;
+    return (now ?? DateTime.now()).isAfter(end);
+  }
+
+  /// Server `ended`, or the schedule window is past — Join / live UI must hide.
+  bool isEffectivelyEnded([DateTime? now]) =>
+      status == 'ended' || scheduleWindowEnded(now);
+
+  /// List/detail badge when the window ended but status is still live (R-04 hold:
+  /// reuses the existing Ended label; does not remap other statuses).
+  String displayStatusLabel([DateTime? now]) {
+    if (status != 'ended' && scheduleWindowEnded(now)) {
+      return sessionStatuses['ended'] ?? 'Ended';
+    }
+    return statusLabel;
+  }
+
   /// A status neither map knows (the in-person `draft`, MQA-10 F5) still reads as a
   /// label, not as the raw server value.
   static String _humanised(String status) {
     final words = status.replaceAll('_', ' ').trim();
     return words.isEmpty ? words : words[0].toUpperCase() + words.substring(1);
   }
+}
+
+/// Web `enp-dashboard-bento` upcomingSessions filter (uncapped).
+///
+/// Excludes cancelled / declined / ended, schedule-window-past, and anything
+/// scheduled before now − 1h. Shared by Home KPI, Activity & stats, and Sessions
+/// "Booked" so those counts agree (N-04).
+List<EnpRecord> enpUpcomingAppointments(
+  Iterable<EnpRecord> appointments,
+  DateTime now,
+) {
+  final DateTime cutoff = now.subtract(const Duration(hours: 1));
+  final List<EnpRecord> rows =
+      appointments.where((EnpRecord a) {
+          if (const <String>{
+            'cancelled',
+            'declined',
+            'ended',
+          }.contains(a.status)) {
+            return false;
+          }
+          if (a.scheduleWindowEnded(now)) return false;
+          final DateTime? at = a.date('scheduledAt');
+          if (at == null) return false;
+          return !at.isBefore(cutoff);
+        }).toList()
+        ..sort(
+          (EnpRecord a, EnpRecord b) =>
+              a.date('scheduledAt')!.compareTo(b.date('scheduledAt')!),
+        );
+  return rows;
+}
+
+/// Confirmed + in-session among [enpUpcomingAppointments] (Sessions "Booked").
+int enpBookedUpcomingCount(Iterable<EnpRecord> appointments, DateTime now) =>
+    enpUpcomingAppointments(appointments, now)
+        .where(
+          (EnpRecord a) =>
+              a.status == 'confirmed' || a.status == 'in_session',
+        )
+        .length;
+
+String enpStripDocExt(String name) => name
+    .replaceAll(RegExp(r'\.(pdf|docx?)$', caseSensitive: false), '')
+    .trim();
+
+/// True for long hex / UUID-like file-object ids (ENP-004).
+bool enpLooksLikeRawFileId(String value) {
+  final String v = enpStripDocExt(
+    value,
+  ).replaceAll(RegExp(r'[\s\-_]'), '');
+  if (v.length < 20) return false;
+  return RegExp(r'^[0-9a-fA-F]+$').hasMatch(v);
+}
+
+/// Real name when usable; otherwise `Document ·` + last 6 of an id (ENP-004).
+String enpFriendlyDocumentLabel(
+  String? raw, {
+  String fallback = 'Document',
+  String? idHint,
+}) {
+  final String name = enpStripDocExt((raw ?? '').trim());
+  if (name.isNotEmpty && !enpLooksLikeRawFileId(name)) return name;
+  final String idSource = (idHint ?? name).trim();
+  final String id = idSource.replaceAll(RegExp(r'[\s\-_]'), '');
+  if (id.isEmpty) return fallback;
+  final String short = id.length <= 6 ? id : id.substring(id.length - 6);
+  return '$fallback · $short';
+}
+
+/// Last 6 of a UUID/hex id with hyphens stripped (ENP-004 short label).
+String enpDocumentIdShort(String token) {
+  final String id = token
+      .replaceAll(RegExp(r'\.(pdf|docx?)$', caseSensitive: false), '')
+      .replaceAll(RegExp(r'[\s\-_]'), '');
+  if (id.isEmpty) return '';
+  return id.length <= 6 ? id : id.substring(id.length - 6);
+}
+
+/// Full UUID (8-4-4-4-12) plus any glued suffix (-file, _x, .pdf, more hex).
+/// `\b` after the 12th hex fails when more hex is attached, so the suffix is
+/// consumed explicitly and [uuid] alone drives the short label.
+final RegExp _enpUuidToken = RegExp(
+  r'\b([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-'
+  r'[0-9a-fA-F]{4}-[0-9a-fA-F]{12})[A-Za-z0-9._-]*',
+  caseSensitive: false,
+);
+
+/// Long bare hex id (not part of a path segment after `/`).
+final RegExp _enpBareHexToken = RegExp(
+  r'(?<![0-9a-fA-F/])([0-9a-fA-F]{20,})(?:\.(?:pdf|docx?))?',
+  caseSensitive: false,
+);
+
+/// Redact raw file/object ids inside free text (QChat list previews).
+///
+/// Surrounding copy stays; UUID/hex tokens become `Document · last6`. Does not
+/// rewrite URL path tokens (negative lookbehind on `/` for bare hex).
+String enpRedactRawIdsInText(
+  String text, {
+  String attachmentLabel = 'Document',
+}) {
+  String labelFor(String idCore) {
+    final String short = enpDocumentIdShort(idCore);
+    if (short.isEmpty) return attachmentLabel;
+    return '$attachmentLabel · $short';
+  }
+
+  String cleaned = text.replaceAllMapped(_enpUuidToken, (Match m) {
+    // Group 1 = UUID only — ignore glued suffix when computing last6.
+    return labelFor(m.group(1)!);
+  });
+  cleaned = cleaned.replaceAllMapped(_enpBareHexToken, (Match m) {
+    return labelFor(m.group(1)!);
+  });
+  return cleaned;
 }
 
 /// The web's `CTC_STAGE_LABELS`.
@@ -416,9 +565,6 @@ class EnpAppointmentsClient {
   );
   Future<EnpRecord> claim(String id) => reviewAction(id, 'claim', {});
 
-  /// Decline the viewer's exclusive deck turn; the server advances the rotation.
-  Future<EnpRecord> passDeckOffer(String id) =>
-      reviewAction(id, 'pass-deck-offer', {});
   Future<EnpRecord> reviewAction(
     String id,
     String action,

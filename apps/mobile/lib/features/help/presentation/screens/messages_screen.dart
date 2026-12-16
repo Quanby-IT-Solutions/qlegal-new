@@ -4,6 +4,7 @@ import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/features/messages/data/qchat.dart';
 import 'package:mobile/features/messages/presentation/qchat_strings.dart';
 import 'package:mobile/shared/widgets/q_word_safe_text.dart';
@@ -31,6 +32,7 @@ class MessagesScreen extends StatefulWidget {
     required this.onBack,
     this.onRefresh,
     this.onNewMessage,
+    this.onMarkAllRead,
     this.showBack = true,
     this.compactGutters = false,
   });
@@ -55,6 +57,9 @@ class MessagesScreen extends StatefulWidget {
 
   /// Starts a conversation with someone new (QC-1). Null draws no control.
   final VoidCallback? onNewMessage;
+
+  /// ENP moved-not-removed: Mark all read from the header ⋯ (All + Archived).
+  final VoidCallback? onMarkAllRead;
 
   @override
   State<MessagesScreen> createState() => _MessagesScreenState();
@@ -90,6 +95,13 @@ class _MessagesScreenState extends State<MessagesScreen> {
     final VoidCallback? onNewMessage = widget.onNewMessage;
     final String? selfId = widget.selfId;
     final bool showBack = widget.showBack;
+    // ENP chrome only when route sets compactGutters (isEnp). Client showBack
+    // must keep QBackControl + headline title + body New message (5116cc6ad).
+    final bool enpChrome = widget.compactGutters;
+    final bool enpPushedHeader =
+        showBack && enpChrome && onNewMessage != null;
+    final bool hasUnread = all.any((DmConversation c) => c.hasUnread);
+    final VoidCallback? onMarkAllRead = widget.onMarkAllRead;
 
     return QAnalyticsStep(
       flow: 'messages',
@@ -128,19 +140,60 @@ class _MessagesScreenState extends State<MessagesScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      if (showBack) ...<Widget>[
-                        QBackControl(label: l10n.commonBack, onPressed: onBack),
-                        const SizedBox(height: AppSpacing.xs),
-                      ],
-                      Semantics(
-                        header: true,
-                        child: Text(
-                          l10n.msgTitle,
-                          style: theme.textTheme.headlineMedium,
+                      if (showBack && enpChrome) ...<Widget>[
+                        QPageHeader.pushed(
+                          title: l10n.msgTitle,
+                          onBack: onBack,
+                          trailing: enpPushedHeader
+                              ? Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    if (onMarkAllRead != null)
+                                      QHeaderOverflowButton(
+                                        key: const Key('qchat-header-more'),
+                                        tooltip: l10n.enpNbMenuTooltip,
+                                        onSelected: (String value) {
+                                          if (value == 'mark_all') {
+                                            onMarkAllRead();
+                                          }
+                                        },
+                                        itemBuilder: (BuildContext _) =>
+                                            <PopupMenuEntry<String>>[
+                                          PopupMenuItem<String>(
+                                            value: 'mark_all',
+                                            enabled: hasUnread,
+                                            child: Text(l10n.enpPagesMarkAllRead),
+                                          ),
+                                        ],
+                                      ),
+                                    QHeaderIconButton(
+                                      icon: Icons.edit_outlined,
+                                      tooltip: l10n.enpChatNewMessageTooltip,
+                                      onPressed: onNewMessage,
+                                    ),
+                                  ],
+                                )
+                              : null,
                         ),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      if (onNewMessage != null) ...<Widget>[
+                        const SizedBox(height: AppSpacing.md),
+                      ] else ...<Widget>[
+                        if (showBack) ...<Widget>[
+                          QBackControl(
+                            label: l10n.commonBack,
+                            onPressed: onBack,
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                        ],
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            l10n.msgTitle,
+                            style: theme.textTheme.headlineMedium,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+                      if (onNewMessage != null && !enpPushedHeader) ...<Widget>[
                         QButton.secondary(
                           label: l10n.msgNewMessage,
                           icon: Icons.edit_outlined,
@@ -220,6 +273,25 @@ class _MessagesScreenState extends State<MessagesScreen> {
   }
 }
 
+String _friendlyChatPreview(
+  String? raw, {
+  required String fallback,
+  required String attachmentLabel,
+}) {
+  final String preview = raw?.trim() ?? '';
+  if (preview.isEmpty) return fallback;
+  // ENP-004: replace the *whole* UUID(+suffix) / bare-hex token, not a tail segment.
+  final String cleaned = enpRedactRawIdsInText(
+    preview,
+    attachmentLabel: attachmentLabel,
+  );
+  // Whole preview is still a lone raw id (no surrounding copy).
+  if (enpLooksLikeRawFileId(cleaned)) {
+    return enpFriendlyDocumentLabel(cleaned, fallback: attachmentLabel);
+  }
+  return cleaned;
+}
+
 class _ConversationRow extends StatelessWidget {
   const _ConversationRow({
     required this.conversation,
@@ -240,7 +312,13 @@ class _ConversationRow extends StatelessWidget {
     final String peer =
         conversation.peerNameFor(selfId) ?? l10n.notMessageFromUnknown;
     // Masked (MQA-7 F1): a notarized document's message carries its PDF password.
-    final String preview = conversation.safePreview ?? l10n.msgNoPreview;
+    // N-09: never show a raw file-object id as the list preview.
+    final String preview = _friendlyChatPreview(
+      conversation.safePreview,
+      fallback: l10n.msgNoPreview,
+      // ENP-004: Document · last6 (same short-title style as appointments).
+      attachmentLabel: l10n.enpApptsDocument,
+    );
     final String? stamp = conversation.lastMessageAt == null
         ? null
         : PhFormats.dateTime(conversation.lastMessageAt!);

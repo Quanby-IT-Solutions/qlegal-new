@@ -310,63 +310,115 @@ class _EnpIenSessionScreenState extends ConsumerState<EnpIenSessionScreen> {
 
   // ---------------------------------------------------------------- build
 
+  void _showGuide() {
+    final l10n = context.l10n;
+    unawaited(
+      showDialog<void>(
+        context: context,
+        builder: (BuildContext ctx) => AlertDialog(
+          title: Text(l10n.enpIenGuideTitle),
+          content: SingleChildScrollView(child: Text(l10n.enpIenGuideBody)),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(MaterialLocalizations.of(ctx).closeButtonLabel),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final first = _firstUnfinished;
     final ready = !_loading && _error == null && _rows.isNotEmpty;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.enpIenTitle)),
-      body: RefreshIndicator(
-        onRefresh: _load,
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: QReadableWidth(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (_loading && _rows.isEmpty) const QSkeletonRows(count: 4),
-                if (_error != null) ...[
-                  IenCallout(
-                    text: _error!,
-                    tone: IenCalloutTone.error,
-                    live: true,
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  OutlinedButton(
-                    onPressed: _loading ? null : _load,
-                    child: Text(l10n.enpIenRetry),
-                  ),
-                ],
-                if (_rows.isNotEmpty) _summary(),
-                if (_needsPrepare) ...[
-                  const SizedBox(height: AppSpacing.md),
-                  _prepareStep(),
-                ],
-                if (_rows.isNotEmpty) ...[
-                  IenSectionLabel(IenStrings.beforeYouStart(l10n)),
-                  _checklistCard(),
-                  IenSectionLabel(IenStrings.documentsHeading(l10n, _rows.length)),
-                  _documents(),
-                  Padding(
-                    padding: const EdgeInsets.only(
-                      left: AppSpacing.xs,
-                      top: AppSpacing.sm,
-                    ),
-                    child: Text(
-                      IenStrings.hubFootnote(l10n),
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppSemanticColors.textSecondary,
-                      ),
-                    ),
-                  ),
-                ],
-                if (!_loading && _error == null && _rows.isEmpty)
-                  Text(l10n.enpIenNoDocuments),
-              ],
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.xs,
+                AppSpacing.xs,
+                AppSpacing.md,
+                AppSpacing.xs,
+              ),
+              child: QPageHeader.pushed(
+                title: l10n.enpIenTitle,
+                onBack: () => context.canPop()
+                    ? context.pop()
+                    : context.go(AppRoutes.enpAppointments),
+                trailing: QHeaderIconButton(
+                  icon: Icons.help_outline,
+                  tooltip: l10n.enpDailyGuide,
+                  onPressed: _showGuide,
+                ),
+              ),
             ),
-          ),
+            Expanded(
+              child: RefreshIndicator(
+                onRefresh: _load,
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: QReadableWidth(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (_loading && _rows.isEmpty)
+                          const QPageListSkeleton(
+                            showStatStrip: false,
+                            groups: 1,
+                            rowsPerGroup: 3,
+                          ),
+                        if (_error != null)
+                          QPageErrorState(message: _error!, onRetry: _load),
+                        if (_rows.isNotEmpty) _summary(),
+                        if (_needsPrepare) ...[
+                          const SizedBox(height: AppSpacing.md),
+                          _prepareStep(),
+                        ],
+                        if (_rows.isNotEmpty) ...[
+                          IenSectionLabel(_beforeYouStartLabel(l10n)),
+                          _checklistCard(),
+                          IenSectionLabel(
+                            IenStrings.documentsHeading(l10n, _rows.length),
+                          ),
+                          _documents(),
+                          Padding(
+                            padding: const EdgeInsets.only(
+                              left: AppSpacing.xs,
+                              top: AppSpacing.sm,
+                            ),
+                            child: Text(
+                              IenStrings.hubFootnote(l10n),
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: AppSemanticColors.textSecondary,
+                                  ),
+                            ),
+                          ),
+                        ],
+                        if (!_loading && _error == null && _rows.isEmpty)
+                          QPageEmptyState(
+                            icon: Icons.description_outlined,
+                            title: l10n.enpIenNoDocuments,
+                            hint: l10n.enpIenEmptyHint,
+                            actionLabel: l10n.enpIenRetry,
+                            onAction: _load,
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
       bottomNavigationBar: !ready
@@ -446,7 +498,7 @@ class _EnpIenSessionScreenState extends ConsumerState<EnpIenSessionScreen> {
               children: [
                 if (client.isNotEmpty)
                   Text(
-                    client,
+                    l10n.enpIenSummaryClientIen(client),
                     style: theme.textTheme.titleSmall?.copyWith(
                       color: AppPalette.navy,
                       fontWeight: FontWeight.w700,
@@ -520,6 +572,35 @@ class _EnpIenSessionScreenState extends ConsumerState<EnpIenSessionScreen> {
   }
 
   // ----------------------------------------------------------- checklist
+
+  ({int done, int total}) _checklistProgress() {
+    final edst = _checklist.edst;
+    final edstDocs = edst?.documents ?? const <EdstDocument>[];
+    final reviewed = (_review?.text('detailsReviewedAt') ?? '').isNotEmpty;
+    final bool edstDone = edst != null &&
+        (edstDocs.isEmpty || (reviewed && edstDocs.every((d) => d.isSaved)));
+    final bool livenessDone = _checklist.liveness == true;
+    final bool anyPrepared = _projects.values.any((p) => p.prepared);
+    final bool locationDone =
+        anyPrepared && _checklist.anchorFresh == true;
+    int done = 0;
+    int total = 0;
+    if (_reviewId != null) {
+      total += 1;
+      if (edstDone) done += 1;
+    }
+    total += 1;
+    if (livenessDone) done += 1;
+    total += 1;
+    if (locationDone) done += 1;
+    return (done: done, total: total);
+  }
+
+  String _beforeYouStartLabel(AppL10n l10n) {
+    final ({int done, int total}) p = _checklistProgress();
+    if (p.total == 0) return IenStrings.beforeYouStart(l10n);
+    return l10n.enpIenBeforeDone(p.done, p.total);
+  }
 
   Widget _checklistCard() {
     final edst = _checklist.edst;
@@ -729,11 +810,8 @@ class _EnpIenSessionScreenState extends ConsumerState<EnpIenSessionScreen> {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 8),
-                        IenSegments(
-                          done: progress.done,
-                          total: IenDocProgress.total,
-                        ),
+                        // Progress UI lives in QVerticalStepper on the document
+                        // page only (clean-layout §2.10 — one stepper).
                       ],
                     ],
                   ),

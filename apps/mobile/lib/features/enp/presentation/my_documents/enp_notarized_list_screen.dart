@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/navigation/page_transitions.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_colors.dart';
@@ -19,7 +21,6 @@ import 'package:mobile/features/documents/domain/document_summary.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/enp/presentation/create/enp_system_downloads.dart';
 import 'package:mobile/features/enp/presentation/my_documents/enp_notarized_void_route.dart';
-import 'package:mobile/features/enp/presentation/record_requests/record_page_header.dart';
 import 'package:mobile/features/home/presentation/widgets/client_search_filter_bar.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart';
@@ -284,7 +285,20 @@ class _EnpNotarizedListScreenState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            EnpPageHeader(title: context.l10n.enpMoreNotarized),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.xs,
+                AppSpacing.xs,
+                AppSpacing.md,
+                AppSpacing.xs,
+              ),
+              child: QPageHeader.pushed(
+                title: context.l10n.enpMoreNotarized,
+                onBack: () => context.canPop()
+                    ? context.pop()
+                    : context.go(AppRoutes.others),
+              ),
+            ),
             Expanded(
               child: QRefreshable(
                 onRefresh: _refresh,
@@ -310,7 +324,9 @@ class _EnpNotarizedListScreenState
   List<Widget> _body(BuildContext context, AsyncValue<DocumentList> async) {
     final ThemeData theme = Theme.of(context);
     if (async.isLoading && !async.hasValue) {
-      return const <Widget>[QSkeletonRows(count: 5)];
+      return const <Widget>[
+        QPageListSkeleton(groups: 1, rowsPerGroup: 5),
+      ];
     }
     if (async.hasError && !async.hasValue) {
       return <Widget>[
@@ -356,71 +372,69 @@ class _EnpNotarizedListScreenState
       ),
       const SizedBox(height: AppSpacing.md),
       if (rows.isEmpty)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
-          child: Center(
-            child: Text(
-              notarized.isEmpty
-                  ? l10n.enpNotarizedEmpty
-                  : l10n.enpNotarizedNoMatch,
-              key: const Key('notarized-empty'),
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: AppSemanticColors.textSecondary,
-              ),
-            ),
-          ),
+        QPageEmptyState(
+          key: const Key('notarized-empty'),
+          icon: Icons.verified_outlined,
+          title: notarized.isEmpty
+              ? l10n.enpNotarizedEmpty
+              : l10n.enpNotarizedNoMatch,
+          hint: notarized.isEmpty ? l10n.enpNotarizedSearchHint : '',
         )
       else
-        for (final DocumentSummary r in rows) ...<Widget>[
-          Builder(
-            builder: (BuildContext _) {
-              final SignedDocumentRecord? signed = _signedFor(r);
-              final String title = r.title.isEmpty
-                  ? (signed?.documentTitle.isNotEmpty == true
-                        ? signed!.documentTitle
-                        : l10n.enpApptsDocument)
-                  : r.title;
-              final bool voided = signed?.isVoided == true;
-              final bool voidPending =
-                  signed?.voidRequest.stage == VoidStage.pending;
-              return QEntityRow(
-                key: Key('notarized-${r.id}'),
-                title: title,
-                detail: <String>[
-                  if (r.reference != null && r.reference!.isNotEmpty)
-                    r.reference!,
-                  if (signed?.documentType != null &&
-                      signed!.documentType!.isNotEmpty)
-                    signed.documentType!,
-                  if (signed?.registryEntryHint != null &&
-                      signed!.registryEntryHint!.isNotEmpty)
-                    signed.registryEntryHint!,
-                  if (r.enpName != null && r.enpName!.isNotEmpty) r.enpName!,
-                ].join(' · '),
-                statusLabel: voided
-                    ? l10n.enpNotarizedStatusVoided
-                    : voidPending
-                    ? l10n.enpNotarizedStatusVoidRequested
-                    : l10n.enpNotarizedStatusNotarized,
-                statusTone: voided
-                    ? QStatusTone.error
-                    : voidPending
-                    ? QStatusTone.warning
-                    : QStatusTone.success,
-                stamp: signed?.completedAt != null
-                    ? fmt.format(signed!.completedAt!)
-                    : r.updatedAt == null
-                    ? null
-                    : fmt.format(r.updatedAt!),
-                leadingIcon: Icons.verified_outlined,
-                semanticLabel: l10n.enpNotarizedActionsSemantic(title),
-                onTap: () => unawaited(_open(r)),
-              );
-            },
-          ),
-          const SizedBox(height: AppSpacing.xs),
-        ],
+        QSoftGroup(
+          dividerInset: AppSpacing.md,
+          children: <Widget>[
+            for (final DocumentSummary r in rows)
+              Builder(
+                builder: (BuildContext _) {
+                  final SignedDocumentRecord? signed = _signedFor(r);
+                  final String title = r.title.isEmpty
+                      ? (signed?.documentTitle.isNotEmpty == true
+                            ? signed!.documentTitle
+                            : l10n.enpApptsDocument)
+                      : r.title;
+                  final bool voided = signed?.isVoided == true;
+                  final bool voidPending =
+                      signed?.voidRequest.stage == VoidStage.pending;
+                  return QEntityRow(
+                    key: Key('notarized-${r.id}'),
+                    embedded: true,
+                    title: title,
+                    detail: <String>[
+                      if (r.reference != null && r.reference!.isNotEmpty)
+                        r.reference!,
+                      if (signed?.documentType != null &&
+                          signed!.documentType!.isNotEmpty)
+                        signed.documentType!,
+                      if (signed?.registryEntryHint != null &&
+                          signed!.registryEntryHint!.isNotEmpty)
+                        signed.registryEntryHint!,
+                      if (r.enpName != null && r.enpName!.isNotEmpty)
+                        r.enpName!,
+                    ].join(' · '),
+                    statusLabel: voided
+                        ? l10n.enpNotarizedStatusVoided
+                        : voidPending
+                        ? l10n.enpNotarizedStatusVoidRequested
+                        : l10n.enpNotarizedStatusNotarized,
+                    statusTone: voided
+                        ? QStatusTone.error
+                        : voidPending
+                        ? QStatusTone.warning
+                        : QStatusTone.success,
+                    stamp: signed?.completedAt != null
+                        ? fmt.format(signed!.completedAt!)
+                        : r.updatedAt == null
+                        ? null
+                        : fmt.format(r.updatedAt!),
+                    leadingIcon: Icons.verified_outlined,
+                    semanticLabel: l10n.enpNotarizedActionsSemantic(title),
+                    onTap: () => unawaited(_open(r)),
+                  );
+                },
+              ),
+          ],
+        ),
     ];
   }
 }

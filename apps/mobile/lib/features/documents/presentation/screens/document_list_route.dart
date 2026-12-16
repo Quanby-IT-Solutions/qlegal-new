@@ -284,10 +284,16 @@ class DocumentListRoute extends ConsumerWidget {
         final bool isEnp =
             ref.watch(currentProfileProvider).value?.isEnp == true;
         // R-20: ENP opens Transactions from More — Back + "Transactions" title.
+        // N-14: Navigator.pop covers root-pushed Transactions from ENP More.
         final VoidCallback? onBack = isEnp
-            ? () => context.canPop()
-                  ? context.pop()
-                  : context.go(AppRoutes.others)
+            ? () {
+                final NavigatorState nav = Navigator.of(context);
+                if (nav.canPop()) {
+                  nav.pop();
+                  return;
+                }
+                context.go(AppRoutes.others);
+              }
             : null;
         return RefreshSigningsOnResume(
           child: DocumentListScreen(

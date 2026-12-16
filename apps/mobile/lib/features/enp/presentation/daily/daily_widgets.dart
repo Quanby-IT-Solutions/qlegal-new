@@ -29,6 +29,8 @@ class DailySectionHeader extends StatelessWidget {
               header: true,
               child: Text(
                 title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.titleMedium?.copyWith(
                   color: AppPalette.navy,
                   fontWeight: FontWeight.w700,
@@ -37,11 +39,9 @@ class DailySectionHeader extends StatelessWidget {
             ),
           ),
           if (action != null && onAction != null)
-            Flexible(
-              child: TextButton(
-                onPressed: onAction,
-                child: Text(action!, textAlign: TextAlign.end),
-              ),
+            TextButton(
+              onPressed: onAction,
+              child: Text(action!),
             ),
         ],
       ),

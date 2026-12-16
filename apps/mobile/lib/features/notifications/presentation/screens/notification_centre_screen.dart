@@ -201,13 +201,20 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      if (widget.onBack != null) ...<Widget>[
-                        QBackControl(
-                          label: l10n.commonBack,
-                          onPressed: widget.onBack!,
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                      ] else if (widget.onOpenProfile != null ||
+                      if (widget.onBack != null)
+                        QPageHeader.pushed(
+                          title: l10n.notCentreTitle,
+                          onBack: widget.onBack!,
+                          trailing: widget.inbox.markableUnreadCount > 0
+                              ? QTapTarget(
+                                  child: TextButton(
+                                    onPressed: widget.onMarkAllRead,
+                                    child: Text(l10n.enpPagesMarkAllRead),
+                                  ),
+                                )
+                              : null,
+                        )
+                      else if (widget.onOpenProfile != null ||
                           widget.onOpenPreferences != null) ...<Widget>[
                         // **The mark comes from one place or the other, never both.**
                         // `QScreenHeader` draws the lockup itself; keeping the centred one as
@@ -243,47 +250,47 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
                         ),
                         const SizedBox(height: AppSpacing.xxs),
                       ],
-                      // **The heading and "Mark all as read" share a line**, as the
-                      // reference sets them — and wrap onto two once the text is large
-                      // enough that they would otherwise squeeze each other (SF-03).
-                      Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: AppSizing.minNeighbourSpacing,
-                        runSpacing: AppSpacing.xxs,
-                        children: <Widget>[
-                          // Shrinks only when the word is wider than the page: at 310%
-                          // the step-down below still left "Notifications" too wide, and
-                          // it broke mid-word (NTF-19 row 22).
-                          Semantics(
-                            header: true,
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: AlignmentDirectional.centerStart,
-                              child: Text(
-                                l10n.notCentreTitle,
-                                maxLines: 1,
-                                style: widget.onBack != null
-                                    ? theme.textTheme.headlineMedium
-                                    : enlargedText
-                                    ? theme.textTheme.titleLarge
-                                    : theme.textTheme.displaySmall,
+                      if (widget.onBack == null) ...<Widget>[
+                        // **The heading and "Mark all as read" share a line**, as the
+                        // reference sets them — and wrap onto two once the text is large
+                        // enough that they would otherwise squeeze each other (SF-03).
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: AppSizing.minNeighbourSpacing,
+                          runSpacing: AppSpacing.xxs,
+                          children: <Widget>[
+                            // Shrinks only when the word is wider than the page: at 310%
+                            // the step-down below still left "Notifications" too wide, and
+                            // it broke mid-word (NTF-19 row 22).
+                            Semantics(
+                              header: true,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: AlignmentDirectional.centerStart,
+                                child: Text(
+                                  l10n.notCentreTitle,
+                                  maxLines: 1,
+                                  style: enlargedText
+                                      ? theme.textTheme.titleLarge
+                                      : theme.textTheme.displaySmall,
+                                ),
                               ),
                             ),
-                          ),
-                          // "Mark all as read" appears only when something is unread. Annex A-2
-                          // draws it always, but a control that provably does nothing is worse
-                          // than an absent one: a user taps it, nothing changes, and the app
-                          // looks broken. Divergence recorded in WN-052.
-                          if (widget.inbox.markableUnreadCount > 0)
-                            QTapTarget(
-                              child: TextButton(
-                                onPressed: widget.onMarkAllRead,
-                                child: Text(l10n.notMarkAllRead),
+                            // "Mark all as read" appears only when something is unread. Annex A-2
+                            // draws it always, but a control that provably does nothing is worse
+                            // than an absent one: a user taps it, nothing changes, and the app
+                            // looks broken. Divergence recorded in WN-052.
+                            if (widget.inbox.markableUnreadCount > 0)
+                              QTapTarget(
+                                child: TextButton(
+                                  onPressed: widget.onMarkAllRead,
+                                  child: Text(l10n.notMarkAllRead),
+                                ),
                               ),
-                            ),
-                        ],
-                      ),
+                          ],
+                        ),
+                      ],
                       const SizedBox(height: AppSpacing.xxs),
                       Text(
                         l10n.notCentreSubtitle,

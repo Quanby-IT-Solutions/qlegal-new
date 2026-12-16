@@ -14,6 +14,7 @@ import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/support/support.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/features/delivery/presentation/screens/completion_screen.dart';
 import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
 import 'package:mobile/features/delivery/presentation/screens/notarized_pdf_viewer_screen.dart';
@@ -1234,7 +1235,13 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
         // thing to disagree.
         scheduledAt: _appointment?.scheduledAt,
         durationMinutes: _appointment?.durationMinutes,
-        appointmentTitle: _appointment?.title,
+        // ENP-004: never show a raw file/object id as the lobby title.
+        appointmentTitle: _appointment == null
+            ? null
+            : enpFriendlyDocumentLabel(
+                _appointment?.title,
+                idHint: widget.appointmentId,
+              ),
         clientName: _appointment?.clientName,
         enpName: _appointment?.enpName,
         isGuest: _decision?.participantRole == 'guest_signer',
