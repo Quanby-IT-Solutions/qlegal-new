@@ -106,5 +106,9 @@ class IenStrings {
 
   // Completed.
   static const String completedSealed = 'Sealed';
-  static String completedRow(String title) => '$title · sealed';
+  static String completedRow(String title, {String? entryNumber}) {
+    final entry = (entryNumber ?? '').trim();
+    if (entry.isEmpty) return '$title · sealed';
+    return '$title · sealed · Entry $entry';
+  }
 }
