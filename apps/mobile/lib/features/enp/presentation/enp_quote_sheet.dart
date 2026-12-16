@@ -12,6 +12,7 @@ import 'package:mobile/core/theme/enp_theme.dart';
 import 'package:intl/intl.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
+import 'package:mobile/shared/widgets/q_soft_card.dart';
 import 'package:mobile/shared/widgets/q_sticky_footer.dart';
 import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 import 'package:mobile/features/request/presentation/widgets/consultation_acknowledgment.dart';
@@ -1174,6 +1175,42 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: <Widget>[
+                    if (widget.record.date('offersOpenUntil')
+                        case final DateTime until
+                        when until.isAfter(DateTime.now()))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                        child: Material(
+                          key: const Key('enp-quote-window-banner'),
+                          color: Theme.of(context).colorScheme.primaryContainer,
+                          borderRadius: AppRadius.fieldAll,
+                          child: Padding(
+                            padding: const EdgeInsets.all(AppSpacing.sm),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Icon(
+                                  Icons.schedule,
+                                  size: AppSizing.iconSm,
+                                  color: Theme.of(context).colorScheme.primary,
+                                ),
+                                const SizedBox(width: AppSpacing.xs),
+                                Expanded(
+                                  child: Text(
+                                    context.l10n.enpQuoteWindowBanner(
+                                      DateFormat.jm().format(until),
+                                    ),
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall
+                                        ?.copyWith(color: AppPalette.navy),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
                     _section([
                       // Word-safe: at the largest text a long word in the client's title
                       // split mid-word ("cons / ultation"); it now shrinks to fit instead.
@@ -1236,30 +1273,7 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                         ),
                         const SizedBox(height: AppSpacing.md),
                       ],
-                      _capped(
-                        TextFormField(
-                          controller: _fee,
-                          onChanged: (_) => setState(() {}),
-                          enabled: !_sending,
-                          keyboardType: TextInputType.number,
-                          decoration: InputDecoration(
-                            labelText: context.l10n.enpQuoteConsultFeeLabel,
-                          ),
-                          // ₱0 is allowed since SHIP-16, on the condition below.
-                          validator: _money,
-                        ),
-                      ),
-                      if (_consultationFeeIsZero) ...[
-                        const SizedBox(height: AppSpacing.md),
-                        EnpQuoteFeeRemarks(
-                          key: const Key('enp-quote-consultation-remarks'),
-                          controller: _consultationRemarks,
-                          enabled: !_sending,
-                          onChanged: () => setState(() {}),
-                        ),
-                      ],
-                      // PAL-80: the gap below the fee field, whatever follows it.
-                      const SizedBox(height: AppSpacing.md),
+                      // Consultation fee moved into the single Fees section below.
                     ],
                     if (_loadingTypes) const LinearProgressIndicator(),
                     if (_typesError != null) ...[
@@ -1404,26 +1418,7 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                                           }
                                         }),
                                 ),
-                              if (!widget.record.isConsultation)
-                                TextFormField(
-                                  controller: l.fee,
-                                  onChanged: (_) => setState(() {}),
-                                  enabled: !_sending,
-                                  keyboardType: TextInputType.number,
-                                  decoration: InputDecoration(
-                                    labelText: context.l10n.enpQuoteDocFeeLabel,
-                                  ),
-                                  validator: _money,
-                                ),
-                              if (_lineOwesRemarks(l))
-                                EnpQuoteFeeRemarks(
-                                  key: ValueKey(
-                                    'enp-quote-fee-remarks-${l.file['fileObjectId']}',
-                                  ),
-                                  controller: l.remarks,
-                                  enabled: !_sending,
-                                  onChanged: () => setState(() {}),
-                                ),
+                              // Fee fields moved into the single Fees section below (§2.13).
                               if (!widget.bookingQuote &&
                                   !widget.record.isConsultation) ...[
                                 DropdownButtonFormField<String>(
@@ -1511,8 +1506,6 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                                   ),
                                 _signers(l),
                               ],
-                              if (!widget.record.isConsultation)
-                                _stampPicker(l),
                             ],
                           ),
                       ),
@@ -1541,6 +1534,84 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                       ),
                       const SizedBox(height: AppSpacing.md),
                     ],
+                    // ONE Fees section (§2.13 / mockup 05): all fee + remarks fields.
+                    _section([
+                      Text(
+                        context.l10n.enpQuoteFeesSection,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(
+                              color: AppPalette.navy,
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      if (widget.record.isConsultation) ...[
+                        _capped(
+                          TextFormField(
+                            controller: _fee,
+                            onChanged: (_) => setState(() {}),
+                            enabled: !_sending,
+                            keyboardType: TextInputType.number,
+                            decoration: InputDecoration(
+                              labelText: context.l10n.enpQuoteConsultFeeLabel,
+                            ),
+                            validator: _money,
+                          ),
+                        ),
+                        if (_consultationFeeIsZero) ...[
+                          const SizedBox(height: AppSpacing.md),
+                          EnpQuoteFeeRemarks(
+                            key: const Key('enp-quote-consultation-remarks'),
+                            controller: _consultationRemarks,
+                            enabled: !_sending,
+                            onChanged: () => setState(() {}),
+                          ),
+                        ],
+                      ] else
+                        for (final _QuoteLine l in _lines) ...[
+                          if (_lines.length > 1)
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                top: AppSpacing.sm,
+                                bottom: AppSpacing.xs,
+                              ),
+                              child: Text(
+                                l.file['displayName'] as String? ??
+                                    context.l10n.enpQuoteDocument,
+                                style: Theme.of(context).textTheme.titleSmall
+                                    ?.copyWith(fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                          _capped(
+                            TextFormField(
+                              controller: l.fee,
+                              onChanged: (_) => setState(() {}),
+                              enabled: !_sending,
+                              keyboardType: TextInputType.number,
+                              decoration: InputDecoration(
+                                labelText:
+                                    context.l10n.enpQuoteNotarialFeeLabel,
+                                prefixText: '₱ ',
+                              ),
+                              validator: _money,
+                            ),
+                          ),
+                          if (_lineOwesRemarks(l)) ...[
+                            const SizedBox(height: AppSpacing.sm),
+                            EnpQuoteFeeRemarks(
+                              key: ValueKey(
+                                'enp-quote-fee-remarks-${l.file['fileObjectId']}',
+                              ),
+                              controller: l.remarks,
+                              enabled: !_sending,
+                              onChanged: () => setState(() {}),
+                            ),
+                          ],
+                          // Stamp / eDST fee fields live in Fees with the notarial fee.
+                          const SizedBox(height: AppSpacing.sm),
+                          _stampPicker(l),
+                        ],
+                    ]),
                     _section([
                       if (_offersRecording)
                         SwitchListTile(
@@ -1593,15 +1664,57 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                       ],
                     ]),
                     _section([
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: AppSpacing.md,
-                        ),
-                        child: Text(
-                          context.l10n.enpQuoteTotal(_total),
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
+                      Text(
+                        context.l10n.enpQuoteSignersPaymentSection,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(
+                              color: AppPalette.navy,
+                              fontWeight: FontWeight.w700,
+                            ),
                       ),
+                      const SizedBox(height: AppSpacing.sm),
+                      if (!widget.record.isConsultation &&
+                          _lines.isNotEmpty) ...[
+                        Builder(
+                          builder: (BuildContext ctx) {
+                            final QuoteSigners? signers = _lines.first.signers;
+                            final int count = signers?.rows.length ?? 0;
+                            final String name = count > 0
+                                ? signers!.rows.first.name.text.trim()
+                                : widget.record.clientName;
+                            return Padding(
+                              padding: const EdgeInsets.only(
+                                bottom: AppSpacing.md,
+                              ),
+                              child: Row(
+                                children: <Widget>[
+                                  Expanded(
+                                    child: Text(
+                                      name.isEmpty
+                                          ? widget.record.clientName
+                                          : name,
+                                      style: Theme.of(ctx).textTheme.titleSmall
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
+                                  ),
+                                  Text(
+                                    ctx.l10n.enpQuoteSignerCount(
+                                      count > 0 ? count : 1,
+                                    ),
+                                    style: Theme.of(ctx).textTheme.bodySmall
+                                        ?.copyWith(
+                                          color:
+                                              AppSemanticColors.textSecondary,
+                                        ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ],
                       if (_offersPaymentChannel) ...[
                         EnpQuotePaymentChannel(
                           draft: _payment,
@@ -1617,6 +1730,78 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                           !widget.record.isConsultation &&
                           _lines.isNotEmpty)
                         Text(context.l10n.enpQuoteWaivedNote),
+                      // Grey summary is the only grey surface on the quote form (§2.13).
+                      QSoftCard(
+                        key: const Key('enp-quote-summary'),
+                        child: Column(
+                          children: <Widget>[
+                            Row(
+                              children: <Widget>[
+                                Expanded(
+                                  child: Text(
+                                    context.l10n.enpQuoteTotalToClient,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodyMedium
+                                        ?.copyWith(
+                                          color:
+                                              AppSemanticColors.textSecondary,
+                                        ),
+                                  ),
+                                ),
+                                Text(
+                                  NumberFormat.currency(
+                                    symbol: '₱',
+                                    decimalDigits: 2,
+                                  ).format(_total),
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleMedium
+                                      ?.copyWith(
+                                        color: AppPalette.navy,
+                                        fontWeight: FontWeight.w700,
+                                        fontFeatures: const <FontFeature>[
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: AppSpacing.xs),
+                            Row(
+                              children: <Widget>[
+                                Expanded(
+                                  child: Text(
+                                    context.l10n.enpQuoteQreditsUsed,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodyMedium
+                                        ?.copyWith(
+                                          color:
+                                              AppSemanticColors.textSecondary,
+                                        ),
+                                  ),
+                                ),
+                                Text(
+                                  // Kept reachable; value comes from the send payload /
+                                  // estimate when the server returns one.
+                                  '${widget.record.number('estimatedQredits')}',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleMedium
+                                      ?.copyWith(
+                                        color: AppPalette.navy,
+                                        fontWeight: FontWeight.w700,
+                                        fontFeatures: const <FontFeature>[
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
                     ]),
                     if (_error != null)
                       Padding(

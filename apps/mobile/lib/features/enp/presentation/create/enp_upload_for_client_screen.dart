@@ -529,11 +529,7 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final ThemeData theme = Theme.of(context);
-    final String title = step == 1
-        ? UploadForClientStrings.stepClient(l10n)
-        : UploadForClientStrings.stepDetails(l10n);
+    final AppL10n l10n = context.l10n;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.xs,
@@ -541,39 +537,17 @@ class _Header extends StatelessWidget {
         AppSpacing.md,
         AppSpacing.xs,
       ),
-      child: Row(
-        children: <Widget>[
-          IconButton(
-            key: const Key('enp-upload-close'),
-            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-            icon: const Icon(Icons.arrow_back),
-            onPressed: onBack,
-          ),
-          Expanded(
-            child: Semantics(
-              header: true,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    UploadForClientStrings.stepOf(l10n, step),
-                    key: const Key('enp-upload-step'),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: AppSemanticColors.textSecondary,
-                    ),
-                  ),
-                  Text(
-                    title,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      color: AppPalette.navy,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
+      child: QPageHeader.pushed(
+        key: const Key('enp-upload-close'),
+        title: l10n.enpCreateUploadForClient,
+        onBack: onBack,
+        stepDots: QStepDots(
+          key: const Key('enp-upload-step'),
+          currentStep: step,
+          totalSteps: 3,
+          label: UploadForClientStrings.stepOf(l10n, step),
+          semanticLabel: UploadForClientStrings.stepOf(l10n, step),
+        ),
       ),
     );
   }

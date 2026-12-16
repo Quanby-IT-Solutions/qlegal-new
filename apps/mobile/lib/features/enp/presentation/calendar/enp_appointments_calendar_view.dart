@@ -216,36 +216,47 @@ class _EnpAppointmentsCalendarViewState
         ),
         const SizedBox(height: AppSpacing.xs),
         if (agenda.isEmpty)
-          Text(
-            l10n.enpCalEmptyDay,
+          Padding(
             key: const Key('enp-calendar-empty'),
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: AppSemanticColors.textSecondary,
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+            child: Text(
+              l10n.enpCalEmptyDay,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: AppSemanticColors.textSecondary,
+              ),
             ),
           )
         else
-          for (final EnpRecord r in agenda) ...<Widget>[
-            QEntityRow(
-              key: Key('enp-calendar-row-${r.id}'),
-              title: r.title,
-              detail: <String>[
-                if (r.clientName.isNotEmpty) r.clientName,
-              ].join(' · '),
-              statusLabel: r.text('statusLabel').isNotEmpty
-                  ? r.text('statusLabel')
-                  : r.status.replaceAll('_', ' '),
-              statusTone: QStatusBadge.enpTone(r.status),
-              stamp: DateFormat.jm().format(
-                DateTime.parse(r.text('scheduledAt')).toLocal(),
-              ),
-              leadingIcon: Icons.event_outlined,
-              semanticLabel: '${r.title}, ${r.status}',
-              onTap: () => widget.onOpen != null
-                  ? widget.onOpen!(r)
-                  : openAppointmentFromCalendar(context, ref, r),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-          ],
+          QSoftGroup(
+            children: <Widget>[
+              for (final EnpRecord r in agenda)
+                QEntityRow(
+                  key: Key('enp-calendar-row-${r.id}'),
+                  embedded: true,
+                  title: r.title,
+                  titleMaxLines: 2,
+                  detail: <String>[
+                    if (r.clientName.isNotEmpty) r.clientName,
+                  ].join(' · '),
+                  pills: <Widget>[
+                    QStatusBadge.enp(
+                      label: r.text('statusLabel').isNotEmpty
+                          ? r.text('statusLabel')
+                          : r.status.replaceAll('_', ' '),
+                      status: r.status,
+                    ),
+                  ],
+                  stamp: DateFormat.jm().format(
+                    DateTime.parse(r.text('scheduledAt')).toLocal(),
+                  ),
+                  leadingIcon: Icons.event_outlined,
+                  semanticLabel: '${r.title}, ${r.status}',
+                  onTap: () => widget.onOpen != null
+                      ? widget.onOpen!(r)
+                      : openAppointmentFromCalendar(context, ref, r),
+                ),
+            ],
+          ),
       ],
     );
   }
