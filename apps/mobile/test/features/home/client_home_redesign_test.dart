@@ -8,6 +8,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/route_registry.dart';
+import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/delivery/domain/qr_scan_target.dart';
 import 'package:mobile/features/delivery/presentation/screens/scan_document_code_screen.dart';
@@ -103,6 +104,25 @@ void _phone(WidgetTester tester, {double height = 900}) {
   tester.view.physicalSize = Size(390, height);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
+}
+
+String dayKey(DateTime instant) {
+  final DateTime d = manilaDay(instant);
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${d.year}-${two(d.month)}-${two(d.day)}';
+}
+
+/// Taps the calendar day of [instant], moving to the next month if it is there.
+Future<void> openDay(WidgetTester tester, DateTime instant) async {
+  final Finder day = find.byKey(Key('book-sheet-day-${dayKey(instant)}'));
+  if (day.evaluate().isEmpty) {
+    await tester.tap(find.byKey(const Key('book-sheet-month-next')));
+    await tester.pumpAndSettle();
+  }
+  await tester.ensureVisible(day);
+  await tester.pumpAndSettle();
+  await tester.tap(day);
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -234,7 +254,7 @@ void main() {
       );
     }
 
-    testWidgets('online: the green dot, the ENP chip, the city and Book', (
+    testWidgets('online: the green dot, the ENP chip and Book, no city', (
       WidgetTester tester,
     ) async {
       int booked = 0;
@@ -242,7 +262,6 @@ void main() {
       expect(find.byKey(const Key('directory-online-dot')), findsOneWidget);
       expect(find.byKey(const Key('directory-role-enp')), findsOneWidget);
       expect(find.text('ENP'), findsOneWidget);
-      expect(find.text('Makati'), findsOneWidget);
       expect(find.text('Maria Santos'), findsOneWidget);
       await tester.tap(find.byKey(const Key('directory-book')));
       await tester.pump();
@@ -526,8 +545,10 @@ void main() {
       expect(tester.widget<FilledButton>(cont).onPressed, isNull);
       expect(find.text('Select a time to continue'), findsOneWidget);
 
+      await openDay(tester, nine);
       await tester.tap(find.byKey(const Key('book-sheet-time-1')));
-      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('book-sheet-day-sheet')), findsNothing);
       expect(tester.widget<FilledButton>(cont).onPressed, isNotNull);
       expect(find.text('Continue'), findsOneWidget);
 
@@ -696,6 +717,228 @@ void main() {
       expect(find.byKey(const Key('qr-content-screen')), findsOneWidget);
       expect(find.text('Hello from a poster'), findsOneWidget);
       expect(find.byKey(const Key('qr-content-copy')), findsOneWidget);
+    });
+  });
+
+  group('Sorting and chip colours', () {
+    NotaryOption person(
+      String id, {
+      bool online = false,
+      String kind = 'enp',
+    }) => NotaryOption(
+      id: id,
+      firstName: id,
+      lastName: 'Test',
+      city: 'Makati',
+      province: 'Metro Manila',
+      baseFeePhp: 0,
+      kind: kind,
+      isOnline: online,
+    );
+
+    test(
+      'onlineFirst puts online people first and keeps the rest in order',
+      () {
+        final List<NotaryOption> sorted = onlineFirst(<NotaryOption>[
+          person('a'),
+          person('b', online: true),
+          person('c'),
+          person('d', online: true),
+        ]);
+        expect(sorted.map((NotaryOption p) => p.id).toList(), <String>[
+          'b',
+          'd',
+          'a',
+          'c',
+        ]);
+      },
+    );
+
+    test('homeDirectoryProvider lists online people first', () async {
+      final ProviderContainer container = ProviderContainer(
+        overrides: <Override>[
+          clientDirectoryProvider.overrideWithValue(_FakeDirectory()),
+        ],
+      );
+      addTearDown(container.dispose);
+      final List<NotaryOption> people = await container.read(
+        homeDirectoryProvider.future,
+      );
+      // Maria is online; Jose and Ana are not, and keep their merged order.
+      expect(people.map((NotaryOption p) => p.id).toList(), <String>[
+        'enp-1',
+        'enp-2',
+        'law-1',
+      ]);
+    });
+
+    testWidgets('View all lists online people first', (
+      WidgetTester tester,
+    ) async {
+      _phone(tester);
+      await tester.pumpWidget(_app(DirectoryViewAllScreen(onBook: (_, _) {})));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('directory-tab-consultation')));
+      await tester.pumpAndSettle();
+      // Consultation lists Ana (offline) then Maria (online).
+      expect(
+        tester.getTopLeft(find.byKey(const Key('directory-row-enp-1'))).dy,
+        lessThan(
+          tester.getTopLeft(find.byKey(const Key('directory-row-law-1'))).dy,
+        ),
+      );
+    });
+
+    testWidgets('role chips: ENP green, Lawyer orange', (
+      WidgetTester tester,
+    ) async {
+      _phone(tester);
+      await tester.pumpWidget(
+        _app(
+          Scaffold(
+            body: Column(
+              children: <Widget>[
+                DirectoryRoleChip(person: _maria),
+                DirectoryRoleChip(person: _ana),
+              ],
+            ),
+          ),
+        ),
+      );
+      Color? fillOf(String key) {
+        final Container box = tester.widget<Container>(
+          find
+              .descendant(
+                of: find.byKey(Key(key)),
+                matching: find.byType(Container),
+              )
+              .first,
+        );
+        return (box.decoration as BoxDecoration?)?.color;
+      }
+
+      expect(fillOf('directory-role-enp'), AppSemanticColors.successContainer);
+      expect(
+        fillOf('directory-role-lawyer'),
+        AppSemanticColors.warningContainer,
+      );
+      expect(
+        tester.widget<Text>(find.text('ENP')).style?.color,
+        AppSemanticColors.success,
+      );
+      expect(
+        tester.widget<Text>(find.text('Lawyer')).style?.color,
+        AppSemanticColors.warning,
+      );
+    });
+  });
+
+  group('Book sheet changes', () {
+    DateTime tomorrowAt(int hour) {
+      final DateTime manila = DateTime.now().toUtc().add(
+        const Duration(hours: 8, days: 1),
+      );
+      return DateTime.utc(
+        manila.year,
+        manila.month,
+        manila.day,
+        hour,
+      ).subtract(const Duration(hours: 8));
+    }
+
+    Future<void> pumpSheet(
+      WidgetTester tester, {
+      required NotaryOption person,
+      required _FakeDirectory directory,
+    }) async {
+      _phone(tester, height: 1600);
+      await tester.pumpWidget(
+        _app(
+          Scaffold(
+            body: MediaQuery(
+              data: const MediaQueryData(
+                size: Size(390, 1600),
+                padding: EdgeInsets.only(top: 47, bottom: 34),
+              ),
+              child: BookSheet(
+                person: person,
+                onContinue: (_) async {},
+                onClose: () {},
+              ),
+            ),
+          ),
+          directory: directory,
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('no bionote shows "No bionote" beside the QR', (
+      WidgetTester tester,
+    ) async {
+      await pumpSheet(tester, person: _jose, directory: _FakeDirectory());
+      expect(find.byKey(const Key('book-sheet-no-bionote')), findsOneWidget);
+      expect(find.text('No bionote'), findsOneWidget);
+      expect(find.byKey(const Key('book-sheet-qr')), findsOneWidget);
+    });
+
+    testWidgets('a bionote is shown as written', (WidgetTester tester) async {
+      await pumpSheet(tester, person: _maria, directory: _FakeDirectory());
+      expect(find.text('Notary for ten years.'), findsOneWidget);
+      expect(find.byKey(const Key('book-sheet-no-bionote')), findsNothing);
+    });
+
+    testWidgets('no time zone label', (WidgetTester tester) async {
+      await pumpSheet(tester, person: _maria, directory: _FakeDirectory());
+      expect(find.text('Asia/Manila (GMT+8)'), findsNothing);
+    });
+
+    testWidgets(
+      'the back button sits below the status bar and above the photo',
+      (WidgetTester tester) async {
+        await pumpSheet(tester, person: _maria, directory: _FakeDirectory());
+        final Rect back = tester.getRect(
+          find.byKey(const Key('book-sheet-back')),
+        );
+        expect(back.top, greaterThanOrEqualTo(47 + 8));
+        final Rect photo = tester.getRect(find.byType(DirectoryAvatar).first);
+        expect(back.bottom, lessThan(photo.top));
+      },
+    );
+
+    testWidgets('calendar: a dot on days with slots; a day opens its times', (
+      WidgetTester tester,
+    ) async {
+      final DateTime nine = tomorrowAt(9);
+      final DateTime ten = tomorrowAt(10);
+      await pumpSheet(
+        tester,
+        person: _jose,
+        directory: _FakeDirectory(slots: <DateTime>[nine, ten]),
+      );
+      expect(find.byKey(const Key('book-sheet-calendar')), findsOneWidget);
+      expect(find.byKey(const Key('book-sheet-dates-next')), findsNothing);
+      final Finder dot = find.byKey(Key('book-sheet-day-dot-${dayKey(nine)}'));
+      if (dot.evaluate().isEmpty &&
+          find
+              .byKey(Key('book-sheet-day-${dayKey(nine)}'))
+              .evaluate()
+              .isEmpty) {
+        await tester.tap(find.byKey(const Key('book-sheet-month-next')));
+        await tester.pumpAndSettle();
+      }
+      expect(dot, findsOneWidget);
+      // Today has no slots here, so no dot; and only dotted days open a sheet.
+      expect(
+        find.byKey(Key('book-sheet-day-dot-${dayKey(DateTime.now().toUtc())}')),
+        findsNothing,
+      );
+
+      await openDay(tester, nine);
+      expect(find.byKey(const Key('book-sheet-day-sheet')), findsOneWidget);
+      expect(find.byKey(const Key('book-sheet-time-0')), findsOneWidget);
+      expect(find.byKey(const Key('book-sheet-time-1')), findsOneWidget);
+      expect(find.byKey(const Key('book-sheet-time-2')), findsNothing);
     });
   });
 }

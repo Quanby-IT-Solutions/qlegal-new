@@ -90,8 +90,18 @@ final FutureProvider<List<NotaryOption>> homeDirectoryProvider =
               directoryListingProvider(AppointmentPurpose.consultation).future,
             ),
           ]);
-      return mergeDirectoryListings(lists[0], lists[1]);
+      return onlineFirst(mergeDirectoryListings(lists[0], lists[1]));
     });
+
+/// Online people first; everyone else keeps the order they came in. The directory has no
+/// last-seen time (NotaryDirectoryEntrySchema carries only isOnline), so offline people
+/// cannot be ordered by how recently they were online.
+List<NotaryOption> onlineFirst(List<NotaryOption> people) => <NotaryOption>[
+  for (final NotaryOption p in people)
+    if (p.isOnline) p,
+  for (final NotaryOption p in people)
+    if (!p.isOnline) p,
+];
 
 /// [notarization] then [consultation], without repeating a person in both.
 List<NotaryOption> mergeDirectoryListings(

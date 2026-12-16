@@ -306,7 +306,7 @@ class _DirectoryViewAllScreenState
                     ),
                     data: (List<NotaryOption> people) {
                       final List<NotaryOption> shown = filterDirectory(
-                        people,
+                        onlineFirst(people),
                         query: _query,
                         selected: _selected.toSet(),
                       );

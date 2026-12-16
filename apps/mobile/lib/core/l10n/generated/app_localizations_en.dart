@@ -10743,11 +10743,14 @@ class AppL10nEn extends AppL10n {
   String get bookSheetProfileQr => 'Profile QR code';
 
   @override
+  String get bookSheetNoBionote => 'No bionote';
+
+  @override
   String get qrContentTitle => 'Scanned QR code';
 
   @override
   String get qrContentBody =>
-      'This code isn\'t a notario.ph link. Here\'s what it says:';
+      'This code doesn\'t open anything in the app. Here\'s what it says:';
 
   @override
   String get qrContentCopy => 'Copy';
@@ -21848,11 +21851,14 @@ class AppL10nEnXa extends AppL10nEn {
   String get bookSheetProfileQr => '«Prôfîlé QR côdé ng»';
 
   @override
+  String get bookSheetNoBionote => '«Nô bîônôté ng»';
+
+  @override
   String get qrContentTitle => '«Scánnéd QR côdé ng»';
 
   @override
   String get qrContentBody =>
-      '«Thîs côdé îsn\'t á nôtárîô.ph lînk. Héré\'s whát ît sáys: ng»';
+      '«Thîs côdé dôésn\'t ôpén ânythîng în thé âpp. Héré\'s whât ît sâys: ng»';
 
   @override
   String get qrContentCopy => '«Côpy ng»';

@@ -13546,6 +13546,8 @@
   "@bookSheetConfirmNext": {"description":"Client home redesign: helper under Continue."},
   "bookSheetProfileQr": "Profile QR code",
   "@bookSheetProfileQr": {"description":"Client home redesign: spoken label of the profile QR."},
+  "bookSheetNoBionote": "No bionote",
+  "@bookSheetNoBionote": {"description":"Book sheet: shown beside the profile QR when the person has no bionote."},
   "qrContentTitle": "Scanned QR code",
   "@qrContentTitle": {"description":"Client home redesign: title of the page that shows a non notario.ph QR."},
   "qrContentBody": "This code doesn't open anything in the app. Here's what it says:",

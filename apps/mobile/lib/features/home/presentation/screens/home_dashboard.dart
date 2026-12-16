@@ -12,8 +12,6 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/home/domain/home_summary.dart';
 import 'package:mobile/features/home/presentation/widgets/directory_cards.dart';
 import 'package:mobile/features/request/domain/fee_breakdown.dart';
-import 'package:mobile/features/session/domain/pending_ien_signing.dart';
-import 'package:mobile/features/session/presentation/widgets/ready_to_sign_section.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 
@@ -39,19 +37,11 @@ class HomeDashboard extends StatelessWidget {
     this.onRefresh,
     this.now,
     this.onConfirmEmail,
-    this.readyToSign = const <PendingIenSigning>[],
-    this.onSignPending,
   });
 
   /// The limited Home's "Confirm your email" card (PAL-111). Non-null only while the
   /// account's address is unconfirmed.
   final QAction? onConfirmEmail;
-
-  /// In-person signings waiting for this user (IEN-5, PAL-137). Empty draws nothing.
-  final List<PendingIenSigning> readyToSign;
-
-  /// Opens one pending signing's sign page. Null leaves the section off.
-  final void Function(PendingIenSigning item)? onSignPending;
 
   final HomeSummary summary;
 
@@ -139,16 +129,6 @@ class HomeDashboard extends StatelessWidget {
                 if (onConfirmEmail != null) ...<Widget>[
                   _ConfirmEmailCard(onConfirm: onConfirmEmail!),
                   const SizedBox(height: AppSpacing.md),
-                ],
-                if (onSignPending
-                    case final void Function(PendingIenSigning)
-                        sign) ...<Widget>[
-                  ReadyToSignSection(
-                    key: const Key('home-ready-to-sign'),
-                    items: readyToSign,
-                    onSign: sign,
-                    now: now,
-                  ),
                 ],
                 _SectionHeader(
                   key: const Key('home-enps-header'),
