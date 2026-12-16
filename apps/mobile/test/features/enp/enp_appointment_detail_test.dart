@@ -345,9 +345,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Edit schedules'), 250);
+    // Reschedule moved into the sticky footer's ⋯ menu (p1 spec 4.2.1).
+    await tester.tap(find.byKey(const Key('enp-detail-more')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Edit schedules'));
+    await tester.tap(find.text('Reschedule').last);
     await tester.pumpAndSettle();
     expect(
       find.text(

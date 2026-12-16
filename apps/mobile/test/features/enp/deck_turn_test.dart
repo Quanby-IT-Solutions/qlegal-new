@@ -72,6 +72,7 @@ void main() {
     await tester.pumpWidget(
       host(DateTime.now().add(const Duration(seconds: 95))),
     );
+    await tester.pump();
     expect(find.textContaining('1:3'), findsOneWidget);
 
     await tester.pumpWidget(

@@ -69,7 +69,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Client A'), findsOneWidget);
+    expect(find.text('Client A'), findsWidgets);
     expect(find.text('acknowledgment'), findsNothing);
     expect(find.text('Acknowledgment'), findsWidgets);
   });

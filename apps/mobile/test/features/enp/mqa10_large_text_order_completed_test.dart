@@ -17,6 +17,8 @@ import 'package:mobile/features/enp/data/enp_appointment_events.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/features/enp/data/enp_dashboard.dart';
 import 'package:mobile/features/enp/presentation/enp_appointments_screen.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/enp/presentation/daily/daily_strings.dart';
 import 'package:mobile/features/enp/presentation/enp_dashboard_charts.dart';
 import 'package:mobile/features/enp/presentation/enp_dashboard_screen.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
@@ -181,13 +183,13 @@ void main() {
       await tester.tap(tabLabel(l10n.enpApptsSessions));
       await tester.pumpAndSettle();
       final double newTop = tester
-          .getTopLeft(find.textContaining('Client New '))
+          .getTopLeft(find.textContaining('Client New').first)
           .dy;
       final double midTop = tester
-          .getTopLeft(find.textContaining('Client Mid '))
+          .getTopLeft(find.textContaining('Client Mid').first)
           .dy;
       final double oldTop = tester
-          .getTopLeft(find.textContaining('Client Old '))
+          .getTopLeft(find.textContaining('Client Old').first)
           .dy;
       expect(newTop < midTop && midTop < oldTop, isTrue);
       expect(queries.last['order'], 'newest');
@@ -242,16 +244,14 @@ void main() {
       await tester.tap(tabLabel(l10n.enpApptsDocumentReviews));
       await tester.pumpAndSettle();
 
-      // The card is the bordered, spaced Container around the title.
+      // The card is the grey rounded Material around the title (p1 spec 4.2).
       Finder chipIn(String title, String label) => find.descendant(
         of: find
             .ancestor(
               of: find.text(title),
               matching: find.byWidgetPredicate(
                 (Widget w) =>
-                    w is Container &&
-                    w.margin != null &&
-                    w.decoration is BoxDecoration,
+                    w is Material && w.borderRadius == AppRadius.cardAll,
               ),
             )
             .first,
@@ -270,7 +270,7 @@ void main() {
     });
   });
 
-  testWidgets('at 200% the Qredits symbol stays inside its circle', (
+  testWidgets('at 200% the Qredits KPI cell lays out without overflow', (
     WidgetTester tester,
   ) async {
     tester.view.physicalSize = const Size(375, 3000);
@@ -315,16 +315,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final AppL10n l10n = await AppL10n.delegate.load(const Locale('en'));
-    // The paragraph's own height, not its box: the circle clips, so the box never
-    // reads larger than 48 even when the glyph is cut.
-    final RenderParagraph symbol = tester.renderObject<RenderParagraph>(
-      find.text(l10n.enpDashQreditSymbol),
-    );
-    expect(
-      symbol.getMaxIntrinsicHeight(double.infinity),
-      lessThanOrEqualTo(48),
-    );
+    // The Qredits KPI cell (p1 spec 4.1) carries the balance as a number, not a symbol
+    // in a circle: at 200% it must lay out without overflow and still read.
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('enp-home-kpi')), findsOneWidget);
+    expect(find.text(DailyStrings.kpiQredits), findsWidgets);
   });
 
   group('Dashboard charts at 200%', () {
