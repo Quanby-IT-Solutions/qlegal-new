@@ -14,6 +14,7 @@ import 'package:mobile/features/enp/presentation/enp_ctc_note.dart';
 import 'package:mobile/features/enp/presentation/enp_external_payment_card.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
+import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/core/theme/app_typography.dart';
 import 'package:mobile/features/enp/presentation/daily/all_documents_signed.dart';
@@ -63,6 +64,12 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
   bool _allDocumentsSigned = false;
   bool _fetching = false, _busy = false, _foreground = true;
   Timer? _timer;
+
+  /// R-17 relocate: Qredit estimate lived on review list cards; now on detail.
+  final Map<String, Future<Map<String, dynamic>>> _estimates = {};
+  final Map<String, Map<String, dynamic>> _lastEstimates = {};
+  static const Duration _estimateTimeout = Duration(seconds: 15);
+
   EnpAppointmentsClient get api => ref.read(enpAppointmentsClientProvider);
   @override
   void initState() {
@@ -238,38 +245,46 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
       ),
     ),
   );
-  Widget item(String label, String value) => Padding(
-    padding: const EdgeInsets.only(bottom: AppSpacing.md),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label.toUpperCase(),
-          style: TextStyle(
-            fontSize: AppTypeScale.sizeCompact,
-            fontWeight: FontWeight.w500,
-            color: Theme.of(context).hintColor,
-            letterSpacing: .6,
-          ),
+  Widget item(String label, String value) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const Divider(height: 1, color: AppSemanticColors.borderSubtle),
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label.toUpperCase(),
+              style: TextStyle(
+                fontSize: AppTypeScale.sizeCompact,
+                fontWeight: FontWeight.w500,
+                color: Theme.of(context).hintColor,
+                letterSpacing: .6,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xxs),
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: AppTypeScale.caption.fontSize,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: AppSpacing.xxs),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: AppTypeScale.caption.fontSize,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-      ],
-    ),
+      ),
+    ],
   );
   Widget card(String title, List<Widget> children, {String? description}) =>
       Container(
         margin: const EdgeInsets.only(bottom: AppSpacing.md),
         padding: const EdgeInsets.all(AppSpacing.lg),
         decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surfaceContainer,
-          borderRadius: AppRadius.cardAll,
+          // R-11: match client request detail — white canvas + hairline border.
+          color: AppPalette.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppSemanticColors.borderSubtle),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -279,6 +294,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
               style: TextStyle(
                 fontSize: AppTypeScale.bodyMedium.fontSize,
                 fontWeight: FontWeight.w600,
+                color: AppPalette.navy,
               ),
             ),
             if (description != null) ...[
@@ -292,7 +308,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                 ),
               ),
             ],
-            const SizedBox(height: AppSpacing.lg),
+            const SizedBox(height: AppSpacing.sm),
             ...children,
           ],
         ),
@@ -576,6 +592,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
         !split &&
         m.status == 'in_session' &&
         m.flag('canRejoin')) {
+      // ENP-008 / R-09: match web — Join when in_session && canRejoin (no time gate).
       return FilledButton(
         onPressed: () => context.push(AppRoutes.sessionLobbyFor(m.id)),
         child: Text(context.l10n.enpDetailJoinMeeting),
@@ -1050,11 +1067,122 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
           const SizedBox(height: AppSpacing.sm),
           Text(context.l10n.enpDetailNextStep(next(r))),
         ], description: status.$2),
+        if (r.status == 'open')
+          card(
+            context.l10n.enpApptsNewUploadTitle,
+            [Text(context.l10n.enpApptsNewUploadBody)],
+          ),
         card(context.l10n.enpDetailDocuments, [
           for (final f in files) widget.fileBuilder(f),
           if (files.isEmpty) Text(context.l10n.enpDetailNoDocuments),
+          // R-17: estimate relocated from compact review list cards.
+          _qredits(r),
         ], description: context.l10n.enpDetailFilesAttachedUpload),
       ],
+    );
+  }
+
+  Future<Map<String, dynamic>> _loadEstimate(String id) =>
+      api.estimate(id).timeout(_estimateTimeout).then((estimate) {
+        if (estimate['totalTokens'] is! num ||
+            estimate['availableTokens'] is! num ||
+            (estimate['breakdown'] != null && estimate['breakdown'] is! List)) {
+          throw const FormatException('Unexpected Qredit estimate');
+        }
+        _lastEstimates[id] = estimate;
+        return estimate;
+      });
+
+  /// Session Qredit estimate for a review (relocated from list cards, R-17).
+  Widget _qredits(EnpRecord r) {
+    if (!['open', 'pending', 'quote_sent', 'approved'].contains(r.status)) {
+      return const SizedBox.shrink();
+    }
+    final Future<Map<String, dynamic>> future =
+        _estimates.putIfAbsent(r.id, () => _loadEstimate(r.id));
+    return FutureBuilder<Map<String, dynamic>>(
+      future: future,
+      builder: (BuildContext ctx, AsyncSnapshot<Map<String, dynamic>> snapshot) {
+        final Map<String, dynamic>? p = snapshot.data ?? _lastEstimates[r.id];
+        return Container(
+          margin: const EdgeInsets.only(top: AppSpacing.md),
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            border: Border.all(color: AppSemanticColors.borderSubtle),
+            borderRadius: BorderRadius.circular(AppRadius.card),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Text(
+                ctx.l10n.enpApptsEstimateTitle,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              if (p == null && snapshot.hasError) ...<Widget>[
+                Text(ctx.l10n.enpApptsEstimateUnavailable),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: () => setState(() {
+                      _estimates.remove(r.id);
+                    }),
+                    child: Text(ctx.l10n.enpDashTryAgain),
+                  ),
+                ),
+              ] else if (p == null)
+                Text(ctx.l10n.enpApptsEstimateLoading)
+              else ...<Widget>[
+                ...mapList(p['breakdown'] ?? []).map(
+                  (Map<String, dynamic> b) => Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.xxs,
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        Expanded(child: Text(b['label'].toString())),
+                        Text(b['tokens'].toString()),
+                      ],
+                    ),
+                  ),
+                ),
+                const Divider(color: AppSemanticColors.borderSubtle),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        ctx.l10n.enpApptsTotal,
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    Flexible(
+                      child: Text(
+                        ctx.l10n.enpApptsQreditsAmount(
+                          p['totalTokens'].toString(),
+                        ),
+                        textAlign: TextAlign.end,
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
+                ),
+                if (p['meetingTimeNote'] is String)
+                  Text(
+                    p['meetingTimeNote'] as String,
+                    style: Theme.of(ctx).textTheme.bodySmall,
+                  ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(ctx.l10n.enpApptsBalance(p['availableTokens'].toString())),
+                if ((p['tokenDebt'] as num? ?? 0) > 0)
+                  Text(
+                    ctx.l10n.enpApptsOutstanding(p['tokenDebt'].toString()),
+                    style: TextStyle(color: Theme.of(ctx).colorScheme.error),
+                  ),
+              ],
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -1559,34 +1687,36 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
     });
     final r = _row;
     return Scaffold(
-      appBar: AppBar(title: const EnpBrandTitle()),
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      appBar: AppBar(
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        title: Text(
+          r == null
+              ? context.l10n.enpApptsTitle
+              : r.displayTitle(
+                  documentFallback: context.l10n.enpApptsDocument,
+                ),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
       bottomNavigationBar: r == null ? null : _footer(r),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
           padding: const EdgeInsets.all(AppSpacing.md),
           children: [
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.arrow_back, size: 16),
-                label: Text(context.l10n.enpDetailBackToAppointments),
-              ),
-            ),
             if (_error != null)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: Column(
-                    children: [
-                      Text(_error!),
-                      TextButton(
-                        onPressed: _load,
-                        child: Text(context.l10n.enpDetailRetry),
-                      ),
-                    ],
-                  ),
+              Padding(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Column(
+                  children: [
+                    Text(_error!),
+                    TextButton(
+                      onPressed: _load,
+                      child: Text(context.l10n.enpDetailRetry),
+                    ),
+                  ],
                 ),
               ),
             if (r == null && _error == null)
@@ -1598,7 +1728,11 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
               ),
             if (r != null) ...[
               Text(
-                r.title,
+                r.displayTitle(
+                  documentFallback: context.l10n.enpApptsDocument,
+                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: AppTypeScale.headingMedium.fontSize,
                   fontWeight: FontWeight.w600,

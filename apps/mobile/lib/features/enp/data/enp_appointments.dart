@@ -49,6 +49,38 @@ class EnpRecord {
   List<Map<String, dynamic>> objects(String key) => mapList(data[key] ?? []);
   String get id => text('id');
   String get title => text('title', 'Untitled request');
+
+  /// Human-readable title for list/detail cards (ENP-004 / R-07). Prefer a file
+  /// display name; never show a raw file-object id as the primary title.
+  String displayTitle({String documentFallback = 'Document'}) {
+    final Object? files = data['files'];
+    if (files is List) {
+      for (final Object? rawFile in files) {
+        if (rawFile is! Map) continue;
+        final Map<String, dynamic> f = Map<String, dynamic>.from(rawFile);
+        final String name = _stripDocExt(
+          '${f['displayName'] ?? f['documentName'] ?? f['documentType'] ?? ''}'
+              .trim(),
+        );
+        if (name.isNotEmpty && !_looksLikeRawFileId(name)) return name;
+      }
+    }
+    final String raw = title.trim();
+    if (raw.isNotEmpty && !_looksLikeRawFileId(raw)) return raw;
+    final String short = id.length <= 6 ? id : id.substring(id.length - 6);
+    return '$documentFallback · $short';
+  }
+
+  static String _stripDocExt(String name) => name
+      .replaceAll(RegExp(r'\.(pdf|docx?)$', caseSensitive: false), '')
+      .trim();
+
+  static bool _looksLikeRawFileId(String value) {
+    final String v = value.replaceAll(RegExp(r'[\s\-_]'), '');
+    if (v.length < 20) return false;
+    return RegExp(r'^[0-9a-fA-F]+$').hasMatch(v);
+  }
+
   String get status => text('status');
   String get clientName => text('clientName');
   bool get isConsultation => text('appointmentPurpose') == 'consultation';

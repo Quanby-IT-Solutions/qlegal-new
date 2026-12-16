@@ -147,11 +147,17 @@ class _EnpAppointmentsCalendarViewState
             children: <Widget>[
               Row(
                 children: <Widget>[
-                  IconButton(
-                    key: const Key('enp-calendar-prev'),
-                    tooltip: l10n.enpCalPrevMonth,
-                    icon: const Icon(Icons.chevron_left),
-                    onPressed: () => _shift(-1),
+                  QTapTarget(
+                    child: IconButton(
+                      key: const Key('enp-calendar-prev'),
+                      tooltip: l10n.enpCalPrevMonth,
+                      constraints: const BoxConstraints(
+                        minWidth: AppSizing.minTouchTarget,
+                        minHeight: AppSizing.minTouchTarget,
+                      ),
+                      icon: const Icon(Icons.chevron_left),
+                      onPressed: () => _shift(-1),
+                    ),
                   ),
                   Expanded(
                     child: Semantics(
@@ -168,11 +174,17 @@ class _EnpAppointmentsCalendarViewState
                       ),
                     ),
                   ),
-                  IconButton(
-                    key: const Key('enp-calendar-next'),
-                    tooltip: l10n.enpCalNextMonth,
-                    icon: const Icon(Icons.chevron_right),
-                    onPressed: () => _shift(1),
+                  QTapTarget(
+                    child: IconButton(
+                      key: const Key('enp-calendar-next'),
+                      tooltip: l10n.enpCalNextMonth,
+                      constraints: const BoxConstraints(
+                        minWidth: AppSizing.minTouchTarget,
+                        minHeight: AppSizing.minTouchTarget,
+                      ),
+                      icon: const Icon(Icons.chevron_right),
+                      onPressed: () => _shift(1),
+                    ),
                   ),
                 ],
               ),

@@ -27,16 +27,13 @@ import 'package:mobile/core/navigation/page_transitions.dart';
 import 'package:mobile/shared/widgets/q_kpi_card.dart';
 import 'package:mobile/shared/widgets/q_skeleton.dart';
 import 'package:mobile/shared/widgets/q_status_badge.dart';
-import 'package:mobile/features/enp/presentation/deck_turn_countdown.dart';
 import 'package:mobile/features/enp/presentation/enp_appointments_screen.dart'
     show EnpRecordDetailScreen;
 import 'package:mobile/features/enp/presentation/daily/available_documents_data.dart';
 import 'package:mobile/features/enp/presentation/daily/daily_strings.dart';
 import 'package:mobile/features/enp/presentation/daily/daily_widgets.dart';
 import 'package:mobile/features/enp/presentation/notarial_book/notarial_book_client.dart'
-    show enbActsProvider;
-import 'package:mobile/features/enp/presentation/notarial_book/notarial_book_model.dart'
-    show EnbAct;
+    show EnbSyncCounts, enbSyncCountsProvider;
 
 class EnpDashboardScreen extends StatelessWidget {
   const EnpDashboardScreen({super.key, required this.profile});
@@ -250,6 +247,53 @@ class _DashboardState extends ConsumerState<_Dashboard>
       ),
     ),
   );
+  Widget _accountCell(String label, String value, {bool good = false}) =>
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxs),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: AppTypeScale.sizeCompact,
+                fontWeight: FontWeight.w500,
+                color: Theme.of(context).hintColor,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xxs),
+            Row(
+              children: <Widget>[
+                if (good) ...[
+                  Container(
+                    width: AppSpacing.xs,
+                    height: 6,
+                    decoration: const BoxDecoration(
+                      color: EnpTheme.primary,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                ],
+                Expanded(
+                  child: Text(
+                    value,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: AppTypeScale.caption.fontSize,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+
   Widget _stat(
     String label,
     String value,
@@ -785,15 +829,12 @@ class _DashboardState extends ConsumerState<_Dashboard>
                         runSpacing: AppSpacing.xxs,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          if (r.deckTurnActive() &&
-                              r.deckOfferExpiresAt != null)
-                            DeckTurnCountdown(expiresAt: r.deckOfferExpiresAt!)
-                          else
-                            QStatusBadge(
-                              label: DailyStrings.openForQuotes(l10n),
-                              tone: QStatusTone.inProgress,
-                              wordSafe: true,
-                            ),
+                          // Deck countdown removed — web has no pool-rotation UI.
+                          QStatusBadge(
+                            label: DailyStrings.openForQuotes(l10n),
+                            tone: QStatusTone.inProgress,
+                            wordSafe: true,
+                          ),
                           if (r.date('createdAt') != null)
                             Text(
                               DateFormat('h:mm a').format(r.date('createdAt')!),
@@ -834,7 +875,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
                 DailyRow(
                   key: Key('enp-home-upcoming-${a.id}'),
                   semanticLabel:
-                      '${a.text('title').isEmpty ? a.clientName : a.title}, ${a.statusLabel}, ${DateFormat('MMM d, h:mm a').format(a.date('scheduledAt')!)}',
+                      '${a.displayTitle(documentFallback: context.l10n.enpApptsDocument)}, ${a.statusLabel}, ${DateFormat('MMM d, h:mm a').format(a.date('scheduledAt')!)}',
                   onTap: () => _openDetail(a),
                   leading: DailyDateBlock(
                     top: DateFormat('d').format(a.date('scheduledAt')!),
@@ -846,7 +887,9 @@ class _DashboardState extends ConsumerState<_Dashboard>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        a.text('title').isEmpty ? a.clientName : a.title,
+                        a.displayTitle(
+                          documentFallback: context.l10n.enpApptsDocument,
+                        ),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.titleSmall?.copyWith(
@@ -886,18 +929,15 @@ class _DashboardState extends ConsumerState<_Dashboard>
     );
   }
 
-  /// The monthly book reminder (spec §4.1 item 8): pending SC sync count from
-  /// `GET /registry` (same field rule as web registry KPI) plus the due date.
+  /// The monthly book reminder (spec §4.1 item 8): pending SC sync from the
+  /// shared [enbSyncCountsProvider] (ENP-005 / R-08) plus the due date.
   Widget _bookSection() {
     final due = DateTime(_now.year, _now.month, 10);
     final month = DateFormat(
       'MMMM',
     ).format(DateTime(_now.year, _now.month - 1));
-    final AsyncValue<List<EnbAct>> acts = ref.watch(enbActsProvider);
-    final int? pending = acts.whenOrNull(
-      data: (List<EnbAct> rows) =>
-          rows.where((EnbAct a) => a.needsSync).length,
-    );
+    final AsyncValue<EnbSyncCounts> sync = ref.watch(enbSyncCountsProvider);
+    final EnbSyncCounts? counts = sync.whenOrNull(data: (EnbSyncCounts c) => c);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -916,16 +956,26 @@ class _DashboardState extends ConsumerState<_Dashboard>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                pending == null
+                counts == null
                     ? DailyStrings.notarialBookRow(l10n)
-                    : DailyStrings.pendingScSync(l10n, pending),
+                    : l10n.enpDailyPendingScSyncAcrossBooks(counts.pendingAll),
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
                   color: AppPalette.navy,
                   fontWeight: FontWeight.w700,
                 ),
               ),
+              if (counts != null && counts.failedAll > 0)
+                Text(
+                  l10n.enpDailyFailedScSync(counts.failedAll),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: AppSurfaces.formError,
+                  ),
+                ),
               Text(
-                '$month book due ${DateFormat('d MMM yyyy').format(due)}',
+                l10n.enpDailyBookDue(
+                  month,
+                  DateFormat('d MMM yyyy').format(due),
+                ),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
@@ -1004,17 +1054,18 @@ class _DashboardState extends ConsumerState<_Dashboard>
             _copy('${notice['message']}'),
           ],
         ),
+      // R-15: practice → available → upcoming → book → KPIs, then denser stats.
       Padding(
         padding: const EdgeInsets.only(bottom: AppSpacing.md),
         child: _practiceStatus(d),
       ),
       ..._hearing(d),
       if (_hero(d) case final Widget hero) hero,
-      _kpi(d),
-      if (!d.errors.containsKey('tokens')) _qreditNotes(d),
       _availableSection(),
       _upcomingSection(d),
       _bookSection(),
+      _kpi(d),
+      if (!d.errors.containsKey('tokens')) _qreditNotes(d),
       DailySectionHeader(
         title: DailyStrings.practiceSection(l10n),
         action: context.l10n.enpDashPortalGuide,
@@ -1080,23 +1131,61 @@ class _DashboardState extends ConsumerState<_Dashboard>
         context.l10n.enpDashAccountStatus,
         Icons.workspace_premium_outlined,
       ),
-      _stat(
-        context.l10n.enpDashCertification,
-        certified
-            ? context.l10n.enpDashEnpCertified
-            : p['certificateStatus'] == 'passed'
-            ? context.l10n.enpDashExamPassed
-            : context.l10n.enpDashNotCertified,
-        certified
-            ? context.l10n.enpDashCommissionId(
-                '${p['commissionNumber'] ?? '${p['id']}'.replaceAll('-', '').toUpperCase().split('').reversed.take(8).toList().reversed.join()}',
-              )
-            : p['certificateStatus'] == 'passed'
-            ? context.l10n.enpDashFinalizeCertificate
-            : context.l10n.enpDashCompleteCertification,
-        Icons.workspace_premium_outlined,
-        good: certified,
-      ),
+      // R-15: collapse ENP / KYC / SC into one row; keep all former subtitles.
+      _tile(context.l10n.enpDashAccountStatus, Icons.workspace_premium_outlined, [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Expanded(
+              child: _accountCell(
+                context.l10n.enpDashCertification,
+                certified
+                    ? context.l10n.enpDashEnpCertified
+                    : p['certificateStatus'] == 'passed'
+                    ? context.l10n.enpDashExamPassed
+                    : context.l10n.enpDashNotCertified,
+                good: certified,
+              ),
+            ),
+            Expanded(
+              child: _accountCell(
+                context.l10n.enpDashKycStatus,
+                verified
+                    ? context.l10n.enpDashVerified
+                    : pendingKyc
+                    ? context.l10n.enpDashInProgress
+                    : context.l10n.enpDashNotDone,
+                good: verified,
+              ),
+            ),
+            Expanded(
+              child: _accountCell(
+                context.l10n.enpDashScCommission,
+                sc,
+                good: sc == context.l10n.enpDashActive,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        _copy(
+          certified
+              ? context.l10n.enpDashCommissionId(
+                  '${p['commissionNumber'] ?? '${p['id']}'.replaceAll('-', '').toUpperCase().split('').reversed.take(8).toList().reversed.join()}',
+                )
+              : p['certificateStatus'] == 'passed'
+              ? context.l10n.enpDashFinalizeCertificate
+              : context.l10n.enpDashCompleteCertification,
+        ),
+        _copy(
+          verified
+              ? context.l10n.enpDashKycComplete
+              : pendingKyc
+              ? context.l10n.enpDashVerificationUnderReview
+              : context.l10n.enpDashCompleteKycVerification,
+        ),
+        _copy(scHint),
+      ]),
       _stat(
         context.l10n.enpDashOnboarding,
         complete
@@ -1127,28 +1216,6 @@ class _DashboardState extends ConsumerState<_Dashboard>
             ? context.l10n.enpDashPlatformAccessLevel
             : context.l10n.enpDashMemberOf(p['subOrgName']),
         Icons.admin_panel_settings_outlined,
-      ),
-      _stat(
-        context.l10n.enpDashKycStatus,
-        verified
-            ? context.l10n.enpDashVerified
-            : pendingKyc
-            ? context.l10n.enpDashInProgress
-            : context.l10n.enpDashNotDone,
-        verified
-            ? context.l10n.enpDashKycComplete
-            : pendingKyc
-            ? context.l10n.enpDashVerificationUnderReview
-            : context.l10n.enpDashCompleteKycVerification,
-        Icons.badge_outlined,
-        good: verified,
-      ),
-      _stat(
-        context.l10n.enpDashScCommission,
-        sc,
-        scHint,
-        Icons.balance,
-        good: sc == context.l10n.enpDashActive,
       ),
       const SizedBox(height: AppSpacing.md),
       _tile(

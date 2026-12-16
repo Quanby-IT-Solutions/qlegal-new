@@ -333,6 +333,53 @@ final FutureProvider<List<EnbAct>> enbActsProvider =
       (Ref ref) => ref.watch(notarialBookClientProvider).listActs(),
     );
 
+/// Shared SC sync counts for Home and Notarial Book (ENP-005 / R-08).
+class EnbSyncCounts {
+  const EnbSyncCounts({
+    required this.pendingAll,
+    required this.failedAll,
+    required this.byBookKey,
+  });
+
+  final int pendingAll;
+  final int failedAll;
+  final Map<String, ({int pending, int failed})> byBookKey;
+
+  ({int pending, int failed}) forBook(String? bookKey) {
+    if (bookKey == null) return (pending: pendingAll, failed: failedAll);
+    return byBookKey[bookKey] ?? (pending: 0, failed: 0);
+  }
+}
+
+final Provider<AsyncValue<EnbSyncCounts>> enbSyncCountsProvider =
+    Provider<AsyncValue<EnbSyncCounts>>((Ref ref) {
+      return ref.watch(enbActsProvider).whenData((List<EnbAct> acts) {
+        final Map<String, ({int pending, int failed})> byBook =
+            <String, ({int pending, int failed})>{};
+        int pendingAll = 0;
+        int failedAll = 0;
+        for (final EnbAct a in acts) {
+          final bool pending = a.needsSync;
+          final bool failed = a.sync == EnbSync.failed;
+          if (pending) pendingAll++;
+          if (failed) failedAll++;
+          final String? key = a.bookKey;
+          if (key == null) continue;
+          final ({int pending, int failed}) cur =
+              byBook[key] ?? (pending: 0, failed: 0);
+          byBook[key] = (
+            pending: cur.pending + (pending ? 1 : 0),
+            failed: cur.failed + (failed ? 1 : 0),
+          );
+        }
+        return EnbSyncCounts(
+          pendingAll: pendingAll,
+          failedAll: failedAll,
+          byBookKey: byBook,
+        );
+      });
+    });
+
 /// The ENP's book signature (a PNG data URL), or null when none is saved.
 final FutureProvider<EnbLedgerSignature> enbLedgerSignatureProvider =
     FutureProvider.autoDispose<EnbLedgerSignature>(

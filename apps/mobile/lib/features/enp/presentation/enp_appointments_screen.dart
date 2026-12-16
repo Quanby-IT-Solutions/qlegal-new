@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'package:mobile/features/enp/presentation/deck_turn_countdown.dart';
 import 'package:mobile/features/enp/presentation/enp_appointment_detail_screen.dart';
 import 'package:mobile/features/enp/presentation/enp_ctc_note.dart';
 import 'package:mobile/features/enp/presentation/enp_ien_session_screen.dart';
@@ -167,13 +166,6 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
   Set<String> _ctcIds = {};
   String? _error;
   final Set<String> _busy = {};
-  final Map<String, Future<Map<String, dynamic>>> _estimates = {};
-
-  /// The last estimate that arrived for each record. `_load` drops [_estimates] on every
-  /// refresh (a 20 second poll and every server event), and each drop sent the card back
-  /// to "Loading estimate…" while the same figure was re-fetched. The card keeps showing
-  /// this until the new answer replaces it.
-  final Map<String, Map<String, dynamic>> _lastEstimates = {};
   EnpAppointmentsClient get _api => ref.read(enpAppointmentsClientProvider);
   @override
   void initState() {
@@ -220,7 +212,6 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
       _refreshQueued = false;
       _rows = [];
       _counts = {};
-      _estimates.clear();
       unawaited(_load());
     }
   }
@@ -276,7 +267,6 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
         _rows = rows;
         _counts = counts;
         _pages = pages;
-        _estimates.clear();
       });
     } catch (e) {
       if (mounted && generation == _generation) {
@@ -401,13 +391,6 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     );
     if (mounted) await _load();
   }
-
-  /// Decline this notary's exclusive deck turn; the pool rotates immediately.
-  Future<void> _pass(EnpRecord row) => _act(row.id, () async {
-    await _api.passDeckOffer(row.id);
-    await _load();
-    _say((l10n) => l10n.enpApptsPassedToNext);
-  });
 
   Future<void> _claim(EnpRecord row) => _act(row.id, () async {
     final fresh = await _api.review(row.id);
@@ -1208,141 +1191,38 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                 child: Text(context.l10n.enpApptsReview),
               ),
             ),
-            IconButton(
-              tooltip: DailyStrings.download(l10n),
-              onPressed: _busy.contains('file:${f['fileObjectId']}')
-                  ? null
-                  : () => _file(f, download: true),
-              icon: const Icon(Icons.download_outlined),
+            // R-23: keep 48 dp hit area on download/share icon buttons.
+            QTapTarget(
+              child: IconButton(
+                tooltip: DailyStrings.download(l10n),
+                constraints: const BoxConstraints(
+                  minWidth: AppSizing.minTouchTarget,
+                  minHeight: AppSizing.minTouchTarget,
+                ),
+                onPressed: _busy.contains('file:${f['fileObjectId']}')
+                    ? null
+                    : () => _file(f, download: true),
+                icon: const Icon(Icons.download_outlined),
+              ),
             ),
-            IconButton(
-              tooltip: DailyStrings.share(l10n),
-              onPressed: _busy.contains('file:${f['fileObjectId']}')
-                  ? null
-                  : () => _file(f, share: true),
-              icon: const Icon(Icons.ios_share_outlined),
+            QTapTarget(
+              child: IconButton(
+                tooltip: DailyStrings.share(l10n),
+                constraints: const BoxConstraints(
+                  minWidth: AppSizing.minTouchTarget,
+                  minHeight: AppSizing.minTouchTarget,
+                ),
+                onPressed: _busy.contains('file:${f['fileObjectId']}')
+                    ? null
+                    : () => _file(f, share: true),
+                icon: const Icon(Icons.ios_share_outlined),
+              ),
             ),
           ],
         ),
       ],
     ),
   );
-
-  /// How long the Qredit estimate may take before the card says it is unavailable.
-  ///
-  /// The shared client times a request out after ten seconds, but a response that is not
-  /// the estimate (no `totalTokens`, a `breakdown` that is not a list) used to throw inside
-  /// the card's builder, and nothing at all bounded a request the client never gave up on.
-  /// The card now always ends in a value or in "unavailable, try again".
-  static const Duration _estimateTimeout = Duration(seconds: 15);
-
-  Future<Map<String, dynamic>> _loadEstimate(String id) =>
-      _api.estimate(id).timeout(_estimateTimeout).then((estimate) {
-        if (estimate['totalTokens'] is! num ||
-            estimate['availableTokens'] is! num ||
-            (estimate['breakdown'] != null && estimate['breakdown'] is! List)) {
-          throw const FormatException('Unexpected Qredit estimate');
-        }
-        _lastEstimates[id] = estimate;
-        return estimate;
-      });
-
-  Widget _qredits(EnpRecord r) {
-    if (!['open', 'pending', 'quote_sent', 'approved'].contains(r.status)) {
-      return const SizedBox.shrink();
-    }
-    final future = _estimates.putIfAbsent(r.id, () => _loadEstimate(r.id));
-    return FutureBuilder<Map<String, dynamic>>(
-      future: future,
-      builder: (ctx, snapshot) {
-        final p = snapshot.data ?? _lastEstimates[r.id];
-        return Container(
-          margin: const EdgeInsets.only(top: AppSpacing.md),
-          padding: const EdgeInsets.all(AppSpacing.md),
-          decoration: BoxDecoration(
-            border: Border.all(
-              color: Theme.of(ctx).dividerColor.withValues(alpha: .3),
-            ),
-            borderRadius: BorderRadius.circular(AppRadius.card),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                ctx.l10n.enpApptsEstimateTitle,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              if (p == null && snapshot.hasError) ...[
-                Text(ctx.l10n.enpApptsEstimateUnavailable),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton(
-                    // The failed future is dropped so the next build asks again; it used
-                    // to stay cached until a whole-list refresh.
-                    onPressed: () => setState(() {
-                      _estimates.remove(r.id);
-                    }),
-                    child: Text(ctx.l10n.enpDashTryAgain),
-                  ),
-                ),
-              ] else if (p == null)
-                Text(ctx.l10n.enpApptsEstimateLoading)
-              else ...[
-                ...mapList(p['breakdown'] ?? []).map(
-                  (b) => Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: AppSpacing.xxs,
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(child: Text(b['label'].toString())),
-                        Text(b['tokens'].toString()),
-                      ],
-                    ),
-                  ),
-                ),
-                const Divider(),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        ctx.l10n.enpApptsTotal,
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                    // Flexible: at 200% text the amount shares the row instead of
-                    // overflowing it.
-                    Flexible(
-                      child: Text(
-                        ctx.l10n.enpApptsQreditsAmount(
-                          p['totalTokens'].toString(),
-                        ),
-                        textAlign: TextAlign.end,
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                  ],
-                ),
-                if (p['meetingTimeNote'] is String)
-                  Text(
-                    p['meetingTimeNote'] as String,
-                    style: Theme.of(ctx).textTheme.bodySmall,
-                  ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(ctx.l10n.enpApptsBalance(p['availableTokens'].toString())),
-                if ((p['tokenDebt'] as num? ?? 0) > 0)
-                  Text(
-                    ctx.l10n.enpApptsOutstanding(p['tokenDebt'].toString()),
-                    style: TextStyle(color: Theme.of(ctx).colorScheme.error),
-                  ),
-              ],
-            ],
-          ),
-        );
-      },
-    );
-  }
 
   /// A session or in-person row that a CTC review owns (see [ctcLinkedIds]).
   bool _isCtcSession(EnpRecord row) =>
@@ -1398,21 +1278,27 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     List<({String key, String label, VoidCallback? onTap})> items,
   ) => items.isEmpty
       ? const SizedBox.shrink()
-      : PopupMenuButton<String>(
-          key: Key('enp-row-more-${row.id}'),
-          tooltip: DailyStrings.moreActions(l10n),
-          icon: const Icon(Icons.more_horiz),
-          onSelected: (key) =>
-              items.firstWhere((e) => e.key == key).onTap?.call(),
-          itemBuilder: (_) => [
-            for (final i in items)
-              PopupMenuItem<String>(
-                value: i.key,
-                enabled: i.onTap != null,
-                height: AppSizing.minTouchTarget,
-                child: Text(i.label),
-              ),
-          ],
+      : QTapTarget(
+          child: PopupMenuButton<String>(
+            key: Key('enp-row-more-${row.id}'),
+            tooltip: DailyStrings.moreActions(l10n),
+            icon: const Icon(Icons.more_horiz),
+            constraints: const BoxConstraints(
+              minWidth: AppSizing.minTouchTarget,
+              minHeight: AppSizing.minTouchTarget,
+            ),
+            onSelected: (key) =>
+                items.firstWhere((e) => e.key == key).onTap?.call(),
+            itemBuilder: (_) => [
+              for (final i in items)
+                PopupMenuItem<String>(
+                  value: i.key,
+                  enabled: i.onTap != null,
+                  height: AppSizing.minTouchTarget,
+                  child: Text(i.label),
+                ),
+            ],
+          ),
         );
 
   Widget _reviewCard(EnpRecord row) {
@@ -1446,7 +1332,8 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
         children: [
           Semantics(
             button: true,
-            label: '${row.title}, ${row.statusLabel}, ${row.clientName}',
+            label:
+                '${row.displayTitle(documentFallback: context.l10n.enpApptsDocument)}, ${row.statusLabel}, ${row.clientName}',
             excludeSemantics: true,
             child: InkWell(
               onTap: busy ? null : () => _details(row),
@@ -1463,7 +1350,11 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _rowTitle(row.title),
+                        _rowTitle(
+                          row.displayTitle(
+                            documentFallback: context.l10n.enpApptsDocument,
+                          ),
+                        ),
                         const SizedBox(height: 2),
                         Text(
                           context.l10n.enpApptsReviewMeta(
@@ -1498,11 +1389,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                                   ? 'completed'
                                   : row.status,
                             ),
-                            if (row.deckTurnActive())
-                              _badge(
-                                context.l10n.enpApptsYourTurn,
-                                status: 'pending',
-                              ),
+                            // Deck "Your turn" badge removed — web has no pool rotation.
                             if (_proofBadge(row, review: true)
                                 case final Widget w)
                               w,
@@ -1536,19 +1423,8 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
-          // Decking (WN-pool): this upload is reserved for this notary alone until the
-          // countdown ends; the deck then advances, so the clock is the ask.
-          if (row.deckTurnActive() &&
-              row.deckOfferExpiresAt != null) ...<Widget>[
-            const SizedBox(height: AppSpacing.xs),
-            DeckTurnCountdown(
-              key: Key('enp-deck-countdown-${row.id}'),
-              expiresAt: row.deckOfferExpiresAt!,
-              // At 0:00 pull the real state so the card leaves (or reverts to a plain open
-              // card) without the user having to refresh by hand.
-              onExpired: _load,
-            ),
-          ],
+          // Deck countdown + Pass removed — web never had appointment-pool rotation
+          // (cc598dfc2: git grep pass-deck → 0).
           const SizedBox(height: AppSpacing.sm),
           Row(
             children: [
@@ -1557,11 +1433,6 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                   spacing: AppSpacing.xs,
                   runSpacing: AppSpacing.xs,
                   children: [
-                    if (row.status == 'open' && row.deckTurnActive())
-                      OutlinedButton(
-                        onPressed: busy ? null : () => _pass(row),
-                        child: Text(context.l10n.enpApptsPass),
-                      ),
                     if (row.status == 'open')
                       FilledButton(
                         onPressed: disabled || !row.canClaim
@@ -1628,27 +1499,8 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
             const SizedBox(height: AppSpacing.sm),
             EnpCtcNote(heading: row.ctcHeading),
           ],
-          if (row.status == 'open') ...[
-            const SizedBox(height: AppSpacing.sm),
-            Container(
-              padding: const EdgeInsets.all(AppSpacing.sm),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surfaceContainerLowest,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    context.l10n.enpApptsNewUploadTitle,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  Text(context.l10n.enpApptsNewUploadBody),
-                ],
-              ),
-            ),
-          ],
-          // Why Approve is disabled, said under the buttons (spec §4.3).
+          // R-17: file panel + Qredits estimate relocated to appointment detail
+          // (open row / ⋯ → Details). Keep the list card compact like Sessions.
           if (row.flag('alreadyApprovedByViewer'))
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.xs),
@@ -1659,7 +1511,6 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
               padding: const EdgeInsets.only(top: AppSpacing.xs),
               child: Text(context.l10n.enpApptsFinishActiveApproval),
             ),
-          ...[...row.objects('files').map(_fileTile), _qredits(row)],
         ],
       ),
     );
@@ -1755,7 +1606,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
         Semantics(
           button: true,
           label:
-              '${row.title}, ${row.statusLabel}, ${_date(when)}, ${row.clientName}',
+              '${row.displayTitle(documentFallback: context.l10n.enpApptsDocument)}, ${row.statusLabel}, ${_date(when)}, ${row.clientName}',
           excludeSemantics: true,
           child: InkWell(
             onTap: () => _details(row),
@@ -1781,7 +1632,11 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _rowTitle(row.title),
+                        _rowTitle(
+                          row.displayTitle(
+                            documentFallback: context.l10n.enpApptsDocument,
+                          ),
+                        ),
                         const SizedBox(height: 2),
                         Text(
                           _tab == 2
@@ -2044,30 +1899,38 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                         Material(
                           color: theme.colorScheme.surfaceContainer,
                           shape: const CircleBorder(),
-                          child: PopupMenuButton<String>(
-                            key: const Key('enp-appts-overflow'),
-                            tooltip: DailyStrings.moreActions(l10n),
-                            icon: const Icon(
-                              Icons.more_horiz,
-                              color: AppPalette.navy,
+                          child: QTapTarget(
+                            child: PopupMenuButton<String>(
+                              key: const Key('enp-appts-overflow'),
+                              tooltip: DailyStrings.moreActions(l10n),
+                              icon: const Icon(
+                                Icons.more_horiz,
+                                color: AppPalette.navy,
+                              ),
+                              constraints: const BoxConstraints(
+                                minWidth: AppSizing.minTouchTarget,
+                                minHeight: AppSizing.minTouchTarget,
+                              ),
+                              onSelected: (v) {
+                                if (v == 'guides') {
+                                  _guides();
+                                } else {
+                                  unawaited(_load());
+                                }
+                              },
+                              itemBuilder: (_) => [
+                                PopupMenuItem<String>(
+                                  value: 'guides',
+                                  height: AppSizing.minTouchTarget,
+                                  child: Text(context.l10n.enpApptsGuides),
+                                ),
+                                PopupMenuItem<String>(
+                                  value: 'refresh',
+                                  height: AppSizing.minTouchTarget,
+                                  child: Text(DailyStrings.refresh(l10n)),
+                                ),
+                              ],
                             ),
-                            onSelected: (v) {
-                              if (v == 'guides') {
-                                _guides();
-                              } else {
-                                unawaited(_load());
-                              }
-                            },
-                            itemBuilder: (_) => [
-                              PopupMenuItem<String>(
-                                value: 'guides',
-                                child: Text(context.l10n.enpApptsGuides),
-                              ),
-                              PopupMenuItem<String>(
-                                value: 'refresh',
-                                child: Text(DailyStrings.refresh(l10n)),
-                              ),
-                            ],
                           ),
                         ),
                       ],
