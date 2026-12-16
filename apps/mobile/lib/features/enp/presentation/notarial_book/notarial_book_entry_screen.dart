@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
@@ -47,6 +49,8 @@ enum _EntryMenu { markVoid, copyCode }
 
 class _NotarialBookEntryScreenState
     extends ConsumerState<NotarialBookEntryScreen> {
+  AppL10n get l10n => context.l10n;
+
   bool _syncing = false;
   bool _opening = false;
   bool _loadingCode = false;
@@ -62,7 +66,7 @@ class _NotarialBookEntryScreenState
 
   Future<void> _copy(String value, String what) async {
     await Clipboard.setData(ClipboardData(text: value));
-    if (mounted) _snack('$what ${NbStrings.detailCopied.toLowerCase()}');
+    if (mounted) _snack('$what ${NbStrings.detailCopied(l10n).toLowerCase()}');
   }
 
   Future<void> _refresh() async {
@@ -75,14 +79,14 @@ class _NotarialBookEntryScreenState
     setState(() => _syncing = true);
     try {
       await _client.bulkSync(<String>[act.id]);
-      if (mounted) _snack(NbStrings.syncSubmitted);
+      if (mounted) _snack(NbStrings.syncSubmitted(l10n));
       await _refresh();
     } catch (e) {
       if (mounted) {
         _snack(
           e is BulkSyncException
               ? e.message
-              : _serverMessage(e, NbStrings.syncFailedSnack),
+              : _serverMessage(e, NbStrings.syncFailedSnack(l10n)),
         );
       }
     } finally {
@@ -101,7 +105,7 @@ class _NotarialBookEntryScreenState
   Future<void> _copyCode(EnbAct act) async {
     final String? known = _codeOf(act);
     if (known != null) {
-      await _copy(known, NbStrings.detailVerification);
+      await _copy(known, NbStrings.detailVerification(l10n));
       return;
     }
     setState(() => _loadingCode = true);
@@ -109,13 +113,13 @@ class _NotarialBookEntryScreenState
       final String? code = await _client.refreshDocumentCode(act.id);
       if (!mounted) return;
       if (code == null) {
-        _snack(NbStrings.detailNoCode);
+        _snack(NbStrings.detailNoCode(l10n));
       } else {
         setState(() => _loadedCode = code);
-        _snack(NbStrings.detailCodeLoaded);
+        _snack(NbStrings.detailCodeLoaded(l10n));
       }
     } catch (e) {
-      if (mounted) _snack(_serverMessage(e, NbStrings.detailNoCode));
+      if (mounted) _snack(_serverMessage(e, NbStrings.detailNoCode(l10n)));
     } finally {
       if (mounted) setState(() => _loadingCode = false);
     }
@@ -125,7 +129,7 @@ class _NotarialBookEntryScreenState
     if (widget.readOnly) return;
     final bool? done = await showVoidSheet(context, client: _client, act: act);
     if (done == true) {
-      if (mounted) _snack(NbStrings.voidDone);
+      if (mounted) _snack(NbStrings.voidDone(l10n));
       ref.invalidate(enbActsProvider);
     }
   }
@@ -134,19 +138,19 @@ class _NotarialBookEntryScreenState
     if (widget.readOnly) return;
     final bool ok = await QConfirmationDialog.show(
       context,
-      title: NbStrings.detailUpgradeTitle,
-      consequence: NbStrings.detailUpgradeBody,
-      confirmLabel: NbStrings.detailUpgradeConfirm,
-      cancelLabel: NbStrings.cancel,
+      title: NbStrings.detailUpgradeTitle(l10n),
+      consequence: NbStrings.detailUpgradeBody(l10n),
+      confirmLabel: NbStrings.detailUpgradeConfirm(l10n),
+      cancelLabel: NbStrings.cancel(l10n),
       isDestructive: false,
     );
     if (!ok || !mounted) return;
     try {
       await _client.upgradeStorage(act.id);
-      if (mounted) _snack(NbStrings.detailUpgraded);
+      if (mounted) _snack(NbStrings.detailUpgraded(l10n));
       await _refresh();
     } catch (e) {
-      if (mounted) _snack(_serverMessage(e, NbStrings.detailPdfFailed));
+      if (mounted) _snack(_serverMessage(e, NbStrings.detailPdfFailed(l10n)));
     }
   }
 
@@ -163,9 +167,9 @@ class _NotarialBookEntryScreenState
     try {
       return await _client.notarizedPdf(act.id);
     } on NotarizedPdfNotReady {
-      if (mounted) _snack(NbStrings.detailPdfNotReady);
+      if (mounted) _snack(NbStrings.detailPdfNotReady(l10n));
     } catch (e) {
-      if (mounted) _snack(_serverMessage(e, NbStrings.detailPdfFailed));
+      if (mounted) _snack(_serverMessage(e, NbStrings.detailPdfFailed(l10n)));
     }
     return null;
   }
@@ -263,6 +267,7 @@ class _NotarialBookEntryScreenState
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final ThemeData theme = Theme.of(context);
     final AsyncValue<List<EnbAct>> acts = ref.watch(enbActsProvider);
     final EnbAct? act = acts.value
@@ -276,7 +281,7 @@ class _NotarialBookEntryScreenState
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              _DetailHeader(title: NbStrings.detailTitle),
+              _DetailHeader(title: NbStrings.detailTitle(l10n)),
               Expanded(
                 child: Center(
                   child: acts.isLoading
@@ -284,7 +289,7 @@ class _NotarialBookEntryScreenState
                       : Padding(
                           padding: const EdgeInsets.all(AppSpacing.lg),
                           child: Text(
-                            NbStrings.detailLoadFailed,
+                            NbStrings.detailLoadFailed(l10n),
                             textAlign: TextAlign.center,
                             style: theme.textTheme.bodyMedium,
                           ),
@@ -310,11 +315,11 @@ class _NotarialBookEntryScreenState
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             _DetailHeader(
-              title: '${NbStrings.detailTitle} ${act.docNo.padLeft(4, '0')}',
+              title: '${NbStrings.detailTitle(l10n)} ${act.docNo.padLeft(4, '0')}',
               menu: showMenu
                   ? PopupMenuButton<_EntryMenu>(
                       key: const Key('nb-entry-menu'),
-                      tooltip: NbStrings.detailMore,
+                      tooltip: NbStrings.detailMore(l10n),
                       color: theme.colorScheme.surface,
                       onSelected: (_EntryMenu m) => unawaited(
                         m == _EntryMenu.markVoid ? _void(act) : _copyCode(act),
@@ -338,13 +343,13 @@ class _NotarialBookEntryScreenState
                                 value: _EntryMenu.markVoid,
                                 child: Text(
                                   act.hasPendingVoidRequest
-                                      ? NbStrings.detailReviewVoid
-                                      : NbStrings.detailMarkVoid,
+                                      ? NbStrings.detailReviewVoid(l10n)
+                                      : NbStrings.detailMarkVoid(l10n),
                                 ),
                               ),
-                            const PopupMenuItem<_EntryMenu>(
+                            PopupMenuItem<_EntryMenu>(
                               value: _EntryMenu.copyCode,
-                              child: Text(NbStrings.detailCopyCode),
+                              child: Text(NbStrings.detailCopyCode(l10n)),
                             ),
                           ],
                     )
@@ -371,25 +376,25 @@ class _NotarialBookEntryScreenState
                   QButton.primary(
                     key: const Key('nb-entry-sync'),
                     label: act.sync == EnbSync.failed
-                        ? NbStrings.syncRetry
-                        : NbStrings.syncAction,
+                        ? NbStrings.syncRetry(l10n)
+                        : NbStrings.syncAction(l10n),
                     icon: Icons.sync,
                     onPressed: act.canSync ? () => _sync(act) : null,
                     disabledReason: act.syncBlockedKey == 'storageExpired'
-                        ? NbStrings.syncStorageExpired
-                        : NbStrings.syncNeedsPdf,
+                        ? NbStrings.syncStorageExpired(l10n)
+                        : NbStrings.syncNeedsPdf(l10n),
                     isLoading: _syncing,
-                    loadingLabel: NbStrings.bulkRunning,
+                    loadingLabel: NbStrings.bulkRunning(l10n),
                     analyticsAction: 'enb_entry_sync',
                   ),
                 QButton.secondary(
                   key: const Key('nb-entry-copy-code'),
                   label: _codeOf(act) != null
-                      ? NbStrings.detailCopyCode
-                      : NbStrings.detailLoadCode,
+                      ? NbStrings.detailCopyCode(l10n)
+                      : NbStrings.detailLoadCode(l10n),
                   onPressed: () => _copyCode(act),
                   isLoading: _loadingCode,
-                  loadingLabel: NbStrings.detailOpening,
+                  loadingLabel: NbStrings.detailOpening(l10n),
                 ),
               ],
             ),
@@ -410,6 +415,7 @@ class _NotarialBookEntryScreenState
     final String? code = _codeOf(act);
     final bool revised = act.qsignRevisionNumber > 0;
     final ({String label, QStatusTone tone, IconData? icon}) pill = syncPill(
+      l10n,
       act,
     );
 
@@ -426,33 +432,33 @@ class _NotarialBookEntryScreenState
             tone: QStatusTone.inProgress,
           ),
           if (act.isPreSigned)
-            const QStatusBadge(
-              label: NbStrings.pillPreSigned,
+            QStatusBadge(
+              label: NbStrings.pillPreSigned(l10n),
               tone: QStatusTone.inProgress,
             ),
           if (act.isCancelled)
-            const QStatusBadge(
-              label: NbStrings.pillCancelled,
+            QStatusBadge(
+              label: NbStrings.pillCancelled(l10n),
               tone: QStatusTone.error,
             )
           else if (act.isIncomplete)
-            const QStatusBadge(
-              label: NbStrings.pillIncomplete,
+            QStatusBadge(
+              label: NbStrings.pillIncomplete(l10n),
               tone: QStatusTone.neutral,
             ),
           if (act.hasPendingVoidRequest)
-            const QStatusBadge(
-              label: NbStrings.pillVoidRequest,
+            QStatusBadge(
+              label: NbStrings.pillVoidRequest(l10n),
               tone: QStatusTone.error,
             ),
           if (act.storageExpired)
-            const QStatusBadge(
-              label: NbStrings.detailStorageExpired,
+            QStatusBadge(
+              label: NbStrings.detailStorageExpired(l10n),
               tone: QStatusTone.error,
             )
           else if (act.storageStatus == 'expiring')
-            const QStatusBadge(
-              label: NbStrings.detailStorageExpiring,
+            QStatusBadge(
+              label: NbStrings.detailStorageExpiring(l10n),
               tone: QStatusTone.warning,
             ),
         ],
@@ -472,13 +478,13 @@ class _NotarialBookEntryScreenState
       if (act.isCancelled)
         _Callout(
           tone: _CalloutTone.error,
-          title: NbStrings.detailCancelled,
+          title: NbStrings.detailCancelled(l10n),
           lines: <String>[
             if (act.appointmentCancelReason != null)
-              '${NbStrings.detailReason}: ${act.appointmentCancelReason}',
+              '${NbStrings.detailReason(l10n)}: ${act.appointmentCancelReason}',
             if (act.incompleteCircumstances != null &&
                 act.incompleteCircumstances != act.appointmentCancelReason)
-              '${NbStrings.detailCircumstances}: ${act.incompleteCircumstances}',
+              '${NbStrings.detailCircumstances(l10n)}: ${act.incompleteCircumstances}',
           ],
         )
       else if (act.isIncomplete)
@@ -486,31 +492,31 @@ class _NotarialBookEntryScreenState
           tone: _CalloutTone.warning,
           lines: <String>[
             if (act.incompleteReason != null)
-              '${NbStrings.detailReason}: ${act.incompleteReason}',
+              '${NbStrings.detailReason(l10n)}: ${act.incompleteReason}',
             if (act.incompleteCircumstances != null)
-              '${NbStrings.detailCircumstances}: ${act.incompleteCircumstances}',
+              '${NbStrings.detailCircumstances(l10n)}: ${act.incompleteCircumstances}',
           ],
         ),
       if (act.isVoid)
         _Callout(
           tone: _CalloutTone.error,
-          title: NbStrings.detailIsVoid,
+          title: NbStrings.detailIsVoid(l10n),
           lines: <String>[
             if (act.voidReason != null)
-              '${NbStrings.detailReason}: ${act.voidReason}',
+              '${NbStrings.detailReason(l10n)}: ${act.voidReason}',
             if (act.voidRequestReason != null &&
                 act.voidRequestReason != act.voidReason)
-              '${NbStrings.detailClientRequest}: ${act.voidRequestReason}',
+              '${NbStrings.detailClientRequest(l10n)}: ${act.voidRequestReason}',
           ],
         )
       else if (act.hasPendingVoidRequest)
         _Callout(
           tone: _CalloutTone.warning,
-          title: NbStrings.pillVoidRequest,
+          title: NbStrings.pillVoidRequest(l10n),
           lines: <String>[
-            '${NbStrings.detailClientRequest}: ${act.voidRequestReason}',
+            '${NbStrings.detailClientRequest(l10n)}: ${act.voidRequestReason}',
             if (act.voidRequestedAt != null)
-              '${NbStrings.detailAccessRequested} ${formatManilaDateTime(act.voidRequestedAt!)}',
+              '${NbStrings.detailAccessRequested(l10n)} ${formatManilaDateTime(act.voidRequestedAt!)}',
           ],
         ),
       if (act.isCancelled ||
@@ -520,74 +526,74 @@ class _NotarialBookEntryScreenState
         gap,
 
       _Group(
-        title: NbStrings.detailNotarialAct,
+        title: NbStrings.detailNotarialAct(l10n),
         rows: <_Row>[
-          _Row(NbStrings.detailNotarialAct, scActLabel(act.actType)),
-          _Row(NbStrings.detailMode, mode),
-          _Row(NbStrings.detailDateTime, formatManilaDateTime(act.executedAt)),
+          _Row(NbStrings.detailNotarialAct(l10n), scActLabel(act.actType)),
+          _Row(NbStrings.detailMode(l10n), mode),
+          _Row(NbStrings.detailDateTime(l10n), formatManilaDateTime(act.executedAt)),
           _Row(
-            NbStrings.detailDocPageBook,
+            NbStrings.detailDocPageBook(l10n),
             act.bookLine(
-              doc: NbStrings.doc,
-              page: NbStrings.page,
-              book: NbStrings.book,
+              doc: NbStrings.doc(l10n),
+              page: NbStrings.page(l10n),
+              book: NbStrings.book(l10n),
             ),
           ),
           if (act.isPreSigned)
-            _Row(NbStrings.detailSigningMode, NbStrings.detailPreSigned),
+            _Row(NbStrings.detailSigningMode(l10n), NbStrings.detailPreSigned(l10n)),
         ],
       ),
       gap,
       _Group(
-        title: NbStrings.detailPrincipals,
+        title: NbStrings.detailPrincipals(l10n),
         rows: <_Row>[
           _Row(
-            NbStrings.detailPrincipalsLabel,
+            NbStrings.detailPrincipalsLabel(l10n),
             act.principals.isEmpty
                 ? '—'
                 : act.principals.map((EnbParty p) => p.name).join(', '),
           ),
           _Row(
-            NbStrings.detailWitnessesLabel,
+            NbStrings.detailWitnessesLabel(l10n),
             act.witnesses.isEmpty
-                ? NbStrings.detailNone
+                ? NbStrings.detailNone(l10n)
                 : act.witnesses.map((EnbParty p) => p.name).join(', '),
           ),
           if (principalIds.isNotEmpty)
-            _Row(NbStrings.detailPrincipalId, principalIds.join('\n')),
+            _Row(NbStrings.detailPrincipalId(l10n), principalIds.join('\n')),
           if (witnessIds.isNotEmpty)
-            _Row(NbStrings.detailWitnessId, witnessIds.join('\n')),
+            _Row(NbStrings.detailWitnessId(l10n), witnessIds.join('\n')),
         ],
       ),
       gap,
       _Group(
-        title: NbStrings.detailLocation,
-        rows: <_Row>[_Row(NbStrings.detailLocation, act.location)],
+        title: NbStrings.detailLocation(l10n),
+        rows: <_Row>[_Row(NbStrings.detailLocation(l10n), act.location)],
       ),
       if (purpose != null || act.appointmentPurpose != null) ...<Widget>[
         gap,
         _Group(
-          title: NbStrings.detailPurpose,
+          title: NbStrings.detailPurpose(l10n),
           rows: <_Row>[
             if (purpose != null)
-              _Row(NbStrings.detailPurposeNotarization, purpose),
+              _Row(NbStrings.detailPurposeNotarization(l10n), purpose),
             if (act.appointmentPurpose != null)
-              _Row(NbStrings.detailPurposeRequest, act.appointmentPurpose!),
+              _Row(NbStrings.detailPurposeRequest(l10n), act.appointmentPurpose!),
           ],
         ),
       ],
       gap,
       _Group(
-        title: NbStrings.detailFee,
+        title: NbStrings.detailFee(l10n),
         rows: <_Row>[
-          _Row(NbStrings.detailFee, act.feeLabel),
-          _Row(NbStrings.detailRemarks, remarks),
+          _Row(NbStrings.detailFee(l10n), act.feeLabel),
+          _Row(NbStrings.detailRemarks(l10n), remarks),
         ],
       ),
       if (act.attestations.isNotEmpty) ...<Widget>[
         gap,
         _Section(
-          title: '$mode ${NbStrings.detailAttestations.toLowerCase()}',
+          title: '$mode ${NbStrings.detailAttestations(l10n).toLowerCase()}',
           children: <Widget>[
             for (final EnbAttestation a in act.attestations)
               _Item(
@@ -600,12 +606,12 @@ class _NotarialBookEntryScreenState
       ],
       gap,
       _Section(
-        title: NbStrings.detailSignatures,
-        subtitle: NbStrings.detailSignaturesRule,
+        title: NbStrings.detailSignatures(l10n),
+        subtitle: NbStrings.detailSignaturesRule(l10n),
         children: act.signatures.isEmpty
             ? <Widget>[
                 Text(
-                  NbStrings.detailNoSignatures,
+                  NbStrings.detailNoSignatures(l10n),
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: AppSemanticColors.textSecondary,
                   ),
@@ -623,7 +629,7 @@ class _NotarialBookEntryScreenState
       if (act.accessRequests.isNotEmpty) ...<Widget>[
         gap,
         _Section(
-          title: NbStrings.detailAccess,
+          title: NbStrings.detailAccess(l10n),
           children: <Widget>[
             for (final EnbAccessRequest r in act.accessRequests)
               _accessItem(theme, r),
@@ -632,27 +638,27 @@ class _NotarialBookEntryScreenState
       ],
       gap,
       _Section(
-        title: NbStrings.detailDocument,
+        title: NbStrings.detailDocument(l10n),
         children: <Widget>[
           if (code != null)
             _CopyLine(
-              label: NbStrings.detailVerification,
+              label: NbStrings.detailVerification(l10n),
               value: code,
-              onCopy: () => _copy(code, NbStrings.detailVerification),
+              onCopy: () => _copy(code, NbStrings.detailVerification(l10n)),
             ),
           if (revised)
             Text(
-              NbStrings.detailRevised,
+              NbStrings.detailRevised(l10n),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: AppSemanticColors.textSecondary,
               ),
             ),
           if (act.documentPassword != null && !act.isCancelled)
             _CopyLine(
-              label: NbStrings.detailPassword,
+              label: NbStrings.detailPassword(l10n),
               value: act.documentPassword!,
               onCopy: () =>
-                  _copy(act.documentPassword!, NbStrings.detailPassword),
+                  _copy(act.documentPassword!, NbStrings.detailPassword(l10n)),
             ),
           const SizedBox(height: AppSpacing.xs),
           Wrap(
@@ -662,32 +668,32 @@ class _NotarialBookEntryScreenState
               if (act.canOpenPdf && act.storageExpired && !widget.readOnly)
                 QButton.secondary(
                   key: const Key('nb-entry-upgrade'),
-                  label: NbStrings.detailUpgrade,
+                  label: NbStrings.detailUpgrade(l10n),
                   fullWidth: false,
                   onPressed: () => _upgrade(act),
                 )
               else if (act.canOpenPdf) ...<Widget>[
                 QButton.secondary(
                   key: const Key('nb-entry-view'),
-                  label: NbStrings.detailView,
+                  label: NbStrings.detailView(l10n),
                   icon: Icons.visibility_outlined,
                   fullWidth: false,
                   onPressed: _opening ? null : () => _viewPdf(act),
-                  disabledReason: NbStrings.detailOpening,
+                  disabledReason: NbStrings.detailOpening(l10n),
                 ),
                 QButton.secondary(
                   key: const Key('nb-entry-download'),
-                  label: NbStrings.detailDownload,
+                  label: NbStrings.detailDownload(l10n),
                   icon: Icons.download_outlined,
                   fullWidth: false,
                   onPressed: _opening ? null : () => _downloadPdf(act),
-                  disabledReason: NbStrings.detailOpening,
+                  disabledReason: NbStrings.detailOpening(l10n),
                 ),
               ],
               if (code != null)
                 QButton.secondary(
                   key: const Key('nb-entry-verify'),
-                  label: NbStrings.detailVerify,
+                  label: NbStrings.detailVerify(l10n),
                   icon: Icons.verified_outlined,
                   fullWidth: false,
                   onPressed: () => _verify(act),
@@ -698,17 +704,17 @@ class _NotarialBookEntryScreenState
       ),
       gap,
       _Group(
-        title: NbStrings.detailNrid,
+        title: NbStrings.detailNrid(l10n),
         rows: <_Row>[
-          _Row(NbStrings.detailNridLabel, act.nrid),
-          _Row(NbStrings.detailNrnLabel, act.scRefs.nrn),
+          _Row(NbStrings.detailNridLabel(l10n), act.nrid),
+          _Row(NbStrings.detailNrnLabel(l10n), act.scRefs.nrn),
           if (act.scEnvironment != null)
             _Row(
-              NbStrings.detailEnvironment,
+              NbStrings.detailEnvironment(l10n),
               _environmentLabel(act.scEnvironment!),
             ),
           if (act.projectUuid != null)
-            _Row(NbStrings.detailProjectUuid, act.projectUuid!),
+            _Row(NbStrings.detailProjectUuid(l10n), act.projectUuid!),
         ],
       ),
       if (act.qsignVerificationCode != null) ...<Widget>[
@@ -720,7 +726,7 @@ class _NotarialBookEntryScreenState
         gap,
         _Callout(
           tone: _CalloutTone.error,
-          title: NbStrings.detailSyncFailedTitle,
+          title: NbStrings.detailSyncFailedTitle(l10n),
           lines: <String>[act.scRejectionReason!],
         ),
       ],
@@ -737,9 +743,9 @@ class _NotarialBookEntryScreenState
 
   Widget _accessItem(ThemeData theme, EnbAccessRequest r) {
     final (String, QStatusTone) outcome = switch (r.outcome) {
-      'granted' => (NbStrings.outcomeGranted, QStatusTone.success),
-      'refused' => (NbStrings.outcomeRefused, QStatusTone.error),
-      _ => (NbStrings.outcomePending, QStatusTone.warning),
+      'granted' => (NbStrings.outcomeGranted(l10n), QStatusTone.success),
+      'refused' => (NbStrings.outcomeRefused(l10n), QStatusTone.error),
+      _ => (NbStrings.outcomePending(l10n), QStatusTone.warning),
     };
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.sm),
@@ -764,7 +770,7 @@ class _NotarialBookEntryScreenState
             ],
           ),
           Text(
-            '${accessTypeLabel(r.requestType)} · ${NbStrings.detailAccessRequested} '
+            '${accessTypeLabel(l10n, r.requestType)} · ${NbStrings.detailAccessRequested(l10n)} '
             '${formatManilaDate(r.requestedAt)}',
             style: theme.textTheme.bodySmall?.copyWith(
               color: AppSemanticColors.textSecondary,
@@ -776,21 +782,21 @@ class _NotarialBookEntryScreenState
               padding: const EdgeInsets.only(top: AppSpacing.xs),
               child: r.certifiedTrueCopy
                   ? Text(
-                      NbStrings.decideCtc,
+                      NbStrings.decideCtc(l10n),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: AppSemanticColors.textSecondary,
                       ),
                     )
                   : widget.readOnly
                   ? Text(
-                      NbStrings.viewOnlyTitle,
+                      NbStrings.viewOnlyTitle(l10n),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: AppSemanticColors.textSecondary,
                       ),
                     )
                   : QButton.secondary(
                       key: Key('nb-access-review-${r.id}'),
-                      label: NbStrings.detailReview,
+                      label: NbStrings.detailReview(l10n),
                       fullWidth: false,
                       onPressed: () => _decide(r),
                     ),
@@ -801,12 +807,12 @@ class _NotarialBookEntryScreenState
   }
 
   Widget _trailSection(ThemeData theme, EnbAct act) => _Section(
-    title: NbStrings.detailTrail,
+    title: NbStrings.detailTrail(l10n),
     trailing: TextButton(
       key: const Key('nb-trail-toggle'),
       onPressed: () => _toggleTrail(act),
       child: Text(
-        _trailOpen ? NbStrings.detailTrailHide : NbStrings.detailTrailShow,
+        _trailOpen ? NbStrings.detailTrailHide(l10n) : NbStrings.detailTrailShow(l10n),
       ),
     ),
     children: <Widget>[
@@ -823,7 +829,7 @@ class _NotarialBookEntryScreenState
                 }
                 if (snap.hasError) {
                   return Text(
-                    NbStrings.detailTrailFailed,
+                    NbStrings.detailTrailFailed(l10n),
                     style: theme.textTheme.bodyMedium,
                   );
                 }
@@ -831,7 +837,7 @@ class _NotarialBookEntryScreenState
                     snap.data ?? const <VerificationTrailEntry>[];
                 if (rows.isEmpty) {
                   return Text(
-                    NbStrings.detailTrailEmpty,
+                    NbStrings.detailTrailEmpty(l10n),
                     style: theme.textTheme.bodyMedium,
                   );
                 }
@@ -861,7 +867,9 @@ class _DetailHeader extends StatelessWidget {
   final Widget? menu;
 
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context) {
+    final AppL10n l10n = context.l10n;
+    return Padding(
     padding: const EdgeInsets.fromLTRB(
       AppSpacing.xs,
       AppSpacing.xs,
@@ -872,7 +880,7 @@ class _DetailHeader extends StatelessWidget {
       children: <Widget>[
         IconButton(
           key: const Key('nb-entry-back'),
-          tooltip: NbStrings.back,
+          tooltip: NbStrings.back(l10n),
           icon: const Icon(Icons.arrow_back),
           onPressed: () => Navigator.of(context).maybePop(),
         ),
@@ -892,6 +900,7 @@ class _DetailHeader extends StatelessWidget {
       ],
     ),
   );
+  }
 }
 
 class _Row {
@@ -1090,6 +1099,7 @@ class _CopyLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.xs),
       child: Row(
@@ -1115,7 +1125,7 @@ class _CopyLine extends StatelessWidget {
             ),
           ),
           QButton.tertiary(
-            label: NbStrings.detailCopy,
+            label: NbStrings.detailCopy(l10n),
             icon: Icons.copy_outlined,
             fullWidth: false,
             onPressed: onCopy,
@@ -1185,32 +1195,35 @@ class _Callout extends StatelessWidget {
 }
 
 /// The pill that sums up an act's state, with its tone.
-({String label, QStatusTone tone, IconData? icon}) syncPill(EnbAct a) {
+({String label, QStatusTone tone, IconData? icon}) syncPill(
+  AppL10n l10n,
+  EnbAct a,
+) {
   if (a.isVoid) {
     return (
-      label: NbStrings.pillVoid,
+      label: NbStrings.pillVoid(l10n),
       tone: QStatusTone.error,
       icon: Icons.block,
     );
   }
   return switch (a.sync) {
     EnbSync.synced => (
-      label: NbStrings.syncSynced,
+      label: NbStrings.syncSynced(l10n),
       tone: QStatusTone.success,
       icon: null,
     ),
     EnbSync.pending => (
-      label: NbStrings.syncPending,
+      label: NbStrings.syncPending(l10n),
       tone: QStatusTone.warning,
       icon: null,
     ),
     EnbSync.failed => (
-      label: NbStrings.syncFailed,
+      label: NbStrings.syncFailed(l10n),
       tone: QStatusTone.error,
       icon: null,
     ),
     EnbSync.notStarted => (
-      label: NbStrings.syncNotStarted,
+      label: NbStrings.syncNotStarted(l10n),
       tone: QStatusTone.neutral,
       icon: null,
     ),

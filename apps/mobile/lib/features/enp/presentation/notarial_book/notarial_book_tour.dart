@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mobile/core/theme/app_colors.dart';
@@ -117,11 +119,12 @@ Future<void> showNotarialBookTour(
   required List<NbTourStep> steps,
   bool markComplete = true,
 }) async {
+  final l10n = context.l10n;
   if (steps.isEmpty) return;
   await showGeneralDialog<void>(
     context: context,
     barrierDismissible: false,
-    barrierLabel: NbStrings.tourClose,
+    barrierLabel: NbStrings.tourClose(l10n),
     barrierColor: Colors.transparent,
     pageBuilder: (BuildContext ctx, Animation<double> a, Animation<double> b) {
       return _NbTourOverlay(
@@ -149,6 +152,8 @@ class _NbTourOverlay extends StatefulWidget {
 }
 
 class _NbTourOverlayState extends State<_NbTourOverlay> {
+  AppL10n get l10n => context.l10n;
+
   int _index = 0;
 
   NbTourStep get _step => widget.steps[_index];
@@ -246,13 +251,13 @@ class _NbTourOverlayState extends State<_NbTourOverlay> {
                           TextButton(
                             key: const Key('nb-tour-skip'),
                             onPressed: _finish,
-                            child: const Text(NbStrings.tourSkip),
+                            child: Text(NbStrings.tourSkip(l10n)),
                           ),
                           const Spacer(),
                           if (!first)
                             QButton.secondary(
                               key: const Key('nb-tour-back'),
-                              label: NbStrings.tourBack,
+                              label: NbStrings.tourBack(l10n),
                               fullWidth: false,
                               onPressed: () => setState(() => _index -= 1),
                             ),
@@ -260,8 +265,8 @@ class _NbTourOverlayState extends State<_NbTourOverlay> {
                           QButton.primary(
                             key: const Key('nb-tour-next'),
                             label: last
-                                ? NbStrings.tourDone
-                                : NbStrings.tourNext,
+                                ? NbStrings.tourDone(l10n)
+                                : NbStrings.tourNext(l10n),
                             fullWidth: false,
                             onPressed: () async {
                               if (last) {
