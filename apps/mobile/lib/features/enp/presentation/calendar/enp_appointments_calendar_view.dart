@@ -233,24 +233,26 @@ class _EnpAppointmentsCalendarViewState
                 QEntityRow(
                   key: Key('enp-calendar-row-${r.id}'),
                   embedded: true,
-                  title: r.title,
-                  titleMaxLines: 2,
+                  title: r.displayTitle(
+                    documentFallback: l10n.enpApptsDocument,
+                  ),
+                  titleMaxLines: 1,
                   detail: <String>[
                     if (r.clientName.isNotEmpty) r.clientName,
                   ].join(' · '),
                   pills: <Widget>[
                     QStatusBadge.enp(
-                      label: r.text('statusLabel').isNotEmpty
-                          ? r.text('statusLabel')
-                          : r.status.replaceAll('_', ' '),
-                      status: r.status,
+                      // N-15: display-capitalise only (statusLabel / Ended).
+                      label: r.displayStatusLabel(),
+                      status: r.isEffectivelyEnded() ? 'ended' : r.status,
                     ),
                   ],
                   stamp: DateFormat.jm().format(
                     DateTime.parse(r.text('scheduledAt')).toLocal(),
                   ),
                   leadingIcon: Icons.event_outlined,
-                  semanticLabel: '${r.title}, ${r.status}',
+                  semanticLabel:
+                      '${r.displayTitle(documentFallback: l10n.enpApptsDocument)}, ${r.displayStatusLabel()}',
                   onTap: () => widget.onOpen != null
                       ? widget.onOpen!(r)
                       : openAppointmentFromCalendar(context, ref, r),

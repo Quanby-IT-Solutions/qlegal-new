@@ -327,7 +327,16 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
       r.text('rejectionReason', context.l10n.enpDetailNoFurtherActionIs),
     ),
   };
-  (String, String) summary(EnpRecord r) => switch (r.status) {
+  (String, String) summary(EnpRecord r) {
+    // N-02: past start+duration uses the existing ended copy (R-04 hold).
+    if (r.isEffectivelyEnded() &&
+        !const <String>{'cancelled', 'declined'}.contains(r.status)) {
+      return (
+        context.l10n.enpDetailAppointmentComplete,
+        context.l10n.enpDetailReceiptsAndCompletedPayment,
+      );
+    }
+    return switch (r.status) {
     'quote_sent' => (
       context.l10n.enpDetailQuoteReady,
       r.number('quoteTotalPhp') > 0
@@ -373,7 +382,9 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
       context.l10n.enpDetailWaitingForNotaryReview,
       context.l10n.enpDetailYourNotaryWillReview,
     ),
-  };
+    };
+  }
+
   List<({String title, String description, Object? time, String state})> steps(
     EnpRecord r,
   ) {
@@ -568,7 +579,8 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
         owns &&
         allowedFor(m) &&
         !split &&
-        m.status == 'confirmed') {
+        m.status == 'confirmed' &&
+        !m.isEffectivelyEnded()) {
       return FilledButton(
         onPressed: m.flag('canStart')
             ? () => context.push(AppRoutes.sessionLobbyFor(m.id))
@@ -582,8 +594,9 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
         allowedFor(m) &&
         !split &&
         m.status == 'in_session' &&
-        m.flag('canRejoin')) {
-      // ENP-008 / R-09: match web — Join when in_session && canRejoin (no time gate).
+        m.flag('canRejoin') &&
+        !m.isEffectivelyEnded()) {
+      // ENP-008 / N-02: Join when in_session && canRejoin and window not past.
       return FilledButton(
         onPressed: () => context.push(AppRoutes.sessionLobbyFor(m.id)),
         child: Text(context.l10n.enpDetailJoinMeeting),
@@ -595,8 +608,9 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
         child: Text(context.l10n.enpDetailReviewQuote),
       );
     }
-    // R-09 / §2.3: ended sessions keep a footer slot with "Session ended".
-    if (!widget.review && r.status == 'ended') {
+    // R-09 / §2.3 / N-02: ended (server or schedule window) → "Session ended".
+    final EnpRecord endedSource = m ?? r;
+    if (!widget.review && endedSource.isEffectivelyEnded()) {
       return FilledButton(
         onPressed: null,
         child: Text(context.l10n.enpDetailSessionEnded),
@@ -1894,10 +1908,12 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
   }
 
   /// Grey summary card at the top of the detail (mockup 03 / §2.3).
+  /// Single grey card on white page — not grey-on-grey (ENP-011).
   Widget _summaryBlock(EnpRecord r) {
+    final EnpRecord statusSource = _meeting ?? r;
     final String statusText = widget.review
         ? reviewLabel(r)
-        : sessionStatuses[r.status] ?? r.status;
+        : statusSource.displayStatusLabel();
     final String ref = r.text(
       'referenceCode',
       r.text('referenceNumber', r.id.length <= 8 ? r.id : r.id.substring(0, 8)),
@@ -1988,7 +2004,12 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                         ),
                       ),
                     ),
-                    QStatusBadge.enp(label: statusText, status: r.status),
+                    QStatusBadge.enp(
+                      label: statusText,
+                      status: statusSource.isEffectivelyEnded()
+                          ? 'ended'
+                          : r.status,
+                    ),
                   ],
                 ),
                 Text(

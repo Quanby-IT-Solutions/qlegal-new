@@ -19,6 +19,7 @@ import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 import 'package:mobile/features/delivery/presentation/screens/notarized_pdf_viewer_screen.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
+import 'package:mobile/features/enp/data/enp_dashboard.dart';
 import 'package:mobile/features/enp/presentation/enp_quote_sheet.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
 import 'package:mobile/features/session/presentation/open_appointment_signing.dart';
@@ -981,6 +982,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
           activeFilters: _activeFilters,
           filterKey: const Key('enp-appts-filter-button'),
           searchKey: const Key('q-search-field'),
+          filterTrailing: true,
         ),
         if (chips.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.sm),
@@ -1133,9 +1135,49 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     ),
   );
 
+  /// Segment totals for ⋯ → Counts / Sessions strip (N-04 / N-05).
+  /// Reviews and In-person derive from the loaded segment rows; Sessions Booked
+  /// uses the shared upcoming definition so it matches Home and Activity.
+  ({int total, int awaiting, int booked}) _segmentTotals() {
+    final DateTime now = DateTime.now();
+    if (_tab == 1) {
+      final List<EnpRecord> scoped = filterReviews(_rows, period: _period);
+      return (
+        total: scoped.length,
+        awaiting: filterReviews(scoped, status: 'pending').length,
+        booked: filterReviews(scoped, status: 'approved').length,
+      );
+    }
+    if (_tab == 2) {
+      return (
+        total: _rows.length,
+        awaiting: _rows.where((EnpRecord r) => r.status == 'pending').length,
+        booked: _rows
+            .where(
+              (EnpRecord r) =>
+                  (r.status == 'confirmed' || r.status == 'in_session') &&
+                  !r.isEffectivelyEnded(now),
+            )
+            .length,
+      );
+    }
+    final AsyncValue<DashboardData> dash = ref.watch(enpDashboardProvider);
+    final int booked = dash.maybeWhen(
+      data: (DashboardData d) => enpBookedUpcomingCount(d.appointments, now),
+      orElse: () =>
+          (_counts['confirmed'] ?? 0) + (_counts['in_session'] ?? 0),
+    );
+    return (
+      total: _counts['all'] ?? 0,
+      awaiting: _counts['pending'] ?? 0,
+      booked: booked,
+    );
+  }
+
   /// Spec §2.2 / §7: Reviews and In-person keep the same Total · Awaiting · Booked
   /// counts behind header ⋯ → Counts (Sessions still shows the strip inline).
   void _showCounts() {
+    final ({int total, int awaiting, int booked}) totals = _segmentTotals();
     showModalBottomSheet<void>(
       context: context,
       useSafeArea: true,
@@ -1159,16 +1201,15 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                 cells: <QKpiCell>[
                   QKpiCell(
                     label: DailyStrings.statTotal(sheetL10n),
-                    value: '${_counts['all'] ?? 0}',
+                    value: '${totals.total}',
                   ),
                   QKpiCell(
                     label: DailyStrings.statAwaiting(sheetL10n),
-                    value: '${_counts['pending'] ?? 0}',
+                    value: '${totals.awaiting}',
                   ),
                   QKpiCell(
                     label: DailyStrings.statBooked(sheetL10n),
-                    value:
-                        '${(_counts['confirmed'] ?? 0) + (_counts['in_session'] ?? 0)}',
+                    value: '${totals.booked}',
                   ),
                 ],
               ),
@@ -1410,7 +1451,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
       embedded: true,
       statusAfterTitle: true,
       title: row.displayTitle(documentFallback: context.l10n.enpApptsDocument),
-      titleMaxLines: 2,
+      titleMaxLines: 1,
       detail: detail,
       statusLabel: row.reviewCompleted
           ? context.l10n.enpDetailCompleted
@@ -1475,8 +1516,12 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     final gated = _blocked(row) || !widget.profile.identityStatus.isVerified;
     final signatories = row.objects('signatories');
     final signed = signatories.where((s) => s['signedAt'] != null).length;
+    final DateTime now = DateTime.now();
+    final bool windowEnded = row.isEffectivelyEnded(now);
+    // ENP-008 / N-02: hide Start/Join once start + duration has passed.
     final canStart =
         _tab == 0 &&
+        !windowEnded &&
         (row.text('sessionMode') == 'remote' ||
             row.text('sessionMode') == 'hybrid') &&
         ((row.status == 'confirmed' && row.flag('canStart')) ||
@@ -1570,17 +1615,19 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
             else if (row.text('sessionMode') == 'in_person')
               context.l10n.enpIncomingModeInPerson,
           ].where((String s) => s.isNotEmpty).join(' · ');
+    final String statusLabel = row.displayStatusLabel(now);
+    final String statusKey = windowEnded ? 'ended' : row.status;
     return QEntityRow(
       key: Key('enp-session-row-${row.id}'),
       embedded: true,
       statusAfterTitle: true,
       title: row.displayTitle(documentFallback: context.l10n.enpApptsDocument),
-      titleMaxLines: 2,
+      titleMaxLines: 1,
       detail: detail,
-      statusLabel: row.statusLabel,
-      statusTone: QStatusBadge.enpTone(row.status),
+      statusLabel: statusLabel,
+      statusTone: QStatusBadge.enpTone(statusKey),
       semanticLabel:
-          '${row.displayTitle(documentFallback: context.l10n.enpApptsDocument)}, ${row.statusLabel}, ${_date(when)}, ${row.clientName}',
+          '${row.displayTitle(documentFallback: context.l10n.enpApptsDocument)}, $statusLabel, ${_date(when)}, ${row.clientName}',
       onTap: () => _details(row),
       leading: _tab == 2
           ? _tile(Icons.people_outline)
@@ -1746,9 +1793,9 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                   padding: AppLayout.behindBottomBar(
                     context,
                     EdgeInsets.fromLTRB(
-                      AppLayout.pageGutter,
+                      AppLayout.compactPageGutter,
                       AppLayout.pagePadding.top,
-                      AppLayout.pageGutter,
+                      AppLayout.compactPageGutter,
                       AppSpacing.xxl,
                     ),
                   ),
@@ -1826,25 +1873,30 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                       _searchBar(statuses, counts),
                       if (_tab == 0) ...[
                         const SizedBox(height: AppSpacing.md),
-                        QKpiCard(
-                          key: const Key('enp-appts-stats'),
-                          columns: 3,
-                          labelOnTop: true,
-                          cells: [
-                            QKpiCell(
-                              label: DailyStrings.statTotal(l10n),
-                              value: '${_counts['all'] ?? 0}',
-                            ),
-                            QKpiCell(
-                              label: DailyStrings.statAwaiting(l10n),
-                              value: '${_counts['pending'] ?? 0}',
-                            ),
-                            QKpiCell(
-                              label: DailyStrings.statBooked(l10n),
-                              value:
-                                  '${(_counts['confirmed'] ?? 0) + (_counts['in_session'] ?? 0)}',
-                            ),
-                          ],
+                        Builder(
+                          builder: (BuildContext context) {
+                            final ({int total, int awaiting, int booked})
+                            totals = _segmentTotals();
+                            return QKpiCard(
+                              key: const Key('enp-appts-stats'),
+                              columns: 3,
+                              labelOnTop: true,
+                              cells: [
+                                QKpiCell(
+                                  label: DailyStrings.statTotal(l10n),
+                                  value: '${totals.total}',
+                                ),
+                                QKpiCell(
+                                  label: DailyStrings.statAwaiting(l10n),
+                                  value: '${totals.awaiting}',
+                                ),
+                                QKpiCell(
+                                  label: DailyStrings.statBooked(l10n),
+                                  value: '${totals.booked}',
+                                ),
+                              ],
+                            );
+                          },
                         ),
                       ],
                       const SizedBox(height: AppSpacing.md),

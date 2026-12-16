@@ -1468,10 +1468,13 @@ GoRouter appRouter(Ref ref) {
                                 : EnpAppointmentsScreen(
                                     profile: p,
                                     initialTab:
-                                        state.uri.queryParameters['tab'] ==
-                                            'in-person'
-                                        ? 2
-                                        : 1,
+                                        switch (state
+                                            .uri
+                                            .queryParameters['tab']) {
+                                          'in-person' => 2,
+                                          'sessions' => 0,
+                                          _ => 1,
+                                        },
                                   ),
                             loading: () => const Center(
                               child: CircularProgressIndicator(),

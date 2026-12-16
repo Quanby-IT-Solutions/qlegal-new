@@ -18,7 +18,8 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/core/theme/app_typography.dart';
 import 'package:mobile/core/theme/enp_theme.dart';
 import 'package:mobile/features/delivery/presentation/screens/notarized_pdf_viewer_screen.dart';
-import 'package:mobile/features/enp/data/enp_appointments.dart' show enpError;
+import 'package:mobile/features/enp/data/enp_appointments.dart'
+    show EnpRecord, enpError, enpUpcomingAppointments;
 import 'package:mobile/features/enp/data/enp_dashboard.dart';
 import 'package:mobile/features/enp/presentation/enp_dashboard_charts.dart';
 import 'package:mobile/features/enp/presentation/tools/enp_tools_widgets.dart';
@@ -59,9 +60,14 @@ class _EnpActivityStatsScreenState
     }
   }
 
-  void _appointments([bool inPerson = false]) => context.go(
-    '${AppRoutes.enpAppointments}${inPerson ? '?tab=in-person' : ''}',
-  );
+  void _appointments({bool inPerson = false, bool sessions = false}) =>
+      context.go(
+        '${AppRoutes.enpAppointments}${inPerson
+            ? '?tab=in-person'
+            : sessions
+            ? '?tab=sessions'
+            : ''}',
+      );
 
   Future<void> _certificate({bool share = false, bool sync = false}) async {
     if (_certificateBusy) return;
@@ -406,7 +412,11 @@ class _EnpActivityStatsScreenState
     final num active =
         (counts['confirmed'] as num? ?? 0) +
         (counts['in_session'] as num? ?? 0);
-    final List upcoming = d.upcoming(_now);
+    // Same definition as Home KPI / Sessions Booked (N-04).
+    final List<EnpRecord> upcoming = enpUpcomingAppointments(
+      d.appointments,
+      _now,
+    );
     final List<({String key, int value})> types = d.documentTypeCounts();
     final bool duplicate = p['identityReviewReason'] == 'dedupe_match';
     final bool verified = p['identityStatus'] == 'verified';
@@ -484,7 +494,7 @@ class _EnpActivityStatsScreenState
           '${upcoming.length}',
           context.l10n.enpDashUpcomingActiveRequests,
           Icons.event_outlined,
-          tap: _appointments,
+          tap: () => _appointments(sessions: true),
         ),
         _tile(
           context.l10n.enpDashDocumentTypeOverview,
@@ -672,7 +682,7 @@ class _EnpActivityStatsScreenState
               style: TextStyle(fontSize: AppTypeScale.caption.fontSize),
             ),
           ),
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: AppSpacing.sm),
           if (d.errors['certificate'] != null)
             _copy(context.l10n.enpDashQlearnMetadataUnavailableTry),
           if (cert['issued'] == true)
@@ -688,8 +698,9 @@ class _EnpActivityStatsScreenState
                   ? context.l10n.enpDashClickViewToLoad
                   : context.l10n.enpDashViewDownloadAreUnavailable,
             ),
-          const SizedBox(height: AppSpacing.md),
+          // N-15: no fixed minHeight / trailing gap when there are no actions.
           if (canView) ...<Widget>[
+            const SizedBox(height: AppSpacing.md),
             FilledButton(
               onPressed: _certificateBusy ? null : () => _certificate(),
               child: Text(context.l10n.enpDashCertView),
@@ -702,9 +713,11 @@ class _EnpActivityStatsScreenState
               child: Text(context.l10n.enpDashCertDownload),
             ),
           ],
-          if (lms)
+          if (lms) ...<Widget>[
+            const SizedBox(height: AppSpacing.sm),
             Wrap(
               spacing: 8,
+              runSpacing: 8,
               children: <Widget>[
                 OutlinedButton(
                   onPressed: () =>
@@ -723,13 +736,15 @@ class _EnpActivityStatsScreenState
                 ),
               ],
             ),
-          if (cert['publicVerifyUrl'] is String)
+          ],
+          if (cert['publicVerifyUrl'] is String) ...<Widget>[
+            const SizedBox(height: AppSpacing.sm),
             OutlinedButton(
               onPressed: () => _web(cert['publicVerifyUrl'] as String),
               child: Text(context.l10n.enpDashCertVerify),
             ),
+          ],
         ],
-        minHeight: 360,
       ),
       _tile(context.l10n.enpDashIdentityVerification, Icons.shield_outlined, <
         Widget
@@ -802,7 +817,7 @@ class _EnpActivityStatsScreenState
           context.l10n.enpDashIenSession,
           context.l10n.enpDashResumeInPersonElectronic,
           Icons.draw_outlined,
-          () => _appointments(true),
+          () => _appointments(inPerson: true),
         ),
         _service(
           context.l10n.enpDashDocumentVerifier,

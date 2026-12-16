@@ -167,6 +167,35 @@ class EnpRecord {
       ? (isConsultation ? 'Awaiting lawyer' : 'Awaiting notary')
       : reviewStatuses[status] ?? sessionStatuses[status] ?? _humanised(status);
 
+  /// Scheduled end = [scheduledAt] + [durationMinutes] (web meeting window).
+  /// Null when there is no start or no positive duration.
+  DateTime? scheduledEndAt() {
+    final DateTime? start = date('scheduledAt');
+    final int mins = number('durationMinutes');
+    if (start == null || mins <= 0) return null;
+    return start.add(Duration(minutes: mins));
+  }
+
+  /// True once start + duration has passed (ENP-008 / N-02 / N-06).
+  bool scheduleWindowEnded([DateTime? now]) {
+    final DateTime? end = scheduledEndAt();
+    if (end == null) return false;
+    return (now ?? DateTime.now()).isAfter(end);
+  }
+
+  /// Server `ended`, or the schedule window is past — Join / live UI must hide.
+  bool isEffectivelyEnded([DateTime? now]) =>
+      status == 'ended' || scheduleWindowEnded(now);
+
+  /// List/detail badge when the window ended but status is still live (R-04 hold:
+  /// reuses the existing Ended label; does not remap other statuses).
+  String displayStatusLabel([DateTime? now]) {
+    if (status != 'ended' && scheduleWindowEnded(now)) {
+      return sessionStatuses['ended'] ?? 'Ended';
+    }
+    return statusLabel;
+  }
+
   /// A status neither map knows (the in-person `draft`, MQA-10 F5) still reads as a
   /// label, not as the raw server value.
   static String _humanised(String status) {
@@ -174,6 +203,46 @@ class EnpRecord {
     return words.isEmpty ? words : words[0].toUpperCase() + words.substring(1);
   }
 }
+
+/// Web `enp-dashboard-bento` upcomingSessions filter (uncapped).
+///
+/// Excludes cancelled / declined / ended, schedule-window-past, and anything
+/// scheduled before now − 1h. Shared by Home KPI, Activity & stats, and Sessions
+/// "Booked" so those counts agree (N-04).
+List<EnpRecord> enpUpcomingAppointments(
+  Iterable<EnpRecord> appointments,
+  DateTime now,
+) {
+  final DateTime cutoff = now.subtract(const Duration(hours: 1));
+  final List<EnpRecord> rows =
+      appointments.where((EnpRecord a) {
+          if (const <String>{
+            'cancelled',
+            'declined',
+            'ended',
+          }.contains(a.status)) {
+            return false;
+          }
+          if (a.scheduleWindowEnded(now)) return false;
+          final DateTime? at = a.date('scheduledAt');
+          if (at == null) return false;
+          return !at.isBefore(cutoff);
+        }).toList()
+        ..sort(
+          (EnpRecord a, EnpRecord b) =>
+              a.date('scheduledAt')!.compareTo(b.date('scheduledAt')!),
+        );
+  return rows;
+}
+
+/// Confirmed + in-session among [enpUpcomingAppointments] (Sessions "Booked").
+int enpBookedUpcomingCount(Iterable<EnpRecord> appointments, DateTime now) =>
+    enpUpcomingAppointments(appointments, now)
+        .where(
+          (EnpRecord a) =>
+              a.status == 'confirmed' || a.status == 'in_session',
+        )
+        .length;
 
 /// The web's `CTC_STAGE_LABELS`.
 const _ctcStageLabels = <String, String>{

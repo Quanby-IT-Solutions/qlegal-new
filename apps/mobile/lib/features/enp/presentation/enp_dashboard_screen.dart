@@ -70,9 +70,14 @@ class _DashboardState extends ConsumerState<_Dashboard>
 
   Future<DashboardData> _refresh() => ref.refresh(enpDashboardProvider.future);
 
-  void _appointments([bool inPerson = false]) => context.go(
-    '${AppRoutes.enpAppointments}${inPerson ? '?tab=in-person' : ''}',
-  );
+  void _appointments({bool inPerson = false, bool sessions = false}) =>
+      context.go(
+        '${AppRoutes.enpAppointments}${inPerson
+            ? '?tab=in-person'
+            : sessions
+            ? '?tab=sessions'
+            : ''}',
+      );
   void _say(Object e) {
     if (mounted) {
       ScaffoldMessenger.of(
@@ -204,9 +209,9 @@ class _DashboardState extends ConsumerState<_Dashboard>
             padding: AppLayout.behindBottomBar(
               context,
               EdgeInsets.fromLTRB(
-                AppLayout.pageGutter,
+                AppLayout.compactPageGutter,
                 AppLayout.pagePadding.top,
-                AppLayout.pageGutter,
+                AppLayout.compactPageGutter,
                 AppSpacing.xxl,
               ),
             ),
@@ -269,17 +274,6 @@ class _DashboardState extends ConsumerState<_Dashboard>
       ),
     );
   }
-
-  List<EnpRecord> _allUpcoming(DashboardData d) => d.appointments
-      .where(
-        (a) =>
-            !['cancelled', 'declined', 'ended'].contains(a.status) &&
-            a.date('scheduledAt') != null &&
-            a
-                .date('scheduledAt')!
-                .isAfter(_now.subtract(const Duration(hours: 1))),
-      )
-      .toList();
 
   /// Root navigator so the shell bar is covered (client request-detail pattern).
   Future<void> _openDetail(EnpRecord a) =>
@@ -352,21 +346,30 @@ class _DashboardState extends ConsumerState<_Dashboard>
 
   /// Slim live "Next session" card (clean layout §2.1): within 2 h or live only.
   /// Card tap → Details; Open lobby / Rejoin stays as the primary button.
+  /// Live uses start + duration (N-06); past windows are skipped.
   Widget? _hero(DashboardData d) {
-    final next = d
-        .upcoming(_now)
-        .where((a) => ['confirmed', 'in_session'].contains(a.status))
+    final EnpRecord? next = enpUpcomingAppointments(d.appointments, _now)
+        .where(
+          (EnpRecord a) =>
+              const <String>{'confirmed', 'in_session'}.contains(a.status),
+        )
         .firstOrNull;
     if (next == null) return null;
-    final when = next.date('scheduledAt')!;
-    final minutes = when.difference(_now).inMinutes;
-    final live = next.status == 'in_session' || minutes <= 0;
-    if (!live && minutes > 120) return null;
-    final remote = ['remote', 'hybrid'].contains(next.text('sessionMode'));
-    final blocked = enpCommissionBlocks(widget.profile, next);
-    final rejoin = next.status == 'in_session' || next.flag('canRejoin');
-    final theme = Theme.of(context);
-    final title = next.text('title').isEmpty ? next.clientName : next.title;
+    final DateTime when = next.date('scheduledAt')!;
+    final int minutes = when.difference(_now).inMinutes;
+    final bool windowEnded = next.scheduleWindowEnded(_now);
+    final bool live =
+        !windowEnded && (next.status == 'in_session' || minutes <= 0);
+    if (windowEnded || (!live && minutes > 120)) return null;
+    final bool remote = ['remote', 'hybrid'].contains(next.text('sessionMode'));
+    final bool blocked = enpCommissionBlocks(widget.profile, next);
+    final bool rejoin =
+        !windowEnded &&
+        (next.status == 'in_session' || next.flag('canRejoin'));
+    final ThemeData theme = Theme.of(context);
+    final String title = next.displayTitle(
+      documentFallback: context.l10n.enpApptsDocument,
+    );
     final String service = switch (next.text('sessionMode')) {
       'in_person' => 'IEN',
       _ => 'REN',
@@ -408,6 +411,8 @@ class _DashboardState extends ConsumerState<_Dashboard>
                           Expanded(
                             child: Text(
                               '${DailyStrings.nextSession(l10n).toUpperCase()} · ${live ? DailyStrings.nextSessionNow(l10n).toUpperCase() : DailyStrings.inMinutes(l10n, minutes).toUpperCase()}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.labelSmall?.copyWith(
                                 color: AppPalette.navy,
                                 fontWeight: FontWeight.w700,
@@ -430,6 +435,8 @@ class _DashboardState extends ConsumerState<_Dashboard>
                       ),
                       Text(
                         meta,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: AppSemanticColors.textSecondary,
                         ),
@@ -476,8 +483,8 @@ class _DashboardState extends ConsumerState<_Dashboard>
         ),
         QKpiCell(
           label: DailyStrings.kpiUpcoming(l10n),
-          value: '${_allUpcoming(d).length}',
-          onTap: _appointments,
+          value: '${enpUpcomingAppointments(d.appointments, _now).length}',
+          onTap: () => _appointments(sessions: true),
         ),
         QKpiCell(
           label: DailyStrings.kpiQredits(l10n),
@@ -613,7 +620,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
         DailySectionHeader(
           title: DailyStrings.upcomingSessions(l10n),
           action: DailyStrings.viewAll(l10n),
-          onAction: _appointments,
+          onAction: () => _appointments(sessions: true),
         ),
         if (d.errors['appointments'] != null)
           QPageErrorState(
@@ -637,9 +644,11 @@ class _DashboardState extends ConsumerState<_Dashboard>
                   title: a.displayTitle(
                     documentFallback: context.l10n.enpApptsDocument,
                   ),
-                  titleMaxLines: 2,
-                  statusLabel: a.statusLabel,
-                  statusTone: QStatusBadge.enpTone(a.status),
+                  titleMaxLines: 1,
+                  statusLabel: a.displayStatusLabel(_now),
+                  statusTone: QStatusBadge.enpTone(
+                    a.isEffectivelyEnded(_now) ? 'ended' : a.status,
+                  ),
                   stamp: <String>[
                     DateFormat('h:mm a').format(a.date('scheduledAt')!),
                     if (a.clientName.isNotEmpty) a.clientName,

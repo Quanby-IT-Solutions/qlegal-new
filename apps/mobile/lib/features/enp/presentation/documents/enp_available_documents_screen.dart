@@ -657,9 +657,9 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
                   padding: AppLayout.behindBottomBar(
                     context,
                     EdgeInsets.fromLTRB(
-                      AppLayout.pageGutter,
+                      AppLayout.compactPageGutter,
                       AppLayout.pagePadding.top,
-                      AppLayout.pageGutter,
+                      AppLayout.compactPageGutter,
                       AppSpacing.xxl,
                     ),
                   ),
@@ -702,6 +702,7 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
                       activeFilters: _activeFilters,
                       filterKey: const Key('enp-available-filter-button'),
                       searchKey: const Key('q-search-field'),
+                      filterTrailing: true,
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     Wrap(
