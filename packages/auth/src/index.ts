@@ -35,6 +35,9 @@ export {
 	buildAppleProviderConfig,
 	resolveAppleOAuthCredentials,
 	revokeAppleToken,
+	exchangeAppleAuthorizationCode,
+	APPLE_APP_BUNDLE_IDENTIFIER,
+	type AppleCodeExchangeResult,
 	type AppleOAuthCredentials,
 	type AppleRevokeResult,
 } from "./apple-oauth.js"

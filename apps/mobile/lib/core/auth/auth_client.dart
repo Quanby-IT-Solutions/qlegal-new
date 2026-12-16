@@ -61,6 +61,14 @@ abstract interface class AuthClient {
 abstract interface class AppleTokenExchange {
   /// [nonce] is the raw nonce whose SHA-256 Apple was given.
   Future<Session> exchangeAppleIdToken(String idToken, {required String nonce});
+
+  /// Sends Apple's single-use [authorizationCode] (valid five minutes) to the server, which
+  /// exchanges it for the refresh token that deletion revokes. Authenticated as [session].
+  /// May throw; the caller treats it as best effort.
+  Future<void> sendAppleAuthorizationCode(
+    Session session,
+    String authorizationCode,
+  );
 }
 
 /// The shipped client: refuses, in a way the shell can render (INT-02 unavailable).
@@ -104,4 +112,10 @@ class UnavailableAuthClient implements AuthClient, AppleTokenExchange {
     String idToken, {
     required String nonce,
   }) async => _unavailable();
+
+  @override
+  Future<void> sendAppleAuthorizationCode(
+    Session session,
+    String authorizationCode,
+  ) async => _unavailable();
 }

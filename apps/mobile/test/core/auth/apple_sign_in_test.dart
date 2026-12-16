@@ -77,8 +77,10 @@ class _Session extends Fake implements SessionController {
 }
 
 class _Exchange extends Fake implements AuthClient, AppleTokenExchange {
-  _Exchange({this.fail = false});
+  _Exchange({this.fail = false, this.codeFails = false});
   final bool fail;
+  final bool codeFails;
+  final List<String> codesSent = <String>[];
   String? idToken;
   String? nonce;
 
@@ -96,6 +98,15 @@ class _Exchange extends Fake implements AuthClient, AppleTokenExchange {
       expiresAt: DateTime.utc(2099),
       accountReference: 'usr_1',
     );
+  }
+
+  @override
+  Future<void> sendAppleAuthorizationCode(
+    Session session,
+    String authorizationCode,
+  ) async {
+    codesSent.add(authorizationCode);
+    if (codeFails) throw StateError('network down');
   }
 }
 
@@ -229,6 +240,75 @@ void main() {
         isA<AppleSignInFailed>(),
       );
       expect(session.adopted, isEmpty);
+    });
+  });
+
+  group('the authorization code (account deletion)', () {
+    AppleSignIn flow(AuthClient client, _Session session, {String? code}) =>
+        AppleSignIn(
+          identity: _Identity(
+            AppleIdentityToken('jwt', rawNonce: 'raw', authorizationCode: code),
+          ),
+          authClient: client,
+          session: session,
+        );
+
+    test('is sent exactly once, after the session is adopted', () async {
+      final _Exchange client = _Exchange();
+      final _Session session = _Session();
+      final AppleSignInOutcome outcome = await flow(
+        client,
+        session,
+        code: 'one-time-code',
+      ).run();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(outcome, isA<AppleSignedIn>());
+      expect(session.adopted, hasLength(1));
+      expect(client.codesSent, <String>['one-time-code']);
+    });
+
+    test('a failed send does not fail or undo the sign-in', () async {
+      final _Exchange client = _Exchange(codeFails: true);
+      final _Session session = _Session();
+      final AppleSignInOutcome outcome = await flow(
+        client,
+        session,
+        code: 'one-time-code',
+      ).run();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(outcome, isA<AppleSignedIn>());
+      expect(session.adopted, hasLength(1));
+      expect(client.codesSent, hasLength(1), reason: 'one attempt, no retry');
+    });
+
+    test('nothing is sent when Apple supplied no code', () async {
+      final _Exchange client = _Exchange();
+      await flow(client, _Session()).run();
+      await Future<void>.delayed(Duration.zero);
+      expect(client.codesSent, isEmpty);
+    });
+
+    test('the request is authenticated and carries only the code', () async {
+      final _Adapter adapter = _Adapter();
+      final Session session = Session(
+        accessToken: 'bearer-token',
+        refreshToken: 'bearer-token',
+        expiresAt: DateTime.utc(2099),
+        accountReference: 'usr_1',
+      );
+      await HttpAuthClient(
+        _shellLike(adapter),
+      ).sendAppleAuthorizationCode(session, 'one-time-code');
+
+      final RequestOptions sent = adapter.sent.single;
+      expect(sent.method, 'POST');
+      expect(sent.path, endsWith('/auth-apple/authorization'));
+      expect(sent.headers['Authorization'], 'Bearer bearer-token');
+      expect(sent.data, <String, Object?>{
+        'authorizationCode': 'one-time-code',
+      });
     });
   });
 

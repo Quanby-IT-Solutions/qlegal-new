@@ -1,7 +1,11 @@
 import { Injectable, Logger } from "@nestjs/common"
 import { and, eq } from "drizzle-orm"
 
-import { resolveAppleOAuthCredentials, revokeAppleToken } from "@repo/auth/apple-oauth"
+import {
+	APPLE_APP_BUNDLE_IDENTIFIER,
+	resolveAppleOAuthCredentials,
+	revokeAppleToken,
+} from "@repo/auth/apple-oauth"
 import { accounts } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
@@ -32,12 +36,15 @@ export class AppleAccountRevoker {
 				.limit(1)
 			if (!account) return
 
-			// Native (id-token) sign-in stores no Apple tokens; there is then nothing to revoke here.
+			// Stored by `POST /auth-apple/authorization` after a native sign-in. A user whose
+			// app never sent the code has none, and there is then nothing to revoke here.
 			const token = account.refreshToken ?? account.accessToken
 			if (!token) return
 
 			const result = await revokeAppleToken({
-				...credentials,
+				// Tokens minted on-device belong to the bundle id, not the web Services ID.
+				clientId: APPLE_APP_BUNDLE_IDENTIFIER,
+				clientSecret: credentials.clientSecret,
 				token,
 				tokenTypeHint: account.refreshToken ? "refresh_token" : "access_token",
 			})

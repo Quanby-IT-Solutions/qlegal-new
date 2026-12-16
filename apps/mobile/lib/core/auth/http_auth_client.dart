@@ -217,6 +217,23 @@ class HttpAuthClient implements AuthClient, AppleTokenExchange {
     return _sessionForCredential(_credentialFrom(response));
   }
 
+  @override
+  Future<void> sendAppleAuthorizationCode(
+    Session session,
+    String authorizationCode,
+  ) async {
+    await _dio.post<Object?>(
+      ApiConstants.appleAuthorization,
+      data: <String, Object?>{'authorizationCode': authorizationCode},
+      options: Options(
+        headers: _IssuedCredential(
+          token: session.accessToken,
+          cookie: session.sessionCookie,
+        ).headers,
+      ),
+    );
+  }
+
   /// Builds a [Session] from a response, or throws a typed failure.
   ///
   /// The token comes from the **header**, not the body: that is where the bearer plugin

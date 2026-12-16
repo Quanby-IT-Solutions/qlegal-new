@@ -20,6 +20,7 @@ final class AppleIdentityToken extends AppleIdentity {
     this.idToken, {
     required this.rawNonce,
     this.displayName,
+    this.authorizationCode,
   });
 
   final String idToken;
@@ -31,6 +32,10 @@ final class AppleIdentityToken extends AppleIdentity {
   /// Apple only supplies a name on the very first authorisation for an app, so this is
   /// usually null and is never worth inventing.
   final String? displayName;
+
+  /// Apple's single-use code (five minutes), for the server to exchange for a refresh token.
+  /// Sent once straight after sign-in; never logged, stored or shown.
+  final String? authorizationCode;
 }
 
 /// The user backed out. Nothing to report and nothing to fix.
@@ -84,6 +89,7 @@ class PlatformAppleIdentityProvider implements AppleIdentityProvider {
         idToken,
         rawNonce: nonce.raw,
         displayName: name.isEmpty ? null : name,
+        authorizationCode: credential.authorizationCode,
       );
     } on SignInWithAppleAuthorizationException catch (error) {
       if (error.code == AuthorizationErrorCode.canceled) {

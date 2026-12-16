@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:mobile/core/auth/apple_identity.dart';
 import 'package:mobile/core/auth/auth_client.dart';
 import 'package:mobile/core/auth/session.dart';
@@ -47,13 +49,25 @@ class AppleSignIn {
         return const AppleSignInCancelled();
       case AppleIdentityUnavailable():
         return const AppleSignInFailed();
-      case AppleIdentityToken(:final String idToken, :final String rawNonce):
-        final AuthClient client = _authClient;
+      case AppleIdentityToken(
+        :final String idToken,
+        :final String rawNonce,
+        :final String? authorizationCode,
+      ):
+        final Object client = _authClient;
         if (client is! AppleTokenExchange) return const AppleSignInFailed();
         try {
-          final Session session = await (client as AppleTokenExchange)
-              .exchangeAppleIdToken(idToken, nonce: rawNonce);
+          final Session session = await client.exchangeAppleIdToken(
+            idToken,
+            nonce: rawNonce,
+          );
           await _session.adopt(session);
+          if (authorizationCode != null && authorizationCode.isNotEmpty) {
+            // One attempt, not awaited: sign-in is already complete and must not wait on,
+            // or fail with, a best-effort call. The code is single use and expires in five
+            // minutes, so there is no retry and no copy kept.
+            unawaited(_sendCode(client, session, authorizationCode));
+          }
           return const AppleSignedIn();
         } on Object catch (error) {
           // Which side refused is the diagnosis; the token is never printed.
@@ -62,6 +76,22 @@ class AppleSignIn {
           );
           return const AppleSignInFailed();
         }
+    }
+  }
+
+  Future<void> _sendCode(
+    AppleTokenExchange client,
+    Session session,
+    String authorizationCode,
+  ) async {
+    try {
+      await client.sendAppleAuthorizationCode(session, authorizationCode);
+    } on Object catch (error) {
+      // The error class only: the code is never printed.
+      QDiagnostics.debugPrint(
+        '[apple] could not hand the authorization code to the server: '
+        '${error.runtimeType}',
+      );
     }
   }
 }

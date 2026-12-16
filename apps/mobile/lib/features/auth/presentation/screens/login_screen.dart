@@ -69,13 +69,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               .read(authClientProvider)
               .exchangeGoogleIdToken(idToken);
           await ref.read(sessionControllerProvider).adopt(session);
-          // Signing in is proof this device has an account holder (`WN-121`).
-          await ref
-              .read(onboardingStateProvider.notifier)
-              .markAccountEstablished();
-          if (!mounted) return;
-          setState(() => _busyWithGoogle = false);
-          context.go(AppRoutes.home);
+          await _enterApp();
         } on Object catch (error) {
           // Google minted a token and **our server** refused it — a different failure from
           // Google refusing to mint one, and until `WN-168` both said the same sentence to
@@ -91,6 +85,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           );
         }
     }
+  }
+
+  /// What every social sign-in does once its session is adopted.
+  ///
+  /// One site for Google and Apple, so a new way in cannot forget the record (`WN-121`).
+  Future<void> _enterApp() async {
+    // Signing in is proof this device has an account holder (`WN-121`).
+    await ref.read(onboardingStateProvider.notifier).markAccountEstablished();
+    if (!mounted) return;
+    setState(() => _busyWithGoogle = false);
+    context.go(AppRoutes.home);
   }
 
   /// Signs in with Apple, or says nothing at all when the user backs out.
@@ -112,12 +117,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           SnackBar(content: Text(context.l10n.signInWithAppleUnavailable)),
         );
       case AppleSignedIn():
-        // Signing in is proof this device has an account holder (`WN-121`).
-        await ref
-            .read(onboardingStateProvider.notifier)
-            .markAccountEstablished();
-        if (!mounted) return;
-        context.go(AppRoutes.home);
+        await _enterApp();
     }
   }
 

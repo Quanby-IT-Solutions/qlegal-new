@@ -75,3 +75,28 @@ describe("AppleAccountRevoker", () => {
 		await expect(new AppleAccountRevoker().revokeForUser("u1")).resolves.toBeUndefined()
 	})
 })
+
+describe("AppleAccountRevoker client id", () => {
+	it("revokes as the app bundle id with the stored refresh token", async () => {
+		const fetchMock = jest.fn().mockResolvedValue({ ok: true, status: 200 })
+		const realFetch = global.fetch
+		const saved = { id: process.env.APPLE_CLIENT_ID, secret: process.env.APPLE_CLIENT_SECRET }
+		global.fetch = fetchMock as unknown as typeof fetch
+		process.env.APPLE_CLIENT_ID = "some.web.services.id"
+		process.env.APPLE_CLIENT_SECRET = "jwt-secret-value"
+		mockRows = [{ refreshToken: "stored-refresh", accessToken: "stored-access" }]
+
+		await new AppleAccountRevoker().revokeForUser("u1")
+
+		const body = new URLSearchParams(
+			(fetchMock.mock.calls[0] as [string, RequestInit])[1].body as string
+		)
+		expect(body.get("client_id")).toBe("com.quanbyit.qlegal")
+		expect(body.get("token")).toBe("stored-refresh")
+		expect(body.get("token_type_hint")).toBe("refresh_token")
+
+		global.fetch = realFetch
+		process.env.APPLE_CLIENT_ID = saved.id
+		process.env.APPLE_CLIENT_SECRET = saved.secret
+	})
+})

@@ -13,6 +13,7 @@
 export const APPLE_APP_BUNDLE_IDENTIFIER = "com.quanbyit.qlegal"
 
 export const APPLE_ORIGIN = "https://appleid.apple.com"
+export const APPLE_TOKEN_URL = `${APPLE_ORIGIN}/auth/token`
 export const APPLE_REVOKE_URL = `${APPLE_ORIGIN}/auth/revoke`
 
 const PLACEHOLDER_MARKERS = ["your-", "placeholder", "example", "change_me", "todo"] as const
@@ -78,5 +79,62 @@ export async function revokeAppleToken(
 		return response.ok ? { revoked: true } : { revoked: false, reason: `HTTP ${response.status}` }
 	} catch (error) {
 		return { revoked: false, reason: error instanceof Error ? error.name : "unknown error" }
+	}
+}
+
+export type AppleCodeExchangeResult =
+	| { ok: true; refreshToken: string; subject: string; audience: string }
+	| { ok: false; reason: string }
+
+/**
+ * Exchanges Apple's one-time authorization code for tokens
+ * (https://developer.apple.com/documentation/sign_in_with_apple/generate_and_validate_tokens).
+ *
+ * `client_id` is the app bundle id: a code minted on-device belongs to it. Returns the refresh
+ * token plus the `sub` and `aud` of the returned id_token (read without signature check: it
+ * arrives straight from Apple over TLS, in answer to a request authenticated by our secret) so
+ * the caller can verify whose grant it is. Stores nothing, never throws, and never reports the
+ * code, tokens, secret or response body: `reason` is a status code or an error class only.
+ */
+export async function exchangeAppleAuthorizationCode(
+	input: { code: string; clientSecret: string },
+	fetchImpl: typeof fetch = fetch
+): Promise<AppleCodeExchangeResult> {
+	try {
+		const response = await fetchImpl(APPLE_TOKEN_URL, {
+			method: "POST",
+			headers: { "Content-Type": "application/x-www-form-urlencoded" },
+			body: new URLSearchParams({
+				client_id: APPLE_APP_BUNDLE_IDENTIFIER,
+				client_secret: input.clientSecret,
+				code: input.code,
+				grant_type: "authorization_code",
+			}).toString(),
+		})
+		if (!response.ok) return { ok: false, reason: `HTTP ${response.status}` }
+
+		const body = (await response.json()) as { refresh_token?: unknown; id_token?: unknown }
+		if (typeof body.refresh_token !== "string" || !body.refresh_token)
+			return { ok: false, reason: "no refresh token" }
+		if (typeof body.id_token !== "string") return { ok: false, reason: "no id token" }
+
+		const claims = decodeJwtClaims(body.id_token)
+		const audience = typeof claims?.aud === "string" ? claims.aud : ""
+		if (typeof claims?.sub !== "string" || !claims.sub || !audience)
+			return { ok: false, reason: "unreadable id token" }
+
+		return { ok: true, refreshToken: body.refresh_token, subject: claims.sub, audience }
+	} catch (error) {
+		return { ok: false, reason: error instanceof Error ? error.name : "unknown error" }
+	}
+}
+
+function decodeJwtClaims(jwt: string): { sub?: unknown; aud?: unknown } | null {
+	try {
+		const payload = jwt.split(".")[1]
+		if (!payload) return null
+		return JSON.parse(Buffer.from(payload, "base64url").toString("utf8"))
+	} catch {
+		return null
 	}
 }

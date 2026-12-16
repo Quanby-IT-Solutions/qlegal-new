@@ -75,6 +75,7 @@ import { verifyContract } from "./verify/verify.contract.js"
 import { vouchersContract } from "./vouchers/vouchers.contract.js"
 import { walletContract } from "./wallet/wallet.contract.js"
 import { warehouseTokensContract } from "./warehouse-tokens/warehouse-tokens.contract.js"
+import { authAppleContract } from "./auth-apple/auth-apple.contract.js"
 import { privacyContract } from "./privacy/privacy.contract.js"
 import { pushContract } from "./push/push.contract.js"
 
@@ -158,6 +159,7 @@ export type V1Contract = {
 	vouchers: typeof vouchersContract
 	esnappedAccount: typeof esnappedAccountContract
 	privacy: typeof privacyContract
+	authApple: typeof authAppleContract
 	push: typeof pushContract
 }
 
@@ -238,6 +240,7 @@ export const v1Contract: V1Contract = oc.prefix("/v1").router(
 		vouchers: vouchersContract,
 		esnappedAccount: esnappedAccountContract,
 		privacy: privacyContract,
+		authApple: authAppleContract,
 		push: pushContract,
 	})
 ) as unknown as V1Contract
