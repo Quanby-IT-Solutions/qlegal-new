@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/enp/presentation/templates/specs/affidavit_of_loss_spec.dart';
 import 'package:mobile/features/enp/presentation/templates/specs/deed_of_absolute_sale_spec.dart';
 import 'package:mobile/features/enp/presentation/templates/template_controller.dart';
@@ -11,6 +13,7 @@ import 'fakes.dart';
 void main() {
   late MemoryVault vault;
   late TemplateDraftStore store;
+  final AppL10n l10n = lookupAppL10n(AppLocale.english);
   setUp(() {
     vault = MemoryVault();
     store = memoryDraftStore(vault);
@@ -20,6 +23,7 @@ void main() {
       TemplateFillController(
         spec: affidavitOfLossSpec(),
         store: store,
+        l10n: l10n,
         initial: initial,
         step: step,
         autosaveDelay: const Duration(milliseconds: 10),
@@ -40,7 +44,7 @@ void main() {
     () {
       final TemplateFillController c = loss(step: 1);
       expect(c.next(), <String>['dateOfLoss']);
-      expect(c.errors['dateOfLoss'], TemplatesStrings.required);
+      expect(c.errors['dateOfLoss'], TemplatesStrings.required(l10n));
       expect(c.step, 1);
       c.setField(fieldOf(c.spec, 'dateOfLoss'), '2026-06-01');
       expect(c.errors, isEmpty);
@@ -54,7 +58,7 @@ void main() {
     final TemplateFillController c = loss(step: 1);
     c.values['dateOfLoss'] = '2026-02-30';
     c.validateKey('dateOfLoss', fieldOf(c.spec, 'dateOfLoss'));
-    expect(c.errors['dateOfLoss'], TemplatesStrings.invalidDate);
+    expect(c.errors['dateOfLoss'], TemplatesStrings.invalidDate(l10n));
     c.dispose();
   });
 
@@ -103,6 +107,7 @@ void main() {
     final TemplateFillController c = TemplateFillController(
       spec: affidavitOfLossSpec(),
       store: store,
+      l10n: l10n,
       savedDocumentId: 'sd-1',
       autosaveDelay: const Duration(milliseconds: 5),
     );
@@ -119,6 +124,7 @@ void main() {
     TemplateFillController deed() => TemplateFillController(
       spec: deedOfAbsoluteSaleSpec(),
       store: store,
+      l10n: l10n,
       autosaveDelay: const Duration(milliseconds: 10),
     );
 

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
@@ -10,11 +12,11 @@ import 'package:mobile/features/enp/presentation/templates/templates_strings.dar
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// "single" shows as "Single"; the stored value is untouched.
-String optionLabel(TField f, String value) {
+String optionLabel(AppL10n l10n, TField f, String value) {
   if (f.key == 'notarizationType') {
     return value == 'ien'
-        ? TemplatesStrings.notarizationIen
-        : TemplatesStrings.notarizationRen;
+        ? TemplatesStrings.notarizationIen(l10n)
+        : TemplatesStrings.notarizationRen(l10n);
   }
   if (value.isEmpty) return value;
   return value[0].toUpperCase() + value.substring(1);
@@ -49,6 +51,8 @@ class TemplateFieldTile extends StatefulWidget {
 }
 
 class _TemplateFieldTileState extends State<TemplateFieldTile> {
+  AppL10n get l10n => context.l10n;
+
   late final TextEditingController _text = TextEditingController(
     text: widget.value,
   );
@@ -156,16 +160,16 @@ class _TemplateFieldTileState extends State<TemplateFieldTile> {
     final TField f = widget.field;
     final String shown = widget.value.isEmpty
         ? ''
-        : optionLabel(f, widget.value);
+        : optionLabel(l10n, f, widget.value);
     return _Picker(
       pickerKey: Key('tpl-input-${widget.fieldKey}'),
       focusNode: widget.focusNode,
       text: shown,
-      placeholder: f.hint ?? TemplatesStrings.pickOption,
+      placeholder: f.hint ?? TemplatesStrings.pickOption(l10n),
       icon: Icons.keyboard_arrow_down,
       hasError: widget.error != null,
       semanticLabel:
-          '${f.label}, ${shown.isEmpty ? TemplatesStrings.pickOption : shown}',
+          '${f.label}, ${shown.isEmpty ? TemplatesStrings.pickOption(l10n) : shown}',
       onTap: () async {
         final String? picked = await _showOptionSheet(context, f, widget.value);
         if (picked != null) widget.onChanged(picked);
@@ -191,11 +195,11 @@ class _TemplateFieldTileState extends State<TemplateFieldTile> {
       pickerKey: Key('tpl-input-${widget.fieldKey}'),
       focusNode: widget.focusNode,
       text: shown,
-      placeholder: f.hint ?? TemplatesStrings.pickDate,
+      placeholder: f.hint ?? TemplatesStrings.pickDate(l10n),
       icon: Icons.calendar_today_outlined,
       hasError: widget.error != null,
       semanticLabel:
-          '${f.label}, ${shown.isEmpty ? TemplatesStrings.pickDate : shown}',
+          '${f.label}, ${shown.isEmpty ? TemplatesStrings.pickDate(l10n) : shown}',
       onTap: () async {
         final DateTime now = DateTime.now();
         final DateTime? d = await showDatePicker(
@@ -327,6 +331,8 @@ class _OptionSheet extends StatefulWidget {
 }
 
 class _OptionSheetState extends State<_OptionSheet> {
+  AppL10n get l10n => context.l10n;
+
   String _query = '';
   late final TextEditingController _custom = TextEditingController(
     text: widget.field.options.contains(widget.current) ? '' : widget.current,
@@ -345,7 +351,7 @@ class _OptionSheetState extends State<_OptionSheet> {
     final List<String> options = <String>[
       for (final String o in f.options)
         if (_query.isEmpty ||
-            optionLabel(f, o).toLowerCase().contains(_query.toLowerCase()))
+            optionLabel(l10n, f, o).toLowerCase().contains(_query.toLowerCase()))
           o,
     ];
     return Padding(
@@ -375,7 +381,7 @@ class _OptionSheetState extends State<_OptionSheet> {
                   key: const Key('tpl-option-search'),
                   onChanged: (String s) => setState(() => _query = s),
                   decoration: InputDecoration(
-                    hintText: TemplatesStrings.searchOptions,
+                    hintText: TemplatesStrings.searchOptions(l10n),
                     prefixIcon: const Icon(Icons.search),
                   ),
                 ),
@@ -388,7 +394,7 @@ class _OptionSheetState extends State<_OptionSheet> {
                     ListTile(
                       key: Key('tpl-option-$o'),
                       minTileHeight: AppSizing.minTouchTarget,
-                      title: Text(optionLabel(f, o)),
+                      title: Text(optionLabel(l10n, f, o)),
                       trailing: o == widget.current
                           ? const Icon(Icons.check, color: AppPalette.royalBlue)
                           : null,
@@ -398,7 +404,7 @@ class _OptionSheetState extends State<_OptionSheet> {
                     Padding(
                       padding: const EdgeInsets.all(AppSpacing.md),
                       child: QFormField(
-                        label: TemplatesStrings.typeCustom,
+                        label: TemplatesStrings.typeCustom(l10n),
                         child: TextField(
                           key: const Key('tpl-option-custom'),
                           controller: _custom,
@@ -410,7 +416,7 @@ class _OptionSheetState extends State<_OptionSheet> {
                           },
                           decoration: QFormField.decoration(
                             context,
-                            hint: TemplatesStrings.customHint,
+                            hint: TemplatesStrings.customHint(l10n),
                           ),
                         ),
                       ),
@@ -427,7 +433,7 @@ class _OptionSheetState extends State<_OptionSheet> {
                       final String v = _custom.text.trim();
                       if (v.isNotEmpty) Navigator.of(context).pop(v);
                     },
-                    child: const Text(TemplatesStrings.useCustom),
+                    child: Text(TemplatesStrings.useCustom(l10n)),
                   ),
                 ],
               ),
