@@ -42,11 +42,20 @@ class SettingsScreen extends StatelessWidget {
     this.isCheckingIdentity = false,
     this.onCheckIdentityAgain,
     this.onDeleteAccount,
+    this.enpChrome = false,
+    this.onAlertsForNewRequests,
   });
 
   final String releaseVersion;
   final String releaseBuild;
   final bool isVerified;
+
+  /// ENP-only H3 header + "Alerts for new requests" (clean layout §2.19).
+  /// Client keeps [QBackControl] + [headlineMedium] from 5116cc6ad.
+  final bool enpChrome;
+
+  /// Opens the ENP availability sheet. Null hides the row (client / non-ENP).
+  final VoidCallback? onAlertsForNewRequests;
 
   /// A person is reviewing the identity check (PAL-92); see [SettingsProfileSummary].
   final bool isUnderReview;
@@ -175,15 +184,22 @@ class SettingsScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  QBackControl(label: l10n.commonBack, onPressed: onBack),
-                  const SizedBox(height: AppSpacing.xs),
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      l10n.setTitle,
-                      style: theme.textTheme.headlineMedium,
+                  if (enpChrome)
+                    QPageHeader.pushed(
+                      title: l10n.setTitle,
+                      onBack: onBack,
+                    )
+                  else ...<Widget>[
+                    QBackControl(label: l10n.commonBack, onPressed: onBack),
+                    const SizedBox(height: AppSpacing.xs),
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        l10n.setTitle,
+                        style: theme.textTheme.headlineMedium,
+                      ),
                     ),
-                  ),
+                  ],
                   const SizedBox(height: AppSpacing.sm),
                   SettingsProfileSummary(
                     key: const Key('settings-profile-summary'),
@@ -247,6 +263,15 @@ class SettingsScreen extends StatelessWidget {
                         subtitle: l10n.setNotificationsSubtitle,
                         onTap: onNotifications,
                       ),
+                      if (onAlertsForNewRequests
+                          case final VoidCallback openAlerts)
+                        SettingsNavigationRow(
+                          key: const Key('settings-row-alerts-new-requests'),
+                          icon: QIcons.notifications,
+                          title: l10n.enpPagesAlertsNewRequests,
+                          subtitle: l10n.enpPagesAlertsNewRequestsSubtitle,
+                          onTap: openAlerts,
+                        ),
                       // SHIP-5: with the other things the app does to the account, two
                       // taps from Settings (this row, then the confirmation).
                       if (onDeleteAccount case final VoidCallback delete)

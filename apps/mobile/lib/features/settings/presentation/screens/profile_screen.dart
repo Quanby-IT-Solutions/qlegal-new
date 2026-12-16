@@ -76,15 +76,23 @@ class ProfileScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  QBackControl(label: l10n.commonBack, onPressed: onBack),
-                  const SizedBox(height: AppSpacing.xs),
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      l10n.proTitle,
-                      style: theme.textTheme.headlineMedium,
+                  // ENP chrome only when profile.isEnp; client keeps 5116cc6ad header.
+                  if (profile.isEnp)
+                    QPageHeader.pushed(
+                      title: l10n.proTitle,
+                      onBack: onBack,
+                    )
+                  else ...<Widget>[
+                    QBackControl(label: l10n.commonBack, onPressed: onBack),
+                    const SizedBox(height: AppSpacing.xs),
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        l10n.proTitle,
+                        style: theme.textTheme.headlineMedium,
+                      ),
                     ),
-                  ),
+                  ],
                   const SizedBox(height: AppSpacing.xxs),
                   Text(
                     l10n.proLead,

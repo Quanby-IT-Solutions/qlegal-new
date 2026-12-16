@@ -90,6 +90,11 @@ class _MessagesScreenState extends State<MessagesScreen> {
     final VoidCallback? onNewMessage = widget.onNewMessage;
     final String? selfId = widget.selfId;
     final bool showBack = widget.showBack;
+    // ENP chrome only when route sets compactGutters (isEnp). Client showBack
+    // must keep QBackControl + headline title + body New message (5116cc6ad).
+    final bool enpChrome = widget.compactGutters;
+    final bool enpPushedHeader =
+        showBack && enpChrome && onNewMessage != null;
 
     return QAnalyticsStep(
       flow: 'messages',
@@ -128,19 +133,37 @@ class _MessagesScreenState extends State<MessagesScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      if (showBack) ...<Widget>[
-                        QBackControl(label: l10n.commonBack, onPressed: onBack),
-                        const SizedBox(height: AppSpacing.xs),
-                      ],
-                      Semantics(
-                        header: true,
-                        child: Text(
-                          l10n.msgTitle,
-                          style: theme.textTheme.headlineMedium,
+                      if (showBack && enpChrome) ...<Widget>[
+                        QPageHeader.pushed(
+                          title: l10n.msgTitle,
+                          onBack: onBack,
+                          trailing: enpPushedHeader
+                              ? QHeaderIconButton(
+                                  icon: Icons.edit_outlined,
+                                  tooltip: l10n.enpChatNewMessageTooltip,
+                                  onPressed: onNewMessage,
+                                )
+                              : null,
                         ),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      if (onNewMessage != null) ...<Widget>[
+                        const SizedBox(height: AppSpacing.md),
+                      ] else ...<Widget>[
+                        if (showBack) ...<Widget>[
+                          QBackControl(
+                            label: l10n.commonBack,
+                            onPressed: onBack,
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                        ],
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            l10n.msgTitle,
+                            style: theme.textTheme.headlineMedium,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+                      if (onNewMessage != null && !enpPushedHeader) ...<Widget>[
                         QButton.secondary(
                           label: l10n.msgNewMessage,
                           icon: Icons.edit_outlined,

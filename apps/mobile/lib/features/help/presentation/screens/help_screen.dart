@@ -68,8 +68,8 @@ class HelpScreen extends StatelessWidget {
   /// The account's initials for that avatar.
   final String? initials;
 
-  /// When set, draws [QBackControl] + the page title instead of the brand header
-  /// (ENP-002 / ENP-010 / R-02 / R-18).
+  /// When set (ENP-only from [HelpRoute]), draws [QPageHeader.pushed] instead of
+  /// the brand header (ENP-002 / ENP-010 / R-02 / R-18). Client never passes this.
   final VoidCallback? onBack;
 
   /// Common questions for a lawyer (ENP) account, from the website's ENP category. Empty
@@ -115,17 +115,9 @@ class HelpScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   if (onBack != null) ...<Widget>[
-                    QBackControl(
-                      label: l10n.commonBack,
-                      onPressed: onBack!,
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        l10n.helpTitle,
-                        style: theme.textTheme.headlineMedium,
-                      ),
+                    QPageHeader.pushed(
+                      title: l10n.helpTitle,
+                      onBack: onBack!,
                     ),
                   ] else ...<Widget>[
                     QScreenHeader(
