@@ -435,7 +435,7 @@ export function formatIssueLog(result: Pick<IssueEnpResult, "subject" | "serialN
 	return `Issued ENP certificate subject=${result.subject} serial=${result.serialNumber}`
 }
 
-function mintCa(input: {
+export function mintCa(input: {
 	commonName: string
 	pathLen: number
 	notBefore: Date
@@ -473,8 +473,27 @@ function encryptKey(key: forge.pki.rsa.PrivateKey, passphrase: string): string {
 	return forge.pki.encryptRsaPrivateKey(key, passphrase, { algorithm: "aes256" })
 }
 
+/**
+ * RFC 5280 serial: positive, non-zero, at most 20 octets, minimal DER.
+ *
+ * Sixteen random bytes, with the first forced into `0x01`–`0x7F`. No `00`
+ * prefix. node-forge writes `certificate.serialNumber` straight into the
+ * INTEGER and, in `asn1.toDer`, strips exactly one leading `0x00` when the
+ * next byte is below `0x80`. The old `00` plus 16 random bytes hit that
+ * strip at signing. When the first random byte was also `0x00` and the
+ * following byte was below `0x80` (1 in 512), the stored INTEGER still
+ * began with `00`. Verification stripped that byte too, the signature no
+ * longer matched, and `verifyChain` reported the certificate untrusted.
+ */
+export function certificateSerial(): string {
+	const bytes = forge.random.getBytesSync(16)
+	const cleared = bytes.charCodeAt(0) & 0x7f
+	const first = cleared === 0 ? 0x01 : cleared
+	return forge.util.bytesToHex(String.fromCharCode(first) + bytes.substring(1))
+}
+
 function serial(): string {
-	return `00${forge.util.bytesToHex(forge.random.getBytesSync(16))}`
+	return certificateSerial()
 }
 
 function addYears(from: Date, years: number): Date {

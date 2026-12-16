@@ -503,8 +503,15 @@ describe("qsign notarized package PAdES", () => {
 		const verified = verifyPadesSignatures(bytes, { anchors })
 		expect(verified.signatures).toHaveLength(2)
 		expect(verified.signatures.every(signature => signature.signatureIntact)).toBe(true)
-		expect(verified.signatures.every(signature => signature.chainTrusted)).toBe(true)
-		expect(verified.signatures.every(signature => signature.failureReason === null)).toBe(true)
+		for (const signature of verified.signatures) {
+			expect(signature.chainTrusted).toBe(true)
+			expect(signature.failureReason).toBeNull()
+			const serial = signature.certificate?.serialNumber ?? ""
+			expect(serial).toMatch(/^[0-9A-F]{32}$/)
+			const first = Number.parseInt(serial.slice(0, 2), 16)
+			expect(first).toBeGreaterThanOrEqual(0x01)
+			expect(first).toBeLessThanOrEqual(0x7f)
+		}
 		expect(verified.signatures.at(-1)?.coversWholeDocument).toBe(true)
 		// The seal names the accredited FACILITY, the ENP names the notary. Checked
 		// through the real signing path, because these two strings are what a
