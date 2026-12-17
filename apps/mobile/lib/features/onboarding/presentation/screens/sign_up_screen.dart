@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import 'package:mobile/core/a11y/semantics_defaults.dart';
@@ -108,8 +109,13 @@ class _SignUpScreenState extends State<SignUpScreen> {
     _controllers[SignUpField.email]!.text = widget.initialEmail;
   }
 
+  late final TapGestureRecognizer _termsTap = TapGestureRecognizer();
+  late final TapGestureRecognizer _privacyTap = TapGestureRecognizer();
+
   @override
   void dispose() {
+    _termsTap.dispose();
+    _privacyTap.dispose();
     for (final TextEditingController c in _controllers.values) {
       c.dispose();
     }
@@ -277,25 +283,20 @@ class _SignUpScreenState extends State<SignUpScreen> {
     );
   }
 
-  Widget _link(String label, VoidCallback onTap, Key key) => Semantics(
-    button: true,
-    child: InkWell(
-      key: key,
-      onTap: onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-        child: Align(
-          widthFactor: 1,
-          child: Text(
-            label,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: AuthPalette.action,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-      ),
+  /// A Terms or Privacy Policy link inside the agreement line: inline, so the sentence
+  /// wraps like text, and announced as a link.
+  InlineSpan _linkSpan(
+    String label,
+    VoidCallback onTap,
+    TapGestureRecognizer recognizer,
+  ) => TextSpan(
+    text: label,
+    style: const TextStyle(
+      color: AuthPalette.action,
+      fontWeight: FontWeight.w600,
     ),
+    recognizer: recognizer..onTap = onTap,
+    semanticsLabel: label,
   );
 
   @override
@@ -410,22 +411,25 @@ class _SignUpScreenState extends State<SignUpScreen> {
                 _agreed = value;
                 if (value) _termsError = false;
               }),
-              label: Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: <Widget>[
-                  Text('${l10n.authTermsPrefix} ', style: body),
-                  _link(
-                    l10n.authTermsLink,
-                    widget.onOpenTerms,
-                    const Key('sign-up-terms-link'),
-                  ),
-                  Text(' ${l10n.authTermsJoiner} ', style: body),
-                  _link(
-                    l10n.authPrivacyLink,
-                    widget.onOpenPrivacy,
-                    const Key('sign-up-privacy-link'),
-                  ),
-                ],
+              expandLabel: true,
+              label: Text.rich(
+                TextSpan(
+                  style: body,
+                  children: <InlineSpan>[
+                    TextSpan(text: '${l10n.authTermsPrefix} '),
+                    _linkSpan(
+                      l10n.authTermsLink,
+                      widget.onOpenTerms,
+                      _termsTap,
+                    ),
+                    TextSpan(text: ' ${l10n.authTermsJoiner} '),
+                    _linkSpan(
+                      l10n.authPrivacyLink,
+                      widget.onOpenPrivacy,
+                      _privacyTap,
+                    ),
+                  ],
+                ),
               ),
             ),
             if (duplicate != null) ...<Widget>[

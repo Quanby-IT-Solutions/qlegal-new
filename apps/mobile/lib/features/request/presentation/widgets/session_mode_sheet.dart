@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -10,6 +9,7 @@ import 'package:mobile/features/home/presentation/widgets/directory_cards.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
+import 'package:mobile/shared/widgets/q_confirm_action_sheet.dart';
 
 /// VD-29 — the "Choose your session mode" bottom sheet, opened right after
 /// Notarization is tapped on the service sheet. Answers the chosen mode, or null
@@ -100,30 +100,18 @@ class _SessionModeSheetState extends ConsumerState<SessionModeSheet> {
     if (enp == null || _confirming || _saving) return;
     _confirming = true;
     final AppL10n l10n = context.l10n;
-    final bool? cancel = await showCupertinoModalPopup<bool>(
-      context: context,
-      builder: (BuildContext popup) => CupertinoActionSheet(
-        key: const Key('session-mode-cancel-sheet'),
-        title: Text(l10n.enpInviteCancelTitle),
-        message: Text(l10n.enpInviteCancelMessage(enp.name)),
-        actions: <Widget>[
-          CupertinoActionSheetAction(
-            key: const Key('session-mode-keep-going'),
-            isDefaultAction: true,
-            onPressed: () => Navigator.of(popup).pop(false),
-            child: Text(l10n.enpInviteKeepGoing),
-          ),
-          CupertinoActionSheetAction(
-            key: const Key('session-mode-cancel-upload'),
-            isDestructiveAction: true,
-            onPressed: () => Navigator.of(popup).pop(true),
-            child: Text(l10n.enpInviteCancelUpload),
-          ),
-        ],
-      ),
+    final bool cancel = await showQConfirmActionSheet(
+      context,
+      title: l10n.enpInviteCancelTitle,
+      message: l10n.enpInviteCancelMessage(enp.name),
+      keepLabel: l10n.enpInviteKeepGoing,
+      confirmLabel: l10n.enpInviteCancelUpload,
+      sheetKey: const Key('session-mode-cancel-sheet'),
+      keepKey: const Key('session-mode-keep-going'),
+      confirmKey: const Key('session-mode-cancel-upload'),
     );
     _confirming = false;
-    if (cancel == true && mounted) Navigator.of(context).pop();
+    if (cancel && mounted) Navigator.of(context).pop();
   }
 
   Future<void> _continue() async {

@@ -92,12 +92,14 @@ class LoginFormContent extends StatelessWidget {
     final AppL10n l10n = context.l10n;
 
     return AuthScaffold(
+      fitViewport: true,
       hero: AuthHero(
         lineOne: l10n.authLoginHeroLineOne,
         lineTwo: l10n.authLoginHeroLineTwo,
         highlight: l10n.authLoginHeroHighlight,
         heightFraction: 0.45,
         illustrationHeight: 170,
+        fitParent: true,
       ),
       sheet: AutofillGroup(
         child: Column(
@@ -164,6 +166,7 @@ class LoginFormContent extends StatelessWidget {
               children: <Widget>[
                 AuthCheckbox(
                   key: const Key('login-remember-me'),
+                  padding: const EdgeInsets.symmetric(vertical: 14),
                   value: state.rememberMe,
                   onChanged: actions.onRememberMeChanged,
                   label: Text(
@@ -178,6 +181,7 @@ class LoginFormContent extends StatelessWidget {
                   onPressed: actions.onRecovery,
                   style: TextButton.styleFrom(
                     foregroundColor: AuthPalette.action,
+                    padding: EdgeInsets.zero,
                   ),
                   child: Text(
                     l10n.authForgotPassword,

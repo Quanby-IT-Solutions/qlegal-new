@@ -29,6 +29,7 @@ class AuthHero extends StatelessWidget {
     required this.heightFraction,
     required this.illustrationHeight,
     this.illustrationBeside = false,
+    this.fitParent = false,
   });
 
   /// "Sign in to get your".
@@ -46,6 +47,10 @@ class AuthHero extends StatelessWidget {
 
   /// Sign up's shorter hero puts the illustration beside the headline.
   final bool illustrationBeside;
+
+  /// Login: the hero is given its height by the parent (the space the sheet leaves)
+  /// instead of sizing itself, and the illustration shrinks to fit that height.
+  final bool fitParent;
 
   @override
   Widget build(BuildContext context) {
@@ -73,13 +78,73 @@ class AuthHero extends StatelessWidget {
         ),
       ),
     );
-    final Widget art = ExcludeSemantics(
+    Widget artOf(double height) => ExcludeSemantics(
       child: SizedBox(
-        height: illustrationHeight,
-        width: illustrationHeight * 1.2,
+        height: height,
+        width: height * 1.2,
         child: const CustomPaint(painter: AuthIllustrationPainter()),
       ),
     );
+    final Widget art = artOf(illustrationHeight);
+
+    if (fitParent) {
+      return _decorate(
+        LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints box) {
+            // What the headline, the gaps and the paddings leave for the art.
+            final double headlineHeight =
+                (base.fontSize ?? 28) *
+                (base.height ?? 1.15) *
+                2 *
+                MediaQuery.textScalerOf(context).scale(1);
+            final double room =
+                box.maxHeight -
+                (top + 20) -
+                headlineHeight -
+                12 -
+                (AuthPalette.sheetRadius + 12);
+            final double artHeight = room.clamp(0.0, illustrationHeight);
+            return Padding(
+              padding: EdgeInsets.fromLTRB(
+                24,
+                top + 20,
+                24,
+                AuthPalette.sheetRadius + 12,
+              ),
+              child: Column(
+                mainAxisSize: box.hasTightHeight
+                    ? MainAxisSize.max
+                    : MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  headline,
+                  const SizedBox(height: 12),
+                  if (artHeight >= 24)
+                    if (box.hasTightHeight)
+                      Expanded(
+                        child: Center(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: artOf(illustrationHeight),
+                          ),
+                        ),
+                      )
+                    else
+                      // At its natural height the hero keeps a smaller picture, so
+                      // the form below fits short screens; it grows back when the
+                      // hero is given spare height.
+                      Center(
+                        child: artOf(
+                          artHeight.clamp(0.0, illustrationHeight * 0.7),
+                        ),
+                      ),
+                ],
+              ),
+            );
+          },
+        ),
+      );
+    }
 
     return ConstrainedBox(
       constraints: BoxConstraints(minHeight: screen * heightFraction),
@@ -128,6 +193,28 @@ class AuthHero extends StatelessWidget {
       ),
     );
   }
+
+  /// Gradient and the corner waves behind [child].
+  static Widget _decorate(Widget child) => DecoratedBox(
+    decoration: const BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: <Color>[AuthPalette.heroTop, AuthPalette.heroBottom],
+      ),
+    ),
+    child: Stack(
+      fit: StackFit.loose,
+      children: <Widget>[
+        const Positioned.fill(
+          child: ExcludeSemantics(
+            child: CustomPaint(painter: AuthHeroBackdropPainter()),
+          ),
+        ),
+        child,
+      ],
+    ),
+  );
 
   static List<InlineSpan> _highlighted(String line, String word) {
     final int at = word.isEmpty ? -1 : line.indexOf(word);

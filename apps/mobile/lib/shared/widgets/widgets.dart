@@ -16,6 +16,7 @@ export 'package:mobile/shared/widgets/q_brand_orbit.dart';
 export 'package:mobile/shared/widgets/q_button.dart';
 export 'package:mobile/shared/widgets/q_card.dart';
 export 'package:mobile/shared/widgets/q_checkmark_list.dart';
+export 'package:mobile/shared/widgets/q_confirm_action_sheet.dart';
 export 'package:mobile/shared/widgets/q_dashed_frame.dart';
 export 'package:mobile/shared/widgets/q_document_password_panel.dart';
 export 'package:mobile/shared/widgets/q_confirmation_dialog.dart';
