@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import 'package:mobile/features/auth/presentation/widgets/auth_hero.dart';
@@ -9,52 +10,211 @@ import 'package:mobile/features/auth/presentation/widgets/auth_hero.dart';
 /// with a 32 px radius that overlaps it. The whole page scrolls, so the keyboard never
 /// hides a field.
 class AuthScaffold extends StatelessWidget {
-  const AuthScaffold({super.key, required this.hero, required this.sheet});
+  const AuthScaffold({
+    super.key,
+    required this.hero,
+    required this.sheet,
+    this.fitViewport = false,
+  });
 
   final Widget hero;
   final Widget sheet;
 
+  /// Login: at rest the page is exactly the viewport tall and the hero takes whatever
+  /// height the sheet leaves, so nothing scrolls. It scrolls only when the content
+  /// cannot fit (keyboard up, large text, a tiny screen).
+  final bool fitViewport;
+
   @override
   Widget build(BuildContext context) {
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
-      child: Scaffold(
-        backgroundColor: Colors.white,
-        body: SingleChildScrollView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              hero,
-              Transform.translate(
-                offset: const Offset(0, -AuthPalette.sheetRadius),
-                child: DecoratedBox(
-                  key: const Key('auth-sheet'),
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.vertical(
-                      top: Radius.circular(AuthPalette.sheetRadius),
-                    ),
-                  ),
-                  child: SafeArea(
-                    top: false,
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 560),
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
-                          child: sheet,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+    final Widget sheetOverlap = _SheetOverlap(
+      overlap: AuthPalette.sheetRadius,
+      child: DecoratedBox(
+        key: const Key('auth-sheet'),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AuthPalette.sheetRadius),
+          ),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
+                child: sheet,
               ),
-            ],
+            ),
           ),
         ),
       ),
     );
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: Colors.white,
+        body: fitViewport
+            ? LayoutBuilder(
+                builder: (BuildContext context, BoxConstraints viewport) =>
+                    SingleChildScrollView(
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: viewport.maxHeight,
+                        ),
+                        child: _FitViewportColumn(
+                          children: <Widget>[hero, sheetOverlap],
+                        ),
+                      ),
+                    ),
+              )
+            : SingleChildScrollView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[hero, sheetOverlap],
+                ),
+              ),
+      ),
+    );
+  }
+}
+
+/// Login's hero and sheet stacked so that, when they are shorter than the viewport
+/// (passed down as the minimum height), the hero grows to take the spare height and
+/// the page is exactly the viewport tall. When they are taller, the hero keeps its
+/// natural height and the page scrolls. Uses no intrinsic sizes, unlike
+/// [IntrinsicHeight], so the hero may use a [LayoutBuilder].
+class _FitViewportColumn extends MultiChildRenderObjectWidget {
+  const _FitViewportColumn({required super.children});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderFitViewportColumn();
+}
+
+class _FitViewportParentData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderFitViewportColumn extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _FitViewportParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _FitViewportParentData> {
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _FitViewportParentData) {
+      child.parentData = _FitViewportParentData();
+    }
+  }
+
+  @override
+  void performLayout() {
+    final RenderBox hero = firstChild!;
+    final RenderBox sheet =
+        (hero.parentData! as _FitViewportParentData).nextSibling!;
+    final double width = constraints.maxWidth;
+    final BoxConstraints across = BoxConstraints.tightFor(width: width);
+    sheet.layout(across, parentUsesSize: true);
+    // Bounded height, because the hero measures itself with a LayoutBuilder.
+    hero.layout(
+      BoxConstraints(
+        minWidth: width,
+        maxWidth: width,
+        maxHeight: constraints.hasBoundedHeight
+            ? constraints.maxHeight
+            : constraints.minHeight,
+      ),
+      parentUsesSize: true,
+    );
+    final double spare =
+        constraints.minHeight - hero.size.height - sheet.size.height;
+    if (spare > 0) {
+      hero.layout(
+        BoxConstraints.tightFor(width: width, height: hero.size.height + spare),
+        parentUsesSize: true,
+      );
+    }
+    (sheet.parentData! as _FitViewportParentData).offset = Offset(
+      0,
+      hero.size.height,
+    );
+    size = constraints.constrain(
+      Size(width, hero.size.height + sheet.size.height),
+    );
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
+}
+
+/// Pulls the sheet up over the hero's bottom edge by [overlap] and, unlike
+/// [Transform.translate], also takes that overlap off the laid-out height, so the
+/// page is not [overlap] taller than what is drawn.
+class _SheetOverlap extends SingleChildRenderObjectWidget {
+  const _SheetOverlap({required this.overlap, super.child});
+
+  final double overlap;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderSheetOverlap(overlap);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _RenderSheetOverlap renderObject,
+  ) {
+    renderObject.overlap = overlap;
+  }
+}
+
+class _RenderSheetOverlap extends RenderShiftedBox {
+  _RenderSheetOverlap(this._overlap) : super(null);
+
+  double _overlap;
+
+  set overlap(double value) {
+    if (value == _overlap) return;
+    _overlap = value;
+    markNeedsLayout();
+  }
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      math.max(0, super.computeMinIntrinsicHeight(width) - _overlap);
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      math.max(0, super.computeMaxIntrinsicHeight(width) - _overlap);
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final Size childSize = child?.getDryLayout(constraints) ?? Size.zero;
+    return constraints.constrain(
+      Size(childSize.width, math.max(0, childSize.height - _overlap)),
+    );
+  }
+
+  @override
+  void performLayout() {
+    final RenderBox? child = this.child;
+    if (child == null) {
+      size = constraints.smallest;
+      return;
+    }
+    child.layout(constraints, parentUsesSize: true);
+    size = constraints.constrain(
+      Size(child.size.width, math.max(0, child.size.height - _overlap)),
+    );
+    (child.parentData! as BoxParentData).offset = Offset(0, -_overlap);
   }
 }
 
@@ -500,6 +660,8 @@ class AuthCheckbox extends StatelessWidget {
     required this.label,
     this.inError = false,
     this.shakeTrigger = 0,
+    this.padding = const EdgeInsets.all(14),
+    this.expandLabel = false,
   });
 
   final bool value;
@@ -507,6 +669,14 @@ class AuthCheckbox extends StatelessWidget {
   final Widget label;
   final bool inError;
   final int shakeTrigger;
+
+  /// Around the 20 px box. The default 14 px on every side makes a 48 px tap target;
+  /// Login uses less at the sides so Remember me and Forgot password share a row.
+  final EdgeInsets padding;
+
+  /// The label takes all the width left beside the box, and the box lines up with the
+  /// label's first line (Sign up's Terms line).
+  final bool expandLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -540,10 +710,23 @@ class AuthCheckbox extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
         child: Row(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: expandLabel
+              ? CrossAxisAlignment.start
+              : CrossAxisAlignment.center,
           children: <Widget>[
             // 14 + 20 + 14: a 48 px tap target.
-            Padding(padding: const EdgeInsets.all(14), child: box),
-            Flexible(child: label),
+            Padding(padding: padding, child: box),
+            if (expandLabel)
+              Expanded(
+                child: Padding(
+                  // Centres a one-line label on the 20 px box; a longer label
+                  // starts level with the top of the box.
+                  padding: const EdgeInsets.only(top: 14),
+                  child: label,
+                ),
+              )
+            else
+              Flexible(child: label),
             const SizedBox(width: 8),
           ],
         ),

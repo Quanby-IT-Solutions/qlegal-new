@@ -1,8 +1,8 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile/core/auth/auth_provider.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/shared/widgets/q_confirm_action_sheet.dart';
 
 /// Asks before signing out, then signs out.
 ///
@@ -31,27 +31,14 @@ Future<bool> confirmAndSignOut(BuildContext context, WidgetRef ref) async {
 /// The sign-out action sheet on its own; true when "Sign out" was chosen.
 Future<bool> showSignOutSheet(BuildContext context) async {
   final AppL10n l10n = context.l10n;
-  final bool? choice = await showCupertinoModalPopup<bool>(
-    context: context,
-    builder: (BuildContext sheetContext) => CupertinoActionSheet(
-      key: const Key('sign-out-sheet'),
-      title: Text(l10n.authSignOutTitle),
-      message: Text(l10n.authSignOutMessage),
-      actions: <CupertinoActionSheetAction>[
-        CupertinoActionSheetAction(
-          key: const Key('sign-out-stay'),
-          isDefaultAction: true,
-          onPressed: () => Navigator.of(sheetContext).pop(false),
-          child: Text(l10n.authStaySignedIn),
-        ),
-        CupertinoActionSheetAction(
-          key: const Key('sign-out-confirm'),
-          isDestructiveAction: true,
-          onPressed: () => Navigator.of(sheetContext).pop(true),
-          child: Text(l10n.authSignOutAction),
-        ),
-      ],
-    ),
+  return showQConfirmActionSheet(
+    context,
+    title: l10n.authSignOutTitle,
+    message: l10n.authSignOutMessage,
+    keepLabel: l10n.authStaySignedIn,
+    confirmLabel: l10n.authSignOutAction,
+    sheetKey: const Key('sign-out-sheet'),
+    keepKey: const Key('sign-out-stay'),
+    confirmKey: const Key('sign-out-confirm'),
   );
-  return choice ?? false;
 }
