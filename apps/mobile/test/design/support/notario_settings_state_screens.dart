@@ -259,7 +259,6 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
     (_) => ScanDocumentCodeScreen(
       onCode: _ignoreString,
       onEnpClientInvite: _ignoreString,
-      onTypeInstead: _noop,
       onBack: _noop,
       // A still frame where the viewfinder goes. The real `MobileScanner` needs platform
       // channels this pack has none of, and the frame is what the layout is judged on.

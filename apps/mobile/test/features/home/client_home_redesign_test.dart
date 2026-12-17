@@ -804,7 +804,6 @@ void main() {
         _app(
           ScanDocumentCodeScreen(
             onCode: codes.add,
-            onTypeInstead: () {},
             onBack: () {},
             onEnpClientInvite: (_) {},
             onAppLink: links.add,
@@ -1322,7 +1321,7 @@ void main() {
       },
     );
 
-    testWidgets('photos decode at full size with sharp filtering', (
+    testWidgets('photos decode at the drawn size times the pixel ratio, sharp', (
       WidgetTester tester,
     ) async {
       await pumpCard(
@@ -1342,8 +1341,14 @@ void main() {
         find.byKey(const Key('directory-avatar-photo')),
       );
       expect(photo.fit, BoxFit.cover);
-      expect(photo.image, isNot(isA<ResizeImage>()));
-      expect(photo.image, isA<NetworkImage>());
+      // Decoded at the drawn size times the pixel ratio, never smaller.
+      expect(photo.image, isA<ResizeImage>());
+      final ResizeImage resized = photo.image as ResizeImage;
+      expect(resized.imageProvider, isA<NetworkImage>());
+      final double dpr = tester.view.devicePixelRatio;
+      final Size tileSize = image(tester).size;
+      expect(resized.width, (tileSize.width * dpr).ceil());
+      expect(resized.allowUpscaling, isFalse);
       expect(
         photo.filterQuality.index,
         greaterThanOrEqualTo(FilterQuality.medium.index),
@@ -1687,5 +1692,46 @@ void main() {
         expect(bar.bottom, sheet.bottom);
       },
     );
+  });
+
+  group('Google account pictures are not the 96px thumbnail', () {
+    test('=s96-c becomes the original, =s0', () {
+      const String google =
+          'https://lh3.googleusercontent.com/a/ACg8ocExample=s96-c';
+      expect(
+        NotaryOption.fullSizeGoogleAvatar(google),
+        'https://lh3.googleusercontent.com/a/ACg8ocExample=s0',
+      );
+      expect(
+        NotaryOption.fullSizeGoogleAvatar(
+          'https://lh3.googleusercontent.com/a-/ACg8ocExample=s96',
+        ),
+        'https://lh3.googleusercontent.com/a-/ACg8ocExample=s0',
+      );
+    });
+
+    test('other photo URLs are left alone', () {
+      expect(
+        NotaryOption.fullSizeGoogleAvatar('https://cdn.example.ph/a=s96-c.jpg'),
+        'https://cdn.example.ph/a=s96-c.jpg',
+      );
+    });
+
+    test('photoUri asks Google for the original', () {
+      const NotaryOption p = NotaryOption(
+        id: 'enp-9',
+        firstName: 'Liza',
+        lastName: 'Cruz',
+        city: 'Makati',
+        province: 'Metro Manila',
+        baseFeePhp: 500,
+        kind: 'enp',
+        avatarUrl: 'https://lh3.googleusercontent.com/a/ACg8ocExample=s96-c',
+      );
+      expect(
+        p.photoUri('https://api.example.ph'),
+        'https://lh3.googleusercontent.com/a/ACg8ocExample=s0',
+      );
+    });
   });
 }

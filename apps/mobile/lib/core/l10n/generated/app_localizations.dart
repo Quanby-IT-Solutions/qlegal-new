@@ -25917,6 +25917,54 @@ abstract class AppL10n {
   /// **'paid {when}'**
   String enpDetailPaidOn(String when);
 
+  /// Client ENP invite: the light grey pill on the notary card that opens the session mode sheet with this notary already chosen.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload'**
+  String get enpInviteUpload;
+
+  /// Session mode sheet: grey label before the ENP's name when a notary is already chosen (from an invite QR).
+  ///
+  /// In en, this message translates to:
+  /// **'Booking with'**
+  String get sessionModeBookingWith;
+
+  /// Client ENP invite: title of the action sheet shown when the session mode sheet is dismissed.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel this upload?'**
+  String get enpInviteCancelTitle;
+
+  /// Client ENP invite: message of the cancel action sheet. name is the notary's display name.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} will be removed. You\'ll need to scan their QR code again to send them documents.'**
+  String enpInviteCancelMessage(String name);
+
+  /// Client ENP invite cancel sheet: returns to the session mode sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep going'**
+  String get enpInviteKeepGoing;
+
+  /// Client ENP invite cancel sheet: removes the notary and closes the upload.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel upload'**
+  String get enpInviteCancelUpload;
+
+  /// Scan QR screen: reads a QR code from a photo in the gallery instead of the camera.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload from gallery'**
+  String get scanUploadFromGallery;
+
+  /// Scan QR screen: inline error when a gallery photo has no QR code.
+  ///
+  /// In en, this message translates to:
+  /// **'No QR code found in this image.'**
+  String get scanGalleryNoQr;
+
   /// No description provided for @authLoginHeroLineOne.
   ///
   /// In en, this message translates to:

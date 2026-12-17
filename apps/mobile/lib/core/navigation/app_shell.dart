@@ -328,8 +328,12 @@ class QAppShell extends ConsumerWidget {
             ),
           ),
         ),
-        if (enpPortal && !sheetOpen)
-          IncomingRequestHost(location: location, enabled: enpPortal),
+        if (enpPortal)
+          IncomingRequestHost(
+            location: location,
+            enabled: enpPortal,
+            navVisible: !navHidden,
+          ),
       ],
     );
   }

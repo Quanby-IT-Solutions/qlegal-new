@@ -853,9 +853,11 @@ GoRouter appRouter(Ref ref) {
           state,
           child: EnpClientInviteRoute(
             token: state.pathParameters['token'],
-            // Continuing and giving up land in the same place: the wizard, which is
-            // either carrying the notary the QR named or waiting for one to be chosen.
+            // A link that did not resolve: the wizard, waiting for a notary.
             onFindNotary: () => context.go(AppRoutes.requestWizard),
+            // Upload chose a mode (Home's + flow shows the documents step) or was
+            // cancelled: back to Home, where the scan started.
+            onDone: () => context.go(AppRoutes.home),
           ),
         ),
       ),
@@ -905,17 +907,8 @@ GoRouter appRouter(Ref ref) {
                 ),
               ),
             ),
-            // No keyboard equivalent for "any QR": what the user would type depends on
-            // which of the three they are holding, so this leaves for the document check,
-            // which is the one with a typed reference and a way on to the other.
-            onTypeInstead: () => leaveScanner(
-              context,
-              (_, NavigatorState navigator) => navigator.push(
-                QPage.imperative<void>(
-                  builder: (BuildContext _) => const VerifyDocumentRoute(),
-                ),
-              ),
-            ),
+            // Client home redesign: no "type the reference" here. The screen offers
+            // "Upload from gallery" instead, whose photo is read like a camera frame.
             onBack: () => leaveScanner(context, null),
             // Client home redesign: a notario.ph link the app has a route for opens
             // there, through the router's own redirects; anything else is shown as is.

@@ -76,6 +76,7 @@ class UserProfile {
     this.commissionBlocked = false,
     this.commissionBlockReason,
     this.accountRoleBadge,
+    this.activeContext,
     this.identityStatus = IdentityStatus.unverified,
     this.dailyLivenessRequired = false,
     this.dailyLivenessComplete = true,
@@ -129,7 +130,9 @@ class UserProfile {
   final bool commissionBlocked;
   final String? commissionBlockReason;
   final String? accountRoleBadge;
+  final String? activeContext;
   bool get isEnp => role == 'enp';
+  bool get isFirmWorkspace => activeContext == 'firm';
 
   /// The server's verdict on identity. Never inferred locally (`WN-130`).
   final IdentityStatus identityStatus;
@@ -246,6 +249,7 @@ class UserProfile {
       commissionBlockReason:
           (json['commissionValidation'] as Map?)?['blockReason'] as String?,
       accountRoleBadge: json['accountRoleBadge'] as String?,
+      activeContext: json['activeContext'] as String?,
       identityStatus: IdentityStatus.fromWire(json['identityStatus']),
       // **Absent means "not required", not "required and unmet".** An older server, or a
       // body that failed to carry the fields, must not put a user in front of a check the

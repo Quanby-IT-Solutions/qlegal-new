@@ -5,7 +5,9 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/shell.dart';
+import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/home/presentation/widgets/directory_cards.dart';
 import 'package:mobile/features/request/data/enp_client_invite.dart';
 import 'package:mobile/shared/widgets/q_centered_scroll_composition.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -15,13 +17,12 @@ import 'package:mobile/shared/widgets/widgets.dart';
 /// **The QR a notary hands out.** They generate it from their own dashboard — web's
 /// `enp-client-invite-sidebar-qr.tsx` — and web answers it at `/join/enp/<token>` with
 /// "upload to your notary": resolve the token, show whose link it is, and continue into a
-/// request already pointed at them. This is that flow with a camera in front of it, which
-/// is how the QR was always meant to be read.
+/// request already pointed at them. This is that flow with a camera in front of it.
 ///
-/// **Modelled on [BookingInviteScreen], not shared with it.** The two links name a notary
-/// and differ in everything else — different endpoint, different fields, different sentence
-/// to the user — and the app already keeps WIR-5's booking link and INV-1's signer
-/// invitation apart for the same reason (`WN-048`).
+/// Client home redesign (Vencent): a ready invite is one profile card — the notary's photo
+/// (or the blue blank-profile placeholder), name, role pill and title — with an "Upload +"
+/// pill that opens the session mode sheet. The dead and unchecked states keep their
+/// heading, retry and "Find another notary", because a dead link must never be a dead end.
 class EnpClientInviteScreen extends StatelessWidget {
   const EnpClientInviteScreen({
     super.key,
@@ -34,10 +35,11 @@ class EnpClientInviteScreen extends StatelessWidget {
 
   final ResolvedEnpClientInvite invite;
 
-  /// Starts a request already pointed at this notary.
+  /// "Upload +": starts an upload already pointed at this notary.
   final void Function(ResolvedEnpClientInvite invite) onContinue;
 
-  /// The way forward that needs no link at all — the directory.
+  /// The way forward that needs no link at all — the directory. Offered only when the
+  /// link did not resolve.
   final VoidCallback onFindNotary;
 
   /// Only ever offered for [EnpClientInviteOutcome.couldNotCheck]: a link the server has
@@ -79,143 +81,16 @@ class EnpClientInviteScreen extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: AppSpacing.sm),
-                        Text(
-                          l10n.enpInviteEyebrow,
-                          style: theme.textTheme.labelLarge?.copyWith(
-                            color: theme.colorScheme.primary,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.xxs),
-                        Semantics(
-                          liveRegion: true,
-                          header: true,
-                          child: Text(
-                            _title(l10n),
-                            style: theme.textTheme.displaySmall,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-
-                        if (invite.isReady)
-                          _NotaryCard(
+                        if (invite.isReady) ...<Widget>[
+                          const Center(child: _InvitePill()),
+                          const SizedBox(height: AppSpacing.md),
+                          _InviteCard(
                             key: const Key('enp-invite-state'),
                             invite: invite,
-                          )
-                        else if (invite.outcome ==
-                            EnpClientInviteOutcome.notFoundOrExpired)
-                          // Dashed, because the thing this screen is about is not there.
-                          Semantics(
-                            liveRegion: true,
-                            label:
-                                '${l10n.enpInviteDeadBody} ${l10n.enpInviteAskNotary}',
-                            excludeSemantics: true,
-                            child: KeyedSubtree(
-                              key: const Key('enp-invite-state'),
-                              child: QDashedFrame(
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: <Widget>[
-                                    QIcon(
-                                      QIcons.information,
-                                      size: AppSizing.illustrationSm,
-                                      color: theme.colorScheme.outline,
-                                    ),
-                                    const SizedBox(height: AppSpacing.sm),
-                                    Text(
-                                      l10n.enpInviteDeadBody,
-                                      textAlign: TextAlign.center,
-                                      style: theme.textTheme.bodyLarge
-                                          ?.copyWith(
-                                            color: theme
-                                                .colorScheme
-                                                .onSurfaceVariant,
-                                          ),
-                                    ),
-                                    const SizedBox(height: AppSpacing.xs),
-                                    Text(
-                                      l10n.enpInviteAskNotary,
-                                      textAlign: TextAlign.center,
-                                      style: theme.textTheme.bodyMedium
-                                          ?.copyWith(
-                                            color: theme
-                                                .colorScheme
-                                                .onSurfaceVariant,
-                                          ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          )
-                        else
-                          // **Solid, not dashed.** Nothing is missing: the QR may be
-                          // perfectly good and we could not reach the server to ask. The
-                          // dashed frame means absence, and would say the one thing this
-                          // outcome exists to deny.
-                          Semantics(
-                            liveRegion: true,
-                            label: l10n.enpInviteUncheckedBody,
-                            excludeSemantics: true,
-                            child: QCard(
-                              key: const Key('enp-invite-state'),
-                              tone: QCardTone.tinted,
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  QIcon(
-                                    QIcons.information,
-                                    size: AppSizing.illustrationSm,
-                                    color: theme.colorScheme.primary,
-                                  ),
-                                  const SizedBox(height: AppSpacing.sm),
-                                  // The body alone: the heading three lines above already
-                                  // says "Couldn't check this invite", and the same
-                                  // sentence twice on one screen reads as one sentence
-                                  // drawn twice.
-                                  Text(
-                                    l10n.enpInviteUncheckedBody,
-                                    textAlign: TextAlign.center,
-                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                      color: theme.colorScheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
+                            onUpload: () => onContinue(invite),
                           ),
-
-                        const SizedBox(height: AppSpacing.md),
-
-                        if (invite.isReady)
-                          QButton.primary(
-                            key: const Key('enp-invite-continue'),
-                            label: l10n.enpInviteContinue,
-                            icon: Icons.arrow_forward,
-                            iconAlignment: IconAlignment.end,
-                            fullWidth: true,
-                            onPressed: () => onContinue(invite),
-                            analyticsAction: 'enp_invite_continue',
-                          )
-                        else if (invite.outcome ==
-                            EnpClientInviteOutcome.couldNotCheck)
-                          QButton.primary(
-                            key: const Key('enp-invite-retry'),
-                            label: l10n.shellRetryAction,
-                            fullWidth: true,
-                            onPressed: onRetry,
-                            analyticsAction: 'enp_invite_retry',
-                          ),
-
-                        const SizedBox(height: AppSpacing.sm),
-                        // Always available, whatever the link did: the directory needs no
-                        // QR, and a dead link must never be a dead end (SF-26).
-                        QButton.secondary(
-                          key: const Key('enp-invite-find-notary'),
-                          label: l10n.enpInviteFindNotary,
-                          fullWidth: true,
-                          onPressed: onFindNotary,
-                          analyticsAction: 'enp_invite_find_notary',
-                        ),
+                        ] else
+                          ..._unresolved(context, theme, l10n),
                       ],
                     ),
                   ),
@@ -225,77 +100,295 @@ class EnpClientInviteScreen extends StatelessWidget {
     );
   }
 
-  String _title(AppL10n l10n) => switch (invite.outcome) {
-    EnpClientInviteOutcome.ready => l10n.enpInviteReadyTitle,
-    EnpClientInviteOutcome.notFoundOrExpired => l10n.enpInviteDeadTitle,
-    EnpClientInviteOutcome.couldNotCheck => l10n.enpInviteUncheckedTitle,
-  };
+  List<Widget> _unresolved(
+    BuildContext context,
+    ThemeData theme,
+    AppL10n l10n,
+  ) => <Widget>[
+    Text(
+      l10n.enpInviteEyebrow,
+      style: theme.textTheme.labelLarge?.copyWith(
+        color: theme.colorScheme.primary,
+      ),
+    ),
+    const SizedBox(height: AppSpacing.xxs),
+    Semantics(
+      liveRegion: true,
+      header: true,
+      child: Text(
+        invite.outcome == EnpClientInviteOutcome.notFoundOrExpired
+            ? l10n.enpInviteDeadTitle
+            : l10n.enpInviteUncheckedTitle,
+        style: theme.textTheme.displaySmall,
+      ),
+    ),
+    const SizedBox(height: AppSpacing.md),
+    if (invite.outcome == EnpClientInviteOutcome.notFoundOrExpired)
+      // Dashed, because the thing this screen is about is not there.
+      Semantics(
+        liveRegion: true,
+        label: '${l10n.enpInviteDeadBody} ${l10n.enpInviteAskNotary}',
+        excludeSemantics: true,
+        child: KeyedSubtree(
+          key: const Key('enp-invite-state'),
+          child: QDashedFrame(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                QIcon(
+                  QIcons.information,
+                  size: AppSizing.illustrationSm,
+                  color: theme.colorScheme.outline,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  l10n.enpInviteDeadBody,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  l10n.enpInviteAskNotary,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      )
+    else
+      // **Solid, not dashed.** Nothing is missing: the QR may be perfectly good and we
+      // could not reach the server to ask.
+      Semantics(
+        liveRegion: true,
+        label: l10n.enpInviteUncheckedBody,
+        excludeSemantics: true,
+        child: QCard(
+          key: const Key('enp-invite-state'),
+          tone: QCardTone.tinted,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              QIcon(
+                QIcons.information,
+                size: AppSizing.illustrationSm,
+                color: theme.colorScheme.primary,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                l10n.enpInviteUncheckedBody,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    const SizedBox(height: AppSpacing.md),
+    if (invite.outcome == EnpClientInviteOutcome.couldNotCheck)
+      QButton.primary(
+        key: const Key('enp-invite-retry'),
+        label: l10n.shellRetryAction,
+        fullWidth: true,
+        onPressed: onRetry,
+        analyticsAction: 'enp_invite_retry',
+      ),
+    const SizedBox(height: AppSpacing.sm),
+    // Always available when the link did not resolve: the directory needs no QR, and a
+    // dead link must never be a dead end (SF-26).
+    QButton.secondary(
+      key: const Key('enp-invite-find-notary'),
+      label: l10n.enpInviteFindNotary,
+      fullWidth: true,
+      onPressed: onFindNotary,
+      analyticsAction: 'enp_invite_find_notary',
+    ),
+  ];
 }
 
-/// Whose QR this is.
+/// "Invite from a notary": a solid blue pill with white text.
+class _InvitePill extends StatelessWidget {
+  const _InvitePill();
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return Container(
+      key: const Key('enp-invite-eyebrow'),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      decoration: BoxDecoration(
+        color: kClientHomeBrandBlue,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        context.l10n.enpInviteEyebrow,
+        style: theme.textTheme.labelLarge?.copyWith(
+          color: AppPalette.white,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+}
+
+/// Whose QR this is: one profile card.
 ///
-/// **The name, not the photograph.** `photoUrl` is an absolute CDN URL and this screen can
-/// be reached before sign-in, so rendering it would put an unauthenticated network fetch
-/// and an image-classification question on the one screen whose job is to say a name
-/// clearly. The initials carry the same recognition web's own avatar falls back to.
-class _NotaryCard extends StatelessWidget {
-  const _NotaryCard({super.key, required this.invite});
+/// The invite carries the notary's id, display name and photo (`photoUrl`, nullable).
+/// It has no role, title or location: an invite is generated from an ENP's own dashboard,
+/// so the role pill says ENP and the title is "Electronic Notary Public". The location row
+/// shows only when the invite has one.
+class _InviteCard extends StatelessWidget {
+  const _InviteCard({super.key, required this.invite, required this.onUpload});
+
+  static const double radius = 32;
+  static const double photoRadius = 28;
+  static const double inset = 8;
 
   final ResolvedEnpClientInvite invite;
+  final VoidCallback onUpload;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
     final String name = invite.displayName;
+    final String? location = invite.location?.trim().isEmpty ?? true
+        ? null
+        : invite.location!.trim();
 
-    return Semantics(
-      container: true,
-      label: '${l10n.enpInviteNotaryLabel}: $name',
-      excludeSemantics: true,
-      child: QCard(
-        tone: QCardTone.tinted,
-        child: Row(
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: AppPalette.white,
+        borderRadius: BorderRadius.circular(radius),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.08),
+            blurRadius: 24,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(inset),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            SizedBox.square(
-              dimension: MediaQuery.textScalerOf(
-                context,
-              ).scale(AppSizing.minTouchTarget),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.primary,
-                  shape: BoxShape.circle,
-                ),
-                child: Center(
-                  child: Text(
-                    // Null for a name with nothing in it, which the card below still
-                    // renders — a notary with no display name is a server answer worth
-                    // showing rather than a crash.
-                    QScreenHeader.initialsFrom(name) ?? '?',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      color: theme.colorScheme.onPrimary,
-                    ),
-                  ),
-                ),
+            ClipRRect(
+              key: const Key('enp-invite-photo'),
+              borderRadius: BorderRadius.circular(photoRadius),
+              child: AspectRatio(
+                aspectRatio: 4 / 3,
+                child: DirectoryPhotoFill(url: invite.photoUrl),
               ),
             ),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 14, 12, 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  Text(
-                    l10n.enpInviteNotaryLabel,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      name,
+                      key: const Key('enp-invite-name'),
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        color: AppPalette.navy,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
-                  Text(name, style: theme.textTheme.titleMedium),
+                  const SizedBox(height: 6),
+                  const DirectoryRolePill(isLawyer: false),
+                  const SizedBox(height: 4),
+                  Text(
+                    l10n.enpInviteNotaryLabel,
+                    key: const Key('enp-invite-title'),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: AppPalette.darkGray.withValues(alpha: 0.7),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: <Widget>[
+                      if (location != null) ...<Widget>[
+                        Icon(
+                          Icons.location_on_outlined,
+                          key: const Key('enp-invite-location-pin'),
+                          size: 18,
+                          color: AppPalette.darkGray.withValues(alpha: 0.7),
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            location,
+                            key: const Key('enp-invite-location'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: AppPalette.darkGray.withValues(alpha: 0.7),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                      ] else
+                        const Spacer(),
+                      _UploadPill(onPressed: onUpload),
+                    ],
+                  ),
                 ],
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "Upload +", a light grey pill styled like a Follow button.
+class _UploadPill extends StatelessWidget {
+  const _UploadPill({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return Material(
+      color: kClientHomeRoundButton,
+      shape: const StadiumBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: const Key('enp-invite-upload'),
+        onTap: onPressed,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(
+                  context.l10n.enpInviteUpload,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: AppPalette.navy,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                const Icon(Icons.add, size: 20, color: AppPalette.navy),
+              ],
+            ),
+          ),
         ),
       ),
     );

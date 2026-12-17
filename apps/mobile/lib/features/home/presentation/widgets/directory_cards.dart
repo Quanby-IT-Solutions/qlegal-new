@@ -159,9 +159,21 @@ class DirectoryRoleChip extends StatelessWidget {
   final NotaryOption person;
 
   @override
+  Widget build(BuildContext context) =>
+      DirectoryRolePill(isLawyer: person.isLawyer);
+}
+
+/// The role pill on its own, for a person who is not a directory entry (an ENP's client
+/// invite carries a name and a photo, not a [NotaryOption]).
+class DirectoryRolePill extends StatelessWidget {
+  const DirectoryRolePill({super.key, required this.isLawyer});
+
+  final bool isLawyer;
+
+  @override
   Widget build(BuildContext context) {
     final AppL10n l10n = context.l10n;
-    return person.isLawyer
+    return isLawyer
         ? DirectoryChip(
             key: const Key('directory-role-lawyer'),
             label: l10n.directoryRoleLawyer,
@@ -466,14 +478,62 @@ class _LandscapePhoto extends StatelessWidget {
                 fit: BoxFit.cover,
                 alignment: const Alignment(0, -0.6),
                 // Sharp scaling: the default low filter blurs a photo drawn at a
-                // different size. No cacheWidth/cacheHeight, so the photo decodes at
-                // its full resolution.
+                // different size. Decode at the pixels actually drawn (rendered size
+                // times the screen's pixel ratio), never smaller, so the photo is
+                // neither upscaled from a small decode nor kept huge in memory.
                 filterQuality: FilterQuality.medium,
+                cacheWidth: photoDecodeWidth(context, width, height),
                 width: width,
                 height: height,
                 errorBuilder: (_, _, _) => placeholder,
               ),
       ),
+    );
+  }
+}
+
+/// The decode width for a photo drawn [width] x [height] with `BoxFit.cover`: the
+/// larger of the two sides in physical pixels, so a portrait photo cropped to a
+/// landscape tile still has enough pixels across.
+int photoDecodeWidth(BuildContext context, double width, double height) =>
+    ((width > height ? width : height) * MediaQuery.devicePixelRatioOf(context))
+        .ceil();
+
+/// A person's photo filling its box (cover, sharp scaling), or the blue blank-profile
+/// placeholder when there is none or it fails to load. A path is resolved against the
+/// API origin; an absolute URL is used as it is.
+class DirectoryPhotoFill extends StatelessWidget {
+  const DirectoryPhotoFill({super.key, required this.url});
+
+  final String? url;
+
+  static String? resolve(String? raw) {
+    final String value = (raw ?? '').trim();
+    if (value.isEmpty) return null;
+    if (value.startsWith('/')) return _apiOrigin() + value;
+    return value;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final String? photo = resolve(url);
+    const Widget placeholder = ExcludeSemantics(
+      child: CustomPaint(
+        key: Key('directory-photo-placeholder'),
+        painter: BlankProfilePainter(),
+        child: SizedBox.expand(),
+      ),
+    );
+    if (photo == null) return placeholder;
+    return Image.network(
+      photo,
+      key: const Key('directory-photo-image'),
+      fit: BoxFit.cover,
+      alignment: const Alignment(0, -0.6),
+      filterQuality: FilterQuality.medium,
+      width: double.infinity,
+      height: double.infinity,
+      errorBuilder: (_, _, _) => placeholder,
     );
   }
 }
