@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/shared/widgets/q_confirm_action_sheet.dart';
 import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
@@ -333,6 +335,48 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
     ref.read(serviceSheetDetailsPhaseProvider.notifier).show();
   }
 
+  bool _askingLeave = false;
+
+  /// The X on the Add documents and Document details steps. With no uploaded
+  /// document it closes at once, as before. With one or more, it asks first:
+  /// "Keep uploading" or dismissing stays with every document intact; "Remove & leave"
+  /// removes the uploaded documents from the draft, the way the per-document remove
+  /// does (draft record only), and then closes.
+  Future<void> _closeUpload() async {
+    if (_closing || _askingLeave) return;
+    final RequestDraft draft = await ref.read(
+      requestDraftControllerProvider.future,
+    );
+    if (!mounted) return;
+    final int count = draft.documents.length;
+    if (count == 0) {
+      await _dismiss();
+      return;
+    }
+    _askingLeave = true;
+    final AppL10n l10n = context.l10n;
+    final bool leave = await showQConfirmActionSheet(
+      context,
+      title: l10n.uploadLeaveTitle,
+      message: l10n.uploadLeaveMessage(count),
+      keepLabel: l10n.uploadLeaveKeep,
+      confirmLabel: l10n.uploadLeaveRemove,
+      sheetKey: const Key('upload-leave-sheet'),
+      keepKey: const Key('upload-leave-keep'),
+      confirmKey: const Key('upload-leave-remove'),
+    );
+    _askingLeave = false;
+    if (!leave || !mounted) return;
+    final RequestDraft latest = await ref.read(
+      requestDraftControllerProvider.future,
+    );
+    await ref
+        .read(requestDraftControllerProvider.notifier)
+        .record(latest.copyWith(documents: const <RequestDocument>[]));
+    if (!mounted) return;
+    await _dismiss();
+  }
+
   /// VD-29 step 4: details Back returns to the documents step.
   /// VD-29 round 3: the documents step's back button, as system back does.
   void _documentsBack() {
@@ -479,7 +523,7 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
                       ? DocumentDetailsContent(
                           topInset: topInset,
                           onBack: _detailsBack,
-                          onClose: () => unawaited(_dismiss()),
+                          onClose: () => unawaited(_closeUpload()),
                           onNoDocuments: _detailsNoDocuments,
                           onSent: _detailsSent,
                         )
@@ -487,16 +531,17 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
                           tween: Tween<double>(begin: 0, end: 1),
                           duration: const Duration(milliseconds: 280),
                           curve: Curves.easeOutCubic,
-                          builder: (BuildContext context, double t, Widget? _) =>
-                              AddDocumentsSheetContent(
-                                topInset: topInset,
-                                onClose: () => unawaited(_dismiss()),
-                                onContinue: _documentsContinue,
-                                // Same as system back: back to step 1.
-                                onBack: _documentsBack,
-                                morphFrom: sheetHeight,
-                                morphProgress: t,
-                              ),
+                          builder:
+                              (BuildContext context, double t, Widget? _) =>
+                                  AddDocumentsSheetContent(
+                                    topInset: topInset,
+                                    onClose: () => unawaited(_closeUpload()),
+                                    onContinue: _documentsContinue,
+                                    // Same as system back: back to step 1.
+                                    onBack: _documentsBack,
+                                    morphFrom: sheetHeight,
+                                    morphProgress: t,
+                                  ),
                         ),
                 ),
               ),

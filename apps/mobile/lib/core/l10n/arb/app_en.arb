@@ -19165,5 +19165,13 @@
   "documentDetailsNotSignerCardHelper": "Select this if you are not one of the signers.",
   "@documentDetailsNotSignerCardHelper": {"description": "VD-29 step 4 — Document details redesign."},
   "documentDetailsNotSignerInfoTooltip": "About not being a signer",
-  "@documentDetailsNotSignerInfoTooltip": {"description": "VD-29 step 4 — Document details redesign."}
+  "@documentDetailsNotSignerInfoTooltip": {"description": "VD-29 step 4 — Document details redesign."},
+  "uploadLeaveTitle": "Leave upload?",
+  "@uploadLeaveTitle": {"description": "Upload flow: the Leave upload? sheet shown by X when documents are uploaded."},
+  "uploadLeaveMessage": "{count, plural, =1{Your uploaded document will be removed if you leave.} other{Your uploaded documents will be removed if you leave.}}",
+  "@uploadLeaveMessage": {"description": "Upload flow: message of the Leave upload? sheet shown by X when documents are uploaded.", "placeholders": {"count": {"type": "int"}}},
+  "uploadLeaveKeep": "Keep uploading",
+  "@uploadLeaveKeep": {"description": "Upload flow: the Leave upload? sheet shown by X when documents are uploaded."},
+  "uploadLeaveRemove": "Remove & leave",
+  "@uploadLeaveRemove": {"description": "Upload flow: the Leave upload? sheet shown by X when documents are uploaded."}
 }
