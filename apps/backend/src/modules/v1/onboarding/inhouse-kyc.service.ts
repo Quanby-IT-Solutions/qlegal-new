@@ -39,6 +39,14 @@ import {
 } from "./lib/resolve-hyperverge-identity-profile-update"
 import { OnboardingService } from "./onboarding.service"
 
+/** Reasons shown to the user: drop raw model scores such as "(score 0.24)". The full reasons stay stored on the KYC record. */
+function userFacingReason(reason: string): string {
+	return reason
+		.replace(/\s*\((?:score|similarity)[^)]*\)/gi, "")
+		.replace(/\s{2,}/g, " ")
+		.trim()
+}
+
 export type InhouseKycConfig = {
 	provider: "hyperverge" | "inhouse"
 	idTypes: { key: string; label: string }[]
@@ -419,7 +427,7 @@ export class InhouseKycService {
 			decision: result.decision,
 			status: hvStatus,
 			identityStatus,
-			reasons: result.reasons ?? [],
+			reasons: (result.reasons ?? []).map(userFacingReason),
 			reasonCode: result.reason_code ?? null,
 			nextAction: result.next_action ?? null,
 			retryAllowed: result.retry_allowed === true,
