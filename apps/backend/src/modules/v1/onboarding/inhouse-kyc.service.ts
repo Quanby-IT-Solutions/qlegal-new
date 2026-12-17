@@ -43,11 +43,32 @@ import {
 import { OnboardingService } from "./onboarding.service"
 
 /** Reasons shown to the user: drop raw model scores such as "(score 0.24)". The full reasons stay stored on the KYC record. */
+/** Plain-language text for each engine reason. Users never see internal field names, scores or flags. */
 function userFacingReason(reason: string): string {
-	return reason
+	const r = reason.toLowerCase()
+	if (r.startsWith("could not read required field") || r.startsWith("low ocr confidence") || r.includes("not recognised from ocr"))
+		return "We could not read all the details on your ID. Please try again with a clear, well-lit photo of the ID."
+	if (r.includes("borderline face match") || r.includes("face match uncertain") || r.includes("face uncertain"))
+		return "We could not confirm the face match automatically, so your verification is being checked by our team."
+	if (r.includes("face does not match")) return "The selfie did not match the photo on the ID."
+	if (r.includes("face on id image not clear")) return "The photo on your ID was not clear enough."
+	if (r.includes("no face found in selfie")) return "We could not find a face in the selfie."
+	if (r.startsWith("id expired on")) return "This ID has expired."
+	if (r.includes("not yet validated on real samples")) return "This ID type needs a manual check by our team."
+	if (r.includes("quality")) return "The photo quality was not good enough for an automatic check."
+	if (r.includes("back of the card")) return "The ID photo looks like the back of the card."
+	if (r.includes("does not look like an accepted id") || r.includes("not accepted"))
+		return "This ID isn't accepted. Please use a Philippine ID from the list or your passport."
+	if (r.includes("screen") || r.includes("photocopy") || r.includes("copy") || r.includes("edit"))
+		return "The ID photo needs a manual check by our team."
+	// Fallback: drop scores and anything that looks like an internal identifier (snake_case names).
+	const cleaned = reason
 		.replace(/\s*\((?:score|similarity)[^)]*\)/gi, "")
+		.replace(/\b[a-z]+(?:_[a-z]+)+\b/g, "")
 		.replace(/\s{2,}/g, " ")
+		.replace(/:\s*$/, "")
 		.trim()
+	return cleaned || "Your verification is being checked by our team."
 }
 
 export type InhouseKycConfig = {
@@ -547,7 +568,7 @@ export class InhouseKycService {
 			decision: unreadable ? "retake" : result.decision,
 			status: hvStatus,
 			identityStatus,
-			reasons: (result.reasons ?? []).map(userFacingReason),
+			reasons: Array.from(new Set((result.reasons ?? []).map(userFacingReason))),
 			reasonCode: result.reason_code ?? null,
 			nextAction: unreadable ? "retake_id_photo" : (result.next_action ?? null),
 			retryAllowed: result.retry_allowed === true,
