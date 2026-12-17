@@ -1,3 +1,4 @@
+import { AllowAnonymous } from "@thallesp/nestjs-better-auth"
 import {
 	BadRequestException,
 	Body,
@@ -128,6 +129,7 @@ export class InhouseKycController {
  * returned on first open, sent as X-Handoff-Device) identifies the desktop user's verification session.
  */
 @Controller({ path: "onboarding/inhouse-kyc/phone", version: "1" })
+@AllowAnonymous()
 export class InhouseKycPhoneController {
 	constructor(private readonly handoff: InhouseKycHandoffService) {}
 

@@ -1,3 +1,4 @@
+import { AllowAnonymous } from "@thallesp/nestjs-better-auth"
 import {
 	BadRequestException,
 	Body,
@@ -90,6 +91,7 @@ function tokenOk(header: string | undefined): boolean {
  * Off when the token is unset. Decisions are recorded as reviewer type "hyperq".
  */
 @Controller({ path: "inhouse-kyc/review-api", version: "1" })
+@AllowAnonymous()
 export class InhouseKycReviewApiController {
 	constructor(private readonly service: InhouseKycReviewService) {}
 

@@ -7,7 +7,7 @@ import {
 	NotFoundException,
 } from "@nestjs/common"
 import { randomUUID } from "node:crypto"
-import { and, desc, eq, isNull, sql } from "drizzle-orm"
+import { and, desc, eq, isNull, or, sql } from "drizzle-orm"
 import type { Readable } from "node:stream"
 
 import { auditEvents, clientProfiles, enpProfiles, fileObjects, hypervergeTransactions, users } from "@repo/db/schema"
@@ -142,7 +142,7 @@ export class InhouseKycReviewService {
 		const [row] = await db
 			.select()
 			.from(hypervergeTransactions)
-			.where(and(eq(hypervergeTransactions.id, id), inhouseOnly))
+			.where(and(or(eq(hypervergeTransactions.id, id), eq(hypervergeTransactions.hvTransactionId, id)), inhouseOnly))
 			.limit(1)
 		if (!row) throw new NotFoundException("In-house eKYC case not found.")
 		return row
