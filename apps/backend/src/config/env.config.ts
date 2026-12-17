@@ -265,6 +265,13 @@ export const env = createEnv({
 		/** Shared secret sent to qkyc as X-API-Key. Never log it. */
 		QKYC_API_KEY: optionalEnvText,
 		QKYC_TIMEOUT_MS: z.coerce.number().int().positive().default(120000),
+		/**
+		 * Bearer token for the in-house eKYC review API used by Hyper Q
+		 * (/api/v1/inhouse-kyc/review-api/*). Unset = the bot API is off; admins still use the admin UI.
+		 */
+		QKYC_REVIEW_API_TOKEN: optionalEnvText,
+		/** "Continue on your phone" link lifetime (minutes). */
+		QKYC_PHONE_HANDOFF_TTL_MIN: z.coerce.number().int().positive().max(60).default(15),
 
 		/** HMAC-SHA256 hex of raw body; payment gateway webhook must match */
 		PAYMENT_WEBHOOK_SECRET: z.string().optional(),

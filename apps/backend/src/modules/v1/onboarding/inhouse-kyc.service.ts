@@ -19,6 +19,9 @@ import {
 	QKYC_ID_TYPES,
 	QkycBadImageError,
 	qkycIdTypeLabel,
+	qkycPrecheck,
+	type QkycPrecheckKind,
+	type QkycPrecheckResponse,
 	qkycVerify,
 	type QkycVerifyResponse,
 } from "@/services/qkyc/qkyc.client"
@@ -49,7 +52,10 @@ function userFacingReason(reason: string): string {
 
 export type InhouseKycConfig = {
 	provider: "hyperverge" | "inhouse"
-	idTypes: { key: string; label: string }[]
+	idTypes: { key: string; label: string; back: boolean }[]
+	/** Stage 2: capture quality pre-check and "Continue on your phone" are available. */
+	precheck: boolean
+	phoneHandoff: boolean
 }
 
 export type InhouseKycResult = {
@@ -98,6 +104,44 @@ function str(value: unknown): string | null {
 	return typeof value === "string" && value.trim() ? value.trim() : null
 }
 
+export type KycFiles = {
+	idImage?: Express.Multer.File
+	selfie?: Express.Multer.File
+	idBack?: Express.Multer.File
+}
+
+const PRECHECK_MAX = 60
+
+function rec(v: unknown): Record<string, unknown> | null {
+	return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null
+}
+
+function summarizeTamper(v: unknown) {
+	const t = rec(v)
+	if (!t) return null
+	return {
+		flagged: Array.isArray(t.flagged) ? t.flagged : [],
+		infoOnly: Array.isArray(t.info_only) ? t.info_only : [],
+	}
+}
+
+function summarizeBack(v: unknown) {
+	const b = rec(v)
+	if (!b) return null
+	return {
+		provided: b.provided === true,
+		qrFound: typeof b.qr_found === "boolean" ? b.qr_found : null,
+		barcodeFound: typeof b.barcode_found === "boolean" ? b.barcode_found : null,
+		textLines: typeof b.n_lines === "number" ? b.n_lines : null,
+	}
+}
+
+function summarizeClassifier(v: unknown) {
+	const c = rec(v)
+	if (!c || typeof c.label !== "string") return null
+	return { label: c.label, prob: typeof c.prob === "number" ? c.prob : null, used: c.used === true }
+}
+
 /**
  * Quanby in-house eKYC (qkyc). Used instead of the HyperVerge SDK when KYC_PROVIDER=inhouse.
  * Writes the decision to the same places a HyperVerge result lands: a `hyperverge_transactions` row
@@ -108,6 +152,7 @@ function str(value: unknown): string | null {
 export class InhouseKycService {
 	private readonly log = new Logger(InhouseKycService.name)
 	private readonly attempts = new Map<string, number[]>()
+	private readonly prechecks = new Map<string, number[]>()
 
 	constructor(
 		private readonly onboarding: OnboardingService,
@@ -122,7 +167,11 @@ export class InhouseKycService {
 	getConfig(): InhouseKycConfig {
 		return {
 			provider: this.isEnabled() ? "inhouse" : "hyperverge",
-			idTypes: this.isEnabled() ? QKYC_ID_TYPES.map(t => ({ key: t.key, label: t.label })) : [],
+			idTypes: this.isEnabled()
+				? QKYC_ID_TYPES.map(t => ({ key: t.key, label: t.label, back: t.back }))
+				: [],
+			precheck: this.isEnabled(),
+			phoneHandoff: this.isEnabled(),
 		}
 	}
 
@@ -138,14 +187,57 @@ export class InhouseKycService {
 
 	async verify(
 		userId: string,
-		files: { idImage?: Express.Multer.File; selfie?: Express.Multer.File },
-		idTypeHintRaw?: unknown
+		files: KycFiles,
+		idTypeHintRaw?: unknown,
+		via: "web" | "phone" = "web"
 	): Promise<InhouseKycResult> {
 		try {
-			return await this.verifyInner(userId, files, idTypeHintRaw)
+			return await this.verifyInner(userId, files, idTypeHintRaw, via)
 		} finally {
 			await discardTempUpload(files.idImage)
 			await discardTempUpload(files.selfie)
+			await discardTempUpload(files.idBack)
+		}
+	}
+
+	/** Stage 2 quality gate for one captured image (blur, glare, size, face, framing). Nothing is stored. */
+	async precheck(
+		userId: string,
+		file: Express.Multer.File | undefined,
+		kindRaw: unknown
+	): Promise<QkycPrecheckResponse> {
+		try {
+			if (!this.isEnabled())
+				throw new NotFoundException("In-house identity verification is not enabled.")
+			const kind: QkycPrecheckKind =
+				kindRaw === "id_back" || kindRaw === "selfie" ? kindRaw : "id_front"
+			const now = Date.now()
+			const recent = (this.prechecks.get(userId) ?? []).filter(t => now - t < RATE_WINDOW_MS)
+			if (recent.length >= PRECHECK_MAX) {
+				throw new HttpException("Too many photo checks. Please wait a few minutes.", 429)
+			}
+			recent.push(now)
+			this.prechecks.set(userId, recent)
+			const what = kind === "selfie" ? "face" : kind === "id_back" ? "ID back" : "ID"
+			const image = await this.readImage(file, what)
+			try {
+				return await qkycPrecheck({ ...image, filename: "precheck.jpg" }, kind)
+			} catch (error) {
+				if (error instanceof QkycBadImageError) throw new BadRequestException(error.message)
+				// Never block the user because the pre-check is down: let them continue to submit.
+				this.log.warn("QKYC_PRECHECK_FAILED " + (error instanceof Error ? error.message : String(error)))
+				return {
+					kind,
+					ok: true,
+					retake: false,
+					issues: [],
+					warnings: [],
+					messages: [],
+					suggest_phone: false,
+				}
+			}
+		} finally {
+			await discardTempUpload(file)
 		}
 	}
 
@@ -162,8 +254,9 @@ export class InhouseKycService {
 
 	private async verifyInner(
 		userId: string,
-		files: { idImage?: Express.Multer.File; selfie?: Express.Multer.File },
-		idTypeHintRaw?: unknown
+		files: KycFiles,
+		idTypeHintRaw: unknown,
+		via: "web" | "phone"
 	): Promise<InhouseKycResult> {
 		if (!this.isEnabled())
 			throw new NotFoundException("In-house identity verification is not enabled.")
@@ -181,6 +274,7 @@ export class InhouseKycService {
 
 		const idImage = await this.readImage(files.idImage, "ID")
 		const selfie = await this.readImage(files.selfie, "face")
+		const idBack = files.idBack?.path ? await this.readImage(files.idBack, "ID back") : null
 		const idTypeHint = normalizeQkycIdTypeHint(idTypeHintRaw)
 
 		const createdAt = new Date()
@@ -189,6 +283,8 @@ export class InhouseKycService {
 			workflowKind: "onboarding",
 			provider: INHOUSE_KYC_PROVIDER,
 			idTypeHint: idTypeHint ?? null,
+			capturedVia: via,
+			idBackProvided: !!idBack,
 		}
 		const [txn] = await db
 			.insert(hypervergeTransactions)
@@ -210,6 +306,7 @@ export class InhouseKycService {
 				selfie: { ...selfie, filename: "selfie.jpg" },
 				reference,
 				idTypeHint,
+				idBack: idBack ? { ...idBack, filename: "id-back.jpg" } : null,
 			})
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error)
@@ -239,10 +336,16 @@ export class InhouseKycService {
 		// Keep the captured images with the KYC record (same bucket/purpose as manual ID images).
 		let idImageFileId: string | null = null
 		let selfieFileId: string | null = null
+		let idBackFileId: string | null = null
 		try {
 			if (files.idImage) {
 				idImageFileId = (
 					await this.files.adminUploadManualIdImage({ targetUserId: userId, file: files.idImage })
+				).fileObjectId
+			}
+			if (files.idBack?.path && idBack) {
+				idBackFileId = (
+					await this.files.adminUploadManualIdImage({ targetUserId: userId, file: files.idBack })
 				).fileObjectId
 			}
 			if (files.selfie) {
@@ -316,6 +419,12 @@ export class InhouseKycService {
 			faceMatch: result.face_match ?? null,
 			liveness: result.liveness ?? null,
 			expiryDate,
+			// stage 2 signals (no personal data): capture quality, recapture/copy/tamper, back side, classifier
+			flags: Array.isArray(result["flags_list"]) ? (result["flags_list"] as string[]) : [],
+			quality: (result["quality"] as Record<string, unknown> | undefined) ?? null,
+			tamper: summarizeTamper(result["tamper"]),
+			back: summarizeBack(result["back"]),
+			classifier: summarizeClassifier(result["classifier"]),
 		}
 
 		let identityStatus: InhouseKycResult["identityStatus"] = "preserved"
@@ -335,6 +444,7 @@ export class InhouseKycService {
 					},
 					idImageFileId,
 					selfieFileId,
+					idImageBackFileId: idBackFileId,
 					kycArtifactsSyncedAt: now,
 					webhookReceivedAt: now,
 					sdkCallbackAt: now,

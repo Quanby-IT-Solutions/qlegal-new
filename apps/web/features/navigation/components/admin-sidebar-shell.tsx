@@ -108,6 +108,7 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/admin/paymongo-accounts": CreditCardIcon,
 	"/admin/sc-sync-monitor": Chart01Icon,
 	"/admin/identity-audit": Shield01FreeIcons,
+	"/admin/inhouse-kyc-review": Shield01FreeIcons,
 	"/admin/audit-trails": BookOpen01Icon,
 	"/admin/notarization-logs": BookOpen01Icon,
 	"/admin/notarized-documents": FileEditIcon,
@@ -178,6 +179,7 @@ const adminNavGroups = [
 		hrefs: [
 			"/admin/sc-sync-monitor",
 			"/admin/identity-audit",
+			"/admin/inhouse-kyc-review",
 			"/admin/audit-trails",
 			"/admin/notarization-logs",
 			"/admin/notarized-documents",
