@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:mobile/features/enp/data/enp_appointment_events.dart';
@@ -8,9 +9,10 @@ import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/features/enp/presentation/daily/available_documents_data.dart';
 import 'package:mobile/features/enp/presentation/home/enp_availability.dart';
 import 'package:mobile/features/enp/presentation/incoming/incoming_request_state.dart';
+import 'package:mobile/features/notifications/domain/notification_category.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart'
-    show currentProfileProvider;
+    show currentProfileProvider, notificationPreferencesControllerProvider;
 
 /// Shell-level controller for the ride-hailing-style incoming-request card.
 ///
@@ -26,6 +28,11 @@ final incomingRequestControllerProvider =
 class IncomingRequestController extends Notifier<IncomingRequestState> {
   final Set<String> _dismissed = <String>{};
   final Set<String> _seen = <String>{};
+  final List<String> _queuedIds = <String>[];
+  bool _deferred = false;
+
+  static String _shortId(String id) =>
+      id.length <= 6 ? id : id.substring(id.length - 6);
 
   @override
   IncomingRequestState build() {
@@ -33,6 +40,13 @@ class IncomingRequestController extends Notifier<IncomingRequestState> {
       final String? id = next.asData?.value;
       if (id == null || id.isEmpty) return;
       unawaited(present(id));
+    });
+    // Retry queued events once the profile finishes loading.
+    ref.listen<AsyncValue<UserProfile?>>(currentProfileProvider, (_, next) {
+      final UserProfile? profile = next.value;
+      if (profile != null && profile.isEnp && !_deferred) {
+        _drainQueue();
+      }
     });
     // Spec §9.4: Do not disturb / Pause → no pop-ups. Hide a live card if the
     // ENP flips away from Available while it is showing.
@@ -46,24 +60,111 @@ class IncomingRequestController extends Notifier<IncomingRequestState> {
 
   EnpAppointmentsClient get _api => ref.read(enpAppointmentsClientProvider);
 
+  /// Defer pop-ups while the ENP is in a live notarial session or WebView flow,
+  /// then flush any queued request once they leave.
+  void setDeferred(bool deferred) {
+    if (_deferred == deferred) return;
+    _deferred = deferred;
+    if (!_deferred) {
+      _drainQueue();
+    }
+  }
+
+  void _enqueue(String reviewId) {
+    if (!_queuedIds.contains(reviewId)) {
+      _queuedIds.add(reviewId);
+    }
+  }
+
+  void _drainQueue() {
+    if (_deferred || state.visible || _queuedIds.isEmpty) return;
+    final String nextId = _queuedIds.removeAt(0);
+    unawaited(present(nextId));
+  }
+
   /// Show an offer for [reviewId] when the ENP can still claim it.
   Future<void> present(String reviewId) async {
-    if (_dismissed.contains(reviewId) || _seen.contains(reviewId)) return;
-    if (state.visible && state.record?.id == reviewId) return;
-    // One card at a time — queue later opens by ignoring while one is up.
-    if (state.visible) return;
+    final String sid = _shortId(reviewId);
+    if (_dismissed.contains(reviewId) || _seen.contains(reviewId)) {
+      debugPrint('[incoming] dropped id=$sid: gate=dismissed/seen');
+      return;
+    }
+    if (state.visible && state.record?.id == reviewId) {
+      debugPrint('[incoming] dropped id=$sid: gate=dismissed/seen');
+      return;
+    }
+    if (_deferred) {
+      debugPrint('[incoming] queued id=$sid: gate=deferred_screen');
+      _enqueue(reviewId);
+      return;
+    }
+    // One card at a time — queue later opens while one is up.
+    if (state.visible) {
+      debugPrint('[incoming] queued id=$sid: gate=already_visible');
+      _enqueue(reviewId);
+      return;
+    }
     // DND / Pause: no pop-up; Documents tab still lists the upload.
-    if (!ref.read(enpAvailabilityProvider).isAvailable) return;
+    if (!ref.read(enpAvailabilityProvider).isAvailable) {
+      debugPrint('[incoming] dropped id=$sid: gate=availability');
+      return;
+    }
+    // Document updates notification preference (matches web documentUpdates).
+    final NotificationPreferences? notifPrefs =
+        ref.read(notificationPreferencesControllerProvider).value;
+    if (notifPrefs != null &&
+        !notifPrefs.allows(NotificationCategory.document)) {
+      debugPrint('[incoming] dropped id=$sid: gate=preference');
+      return;
+    }
 
-    final UserProfile? profile = ref.read(currentProfileProvider).value;
-    if (profile == null || !profile.isEnp) return;
+    final AsyncValue<UserProfile?> profileAsync =
+        ref.read(currentProfileProvider);
+    final UserProfile? profile = profileAsync.value;
+    if (profile == null) {
+      if (profileAsync.isLoading) {
+        debugPrint('[incoming] queued id=$sid: gate=profile_loading');
+        _enqueue(reviewId);
+      } else {
+        debugPrint('[incoming] dropped id=$sid: gate=profile');
+      }
+      return;
+    }
+    if (!profile.isEnp) {
+      debugPrint('[incoming] dropped id=$sid: gate=profile');
+      return;
+    }
+    if (profile.isFirmWorkspace) {
+      debugPrint('[incoming] dropped id=$sid: gate=firm_workspace');
+      return;
+    }
 
     try {
       final EnpRecord record = await _api.review(reviewId);
-      if (record.status != 'open' || !record.canClaim) return;
-      if (enpCommissionBlocks(profile, record)) return;
-      if (_dismissed.contains(reviewId)) return;
-      if (!ref.read(enpAvailabilityProvider).isAvailable) return;
+      if (record.status != 'open' || !record.canClaim) {
+        debugPrint(
+          '[incoming] dropped id=$sid: gate=status/canClaim '
+          '(status=${record.status}, canClaim=${record.canClaim})',
+        );
+        return;
+      }
+      if (enpCommissionBlocks(profile, record)) {
+        debugPrint('[incoming] dropped id=$sid: gate=commission');
+        return;
+      }
+      if (_dismissed.contains(reviewId)) {
+        debugPrint('[incoming] dropped id=$sid: gate=dismissed/seen');
+        return;
+      }
+      if (!ref.read(enpAvailabilityProvider).isAvailable) {
+        debugPrint('[incoming] dropped id=$sid: gate=availability');
+        return;
+      }
+      if (_deferred) {
+        debugPrint('[incoming] queued id=$sid: gate=deferred_screen');
+        _enqueue(reviewId);
+        return;
+      }
 
       _seen.add(reviewId);
       int moreOpen = 0;
@@ -80,14 +181,15 @@ class IncomingRequestController extends Notifier<IncomingRequestState> {
         estimate = (est['totalTokens'] as num?)?.toInt();
       } catch (_) {}
 
+      debugPrint('[incoming] showing offer id=$sid');
       state = IncomingRequestState(
         phase: IncomingRequestPhase.offer,
         record: record,
         moreOpen: moreOpen,
         estimateTokens: estimate,
       );
-    } catch (_) {
-      // Swallow — the Documents tab still lists the upload.
+    } catch (e) {
+      debugPrint('[incoming] load error id=$sid: $e');
     }
   }
 
@@ -96,14 +198,17 @@ class IncomingRequestController extends Notifier<IncomingRequestState> {
     final String? id = state.record?.id;
     if (id != null) _dismissed.add(id);
     state = const IncomingRequestState.hidden();
+    _drainQueue();
   }
 
   void dismiss() {
     state = const IncomingRequestState.hidden();
+    _drainQueue();
   }
 
   void laterAfterApprove() {
     state = const IncomingRequestState.hidden();
+    _drainQueue();
   }
 
   /// Claim via the existing approve API. Conflict → taken phase.

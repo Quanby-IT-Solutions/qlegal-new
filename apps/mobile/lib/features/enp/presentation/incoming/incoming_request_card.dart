@@ -24,22 +24,33 @@ import 'package:mobile/features/enp/presentation/enp_quote_sheet.dart';
 import 'package:mobile/features/enp/presentation/home/enp_availability.dart';
 import 'package:mobile/features/enp/presentation/incoming/incoming_request_controller.dart';
 import 'package:mobile/features/enp/presentation/incoming/incoming_request_state.dart';
+import 'package:mobile/features/request/presentation/widgets/service_select_sheet.dart';
+import 'package:mobile/features/session/presentation/widgets/session_signing_sheet.dart'
+    show activeSigningWebViewCount;
 
 /// Floating incoming-request card above the frosted nav (spec §9, mockups 09/17/19).
 ///
-/// Mounted from [QAppShell] on Home and Appointments only.
+/// Mounted from [QAppShell] and rendered in the root navigator's [Overlay] so it
+/// appears above any ENP screen (including root-navigator pushed routes) while
+/// deferring during live notarial sessions and QSign/IEN WebView flows.
 class IncomingRequestHost extends ConsumerStatefulWidget {
   const IncomingRequestHost({
     super.key,
     required this.location,
     required this.enabled,
+    this.navVisible = true,
   });
 
   final String location;
   final bool enabled;
+  final bool navVisible;
 
-  static bool locationAllows(String location) =>
-      location == AppRoutes.home || location == AppRoutes.enpAppointments;
+  /// Routes where the pop-up must be deferred until the ENP leaves.
+  static bool isDeferredLocation(String location) =>
+      location.startsWith(AppRoutes.sessionLive) ||
+      location.contains('/ien-sign') ||
+      location.contains('/enb-sign') ||
+      location.contains('/qsign-sign');
 
   @override
   ConsumerState<IncomingRequestHost> createState() =>
@@ -48,27 +59,115 @@ class IncomingRequestHost extends ConsumerStatefulWidget {
 
 class _IncomingRequestHostState extends ConsumerState<IncomingRequestHost> {
   String? _announcedId;
+  OverlayEntry? _overlayEntry;
+  double _bottomOffset = AppSpacing.sm;
+  late final GoRouter _router;
+
+  String get _currentLocation {
+    try {
+      return _router.routerDelegate.currentConfiguration.uri.path;
+    } catch (_) {
+      return widget.location;
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _router = ref.read(appRouterProvider);
+    _router.routerDelegate.addListener(_onEnvironmentChanged);
+    activeSigningWebViewCount.addListener(_onEnvironmentChanged);
+  }
+
+  @override
+  void dispose() {
+    _router.routerDelegate.removeListener(_onEnvironmentChanged);
+    activeSigningWebViewCount.removeListener(_onEnvironmentChanged);
+    _removeOverlay();
+    super.dispose();
+  }
+
+  void _onEnvironmentChanged() {
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  void _removeOverlay() {
+    _overlayEntry?.remove();
+    _overlayEntry = null;
+  }
+
+  void _syncOverlay({
+    required bool shouldShow,
+    required IncomingRequestState offer,
+    required double bottomOffset,
+  }) {
+    if (!shouldShow) {
+      if (_overlayEntry != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _removeOverlay();
+        });
+      }
+      return;
+    }
+
+    _bottomOffset = bottomOffset;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final OverlayState? overlay =
+          _router.routerDelegate.navigatorKey.currentState?.overlay;
+      if (overlay == null) return;
+      if (_overlayEntry == null) {
+        _overlayEntry = OverlayEntry(
+          builder: (BuildContext overlayCtx) => _buildOverlayContent(
+            overlayCtx,
+            ref.read(incomingRequestControllerProvider),
+            _bottomOffset,
+          ),
+        );
+        overlay.insert(_overlayEntry!);
+      } else {
+        _overlayEntry!.markNeedsBuild();
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    // Keep the controller (and open-event socket) alive on every ENP tab so an
-    // upload that arrives on Documents/More is ready when the ENP returns to
-    // Home or Appointments.
     final IncomingRequestState offer = widget.enabled
         ? ref.watch(incomingRequestControllerProvider)
         : const IncomingRequestState.hidden();
-
-    if (!widget.enabled ||
-        !IncomingRequestHost.locationAllows(widget.location) ||
-        !offer.visible) {
-      return const SizedBox.shrink();
-    }
-
-    final EnpRecord record = offer.record!;
+    final bool sheetOpen = ref.watch(serviceSelectSheetVisibilityProvider);
     // Watch so a DND flip rebuilds and the controller can hide the card.
     ref.watch(enpAvailabilityProvider);
-    if (offer.phase == IncomingRequestPhase.offer &&
-        _announcedId != record.id) {
+    final double navHeight = ref.watch(bottomObstructionProvider);
+
+    final String currentLocation = _currentLocation;
+    final bool deferred =
+        sheetOpen ||
+        activeSigningWebViewCount.value > 0 ||
+        IncomingRequestHost.isDeferredLocation(currentLocation);
+
+    // Sync deferred state to controller so queued events flush when leaving.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(incomingRequestControllerProvider.notifier).setDeferred(deferred);
+    });
+
+    final bool shouldShow = widget.enabled && !deferred && offer.visible;
+    final bool onShellRouteWithNav =
+        widget.navVisible && currentLocation == widget.location;
+    final double bottomOffset = onShellRouteWithNav
+        ? navHeight + AppSpacing.sm
+        : MediaQuery.paddingOf(context).bottom + AppSpacing.sm;
+
+    if (shouldShow &&
+        offer.phase == IncomingRequestPhase.offer &&
+        offer.record != null &&
+        _announcedId != offer.record!.id) {
+      final EnpRecord record = offer.record!;
       _announcedId = record.id;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -92,7 +191,24 @@ class _IncomingRequestHostState extends ConsumerState<IncomingRequestHost> {
       });
     }
 
-    final double navHeight = ref.watch(bottomObstructionProvider);
+    _syncOverlay(
+      shouldShow: shouldShow,
+      offer: offer,
+      bottomOffset: bottomOffset,
+    );
+
+    return const SizedBox.shrink();
+  }
+
+  Widget _buildOverlayContent(
+    BuildContext overlayContext,
+    IncomingRequestState offer,
+    double bottomOffset,
+  ) {
+    if (!offer.visible || offer.record == null) {
+      return const SizedBox.shrink();
+    }
+    final EnpRecord record = offer.record!;
     // Spec §9.2: float above frosted nav, 12 dp sides, light scrim (mockup 09/17).
     return Positioned.fill(
       child: Stack(
@@ -109,27 +225,27 @@ class _IncomingRequestHostState extends ConsumerState<IncomingRequestHost> {
           Positioned(
             left: AppSpacing.sm,
             right: AppSpacing.sm,
-            bottom: navHeight + AppSpacing.sm,
+            bottom: bottomOffset,
             child: IncomingRequestCard(
               state: offer,
               onNotNow: () {
-                final AppL10n l10n = context.l10n;
+                final AppL10n l10n = overlayContext.l10n;
                 ref.read(incomingRequestControllerProvider.notifier).notNow();
-                ScaffoldMessenger.of(context).showSnackBar(
+                ScaffoldMessenger.maybeOf(overlayContext)?.showSnackBar(
                   SnackBar(content: Text(l10n.enpIncomingHiddenSnackbar)),
                 );
               },
-              onApprove: () => _approve(context),
-              onReview: () => _review(context, record),
+              onApprove: () => _approve(overlayContext),
+              onReview: () => _review(overlayContext, record),
               onOk: () =>
                   ref.read(incomingRequestControllerProvider.notifier).dismiss(),
               onLater: () => ref
                   .read(incomingRequestControllerProvider.notifier)
                   .laterAfterApprove(),
-              onSendQuote: () => _sendQuote(context, record),
+              onSendQuote: () => _sendQuote(overlayContext, record),
               onBrowseOpen: () {
                 ref.read(incomingRequestControllerProvider.notifier).dismiss();
-                context.go(AppRoutes.enpAvailable);
+                _router.go(AppRoutes.enpAvailable);
               },
             ),
           ),

@@ -98,6 +98,10 @@ class SessionSigningSheet extends ConsumerStatefulWidget {
       _SessionSigningSheetState();
 }
 
+/// Number of currently mounted QSign/IEN signing WebView sheets, used to defer
+/// the ENP incoming-request pop-up until the notary leaves the WebView flow.
+final ValueNotifier<int> activeSigningWebViewCount = ValueNotifier<int>(0);
+
 class _SessionSigningSheetState extends ConsumerState<SessionSigningSheet> {
   WebViewController? _web;
   Uri? _loaded;
@@ -118,7 +122,16 @@ class _SessionSigningSheetState extends ConsumerState<SessionSigningSheet> {
   @override
   void initState() {
     super.initState();
+    activeSigningWebViewCount.value += 1;
     _loadIfReady();
+  }
+
+  @override
+  void dispose() {
+    if (activeSigningWebViewCount.value > 0) {
+      activeSigningWebViewCount.value -= 1;
+    }
+    super.dispose();
   }
 
   @override
