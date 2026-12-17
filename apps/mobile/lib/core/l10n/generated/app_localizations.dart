@@ -1263,18 +1263,6 @@ abstract class AppL10n {
   /// **'e.g. Santos'**
   String get onbMiddleNameHint;
 
-  /// ONB-4 — Jr, III and so on. Collected because apps/web collects it; it rides on the last name in the profile, which has no suffix column (WN-100).
-  ///
-  /// In en, this message translates to:
-  /// **'Suffix (optional)'**
-  String get onbSuffixLabel;
-
-  /// ONB-4 — by example, since 'suffix' is a form word rather than a plain one (SF-19).
-  ///
-  /// In en, this message translates to:
-  /// **'e.g. Jr.'**
-  String get onbSuffixHint;
-
   /// Annex A screen 4 — field label, verbatim.
   ///
   /// In en, this message translates to:
@@ -25376,12 +25364,6 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Last name'**
   String get authLastNameHint;
-
-  /// No description provided for @authSuffixHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Suffix (e.g. Jr.)'**
-  String get authSuffixHint;
 
   /// No description provided for @authConfirmPasswordHint.
   ///

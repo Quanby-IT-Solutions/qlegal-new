@@ -895,14 +895,6 @@
   "@onbMiddleNameHint": {
     "description": "ONB-4 — a Philippine middle name, by example rather than by rule (SF-19)."
   },
-  "onbSuffixLabel": "Suffix (optional)",
-  "@onbSuffixLabel": {
-    "description": "ONB-4 — Jr, III and so on. Collected because apps/web collects it; it rides on the last name in the profile, which has no suffix column (WN-100)."
-  },
-  "onbSuffixHint": "e.g. Jr.",
-  "@onbSuffixHint": {
-    "description": "ONB-4 — by example, since 'suffix' is a form word rather than a plain one (SF-19)."
-  },
   "onbLastNameLabel": "Last name",
   "@onbLastNameLabel": {
     "description": "Annex A screen 4 — field label, verbatim."
@@ -18575,7 +18567,6 @@
   "authFirstNameHint": "First name",
   "authMiddleNameHint": "Middle name",
   "authLastNameHint": "Last name",
-  "authSuffixHint": "Suffix (e.g. Jr.)",
   "authConfirmPasswordHint": "Confirm password",
   "authTermsPrefix": "I agree to the",
   "authTermsLink": "Terms",

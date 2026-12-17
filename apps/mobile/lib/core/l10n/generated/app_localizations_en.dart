@@ -674,12 +674,6 @@ class AppL10nEn extends AppL10n {
   String get onbMiddleNameHint => 'e.g. Santos';
 
   @override
-  String get onbSuffixLabel => 'Suffix (optional)';
-
-  @override
-  String get onbSuffixHint => 'e.g. Jr.';
-
-  @override
   String get onbLastNameLabel => 'Last name';
 
   @override
@@ -14707,9 +14701,6 @@ class AppL10nEn extends AppL10n {
   String get authLastNameHint => 'Last name';
 
   @override
-  String get authSuffixHint => 'Suffix (e.g. Jr.)';
-
-  @override
   String get authConfirmPasswordHint => 'Confirm password';
 
   @override
@@ -15488,12 +15479,6 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get onbMiddleNameHint => '«é.ğ. Šáñţôš ng ang»';
-
-  @override
-  String get onbSuffixLabel => '«Šûffîx (ôpţîôñáļ) ng ang»';
-
-  @override
-  String get onbSuffixHint => '«é.ğ. Ĵř. ng ang»';
 
   @override
   String get onbLastNameLabel => '«Ļášţ ñámé ng ang»';
@@ -29950,9 +29935,6 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get authLastNameHint => '«Ļášţ ñámé ng ang»';
-
-  @override
-  String get authSuffixHint => '«Šûffîx (é.ğ. Ĵř.) ng ang»';
 
   @override
   String get authConfirmPasswordHint => '«Çôñfîřm páššŵôřð ng ang»';

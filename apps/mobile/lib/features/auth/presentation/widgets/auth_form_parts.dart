@@ -173,7 +173,6 @@ class AuthPillField extends StatelessWidget {
     this.shakeTrigger = 0,
     this.obscureText = false,
     this.onToggleObscure,
-    this.fitHint = false,
     this.showTooltip,
     this.hideTooltip,
     this.keyboardType,
@@ -195,10 +194,6 @@ class AuthPillField extends StatelessWidget {
   final String? error;
   final int shakeTrigger;
   final bool obscureText;
-
-  /// Scales a long hint down to the field's width instead of cutting it off, for the
-  /// narrow suffix field.
-  final bool fitHint;
 
   /// Draws the eye toggle when set.
   final VoidCallback? onToggleObscure;
@@ -231,20 +226,7 @@ class AuthPillField extends StatelessWidget {
           onSubmitted: onSubmitted,
           style: theme.textTheme.bodyLarge?.copyWith(color: AuthPalette.ink),
           decoration: InputDecoration(
-            hintText: fitHint ? null : hint,
-            hint: fitHint
-                ? FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text(
-                      hint,
-                      maxLines: 1,
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        color: AuthPalette.muted,
-                      ),
-                    ),
-                  )
-                : null,
+            hintText: hint,
             hintMaxLines: 1,
             hintStyle: theme.textTheme.bodyLarge?.copyWith(
               color: AuthPalette.muted,

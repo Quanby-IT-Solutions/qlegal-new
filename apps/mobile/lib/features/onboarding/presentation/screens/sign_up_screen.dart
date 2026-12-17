@@ -18,20 +18,17 @@ enum SignUpField {
   firstName,
   middleName,
   lastName,
-  suffix,
   email,
   password,
   confirmPassword;
 
-  bool get isRequired =>
-      this != SignUpField.middleName && this != SignUpField.suffix;
+  bool get isRequired => this != SignUpField.middleName;
 
   /// The widget key and the semantics identifier stem.
   String get id => switch (this) {
     SignUpField.firstName => 'sign-up-first-name',
     SignUpField.middleName => 'sign-up-middle-name',
     SignUpField.lastName => 'sign-up-last-name',
-    SignUpField.suffix => 'sign-up-suffix',
     SignUpField.email => 'sign-up-email',
     SignUpField.password => 'sign-up-password',
     SignUpField.confirmPassword => 'sign-up-confirm-password',
@@ -134,18 +131,16 @@ class _SignUpScreenState extends State<SignUpScreen> {
         SignUpField.email => l10n.authEmailRequired,
         SignUpField.password => l10n.authPasswordRequired,
         SignUpField.confirmPassword => l10n.authConfirmPasswordRequired,
-        SignUpField.middleName || SignUpField.suffix => null,
+        SignUpField.middleName => null,
       };
     }
     switch (f) {
       case SignUpField.firstName ||
           SignUpField.middleName ||
-          SignUpField.lastName ||
-          SignUpField.suffix:
-        final int max = f == SignUpField.suffix
-            ? OptionalNameValidator.suffixMaxLength
-            : NameValidator.maxLength;
-        if (value.trim().length > max) return l10n.onbNameErrorTooLong;
+          SignUpField.lastName:
+        if (value.trim().length > NameValidator.maxLength) {
+          return l10n.onbNameErrorTooLong;
+        }
         return NameValidator.validate(value) == NameProblem.disallowedCharacters
             ? l10n.onbNameErrorCharacters
             : null;
@@ -225,7 +220,6 @@ class _SignUpScreenState extends State<SignUpScreen> {
         firstName: _text(SignUpField.firstName).trim(),
         middleName: _text(SignUpField.middleName).trim(),
         lastName: _text(SignUpField.lastName).trim(),
-        suffix: _text(SignUpField.suffix).trim(),
         email: EmailValidator.normalise(_text(SignUpField.email)),
       ),
       _text(SignUpField.password),
@@ -253,7 +247,6 @@ class _SignUpScreenState extends State<SignUpScreen> {
     bool? obscure,
     VoidCallback? onToggle,
     TextCapitalization capitalization = TextCapitalization.none,
-    bool fitHint = false,
   }) {
     final SignUpField? next = f.index + 1 < SignUpField.values.length
         ? SignUpField.values[f.index + 1]
@@ -270,7 +263,6 @@ class _SignUpScreenState extends State<SignUpScreen> {
       shakeTrigger: _shake[f] ?? 0,
       obscureText: obscure ?? false,
       onToggleObscure: onToggle,
-      fitHint: fitHint,
       showTooltip: l10n.onbPasswordShow,
       hideTooltip: l10n.onbPasswordHide,
       keyboardType: keyboardType,
@@ -371,32 +363,12 @@ class _SignUpScreenState extends State<SignUpScreen> {
               ],
             ),
             const SizedBox(height: 4),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Expanded(
-                  flex: 65,
-                  child: _field(
-                    SignUpField.lastName,
-                    l10n,
-                    hint: l10n.authLastNameHint,
-                    autofillHints: const <String>[AutofillHints.familyName],
-                    capitalization: words,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  flex: 35,
-                  child: _field(
-                    SignUpField.suffix,
-                    l10n,
-                    hint: l10n.authSuffixHint,
-                    autofillHints: const <String>[AutofillHints.nameSuffix],
-                    fitHint: true,
-                    capitalization: words,
-                  ),
-                ),
-              ],
+            _field(
+              SignUpField.lastName,
+              l10n,
+              hint: l10n.authLastNameHint,
+              autofillHints: const <String>[AutofillHints.familyName],
+              capitalization: words,
             ),
             const SizedBox(height: 4),
             _field(

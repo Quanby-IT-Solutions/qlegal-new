@@ -7,7 +7,7 @@ import 'package:mobile/features/onboarding/domain/password_policy.dart';
 ///
 /// **Aligned deliberately, and checked against the web schema rather than guessed.**
 /// `RegisterSchema` in `apps/web/features/auth/register/api/register.schema.ts` asks for
-/// first name, an optional middle name, last name, an optional suffix, an email and a
+/// first name, an optional middle name, last name, an email and a
 /// password that meets [PasswordPolicy]. Mobile collected three of those, so the two
 /// clients were creating different kinds of account for the same product.
 ///
@@ -22,13 +22,11 @@ class RegistrationDetails {
     required this.lastName,
     required this.email,
     this.middleName = '',
-    this.suffix = '',
   });
 
   final String firstName;
   final String middleName;
   final String lastName;
-  final String suffix;
   final String email;
 
   /// The single `name` Better Auth stores, composed the way the web app composes it.
@@ -36,19 +34,15 @@ class RegistrationDetails {
   /// Transcribed from `composeRegisterDisplayName`: the parts in order, trimmed, empties
   /// dropped. A second composition rule would put the same person under two different names
   /// depending on which client they signed up from.
-  String get displayName => <String>[firstName, middleName, lastName, suffix]
+  String get displayName => <String>[firstName, middleName, lastName]
       .map((String part) => part.trim())
       .where((String part) => part.isNotEmpty)
       .join(' ');
 
   /// The structured parts the profile stores, as the web app sends them.
   ///
-  /// **The suffix rides on the last name.** `authProfile.update` has no suffix column, and
-  /// the web app appends it rather than dropping it — so "Jr" survives on both clients or
-  /// on neither.
-  String get profileLastName => suffix.trim().isEmpty
-      ? lastName.trim()
-      : '${lastName.trim()} ${suffix.trim()}';
+  /// The last name as the profile stores it (sign up no longer collects a suffix).
+  String get profileLastName => lastName.trim();
 }
 
 /// Why a password was refused.
@@ -80,7 +74,7 @@ class PasswordValidator {
   }
 }
 
-/// An optional name part — a middle name or a suffix.
+/// An optional name part — a middle name.
 ///
 /// **Empty is allowed; anything else is held to the same rule as a required name.** That is
 /// exactly what the web schema's `optionalName` does, and without it the two clients accept
@@ -88,9 +82,6 @@ class PasswordValidator {
 /// sent it (`WN-114`).
 class OptionalNameValidator {
   const OptionalNameValidator._();
-
-  /// The web schema's ceiling for a suffix ("Jr", "III"), shorter than a name's.
-  static const int suffixMaxLength = 32;
 
   /// The problem with [value], or `null` if there is none — including when it is empty.
   static NameProblem? validate(

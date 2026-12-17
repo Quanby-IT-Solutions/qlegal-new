@@ -105,7 +105,6 @@ void main() {
         firstName: 'Juan',
         middleName: 'Santos',
         lastName: 'Dela Cruz',
-        suffix: 'Jr',
         email: email,
       );
 
@@ -139,10 +138,7 @@ void main() {
       expect(a.sent.single.path, endsWith('/auth/sign-up/email'));
       // The web app's own composition rule — parts in order, empties dropped. Two rules
       // would file the same person under two names depending on which client they used.
-      expect(
-        a.sent.single.data,
-        containsPair('name', 'Juan Santos Dela Cruz Jr'),
-      );
+      expect(a.sent.single.data, containsPair('name', 'Juan Santos Dela Cruz'));
       expect(a.sent.single.data, containsPair('email', 'juan@example.ph'));
       expect(a.sent.single.data, containsPair('password', 'Correct-horse1'));
     });
@@ -184,8 +180,8 @@ void main() {
       expect(result, isA<EmailAccepted>());
     });
 
-    test('the suffix rides on the last name, as the profile has no column', () {
-      expect(details().profileLastName, 'Dela Cruz Jr');
+    test('the profile last name is the last name, trimmed (no suffix)', () {
+      expect(details().profileLastName, 'Dela Cruz');
       expect(
         RegistrationDetails(
           firstName: 'Juan',

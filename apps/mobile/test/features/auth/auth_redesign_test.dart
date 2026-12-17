@@ -133,11 +133,8 @@ void main() {
           expect(borderOf(tester, id), AuthPalette.error, reason: id);
           expect(shaking(tester, id), isTrue, reason: id);
         }
-        // Middle name and suffix are optional: no red, no shake.
-        for (final String id in <String>[
-          'sign-up-middle-name',
-          'sign-up-suffix',
-        ]) {
+        // Middle name is optional: no red, no shake.
+        for (final String id in <String>['sign-up-middle-name']) {
           expect(borderOf(tester, id), isNot(AuthPalette.error), reason: id);
           expect(shaking(tester, id), isFalse, reason: id);
         }
@@ -203,7 +200,6 @@ void main() {
       await type(tester, 'sign-up-first-name', 'Juan');
       await type(tester, 'sign-up-middle-name', 'Santos');
       await type(tester, 'sign-up-last-name', 'Dela Cruz');
-      await type(tester, 'sign-up-suffix', 'Jr.');
       await type(tester, 'sign-up-email', 'Juan@Example.ph ');
       await type(tester, 'sign-up-password', 'Abcd1!');
       await type(tester, 'sign-up-confirm-password', 'Abcd1!');
@@ -260,7 +256,6 @@ void main() {
       expect(details.firstName, 'Juan');
       expect(details.middleName, 'Santos');
       expect(details.lastName, 'Dela Cruz');
-      expect(details.suffix, 'Jr.');
       expect(details.email, 'juan@example.ph');
       expect(password, 'Abcd1!');
       expect(advanced, 1);
