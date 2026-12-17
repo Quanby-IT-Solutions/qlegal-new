@@ -249,6 +249,23 @@ export const env = createEnv({
 		 */
 		HYPERVERGE_RESULTS_MAX_RPM: z.coerce.number().int().positive().default(80),
 
+		/**
+		 * Identity (KYC) provider. "hyperverge" (default) uses the HyperVerge Web SDK. "inhouse" sends
+		 * profile KYC to Quanby's own eKYC (qkyc) at QKYC_URL with the shared secret QKYC_API_KEY.
+		 */
+		KYC_PROVIDER: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.enum(["hyperverge", "inhouse"]).default("hyperverge")
+		),
+		/** qkyc gateway base URL (HTTPS), e.g. https://host/qkyc-stg2. Used only when KYC_PROVIDER=inhouse. */
+		QKYC_URL: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().url().optional()
+		),
+		/** Shared secret sent to qkyc as X-API-Key. Never log it. */
+		QKYC_API_KEY: optionalEnvText,
+		QKYC_TIMEOUT_MS: z.coerce.number().int().positive().default(120000),
+
 		/** HMAC-SHA256 hex of raw body; payment gateway webhook must match */
 		PAYMENT_WEBHOOK_SECRET: z.string().optional(),
 

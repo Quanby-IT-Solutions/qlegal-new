@@ -1,0 +1,431 @@
+import {
+	BadRequestException,
+	HttpException,
+	Injectable,
+	Logger,
+	NotFoundException,
+	ServiceUnavailableException,
+} from "@nestjs/common"
+import { randomUUID } from "node:crypto"
+import { readFile } from "node:fs/promises"
+import { ORPCError } from "@orpc/server"
+import { eq } from "drizzle-orm"
+import type { Express } from "express"
+
+import { auditEvents, clientProfiles, enpProfiles, hypervergeTransactions } from "@repo/db/schema"
+
+import {
+	normalizeQkycIdTypeHint,
+	QKYC_ID_TYPES,
+	QkycBadImageError,
+	qkycIdTypeLabel,
+	qkycVerify,
+	type QkycVerifyResponse,
+} from "@/services/qkyc/qkyc.client"
+import { db } from "@/common/database/database.client"
+import { env } from "@/config/env.config"
+import { EventsService } from "@/modules/v1/events/events.service"
+import { discardTempUpload, FilesService } from "@/modules/v1/files/files.service"
+
+import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
+import {
+	persistDisplayedKycIdentity,
+	resolveDisplayedKycTarget,
+} from "./lib/displayed-kyc-identity"
+import { INHOUSE_KYC_PROVIDER, INHOUSE_KYC_TXN_PREFIX } from "./lib/inhouse-kyc-txn"
+import {
+	identityProfileSetFromUpdate,
+	resolveHypervergeIdentityProfileUpdate,
+} from "./lib/resolve-hyperverge-identity-profile-update"
+import { OnboardingService } from "./onboarding.service"
+
+export type InhouseKycConfig = {
+	provider: "hyperverge" | "inhouse"
+	idTypes: { key: string; label: string }[]
+}
+
+export type InhouseKycResult = {
+	transactionId: string
+	decision: "approved" | "declined" | "review"
+	/** HyperVerge-style status the web already understands. */
+	status: "approved" | "declined" | "needs_review"
+	identityStatus: "unverified" | "pending" | "verified" | "failed" | "preserved"
+	reasons: string[]
+	reasonCode: string | null
+	nextAction: string | null
+	retryAllowed: boolean
+	userMessage: string | null
+	idType: string | null
+	expiryDate: string | null
+}
+
+const IMAGE_MIMES = new Set(["image/jpeg", "image/png", "image/webp"])
+const RATE_WINDOW_MS = 10 * 60_000
+const RATE_MAX = 10
+/** Same event name as HypervergeWebhookService.IDENTITY_UPDATED_EVENT. */
+const IDENTITY_UPDATED_EVENT = "identity:updated"
+
+function sniffImageMime(head: Buffer): string | null {
+	if (head.length >= 3 && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff)
+		return "image/jpeg"
+	if (
+		head.length >= 8 &&
+		head.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+	)
+		return "image/png"
+	if (
+		head.length >= 12 &&
+		head.subarray(0, 4).toString("ascii") === "RIFF" &&
+		head.subarray(8, 12).toString("ascii") === "WEBP"
+	)
+		return "image/webp"
+	return null
+}
+
+function isoDateOrNull(value: unknown): string | null {
+	return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value.trim()) ? value.trim() : null
+}
+
+function str(value: unknown): string | null {
+	return typeof value === "string" && value.trim() ? value.trim() : null
+}
+
+/**
+ * Quanby in-house eKYC (qkyc). Used instead of the HyperVerge SDK when KYC_PROVIDER=inhouse.
+ * Writes the decision to the same places a HyperVerge result lands: a `hyperverge_transactions` row
+ * (provider "inhouse", transaction id `qkyc-…`), the displayed ENP/client profile identity fields,
+ * and an audit event. HyperVerge stays the default when the flag is unset.
+ */
+@Injectable()
+export class InhouseKycService {
+	private readonly log = new Logger(InhouseKycService.name)
+	private readonly attempts = new Map<string, number[]>()
+
+	constructor(
+		private readonly onboarding: OnboardingService,
+		private readonly files: FilesService,
+		private readonly events: EventsService
+	) {}
+
+	isEnabled(): boolean {
+		return env.KYC_PROVIDER === INHOUSE_KYC_PROVIDER
+	}
+
+	getConfig(): InhouseKycConfig {
+		return {
+			provider: this.isEnabled() ? "inhouse" : "hyperverge",
+			idTypes: this.isEnabled() ? QKYC_ID_TYPES.map(t => ({ key: t.key, label: t.label })) : [],
+		}
+	}
+
+	private assertRate(userId: string): void {
+		const now = Date.now()
+		const recent = (this.attempts.get(userId) ?? []).filter(t => now - t < RATE_WINDOW_MS)
+		if (recent.length >= RATE_MAX) {
+			throw new HttpException("Too many verification attempts. Please wait a few minutes.", 429)
+		}
+		recent.push(now)
+		this.attempts.set(userId, recent)
+	}
+
+	async verify(
+		userId: string,
+		files: { idImage?: Express.Multer.File; selfie?: Express.Multer.File },
+		idTypeHintRaw?: unknown
+	): Promise<InhouseKycResult> {
+		try {
+			return await this.verifyInner(userId, files, idTypeHintRaw)
+		} finally {
+			await discardTempUpload(files.idImage)
+			await discardTempUpload(files.selfie)
+		}
+	}
+
+	private async readImage(file: Express.Multer.File | undefined, what: string) {
+		if (!file?.path) throw new BadRequestException(`Add a photo of your ${what}.`)
+		const buffer = await readFile(file.path)
+		if (buffer.length === 0) throw new BadRequestException(`The ${what} photo is empty.`)
+		const mime = sniffImageMime(buffer.subarray(0, 16))
+		if (!mime || !IMAGE_MIMES.has(mime)) {
+			throw new BadRequestException(`The ${what} photo must be a JPEG, PNG or WebP image.`)
+		}
+		return { buffer, mime }
+	}
+
+	private async verifyInner(
+		userId: string,
+		files: { idImage?: Express.Multer.File; selfie?: Express.Multer.File },
+		idTypeHintRaw?: unknown
+	): Promise<InhouseKycResult> {
+		if (!this.isEnabled())
+			throw new NotFoundException("In-house identity verification is not enabled.")
+		if (!env.QKYC_URL || !env.QKYC_API_KEY?.trim()) {
+			throw new ServiceUnavailableException("In-house identity verification is not configured.")
+		}
+		this.assertRate(userId)
+
+		try {
+			await this.onboarding.assertCanStartIdentityKyc(userId)
+		} catch (error) {
+			if (error instanceof ORPCError) throw new HttpException(error.message, error.status)
+			throw error
+		}
+
+		const idImage = await this.readImage(files.idImage, "ID")
+		const selfie = await this.readImage(files.selfie, "face")
+		const idTypeHint = normalizeQkycIdTypeHint(idTypeHintRaw)
+
+		const createdAt = new Date()
+		const reference = `${INHOUSE_KYC_TXN_PREFIX}${randomUUID()}`
+		const baseRaw = {
+			workflowKind: "onboarding",
+			provider: INHOUSE_KYC_PROVIDER,
+			idTypeHint: idTypeHint ?? null,
+		}
+		const [txn] = await db
+			.insert(hypervergeTransactions)
+			.values({
+				userId,
+				hvTransactionId: reference,
+				status: "started",
+				rawResponseJson: baseRaw,
+				createdAt,
+				updatedAt: createdAt,
+			})
+			.returning({ id: hypervergeTransactions.id })
+		if (!txn) throw new Error("Could not record the KYC attempt")
+
+		let result: QkycVerifyResponse
+		try {
+			result = await qkycVerify({
+				idImage: { ...idImage, filename: "id.jpg" },
+				selfie: { ...selfie, filename: "selfie.jpg" },
+				reference,
+				idTypeHint,
+			})
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error)
+			const badImage = error instanceof QkycBadImageError
+			this.log.warn(
+				`QKYC_VERIFY_FAILED transactionId=${reference} badImage=${badImage}: ${message}`
+			)
+			const failedAt = new Date()
+			await db
+				.update(hypervergeTransactions)
+				.set({
+					status: "fail",
+					rawResponseJson: {
+						...baseRaw,
+						qkycError: message.slice(0, 300),
+						qkycErrorAt: failedAt.toISOString(),
+					},
+					updatedAt: failedAt,
+				})
+				.where(eq(hypervergeTransactions.id, txn.id))
+			if (badImage) throw new BadRequestException(message)
+			throw new ServiceUnavailableException(
+				"The identity check service is unavailable right now. Please try again in a few minutes."
+			)
+		}
+
+		// Keep the captured images with the KYC record (same bucket/purpose as manual ID images).
+		let idImageFileId: string | null = null
+		let selfieFileId: string | null = null
+		try {
+			if (files.idImage) {
+				idImageFileId = (
+					await this.files.adminUploadManualIdImage({ targetUserId: userId, file: files.idImage })
+				).fileObjectId
+			}
+			if (files.selfie) {
+				selfieFileId = (
+					await this.files.adminUploadManualIdImage({ targetUserId: userId, file: files.selfie })
+				).fileObjectId
+			}
+		} catch (error) {
+			this.log.warn(
+				`QKYC_IMAGE_STORE_FAILED transactionId=${reference}: ${error instanceof Error ? error.message : String(error)}`
+			)
+		}
+
+		const hvStatus =
+			result.decision === "approved"
+				? ("approved" as const)
+				: result.decision === "review"
+					? ("needs_review" as const)
+					: ("declined" as const)
+		const dbStatus = mapHypervergeStatusToDbStatus(hvStatus)
+		const fields = (result.ocr?.fields ?? {}) as Record<string, unknown>
+		const idTypeKey = str(result.ocr?.id_type) ?? idTypeHint ?? null
+		const idTypeLabel = qkycIdTypeLabel(idTypeKey)
+		const expiryDate =
+			isoDateOrNull(result.expiry_date) ??
+			isoDateOrNull(result.sc_list?.["expiry_date"]) ??
+			isoDateOrNull(fields["expiry_date"])
+		const now = new Date()
+
+		const mergedFields: Record<string, string> = {}
+		if (idTypeLabel) {
+			mergedFields.documentType = idTypeLabel
+			mergedFields.idType = idTypeLabel
+		}
+		const idNumber =
+			str(fields["id_number"]) ??
+			str(fields["license_number"]) ??
+			str(fields["passport_number"]) ??
+			str(fields["crn"])
+		if (idNumber) mergedFields.idNumber = idNumber
+		const fullName =
+			str(fields["name"]) ??
+			([
+				str(fields["given_names"]) ?? str(fields["given_name"]),
+				str(fields["middle_name"]),
+				str(fields["last_name"]) ?? str(fields["surname"]),
+			]
+				.filter(Boolean)
+				.join(" ") ||
+				null)
+		if (fullName) mergedFields.fullName = fullName
+		const birth = isoDateOrNull(fields["birth_date"])
+		if (birth) mergedFields.dateOfBirth = birth
+		if (expiryDate) mergedFields.expiryDate = expiryDate
+
+		const qkycSummary = {
+			decisionId: result.decision_id ?? null,
+			decision: result.decision,
+			reasons: result.reasons ?? [],
+			reasonCode: result.reason_code ?? null,
+			nextAction: result.next_action ?? null,
+			retryAllowed: result.retry_allowed === true,
+			idType: idTypeKey,
+			mrzValid: result.ocr?.mrz_valid ?? null,
+			ocrTuned: result.ocr?.tuned ?? null,
+			scList: result.sc_list ?? null,
+			faceMatch: result.face_match ?? null,
+			liveness: result.liveness ?? null,
+			expiryDate,
+		}
+
+		let identityStatus: InhouseKycResult["identityStatus"] = "preserved"
+		await db.transaction(async tx => {
+			await tx
+				.update(hypervergeTransactions)
+				.set({
+					status: dbStatus,
+					rawResponseJson: { ...baseRaw, applicationStatus: hvStatus, qkyc: qkycSummary },
+					ocrJson: {
+						capturedAt: now.toISOString(),
+						hvTransactionId: reference,
+						source: INHOUSE_KYC_PROVIDER,
+						modules: [],
+						mergedFields,
+						userDetails: null,
+					},
+					idImageFileId,
+					selfieFileId,
+					kycArtifactsSyncedAt: now,
+					webhookReceivedAt: now,
+					sdkCallbackAt: now,
+					updatedAt: now,
+				})
+				.where(eq(hypervergeTransactions.id, txn.id))
+
+			const [enpRow] = await tx
+				.select()
+				.from(enpProfiles)
+				.where(eq(enpProfiles.userId, userId))
+				.limit(1)
+			const [clientRow] = await tx
+				.select()
+				.from(clientProfiles)
+				.where(eq(clientProfiles.userId, userId))
+				.limit(1)
+			const target = await resolveDisplayedKycTarget(userId, enpRow, clientRow, tx)
+			if (!target) return
+			const profileRow = target.row
+			const update = resolveHypervergeIdentityProfileUpdate(hvStatus, profileRow, {
+				workflowKind: "onboarding",
+				webhookReceivedAt: null,
+				sdkCallbackAt: null,
+				now,
+				successPendingDedupe: false,
+				txnCreatedAt: createdAt,
+			})
+			if (update.apply) {
+				identityStatus = update.identityStatus
+				await persistDisplayedKycIdentity(
+					target,
+					userId,
+					txn.id,
+					{
+						...identityProfileSetFromUpdate(update, now),
+						latestHypervergeTxnId: txn.id,
+						...(update.bumpRetake ? { retakeCount: profileRow.retakeCount + 1 } : {}),
+						...(update.identityStatus === "verified"
+							? {
+									governmentIdType: idTypeLabel,
+									governmentIdValidUntil: expiryDate
+										? new Date(`${expiryDate}T12:00:00.000Z`)
+										: null,
+								}
+							: {}),
+					},
+					target.kind === "enp" ? clientRow : enpRow,
+					tx
+				)
+			} else if (update.bumpRetake) {
+				await persistDisplayedKycIdentity(
+					target,
+					userId,
+					txn.id,
+					{ retakeCount: profileRow.retakeCount + 1, updatedAt: now },
+					undefined,
+					tx
+				)
+			}
+
+			await tx.insert(auditEvents).values({
+				id: randomUUID(),
+				actorUserId: userId,
+				subOrgId: profileRow.subOrgId ?? null,
+				eventType: "inhouse_kyc_decision",
+				targetTable: "hyperverge_transactions",
+				targetId: txn.id,
+				payload: {
+					provider: INHOUSE_KYC_PROVIDER,
+					transactionId: reference,
+					decision: result.decision,
+					status: dbStatus,
+					reasons: result.reasons ?? [],
+					reasonCode: result.reason_code ?? null,
+					idType: idTypeKey,
+					identityStatus,
+				},
+				occurredAt: now,
+			})
+		})
+
+		this.log.log(
+			`QKYC_DECISION userId=${userId} transactionId=${reference} decision=${result.decision} identity=${identityStatus}`
+		)
+		try {
+			this.events.emitToUser(userId, IDENTITY_UPDATED_EVENT, { transactionId: reference })
+		} catch {
+			/* best effort */
+		}
+
+		return {
+			transactionId: reference,
+			decision: result.decision,
+			status: hvStatus,
+			identityStatus,
+			reasons: result.reasons ?? [],
+			reasonCode: result.reason_code ?? null,
+			nextAction: result.next_action ?? null,
+			retryAllowed: result.retry_allowed === true,
+			userMessage: result.user_message ?? null,
+			idType: idTypeLabel,
+			expiryDate,
+		}
+	}
+}

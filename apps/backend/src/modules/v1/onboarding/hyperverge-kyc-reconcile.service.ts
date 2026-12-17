@@ -31,7 +31,8 @@ const UNVERIFIED_IDENTITY = ["pending", "unverified", "failed"] as const
 
 /** Do not re-query HV for IDs it already said do not exist (or prior not-found / soft-fail). */
 const EXCLUDE_NOT_FOUND = sql`
-	coalesce(${hypervergeTransactions.rawResponseJson}->>'lastReconcileSkip', '') <> 'transaction_not_found'
+	coalesce(${hypervergeTransactions.rawResponseJson}->>'provider', '') <> 'inhouse'
+	AND coalesce(${hypervergeTransactions.rawResponseJson}->>'lastReconcileSkip', '') <> 'transaction_not_found'
 	AND coalesce(${hypervergeTransactions.rawResponseJson}->>'lastReconcileSkip', '') <> 'missing_application_status'
 	AND NOT (
 		coalesce(${hypervergeTransactions.rawResponseJson}->>'lastReconcileSkip', '') = 'error'

@@ -277,10 +277,14 @@ export class OnboardingService {
 		})
 	}
 
-	async startHypervergeAttempt(
+	/**
+	 * Gates shared by every identity KYC provider (HyperVerge SDK and the in-house qkyc check):
+	 * workspace profile, duplicate block, still-valid verification, and a decision still pending.
+	 */
+	async assertCanStartIdentityKyc(
 		userId: string,
 		workflow: "onboarding" = "onboarding"
-	): Promise<StartAttemptDto> {
+	): Promise<void> {
 		// Downgrade verified+expired-gov-ID before the verified gate so renewed-ID KYC can start.
 		await expireIdentityIfNeeded(userId)
 
@@ -341,6 +345,13 @@ export class OnboardingService {
 			}
 			await this.assertNoKycAwaitingDecision(effective.profile ?? identity.displayed)
 		}
+	}
+
+	async startHypervergeAttempt(
+		userId: string,
+		workflow: "onboarding" = "onboarding"
+	): Promise<StartAttemptDto> {
+		await this.assertCanStartIdentityKyc(userId, workflow)
 
 		/** Profile KYC is free for clients and ENPs — Qredits are only consumed by notarization sessions. */
 

@@ -14,12 +14,14 @@ import { HypervergeManualReviewSyncService } from "./hyperverge-manual-review-sy
 import { HypervergeStatusRefreshService } from "./hyperverge-status-refresh.service"
 import { HypervergeWebhookController } from "./hyperverge-webhook.controller"
 import { HypervergeWebhookService } from "./hyperverge-webhook.service"
+import { InhouseKycController } from "./inhouse-kyc.controller"
+import { InhouseKycService } from "./inhouse-kyc.service"
 import { OnboardingController } from "./onboarding.controller"
 import { OnboardingService } from "./onboarding.service"
 
 @Module({
 	imports: [IntegrationModule, FilesModule, EventsModule],
-	controllers: [OnboardingController, HypervergeWebhookController],
+	controllers: [OnboardingController, HypervergeWebhookController, InhouseKycController],
 	providers: [
 		OnboardingService,
 		HypervergeClient,
@@ -31,6 +33,7 @@ import { OnboardingService } from "./onboarding.service"
 		HyperbotForwardCron,
 		HypervergeStatusRefreshService,
 		HypervergeManualReviewSyncService,
+		InhouseKycService,
 	],
 	exports: [OnboardingService, HypervergeClient, HypervergeManualReviewSyncService],
 })

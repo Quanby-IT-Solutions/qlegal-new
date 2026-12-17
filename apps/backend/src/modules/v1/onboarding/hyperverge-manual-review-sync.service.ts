@@ -36,6 +36,7 @@ import {
 import { loadKycProfilePair } from "./lib/displayed-kyc-identity"
 import { extractHypervergeApplicationStatus } from "./lib/extract-hyperverge-application-status"
 import { isHypervergeTxnPermanentlySkipped } from "./lib/hyperverge-txn-not-found"
+import { isInhouseKycRaw } from "./lib/inhouse-kyc-txn"
 import { syncKycArtifactsFromHyperverge } from "./lib/sync-kyc-artifacts-from-hyperverge"
 
 export const HYPERVERGE_ADMIN_SYNC_WINDOW_MS = 60_000
@@ -88,7 +89,8 @@ export function kycArtifactsMissing(txn: {
 		Boolean(txn.hvTransactionId?.trim()) &&
 		(!txn.idImageFileId || !txn.ocrJson) &&
 		!isLivenessWorkflowKind(workflowKindFromTxnRaw(txn.rawResponseJson)) &&
-		!isHypervergeTxnPermanentlySkipped(txn.rawResponseJson)
+		!isHypervergeTxnPermanentlySkipped(txn.rawResponseJson) &&
+		!isInhouseKycRaw(txn.rawResponseJson)
 	)
 }
 

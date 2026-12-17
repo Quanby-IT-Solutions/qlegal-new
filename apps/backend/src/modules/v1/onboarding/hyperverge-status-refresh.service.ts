@@ -25,6 +25,7 @@ import {
 	parseHypervergeResultsSnapshot,
 } from "./lib/hyperverge-results-snapshot"
 import { isHypervergeTxnPermanentlySkipped } from "./lib/hyperverge-txn-not-found"
+import { isInhouseKycRaw } from "./lib/inhouse-kyc-txn"
 
 export type HypervergeRefreshResult = "updated" | "unchanged" | "throttled" | "none"
 
@@ -61,6 +62,7 @@ export class HypervergeStatusRefreshService {
 			!transactionId ||
 			isLivenessWorkflowKind(workflowKindFromTxnRaw(txn.rawResponseJson)) ||
 			isHypervergeTxnPermanentlySkipped(txn.rawResponseJson) ||
+			isInhouseKycRaw(txn.rawResponseJson) ||
 			dedupeReviewDecisionFromTxnRaw(txn.rawResponseJson) === "rejected"
 		) {
 			return { result: "none" }

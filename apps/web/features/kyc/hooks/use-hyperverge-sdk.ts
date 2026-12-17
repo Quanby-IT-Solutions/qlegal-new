@@ -17,6 +17,7 @@ import {
 	syncAuthProfileCaches,
 	useAuthProfileMeQuery,
 } from "@/features/dashboard/api/dashboard.hooks"
+import { openInhouseKycDialog } from "@/features/kyc/components/inhouse-kyc-dialog"
 import {
 	isIdentityBlockedAsDuplicate,
 	isIdentityRenewalPending,
@@ -31,6 +32,7 @@ import {
 	KYC_ALREADY_VERIFIED_TOAST_DESCRIPTION,
 	PENDING_IDENTITY_DESCRIPTION,
 } from "@/features/kyc/lib/identity-reverification-copy"
+import { loadInhouseKycConfig } from "@/features/kyc/lib/inhouse-kyc"
 import {
 	KYC_VERIFICATION_COMING_SOON_MESSAGE,
 	KYC_VERIFICATION_TEMPORARILY_DISABLED,
@@ -261,6 +263,47 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 				busyRef.current = false
 				setStatus("done")
 				onCompleteRef.current?.("error")
+				return
+			}
+		}
+
+		// KYC_PROVIDER=inhouse on the API: profile KYC runs on Quanby's own eKYC (qkyc), not HyperVerge.
+		if (workflow === "onboarding") {
+			const kycConfig = await loadInhouseKycConfig()
+			if (kycConfig.provider === "inhouse") {
+				setStatus("launching")
+				try {
+					const outcome = await openInhouseKycDialog(kycConfig.idTypes)
+					const refreshed = await refetchProfileAndSyncCaches()
+					const next = refreshed.data as UserProfile | undefined
+					const s = outcome.status
+					if (s === "approved") {
+						setError(null)
+						if (next?.identityStatus === "verified")
+							toast.success("Identity verification completed.")
+						else toast.message("Verification is still being finalized.")
+					} else if (s === "needs_review") {
+						toast.message("Verification is under review.")
+					} else if (s === "declined") {
+						const expired = outcome.result?.nextAction === "select_different_id"
+						const msg = expired
+							? (outcome.result?.userMessage ??
+								"This ID has expired. Please choose a different valid ID to continue.")
+							: "Verification was declined. You can try again with clearer photos."
+						toast.error(msg)
+						if (isMobileRef.current) setError(msg)
+					} else if (s === "user_cancelled") {
+						toast.message("Verification cancelled.")
+					}
+					onCompleteRef.current?.(s)
+				} catch (e) {
+					const msg = e instanceof Error ? e.message : "Verification failed to open"
+					setError(msg)
+					toast.error(msg)
+					onCompleteRef.current?.("error")
+				}
+				busyRef.current = false
+				setStatus("done")
 				return
 			}
 		}
