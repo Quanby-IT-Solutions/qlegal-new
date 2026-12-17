@@ -1306,10 +1306,10 @@ function TransactionActions({
 function DocumentCell({ row }: { row: ClientTransactionRow }) {
 	const inviteRoleLabel =
 		row.viewerInviteRole === "principal"
-			? "Principal"
+			? "Invited as principal"
 			: row.viewerInviteRole === "witness"
-				? "Witness"
-				: null
+				? "Invited as witness"
+				: "Invited to sign"
 	return (
 		<div className="flex min-w-0 items-center gap-3">
 			<span
@@ -1335,8 +1335,7 @@ function DocumentCell({ row }: { row: ClientTransactionRow }) {
 								surfaceMark.teal
 							)}
 						>
-							Invited to sign
-							{inviteRoleLabel ? ` · ${inviteRoleLabel}` : ""}
+							{inviteRoleLabel}
 						</span>
 					</p>
 				) : null}

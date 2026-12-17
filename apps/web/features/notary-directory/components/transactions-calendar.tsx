@@ -24,6 +24,7 @@ import type { Appointment } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { Skeleton } from "@/core/components/ui/skeleton"
+import { surfaceMark } from "@/core/lib/surface-palette"
 import { cn } from "@/core/lib/utils"
 import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
 
@@ -376,6 +377,20 @@ function TransactionDayCard({
 				</span>
 			</div>
 			<h4 className={cn("leading-snug font-semibold", style.title)}>{appointment.title}</h4>
+			{appointment.viewerIsGuestInvitee === true ? (
+				<span
+					className={cn(
+						"inline-flex self-start rounded-md px-2 py-0.5 text-[0.6875rem] font-medium",
+						surfaceMark.teal
+					)}
+				>
+					{appointment.viewerInviteRole === "principal"
+						? "Invited as principal"
+						: appointment.viewerInviteRole === "witness"
+							? "Invited as witness"
+							: "Invited to sign"}
+				</span>
+			) : null}
 			<dl className="text-muted-foreground space-y-1 text-sm">
 				<div className="flex items-center gap-2">
 					<dt className="sr-only">{counterpart.role}</dt>
