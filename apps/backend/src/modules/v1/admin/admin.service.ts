@@ -203,6 +203,7 @@ import {
 	hvManualDecisionReady,
 	kycArtifactsMissing,
 } from "../onboarding/hyperverge-manual-review-sync.service"
+import { isAdminKycApprovable } from "../onboarding/lib/admin-approve-declined-kyc"
 import { hypervergeRecordMissing } from "../onboarding/lib/hyperverge-txn-not-found"
 import { mapHypervergeTxnToAdminStatus } from "../onboarding/lib/map-hyperverge-admin-status"
 import {
@@ -2880,6 +2881,7 @@ export class AdminService {
 				hvRecordMissing: hypervergeRecordMissing(t.rawResponseJson),
 				outreachEmailedAt: outreach?.emailedAt ?? null,
 				outreachEmailCount: outreach?.emailCount ?? 0,
+				adminApprovable: !userVerified && isAdminKycApprovable(t),
 			})
 		}
 		return out

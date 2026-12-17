@@ -378,6 +378,16 @@ export class AdminController {
 		})
 	}
 
+	@Roles("super_admin")
+	@Implement(v1.admin.approveIdentityAudit)
+	async approveIdentityAudit(@Session() session: UserSession) {
+		return implement(v1.admin.approveIdentityAudit).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.hypervergeReviewSync.approveDeclinedByAdmin(input.id, actorId, input.reason)
+		})
+	}
+
 	@Implement(v1.admin.scSyncStatus)
 	async scSyncStatus(@Req() req: Request) {
 		return implement(v1.admin.scSyncStatus).handler(async () => {

@@ -27,7 +27,11 @@ export class HypervergeWebhookController {
 		this.webhook.assertValidSignature(req.headers as Record<string, unknown>, raw, json)
 
 		// HypervergeWebhookService forwards the decision to Hyper Bot once it is applied.
-		await this.webhook.handleVerifiedJsonPayload(json, { deferSideEffects: true })
+		// Unknown transactions are forwarded to Hyper Bot and still answered 204 (no HV retry loop).
+		await this.webhook.handleVerifiedJsonPayload(json, {
+			deferSideEffects: true,
+			origin: "webhook",
+		})
 		res.status(204).send()
 	}
 }

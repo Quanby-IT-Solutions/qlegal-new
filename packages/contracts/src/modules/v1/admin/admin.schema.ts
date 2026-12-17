@@ -253,6 +253,8 @@ export const AdminIdentityAuditSchema = z.object({
 	outreachEmailedAt: z.string().nullable(),
 	/** How many outreach emails admins have sent for this transaction. */
 	outreachEmailCount: z.number().int().nonnegative(),
+	/** A declined KYC decision a super admin may approve (Approve action). */
+	adminApprovable: z.boolean().optional(),
 })
 
 /** Why HyperVerge's manually_declined decision should land on the user. */
@@ -278,6 +280,27 @@ export const AdminSyncIdentityAuditResultSchema = z.object({
 		"needs_decline_reason",
 	]),
 	status: z.string().optional(),
+})
+
+/** Super admin approves a declined or manually declined KYC record; a reason is required. */
+export const AdminApproveIdentityAuditSchema = z.object({
+	id: z.string().min(1),
+	reason: z
+		.string()
+		.trim()
+		.min(1, "Enter the reason for approving this KYC.")
+		.max(2000, "Keep the reason under 2,000 characters."),
+})
+
+export const AdminApproveIdentityAuditResultSchema = z.object({
+	ok: z.literal(true),
+	id: z.string(),
+	status: z.literal("manually_approved"),
+	/** The decision that was replaced (kept in the record's history). */
+	previousStatus: z.string().nullable(),
+	identityStatus: z.string(),
+	approvedAt: z.string(),
+	approvedByUserId: z.string(),
 })
 
 /** Super/admin outreach when a KYC attempt looks incomplete or stuck. */
@@ -1347,6 +1370,8 @@ export type AdminDashboardStats = z.infer<typeof AdminDashboardStatsSchema>
 export type AdminIdentityAudit = z.infer<typeof AdminIdentityAuditSchema>
 export type AdminSyncIdentityAuditResult = z.infer<typeof AdminSyncIdentityAuditResultSchema>
 export type AdminNotifyIdentityAuditResult = z.infer<typeof AdminNotifyIdentityAuditResultSchema>
+export type AdminApproveIdentityAuditInput = z.infer<typeof AdminApproveIdentityAuditSchema>
+export type AdminApproveIdentityAuditResult = z.infer<typeof AdminApproveIdentityAuditResultSchema>
 export type AdminScSyncStatus = z.infer<typeof AdminScSyncStatusSchema>
 export type AdminSyncQlearnEnpProfilesResult = z.infer<
 	typeof AdminSyncQlearnEnpProfilesResultSchema

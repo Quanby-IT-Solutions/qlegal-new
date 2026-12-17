@@ -3432,6 +3432,56 @@ export const pushSubscriptions = createTable(
 	]
 )
 
+/**
+ * Durable outbox of HyperVerge KYC results forwarded to Quanby Hyper Bot. One row per HyperVerge
+ * transaction and forwarded decision; "sent" only after a 2xx from Hyper Bot.
+ */
+export const hyperbotKycForwardOutbox = createTable(
+	"hyperbot_kyc_forward_outbox",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		hvTransactionId: t.text("hv_transaction_id").notNull(),
+		decisionStatus: t.text("decision_status").notNull(),
+		applicationStatus: t.text("application_status").notNull(),
+		source: t.text("source").notNull().default("live"),
+		historical: t.boolean("historical").notNull().default(false),
+		origin: t.text("origin"),
+		payload: t.jsonb("payload").notNull(),
+		state: t.text("state").notNull().default("pending"),
+		attempts: t.integer("attempts").notNull().default(0),
+		nextAttemptAt: t
+			.timestamp("next_attempt_at")
+			.notNull()
+			.default(sql`(now() AT TIME ZONE 'UTC')`),
+		lastAttemptAt: t.timestamp("last_attempt_at"),
+		lastHttpStatus: t.integer("last_http_status"),
+		lastLatencyMs: t.integer("last_latency_ms"),
+		lastError: t.text("last_error"),
+		sentAt: t.timestamp("sent_at"),
+		failedAt: t.timestamp("failed_at"),
+		alertedAt: t.timestamp("alerted_at"),
+		createdAt: t
+			.timestamp("created_at")
+			.notNull()
+			.default(sql`(now() AT TIME ZONE 'UTC')`),
+		updatedAt: t
+			.timestamp("updated_at")
+			.notNull()
+			.default(sql`(now() AT TIME ZONE 'UTC')`),
+	}),
+	t => [
+		uniqueIndex("hyperbot_kyc_forward_outbox_txn_decision_uidx").on(
+			t.hvTransactionId,
+			t.decisionStatus
+		),
+		index("hyperbot_kyc_forward_outbox_due_idx").on(t.state, t.nextAttemptAt),
+		index("hyperbot_kyc_forward_outbox_sent_at_idx").on(t.sentAt),
+	]
+)
+
 export const paymentIntents = createTable(
 	"payment_intents",
 	t => ({
