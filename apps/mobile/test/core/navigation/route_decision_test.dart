@@ -60,11 +60,7 @@ void main() {
       // straight back to /welcome, so the button appeared inert (`WN-082` made it
       // visible; this made it work).
       expect(go(AppRoutes.login), isNull);
-      expect(
-        go(AppRoutes.welcome),
-        isNull,
-        reason: 'and screen 1 still renders',
-      );
+      expect(go(AppRoutes.signUp), isNull, reason: 'and sign-up still renders');
     });
 
     test('ONB-5\'s "Sign in instead" arrives too, query string and all', () {
@@ -96,19 +92,15 @@ void main() {
   });
 
   group('NAV1-T21 — onboarding still works exactly as it did', () {
-    test('an unplaced user is sent to screen 1', () {
-      expect(go(AppRoutes.home), AppRoutes.welcome);
-      expect(go(AppRoutes.documents), AppRoutes.welcome);
+    test('an unplaced user is sent to Login (the landing page is gone)', () {
+      expect(go(AppRoutes.home), AppRoutes.login);
+      expect(go(AppRoutes.documents), AppRoutes.login);
     });
 
     test('a user already in Annex A is left where they are', () {
       // Back navigation through the flow is normal (SF-21).
       for (final String route in <String>[
-        AppRoutes.welcome,
-        AppRoutes.howItWorks,
-        AppRoutes.chooseOption,
-        AppRoutes.yourName,
-        AppRoutes.yourEmail,
+        AppRoutes.signUp,
         AppRoutes.verifyEmail,
         AppRoutes.identityIntro,
         AppRoutes.idCapture,
@@ -126,7 +118,7 @@ void main() {
       );
       // From an earlier screen: jump forward.
       expect(
-        go(AppRoutes.welcome, resume: resume, resumeApplied: false),
+        go(AppRoutes.signUp, resume: resume, resumeApplied: false),
         OnboardingStep.idCapture.route,
       );
       // Already there: stay.
@@ -139,13 +131,13 @@ void main() {
         isNull,
       );
       // Spent: no further jumps.
-      expect(go(AppRoutes.welcome, resume: resume), isNull);
+      expect(go(AppRoutes.signUp, resume: resume), isNull);
     });
 
     test('a user ahead of their stored point is not dragged back', () {
       // Quick enough to tap through before the vault read returned.
       const ResumePoint resume = ResumePoint(
-        step: OnboardingStep.yourName,
+        step: OnboardingStep.verifyEmail,
         source: ResumeSource.local,
       );
       expect(
@@ -162,12 +154,12 @@ void main() {
 
   group('NAV1-T22 — the later rules, now that they are reachable', () {
     test('finished onboarding and signed out → the login screen', () {
-      expect(go(AppRoutes.welcome, isOnboardingDone: true), AppRoutes.login);
+      expect(go(AppRoutes.signUp, isOnboardingDone: true), AppRoutes.login);
     });
 
     test('finished onboarding and signed in → home', () {
       expect(
-        go(AppRoutes.welcome, isOnboardingDone: true, hasSession: true),
+        go(AppRoutes.signUp, isOnboardingDone: true, hasSession: true),
         AppRoutes.home,
       );
     });
@@ -204,7 +196,7 @@ void main() {
       expect(RouteRules.isAuthRoute(AppRoutes.recoveryEmail), isTrue);
       // And an ordinary screen is not, or rule 3 would stop guarding anything.
       expect(RouteRules.isAuthRoute(AppRoutes.documents), isFalse);
-      expect(RouteRules.isAuthRoute(AppRoutes.welcome), isFalse);
+      expect(RouteRules.isAuthRoute(AppRoutes.signUp), isFalse);
     });
 
     test(
@@ -307,23 +299,22 @@ void main() {
       // to `/login`, where the user had just tapped. `WN-083`'s shape for the third time: a
       // way **in**, guarded by having already been in.
       expect(
-        go(AppRoutes.welcome, isOnboardingDone: true),
+        go(AppRoutes.signUp, isOnboardingDone: true),
         AppRoutes.login,
         reason:
             'this is why the sign-in screen resets the flag before navigating',
       );
       // Cleared, the same tap lands where it was meant to.
-      expect(go(AppRoutes.welcome), isNull);
+      expect(go(AppRoutes.signUp), isNull);
     });
 
     test('a first run with no session is unchanged', () {
-      expect(go(AppRoutes.home), AppRoutes.welcome);
-      expect(go(AppRoutes.welcome), isNull);
-      expect(go(AppRoutes.yourEmail), isNull);
+      expect(go(AppRoutes.home), AppRoutes.login);
+      expect(go(AppRoutes.signUp), isNull);
     });
 
     test('the Annex A list is the nine screens plus the host', () {
-      expect(RouteRules.isOnboardingScreen(AppRoutes.welcome), isTrue);
+      expect(RouteRules.isOnboardingScreen(AppRoutes.signUp), isTrue);
       expect(RouteRules.isOnboardingScreen(AppRoutes.liveness), isTrue);
       // Screen 10 is deliberately not one of them — see NAV1-T22.
       expect(
@@ -472,6 +463,47 @@ void main() {
       );
     });
   });
+
+  group('Auth redesign — a signed-out app opens on Login', () {
+    test('a fresh install is sent to Login, not a landing page', () {
+      expect(go('/'), AppRoutes.login);
+      expect(go(AppRoutes.home), AppRoutes.login);
+    });
+
+    test(
+      'a first-run resume point (sign-up) does not pull anyone off Login',
+      () {
+        const ResumePoint fresh = ResumePoint(
+          step: OnboardingStep.signUp,
+          source: ResumeSource.fresh,
+        );
+        expect(
+          go(AppRoutes.home, resume: fresh, resumeApplied: false),
+          AppRoutes.login,
+        );
+        expect(
+          go(AppRoutes.login, resume: fresh, resumeApplied: false),
+          isNull,
+        );
+      },
+    );
+
+    test('sign-up is reachable from Login once the flag is cleared', () {
+      expect(go(AppRoutes.signUp), isNull);
+      expect(RouteRules.isOnboardingScreen(AppRoutes.signUp), isTrue);
+    });
+
+    test('the Terms and Privacy Policy open before any account exists', () {
+      expect(go(AppRoutes.settingsLegalDocumentFor('terms')), isNull);
+      expect(
+        go(
+          AppRoutes.settingsLegalDocumentFor('privacy'),
+          isOnboardingDone: true,
+        ),
+        isNull,
+      );
+    });
+  });
 }
 
 /// `WN-093`'s shortcut, taken by someone who already has an account.
@@ -582,7 +614,7 @@ void _finishedResumeIsNotADestination() {
       () {
         // They tapped sign-up and arrived at screen 3. There is nothing to continue.
         final RouteDecision decision = at(
-          AppRoutes.chooseOption,
+          AppRoutes.signUp,
           step: OnboardingStep.success,
         );
         expect(decision.redirect, isNot(AppRoutes.onboardingSuccess));
@@ -594,7 +626,7 @@ void _finishedResumeIsNotADestination() {
       // The fix must not disable resume itself — an interrupted verification is exactly
       // what FR-ON-RES-01 exists to return the user to.
       final RouteDecision decision = at(
-        AppRoutes.welcome,
+        AppRoutes.signUp,
         step: OnboardingStep.identityIntro,
       );
       expect(decision.redirect, AppRoutes.identityIntro);

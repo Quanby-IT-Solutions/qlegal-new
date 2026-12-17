@@ -1,70 +1,101 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_theme.dart';
-import 'package:mobile/features/onboarding/presentation/screens/your_name_screen.dart';
-import 'package:mobile/shared/widgets/widgets.dart';
+import 'package:mobile/features/auth/presentation/widgets/login_form_content.dart';
+import 'package:mobile/features/auth/presentation/widgets/auth_form_parts.dart';
+import 'package:mobile/features/onboarding/data/email_registrar.dart';
+import 'package:mobile/features/onboarding/domain/registration_details.dart';
+import 'package:mobile/features/onboarding/presentation/screens/sign_up_screen.dart';
 
-/// MQA-1 F2 — the Google button's accessible name contains its visible label.
+import '../../core/shell/in_memory_secure_store.dart';
+
+/// MQA-1 F2 — the Google button's accessible name is its visible label (WCAG 2.5.3).
 ///
-/// Google's artwork reads "Sign in with Google" and is excluded from semantics, so the
-/// supplied `semanticLabel` is the only name a screen-reader or voice-control user gets.
-/// WCAG 2.5.3 (Label in Name) needs it to contain the visible words; the two callers used
-/// to say "Continue with Google".
+/// Since the auth redesign both screens draw one grey "Continue with Google" pill whose
+/// words are real text, so the accessible name and the visible words are the same string.
 void main() {
-  const String visibleLabel = 'Sign in with Google';
+  const String visibleLabel = 'Continue with Google';
 
-  testWidgets('the sign-up screen names the button as the artwork reads', (
-    WidgetTester tester,
-  ) async {
+  Widget app(Widget home) => ProviderScope(
+    overrides: [
+      draftSecureStorageProvider.overrideWithValue(InMemorySecureStore()),
+    ],
+    child: MaterialApp(
+      theme: AppTheme.light(),
+      locale: AppLocale.english,
+      localizationsDelegates: AppL10n.localizationsDelegates,
+      supportedLocales: AppLocale.supported,
+      home: home,
+    ),
+  );
+
+  Future<void> expectNamed(WidgetTester tester, Widget home) async {
     await tester.binding.setSurfaceSize(const Size(390, 2600));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final SemanticsHandle handle = tester.ensureSemantics();
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light(),
-        locale: AppLocale.english,
-        localizationsDelegates: AppL10n.localizationsDelegates,
-        supportedLocales: AppLocale.supported,
-        home: YourNameScreen(
-          onContinue: (String _, String _, String _, String _) {},
-          onBack: () {},
-          onUseGoogle: () {},
-        ),
-      ),
-    );
+    await tester.pumpWidget(app(home));
     await tester.pump();
-
+    final Finder button = find.byType(GoogleContinueButton);
+    expect(button, findsOneWidget);
     expect(
-      tester.getSemantics(find.byType(GoogleSignInButton)).label,
-      visibleLabel,
+      find.descendant(of: button, matching: find.text(visibleLabel)),
+      findsOneWidget,
     );
+    expect(tester.getSemantics(button).label, visibleLabel);
     handle.dispose();
-  });
+  }
 
-  testWidgets('the sign-in screen uses the same wording', (
+  testWidgets('the sign-up screen names the button as it reads', (
     WidgetTester tester,
   ) async {
-    // The sign-in form draws its button only in a build compiled with a Google client id
-    // (`AppConfig.isGoogleSignInConfigured`, a compile-time define), which a test cannot
-    // switch on. The label it passes is `l10n.signInWithGoogle`, so that string is the
-    // thing to pin.
-    late AppL10n l10n;
-    await tester.pumpWidget(
-      MaterialApp(
-        locale: AppLocale.english,
-        localizationsDelegates: AppL10n.localizationsDelegates,
-        supportedLocales: AppLocale.supported,
-        home: Builder(
-          builder: (BuildContext context) {
-            l10n = context.l10n;
-            return const SizedBox();
-          },
+    await expectNamed(
+      tester,
+      SignUpScreen(
+        onSubmit: (RegistrationDetails _, String _) async =>
+            const EmailSubmission.accepted(),
+        onAdvance: () {},
+        onSignInWith: (String _) {},
+        onLogin: () {},
+        onGoogle: () {},
+        onOpenTerms: () {},
+        onOpenPrivacy: () {},
+      ),
+    );
+  });
+
+  testWidgets('the login screen uses the same wording', (
+    WidgetTester tester,
+  ) async {
+    // The form as a build with a Google client id draws it (the test binary has none).
+    await expectNamed(
+      tester,
+      LoginFormContent(
+        fields: LoginFields(
+          emailController: TextEditingController(),
+          passwordController: TextEditingController(),
+          emailFocus: FocusNode(),
+          passwordFocus: FocusNode(),
+        ),
+        state: const LoginFormState(
+          isBusy: false,
+          isGoogleBusy: false,
+          obscurePassword: true,
+          failureTitle: null,
+          failureBody: null,
+        ),
+        actions: LoginFormActions(
+          onSubmit: () {},
+          onGoogle: () {},
+          onTogglePassword: () {},
+          onRecovery: () {},
+          onCreateAccount: () {},
+          onRememberMeChanged: (bool _) {},
         ),
       ),
     );
-    expect(l10n.signInWithGoogle, visibleLabel);
-    expect(l10n.onbUseGoogleAction, visibleLabel);
   });
 }

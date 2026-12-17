@@ -99,7 +99,7 @@ class IdentityIntroRoute extends ConsumerWidget {
             ? AppRoutes.home
             // The screen before this one since sign-up stopped passing through
             // "Verify your email" (CON-DEV-10).
-            : AppRoutes.yourEmail,
+            : AppRoutes.signUp,
       );
     },
   );

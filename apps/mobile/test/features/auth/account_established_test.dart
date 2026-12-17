@@ -27,7 +27,9 @@ void main() {
       // been signed in.
       expect(
         go(AppRoutes.home, done: false, session: false),
-        AppRoutes.welcome,
+        // Login since the auth redesign removed the landing page; the flag still
+        // decides whether sign-up's resume rules apply.
+        AppRoutes.login,
       );
       // Set, they are offered the way back in.
       expect(go(AppRoutes.home, done: true, session: false), AppRoutes.login);
@@ -71,7 +73,7 @@ void main() {
       // ONB-5 and ONB-6 adopt a session *during* Annex A. Marking there would make rule 2
       // sweep the user off the flow between screens 6 and 7; ONB-10 sets it for them.
       for (final String path in <String>[
-        'lib/features/onboarding/presentation/screens/your_email_route.dart',
+        'lib/features/onboarding/presentation/screens/sign_up_route.dart',
         'lib/features/onboarding/presentation/screens/verify_email_route.dart',
         'lib/features/onboarding/data/google_onboarding_shortcut.dart',
       ]) {

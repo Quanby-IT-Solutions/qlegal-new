@@ -58,11 +58,7 @@ void main() {
       // The fix is narrow on purpose. A finished user landing back on "Your name" or
       // "Welcome" is a stale page, not a deliberate return.
       for (final String route in <String>[
-        AppRoutes.welcome,
-        AppRoutes.howItWorks,
-        AppRoutes.chooseOption,
-        AppRoutes.yourName,
-        AppRoutes.yourEmail,
+        AppRoutes.signUp,
         AppRoutes.verifyEmail,
       ]) {
         expect(at(route).redirect, AppRoutes.home, reason: route);

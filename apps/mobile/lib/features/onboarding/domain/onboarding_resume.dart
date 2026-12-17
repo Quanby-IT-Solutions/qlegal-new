@@ -71,7 +71,7 @@ class OnboardingResume {
       // none — which is screen 1, not an error.
       return localFurthestStep == null
           ? const ResumePoint(
-              step: OnboardingStep.welcome,
+              step: OnboardingStep.signUp,
               source: ResumeSource.fresh,
             )
           : ResumePoint(step: localFurthestStep, source: ResumeSource.local);

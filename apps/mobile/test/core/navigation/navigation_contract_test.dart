@@ -68,7 +68,7 @@ void main() {
       // reason it works, so the row asserts the state *after* that reset.
       press(
         'Sign Up (after resetting onboarding)',
-        to: AppRoutes.chooseOption,
+        to: AppRoutes.signUp,
         onboardingDone: false,
         hasSession: false,
       );
@@ -89,7 +89,7 @@ void main() {
       );
     });
 
-    test('Annex A screen 1 offers sign-in, mid-onboarding', () {
+    test('sign-up offers Login, mid-onboarding', () {
       // `WN-083`: this bounced to Welcome, so the tap appeared to do nothing.
       press(
         'Sign in',
@@ -201,21 +201,22 @@ void main() {
 
     test('a finished, signed-in user is not returned to Annex A', () {
       press(
-        'welcome after finishing',
-        to: AppRoutes.welcome,
+        'sign-up after finishing',
+        to: AppRoutes.signUp,
         onboardingDone: true,
         hasSession: true,
         expected: AppRoutes.home,
       );
     });
 
-    test('a first run starts at the beginning', () {
+    test('a first run starts on Login', () {
       press(
         'cold launch',
         to: AppRoutes.home,
         onboardingDone: false,
         hasSession: false,
-        expected: AppRoutes.welcome,
+        // The landing page was removed in the auth redesign: Login is the start.
+        expected: AppRoutes.login,
       );
     });
   });

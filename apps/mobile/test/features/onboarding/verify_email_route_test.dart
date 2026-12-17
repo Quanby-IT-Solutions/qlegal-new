@@ -8,7 +8,7 @@ import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/onboarding/data/email_verifier.dart';
 import 'package:mobile/features/onboarding/presentation/screens/verify_email_route.dart';
-import 'package:mobile/features/onboarding/presentation/screens/your_email_route.dart';
+import 'package:mobile/features/onboarding/presentation/screens/sign_up_route.dart';
 
 import '../../core/shell/in_memory_secure_store.dart';
 
@@ -31,7 +31,7 @@ void main() {
               const VerifyEmailRoute(),
         ),
         GoRoute(
-          path: '/onboarding/your-email',
+          path: '/onboarding/sign-up',
           builder: (BuildContext context, GoRouterState state) {
             visited.add(state.uri.toString());
             return const Scaffold(body: Text('your email'));
@@ -68,8 +68,8 @@ void main() {
       WidgetTester tester,
     ) async {
       // What a relaunch looks like: nothing in memory, everything on disk.
-      await DraftStore(vault).save(YourEmailRoute.draftId, <String, String>{
-        YourEmailRoute.emailKey: 'juan@example.ph',
+      await DraftStore(vault).save(SignUpRoute.draftId, <String, String>{
+        SignUpRoute.emailKey: 'juan@example.ph',
       });
 
       await tester.pumpWidget(app());
@@ -109,8 +109,8 @@ void main() {
     testWidgets('the draft is untouched, so screen 5 reopens with the value', (
       WidgetTester tester,
     ) async {
-      await DraftStore(vault).save(YourEmailRoute.draftId, <String, String>{
-        YourEmailRoute.emailKey: 'juan@example.ph',
+      await DraftStore(vault).save(SignUpRoute.draftId, <String, String>{
+        SignUpRoute.emailKey: 'juan@example.ph',
       });
 
       await tester.pumpWidget(app());
@@ -124,9 +124,9 @@ void main() {
       expect(find.text('your email'), findsOneWidget);
       final Map<String, String> stored = await DraftStore(
         vault,
-      ).read(YourEmailRoute.draftId);
+      ).read(SignUpRoute.draftId);
       expect(
-        stored[YourEmailRoute.emailKey],
+        stored[SignUpRoute.emailKey],
         'juan@example.ph',
         reason:
             '"prior data intact" is the absence of an action here, not a restore — and '

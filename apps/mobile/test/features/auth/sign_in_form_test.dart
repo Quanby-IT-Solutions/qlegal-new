@@ -33,8 +33,8 @@ void main() {
     final AppL10n l10n = context.l10n;
     final Finder email = find.bySemanticsIdentifier('login-email-input');
     final Finder password = find.bySemanticsIdentifier('login-password-input');
-    expect(find.text(l10n.onbEmailLabel), findsOneWidget);
-    expect(find.text(l10n.signInPasswordLabel), findsOneWidget);
+    expect(find.text(l10n.authEmailHint), findsOneWidget);
+    expect(find.text(l10n.authPasswordHint), findsOneWidget);
     // What a screen reader is handed: the field's merged node (MQA-11), whose value is the
     // edit box's own, not a copy set on the wrapper.
     expect(
@@ -70,7 +70,11 @@ void main() {
     );
     expect(tester.getSemantics(password).getSemanticsData().value, 'abc12');
 
-    await tester.tap(find.text(l10n.signInAction));
+    await tester.ensureVisible(find.byKey(const Key('login-primary')));
+
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('login-primary')));
     await tester.pump();
     expect(find.text(l10n.signInPasswordTooShort(6)), findsOneWidget);
   });
@@ -132,7 +136,7 @@ void main() {
       find.byKey(const Key('login-last-content')),
     );
     expect(lastContent.bottom, lessThanOrEqualTo(874));
-    expect(find.text('Create an account').hitTestable(), findsOneWidget);
+    expect(find.text('Sign up').hitTestable(), findsOneWidget);
     for (final String eyebrow in <String>[
       'ANYWHERE IN THE PHILIPPINES',
       'Anywhere in the Philippines',
@@ -164,7 +168,9 @@ void main() {
       ),
       'abc12',
     );
-    await tester.tap(find.text('Sign in'));
+    await tester.ensureVisible(find.byKey(const Key('login-primary')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('login-primary')));
     await tester.pumpAndSettle();
 
     expect(

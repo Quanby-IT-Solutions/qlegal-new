@@ -16,7 +16,7 @@ import 'package:mobile/features/onboarding/domain/verify_email_route_state.dart'
 import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
 import 'package:mobile/features/onboarding/presentation/sign_up_hand_off.dart';
 import 'package:mobile/features/onboarding/presentation/screens/verify_email_screen.dart';
-import 'package:mobile/features/onboarding/presentation/screens/your_email_route.dart';
+import 'package:mobile/features/onboarding/presentation/screens/sign_up_route.dart';
 
 part 'verify_email_route.g.dart';
 
@@ -74,9 +74,9 @@ class _VerifyEmailRouteState extends ConsumerState<VerifyEmailRoute> {
   Future<void> _restore() async {
     final Map<String, String> draft = await ref
         .read(draftStoreProvider)
-        .read(YourEmailRoute.draftId);
+        .read(SignUpRoute.draftId);
     if (!mounted) return;
-    final String email = draft[YourEmailRoute.emailKey] ?? '';
+    final String email = draft[SignUpRoute.emailKey] ?? '';
     setState(
       () => _state = email.isEmpty
           ? const VerifyEmailRouteState.noAddress()
@@ -140,7 +140,7 @@ class _VerifyEmailRouteState extends ConsumerState<VerifyEmailRoute> {
       // No address means the user reached this screen without screen 5 — a deep link, a
       // stale route, a purge. Sending them back is the only honest thing: there is
       // nothing to verify and nothing to resend to.
-      VerifyEmailNoAddress() => _Redirect(to: AppRoutes.yourEmail),
+      VerifyEmailNoAddress() => _Redirect(to: AppRoutes.signUp),
 
       VerifyEmailReady(:final String email) => VerifyEmailScreen(
         email: email,
@@ -153,8 +153,8 @@ class _VerifyEmailRouteState extends ConsumerState<VerifyEmailRoute> {
         // AC 4: screen 5 reopens with the value editable and prior data intact — the
         // draft is untouched, so "intact" is the absence of an action rather than a
         // restore.
-        onChangeEmail: () => context.go(AppRoutes.yourEmail),
-        onBack: () => stepBack(context, AppRoutes.yourEmail),
+        onChangeEmail: () => context.go(AppRoutes.signUp),
+        onBack: () => stepBack(context, AppRoutes.signUp),
       ),
     };
   }

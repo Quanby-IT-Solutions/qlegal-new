@@ -100,10 +100,8 @@ void main() {
     await tester.tap(signOut);
     await tester.pumpAndSettle();
     await tester.tap(
-      find.descendant(
-        of: find.byType(QConfirmationDialog),
-        matching: find.widgetWithText(QButton, 'Sign out'),
-      ),
+      // The redesigned confirmation is an action sheet (auth redesign).
+      find.byKey(const Key('sign-out-confirm')),
     );
     await tester.pumpAndSettle();
 

@@ -54,7 +54,9 @@ void main() {
 
     await tester.enterText(find.byType(TextField).first, 'juan@example.ph');
     await tester.enterText(find.byType(TextField).last, 'wrongpassword');
-    await tester.tap(find.text('Sign in'));
+    await tester.ensureVisible(find.byKey(const Key('login-primary')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('login-primary')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
   }

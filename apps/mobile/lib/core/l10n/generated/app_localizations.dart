@@ -1263,18 +1263,6 @@ abstract class AppL10n {
   /// **'e.g. Santos'**
   String get onbMiddleNameHint;
 
-  /// ONB-4 — Jr, III and so on. Collected because apps/web collects it; it rides on the last name in the profile, which has no suffix column (WN-100).
-  ///
-  /// In en, this message translates to:
-  /// **'Suffix (optional)'**
-  String get onbSuffixLabel;
-
-  /// ONB-4 — by example, since 'suffix' is a form word rather than a plain one (SF-19).
-  ///
-  /// In en, this message translates to:
-  /// **'e.g. Jr.'**
-  String get onbSuffixHint;
-
   /// Annex A screen 4 — field label, verbatim.
   ///
   /// In en, this message translates to:
@@ -25976,6 +25964,276 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'No QR code found in this image.'**
   String get scanGalleryNoQr;
+
+  /// No description provided for @authLoginHeroLineOne.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to get your'**
+  String get authLoginHeroLineOne;
+
+  /// No description provided for @authLoginHeroLineTwo.
+  ///
+  /// In en, this message translates to:
+  /// **'documents notarized'**
+  String get authLoginHeroLineTwo;
+
+  /// No description provided for @authLoginHeroHighlight.
+  ///
+  /// In en, this message translates to:
+  /// **'documents'**
+  String get authLoginHeroHighlight;
+
+  /// No description provided for @authLoginTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Login'**
+  String get authLoginTitle;
+
+  /// No description provided for @authNoAccountPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Don\'t have an account?'**
+  String get authNoAccountPrompt;
+
+  /// No description provided for @authSignUpLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign up'**
+  String get authSignUpLink;
+
+  /// No description provided for @authEmailHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Email address'**
+  String get authEmailHint;
+
+  /// No description provided for @authPasswordHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Password'**
+  String get authPasswordHint;
+
+  /// No description provided for @authRememberMe.
+  ///
+  /// In en, this message translates to:
+  /// **'Remember me'**
+  String get authRememberMe;
+
+  /// No description provided for @authForgotPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Forgot password?'**
+  String get authForgotPassword;
+
+  /// No description provided for @authLoginAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Login'**
+  String get authLoginAction;
+
+  /// No description provided for @authOrContinueWith.
+  ///
+  /// In en, this message translates to:
+  /// **'Or continue with'**
+  String get authOrContinueWith;
+
+  /// No description provided for @authContinueWithGoogle.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue with Google'**
+  String get authContinueWithGoogle;
+
+  /// No description provided for @authSignUpHeroLineOne.
+  ///
+  /// In en, this message translates to:
+  /// **'Create your'**
+  String get authSignUpHeroLineOne;
+
+  /// No description provided for @authSignUpHeroLineTwo.
+  ///
+  /// In en, this message translates to:
+  /// **'account'**
+  String get authSignUpHeroLineTwo;
+
+  /// No description provided for @authSignUpHeroHighlight.
+  ///
+  /// In en, this message translates to:
+  /// **'account'**
+  String get authSignUpHeroHighlight;
+
+  /// No description provided for @authSignUpTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign up'**
+  String get authSignUpTitle;
+
+  /// No description provided for @authHaveAccountPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Already have an account?'**
+  String get authHaveAccountPrompt;
+
+  /// No description provided for @authLoginLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Login'**
+  String get authLoginLink;
+
+  /// No description provided for @authFirstNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'First name'**
+  String get authFirstNameHint;
+
+  /// No description provided for @authMiddleNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Middle name'**
+  String get authMiddleNameHint;
+
+  /// No description provided for @authLastNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Last name'**
+  String get authLastNameHint;
+
+  /// No description provided for @authConfirmPasswordHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm password'**
+  String get authConfirmPasswordHint;
+
+  /// No description provided for @authTermsPrefix.
+  ///
+  /// In en, this message translates to:
+  /// **'I agree to the'**
+  String get authTermsPrefix;
+
+  /// No description provided for @authTermsLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Terms'**
+  String get authTermsLink;
+
+  /// No description provided for @authTermsJoiner.
+  ///
+  /// In en, this message translates to:
+  /// **'and'**
+  String get authTermsJoiner;
+
+  /// No description provided for @authPrivacyLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy Policy'**
+  String get authPrivacyLink;
+
+  /// No description provided for @authCreateAccountAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Create account'**
+  String get authCreateAccountAction;
+
+  /// No description provided for @authFirstNameRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'First name is required'**
+  String get authFirstNameRequired;
+
+  /// No description provided for @authLastNameRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Last name is required'**
+  String get authLastNameRequired;
+
+  /// No description provided for @authEmailRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Email is required'**
+  String get authEmailRequired;
+
+  /// No description provided for @authPasswordRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Password is required'**
+  String get authPasswordRequired;
+
+  /// No description provided for @authConfirmPasswordRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm your password'**
+  String get authConfirmPasswordRequired;
+
+  /// No description provided for @authEmailInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid email address'**
+  String get authEmailInvalid;
+
+  /// No description provided for @authPasswordMinLength.
+  ///
+  /// In en, this message translates to:
+  /// **'Use at least {count} characters'**
+  String authPasswordMinLength(int count);
+
+  /// No description provided for @authPasswordAddLowercase.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a lowercase letter'**
+  String get authPasswordAddLowercase;
+
+  /// No description provided for @authPasswordAddUppercase.
+  ///
+  /// In en, this message translates to:
+  /// **'Add an uppercase letter'**
+  String get authPasswordAddUppercase;
+
+  /// No description provided for @authPasswordAddNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a number'**
+  String get authPasswordAddNumber;
+
+  /// No description provided for @authPasswordAddSpecial.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a special character'**
+  String get authPasswordAddSpecial;
+
+  /// No description provided for @authPasswordsDontMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Passwords don\'t match'**
+  String get authPasswordsDontMatch;
+
+  /// No description provided for @authTermsRequiredAnnouncement.
+  ///
+  /// In en, this message translates to:
+  /// **'Agree to the Terms and Privacy Policy to continue'**
+  String get authTermsRequiredAnnouncement;
+
+  /// No description provided for @authSignOutTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out of Notario?'**
+  String get authSignOutTitle;
+
+  /// No description provided for @authSignOutMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ll need to log in again to see your requests.'**
+  String get authSignOutMessage;
+
+  /// No description provided for @authStaySignedIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Stay signed in'**
+  String get authStaySignedIn;
+
+  /// No description provided for @authSignOutAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out'**
+  String get authSignOutAction;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

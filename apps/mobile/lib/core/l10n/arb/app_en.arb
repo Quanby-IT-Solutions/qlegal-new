@@ -895,14 +895,6 @@
   "@onbMiddleNameHint": {
     "description": "ONB-4 — a Philippine middle name, by example rather than by rule (SF-19)."
   },
-  "onbSuffixLabel": "Suffix (optional)",
-  "@onbSuffixLabel": {
-    "description": "ONB-4 — Jr, III and so on. Collected because apps/web collects it; it rides on the last name in the profile, which has no suffix column (WN-100)."
-  },
-  "onbSuffixHint": "e.g. Jr.",
-  "@onbSuffixHint": {
-    "description": "ONB-4 — by example, since 'suffix' is a form word rather than a plain one (SF-19)."
-  },
   "onbLastNameLabel": "Last name",
   "@onbLastNameLabel": {
     "description": "Annex A screen 4 — field label, verbatim."
@@ -19115,5 +19107,57 @@
   "scanUploadFromGallery": "Upload from gallery",
   "@scanUploadFromGallery": {"description": "Scan QR screen: reads a QR code from a photo in the gallery instead of the camera."},
   "scanGalleryNoQr": "No QR code found in this image.",
-  "@scanGalleryNoQr": {"description": "Scan QR screen: inline error when a gallery photo has no QR code."}
+  "@scanGalleryNoQr": {"description": "Scan QR screen: inline error when a gallery photo has no QR code."},
+  "authLoginHeroLineOne": "Sign in to get your",
+  "authLoginHeroLineTwo": "documents notarized",
+  "authLoginHeroHighlight": "documents",
+  "authLoginTitle": "Login",
+  "authNoAccountPrompt": "Don't have an account?",
+  "authSignUpLink": "Sign up",
+  "authEmailHint": "Email address",
+  "authPasswordHint": "Password",
+  "authRememberMe": "Remember me",
+  "authForgotPassword": "Forgot password?",
+  "authLoginAction": "Login",
+  "authOrContinueWith": "Or continue with",
+  "authContinueWithGoogle": "Continue with Google",
+  "authSignUpHeroLineOne": "Create your",
+  "authSignUpHeroLineTwo": "account",
+  "authSignUpHeroHighlight": "account",
+  "authSignUpTitle": "Sign up",
+  "authHaveAccountPrompt": "Already have an account?",
+  "authLoginLink": "Login",
+  "authFirstNameHint": "First name",
+  "authMiddleNameHint": "Middle name",
+  "authLastNameHint": "Last name",
+  "authConfirmPasswordHint": "Confirm password",
+  "authTermsPrefix": "I agree to the",
+  "authTermsLink": "Terms",
+  "authTermsJoiner": "and",
+  "authPrivacyLink": "Privacy Policy",
+  "authCreateAccountAction": "Create account",
+  "authFirstNameRequired": "First name is required",
+  "authLastNameRequired": "Last name is required",
+  "authEmailRequired": "Email is required",
+  "authPasswordRequired": "Password is required",
+  "authConfirmPasswordRequired": "Confirm your password",
+  "authEmailInvalid": "Enter a valid email address",
+  "authPasswordMinLength": "Use at least {count} characters",
+  "@authPasswordMinLength": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "authPasswordAddLowercase": "Add a lowercase letter",
+  "authPasswordAddUppercase": "Add an uppercase letter",
+  "authPasswordAddNumber": "Add a number",
+  "authPasswordAddSpecial": "Add a special character",
+  "authPasswordsDontMatch": "Passwords don't match",
+  "authTermsRequiredAnnouncement": "Agree to the Terms and Privacy Policy to continue",
+  "authSignOutTitle": "Sign out of Notario?",
+  "authSignOutMessage": "You'll need to log in again to see your requests.",
+  "authStaySignedIn": "Stay signed in",
+  "authSignOutAction": "Sign out"
 }

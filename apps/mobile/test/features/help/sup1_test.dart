@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
-import 'package:mobile/core/navigation/route_registry.dart';
 import 'package:mobile/core/support/support.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
@@ -253,8 +252,6 @@ void main() {
       await tester.tap(find.byKey(const Key('help-refresher-action')));
       await tester.pump();
       expect(refresher, 1);
-      // Two "how it works" explanations would drift apart, and the approved one is ONB-2's.
-      expect(RouteRegistry.byPath(AppRoutes.howItWorks), isNotNull);
     });
 
     testWidgets('the hotline is FND-4\'s, not a second constant', (

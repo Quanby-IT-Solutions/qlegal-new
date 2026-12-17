@@ -43,17 +43,17 @@ final List<NotarioScreenEntry>
 notarioRequestPaymentScreens = <NotarioScreenEntry>[
   _entry(
     'request_wizard',
-    '28-request-document-step-final.png',
+    '24-request-document-step-final.png',
     (_) => _wizard(RequestStep.document),
   ),
   _entry(
     'add_document',
-    '29-request-add-document-final.png',
+    '25-request-add-document-final.png',
     (_) => AddDocumentScreen(onChoose: _ignoreSource, onBack: _noop),
   ),
   _entry(
     'add_document',
-    '30-request-capture-pages-final.png',
+    '26-request-capture-pages-final.png',
     (_) => CapturePagesScreen(
       session: CaptureSession(<CapturedPage>[
         const CapturedPage(id: 'a', path: '/tmp/a.jpg'),
@@ -70,13 +70,13 @@ notarioRequestPaymentScreens = <NotarioScreenEntry>[
   ),
   _entry(
     'request_wizard',
-    '31-request-session-mode-step-final.png',
+    '27-request-session-mode-step-final.png',
     (_) => _wizard(RequestStep.mode),
   ),
   // The marketplace pool (`WN-255`): several prices to compare, before the quote.
   _entry(
     'request_offers',
-    '32-request-offers-final.png',
+    '28-request-offers-final.png',
     (_) => OffersScreen(
       board: MarketplaceOfferBoard(
         offers: <MarketplaceOffer>[
@@ -109,12 +109,12 @@ notarioRequestPaymentScreens = <NotarioScreenEntry>[
   ),
   _entry(
     'request_wizard',
-    '33-request-review-step-final.png',
+    '29-request-review-step-final.png',
     (_) => _wizard(RequestStep.review),
   ),
   _entry(
     'request_wizard',
-    '34-request-sent-final.png',
+    '30-request-sent-final.png',
     (_) => RequestSentScreen(
       request: const SubmittedRequest(
         id: 'request-1',
@@ -125,7 +125,7 @@ notarioRequestPaymentScreens = <NotarioScreenEntry>[
   ),
   _entry(
     'request_quote',
-    '35-request-notary-quote-final.png',
+    '31-request-notary-quote-final.png',
     (_) => BookingQuoteScreen(
       quote: const BookingQuote(
         appointmentId: 'appointment-1',
@@ -141,12 +141,12 @@ notarioRequestPaymentScreens = <NotarioScreenEntry>[
   ),
   _entry(
     'request_payment',
-    '36-payment-handoff-final.png',
+    '32-payment-handoff-final.png',
     (_) => PaymentScreen(amountPhp: 689, onBack: _noop, onHandOff: _noop),
   ),
   _entry(
     'request_payment',
-    '37-payment-success-final.png',
+    '33-payment-success-final.png',
     (_) => PaymentScreen(
       amountPhp: 689,
       attempt: const PaymentAttempt(
@@ -161,22 +161,22 @@ notarioRequestPaymentScreens = <NotarioScreenEntry>[
   ),
   _entry(
     'bookingInvite',
-    '38-booking-link-ready-final.png',
+    '34-booking-link-ready-final.png',
     (_) => _booking(BookingInviteOutcome.ready),
   ),
   _entry(
     'bookingInvite',
-    '39-booking-link-expired-final.png',
+    '35-booking-link-expired-final.png',
     (_) => _booking(BookingInviteOutcome.notFoundOrExpired),
   ),
   _entry(
     'bookingInvite',
-    '40-booking-link-unavailable-final.png',
+    '36-booking-link-unavailable-final.png',
     (_) => _booking(BookingInviteOutcome.couldNotCheck),
   ),
   _entry(
     'invitation',
-    '41-signing-invitation-ready-final.png',
+    '37-signing-invitation-ready-final.png',
     (_) => InvitationScreen(
       invitation: const ResolvedInvitation(
         outcome: InvitationOutcome.ready,
@@ -190,7 +190,7 @@ notarioRequestPaymentScreens = <NotarioScreenEntry>[
   ),
   _entry(
     'invitation',
-    '42-signing-invitation-mismatch-final.png',
+    '38-signing-invitation-mismatch-final.png',
     (_) => InvitationScreen(
       invitation: const ResolvedInvitation(
         outcome: InvitationOutcome.emailMismatch,
@@ -205,7 +205,7 @@ notarioRequestPaymentScreens = <NotarioScreenEntry>[
   ),
   _entry(
     'invitation_entry',
-    '43-signing-holding-final.png',
+    '39-signing-holding-final.png',
     (_) => SigningHoldingScreen(
       onNotarizeInstead: _noop,
       onGetHelp: _noop,

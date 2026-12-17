@@ -39,7 +39,7 @@ class SignOutPurge {
   /// intent, OBS-1's consent decision, ONB-11's resume point.
   ///
   /// These are excluded from [runForUserChange] on purpose. A new account's session is
-  /// adopted **in the middle of Annex A** — `YourEmailRoute`'s registrar creates the
+  /// adopted **in the middle of Annex A** — `SignUpRoute`'s registrar creates the
   /// account and hands the session straight to `SessionController.adopt`, and
   /// `resolveSignUpHandOff` then reads the intent chosen two screens earlier to decide
   /// where the user lands. Clearing them at that instant would destroy the input of the

@@ -6,11 +6,8 @@ import 'package:mobile/core/navigation/app_router.dart';
 /// "furthest reached" is meaningless without one — and because a step that has no route
 /// does not compile.
 enum OnboardingStep {
-  welcome(AppRoutes.welcome),
-  howItWorks(AppRoutes.howItWorks),
-  chooseOption(AppRoutes.chooseOption),
-  yourName(AppRoutes.yourName),
-  yourEmail(AppRoutes.yourEmail),
+  /// The single sign-up page. Stands in for the removed Annex A screens 1 to 5.
+  signUp(AppRoutes.signUp),
   verifyEmail(AppRoutes.verifyEmail),
   identityIntro(AppRoutes.identityIntro),
   idCapture(AppRoutes.idCapture),
@@ -38,8 +35,18 @@ enum OnboardingStep {
     for (final OnboardingStep step in values) {
       if (step.wireName == value) return step;
     }
+    // Recorded by builds before the auth redesign, whose sign-up had five screens.
+    if (_legacySignUp.contains(value)) return OnboardingStep.signUp;
     return null;
   }
+
+  static const Set<String> _legacySignUp = <String>{
+    'welcome',
+    'howItWorks',
+    'chooseOption',
+    'yourName',
+    'yourEmail',
+  };
 
   static OnboardingStep? forRoute(String route) {
     for (final OnboardingStep step in values) {
@@ -94,8 +101,8 @@ enum ServerOnboardingStage {
   /// costs a tap, whereas landing past an unfinished screen leaves a gap nothing will
   /// come back for. [OnboardingResume] then refines it with local progress. See `WN-033`.
   OnboardingStep get resumeAt => switch (this) {
-    ServerOnboardingStage.profile => OnboardingStep.yourName,
-    ServerOnboardingStage.clientProfile => OnboardingStep.yourName,
+    ServerOnboardingStage.profile => OnboardingStep.signUp,
+    ServerOnboardingStage.clientProfile => OnboardingStep.signUp,
     ServerOnboardingStage.identityVerification => OnboardingStep.identityIntro,
     ServerOnboardingStage.review => OnboardingStep.success,
     ServerOnboardingStage.complete => OnboardingStep.success,

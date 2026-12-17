@@ -17,9 +17,10 @@ void main() {
         for (final OnboardingStep step in OnboardingStep.values) step.route,
       };
       expect(routes, hasLength(OnboardingStep.values.length));
-      expect(OnboardingStep.values, hasLength(10));
-      expect(OnboardingStep.welcome.position, 1);
-      expect(OnboardingStep.success.position, 10);
+      // Sign-up is one page since the auth redesign: screens 1 to 5 became one step.
+      expect(OnboardingStep.values, hasLength(6));
+      expect(OnboardingStep.signUp.position, 1);
+      expect(OnboardingStep.success.position, 6);
     });
 
     test('a route resolves to its step, and an unknown route to nothing', () {
@@ -31,11 +32,22 @@ void main() {
     });
 
     test('progress is stored by name, not by position', () {
-      expect(OnboardingStep.yourEmail.wireName, 'yourEmail');
-      expect(
-        OnboardingStep.fromWireName('yourEmail'),
-        OnboardingStep.yourEmail,
-      );
+      expect(OnboardingStep.signUp.wireName, 'signUp');
+      expect(OnboardingStep.fromWireName('signUp'), OnboardingStep.signUp);
+      // Names recorded before the auth redesign still land on the one sign-up step.
+      for (final String legacy in <String>[
+        'welcome',
+        'howItWorks',
+        'chooseOption',
+        'yourName',
+        'yourEmail',
+      ]) {
+        expect(
+          OnboardingStep.fromWireName(legacy),
+          OnboardingStep.signUp,
+          reason: legacy,
+        );
+      }
       expect(
         OnboardingStep.fromWireName('4'),
         isNull,
@@ -50,7 +62,7 @@ void main() {
       expect(
         OnboardingStep.furthest(
           OnboardingStep.verifyEmail,
-          OnboardingStep.yourName,
+          OnboardingStep.signUp,
         ),
         OnboardingStep.verifyEmail,
       );
@@ -83,7 +95,7 @@ void main() {
           serverStage: ServerOnboardingStage.clientProfile,
           localFurthestStep: OnboardingStep.liveness,
         ).step,
-        OnboardingStep.yourName,
+        OnboardingStep.signUp,
         reason:
             'after a failed upload this is exactly the claim that would skip the retry',
       );
@@ -92,7 +104,7 @@ void main() {
       expect(
         OnboardingResume.resolve(
           serverStage: ServerOnboardingStage.identityVerification,
-          localFurthestStep: OnboardingStep.yourName,
+          localFurthestStep: OnboardingStep.signUp,
         ).step,
         OnboardingStep.identityIntro,
       );
@@ -110,9 +122,9 @@ void main() {
     test('with no server answer the device answers, and says so', () {
       final ResumePoint point = OnboardingResume.resolve(
         serverStage: null,
-        localFurthestStep: OnboardingStep.yourEmail,
+        localFurthestStep: OnboardingStep.signUp,
       );
-      expect(point.step, OnboardingStep.yourEmail);
+      expect(point.step, OnboardingStep.signUp);
       expect(
         point.source,
         ResumeSource.local,
@@ -127,7 +139,7 @@ void main() {
         serverStage: null,
         localFurthestStep: null,
       );
-      expect(point.step, OnboardingStep.welcome);
+      expect(point.step, OnboardingStep.signUp);
       expect(point.source, ResumeSource.fresh);
     });
 
@@ -163,7 +175,7 @@ void main() {
 
     test('recording is monotonic, so Back does not cost a screen', () async {
       await store.recordStep(OnboardingStep.verifyEmail);
-      await store.recordStep(OnboardingStep.yourName);
+      await store.recordStep(OnboardingStep.signUp);
       expect(await store.readFurthestStep(), OnboardingStep.verifyEmail);
     });
 
@@ -176,7 +188,7 @@ void main() {
     });
 
     test('it never writes outside its own namespace', () async {
-      await store.recordStep(OnboardingStep.yourName);
+      await store.recordStep(OnboardingStep.signUp);
       await store.saveInvitation(
         InvitationContext(
           reference: 'inv-1',
@@ -199,7 +211,7 @@ void main() {
     });
 
     test('clearAll finds keys by prefix, including one added later', () async {
-      await store.recordStep(OnboardingStep.yourName);
+      await store.recordStep(OnboardingStep.signUp);
       await vault.write('${OnboardingProgressStore.prefix}something_new', 'x');
       await vault.write('draft_onb_your_name', 'keep me');
 

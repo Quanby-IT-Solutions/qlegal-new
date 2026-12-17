@@ -86,14 +86,12 @@ class HttpOnboardingProgressSource implements OnboardingProgressSource {
   /// the server's vocabulary is coarser than Annex A's, and inventing a step for a screen
   /// it does not model would move the user's server-side position backwards.
   static String? _wireFor(OnboardingStep step) => switch (step) {
-    OnboardingStep.yourName ||
-    OnboardingStep.yourEmail => ServerOnboardingStage.profile.wireName,
+    OnboardingStep.signUp => ServerOnboardingStage.profile.wireName,
     OnboardingStep.verifyEmail => ServerOnboardingStage.clientProfile.wireName,
     OnboardingStep.identityIntro ||
     OnboardingStep.idCapture ||
     OnboardingStep.liveness =>
       ServerOnboardingStage.identityVerification.wireName,
     OnboardingStep.success => ServerOnboardingStage.complete.wireName,
-    _ => null,
   };
 }

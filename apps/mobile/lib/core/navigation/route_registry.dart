@@ -103,36 +103,8 @@ class RouteRegistry {
   static const List<AppRoute> routes = <AppRoute>[
     // ---------------------------------------------------------------- onboarding
     AppRoute(
-      name: 'onboarding_welcome',
-      path: AppRoutes.welcome,
-      gate: RouteGate.open,
-      helpTopic: 'getting_started',
-      isFullScreen: true,
-    ),
-    AppRoute(
-      name: 'onboarding_how_it_works',
-      path: AppRoutes.howItWorks,
-      gate: RouteGate.open,
-      helpTopic: 'getting_started',
-      isFullScreen: true,
-    ),
-    AppRoute(
-      name: 'onboarding_choose_option',
-      path: AppRoutes.chooseOption,
-      gate: RouteGate.open,
-      helpTopic: 'getting_started',
-      isFullScreen: true,
-    ),
-    AppRoute(
-      name: 'onboarding_your_name',
-      path: AppRoutes.yourName,
-      gate: RouteGate.open,
-      helpTopic: 'your_details',
-      isFullScreen: true,
-    ),
-    AppRoute(
-      name: 'onboarding_your_email',
-      path: AppRoutes.yourEmail,
+      name: 'onboarding_sign_up',
+      path: AppRoutes.signUp,
       gate: RouteGate.open,
       helpTopic: 'your_details',
       isFullScreen: true,

@@ -64,7 +64,7 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
 ) => <NotarioScreenEntry>[
   _entry(
     'settings',
-    '50-settings-main-final.png',
+    '46-settings-main-final.png',
     (_) => ProviderScope(
       overrides: [sharedPreferencesProvider.overrideWithValue(preferences)],
       child: SettingsScreen(
@@ -91,7 +91,7 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   ),
   _entry(
     'settingsAppearance',
-    '51-settings-appearance-final.png',
+    '47-settings-appearance-final.png',
     (_) => AppearanceScreen(
       selected: ThemeMode.light,
       onSelect: _ignoreTheme,
@@ -100,7 +100,7 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   ),
   _entry(
     'settingsLanguage',
-    '52-settings-language-final.png',
+    '48-settings-language-final.png',
     (_) => LanguageScreen(
       locales: AppLocale.selectable,
       selected: AppLocale.english,
@@ -111,7 +111,7 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   ),
   _entry(
     'settingsNotifications',
-    '53-settings-notifications-final.png',
+    '49-settings-notifications-final.png',
     (_) => NotificationPreferencesScreen(
       preferences: const NotificationPreferences(
         quietHours: QuietHours.nightly,
@@ -124,12 +124,12 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   ),
   _entry(
     'onboarding_id_capture',
-    '54-state-camera-permission-denied-final.png',
+    '50-state-camera-permission-denied-final.png',
     (_) => CameraDeniedScreen(onOpenSettings: _openSettings, onBack: _noop),
   ),
   _entry(
     'onboarding_id_capture',
-    '55-state-id-capture-rejected-final.png',
+    '51-state-id-capture-rejected-final.png',
     (_) => IdCaptureScreen(
       side: IdCaptureSide.front,
       onCapture: _noop,
@@ -139,29 +139,29 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   ),
   _entry(
     'home',
-    '56-state-loading-final.png',
+    '52-state-loading-final.png',
     (context) => _homeState(QLoadingView.standard(context)),
   ),
   _entry(
     'home',
-    '57-state-error-final.png',
+    '53-state-error-final.png',
     (_) => _homeState(
       QErrorView(failure: FailureMapper.of(FailureKind.server), onRetry: _noop),
     ),
   ),
   _entry(
     'home',
-    '58-state-connection-required-final.png',
+    '54-state-connection-required-final.png',
     (_) => _homeState(QConnectionRequiredView(onRetry: _retryConnection)),
   ),
   _entry(
     'home',
-    '59-state-timeout-warning-final.png',
+    '55-state-timeout-warning-final.png',
     (_) => _homeState(QTimeoutWarning(onExtend: _noop)),
   ),
   _entry(
     'home',
-    '60-state-timeout-expired-final.png',
+    '56-state-timeout-expired-final.png',
     (_) => _homeState(
       QTimeoutExpiredView(
         resumeLabel: 'Continue where I left off',
@@ -171,7 +171,7 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   ),
   _entry(
     'request_payment',
-    '61-state-feature-unavailable-final.png',
+    '57-state-feature-unavailable-final.png',
     (_) => ProviderScope(
       overrides: [
         isFeatureEnabledProvider(FeatureFlag.payments).overrideWithValue(false),
@@ -185,12 +185,12 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   ),
   _entry(
     'home',
-    '62-state-maintenance-final.png',
+    '58-state-maintenance-final.png',
     (_) => MaintenanceScreen(contact: _support, onRetry: _noop, onCall: _noop),
   ),
   _entry(
     'onboarding_identity_intro',
-    '63-state-security-notice-final.png',
+    '59-state-security-notice-final.png',
     (_) => IdentityIntroScreen(
       noticeVersion: 'Privacy notice v1.0',
       acceptedIds: const <AcceptedId>[
@@ -204,7 +204,7 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   ),
   _entry(
     'onboarding_identity_intro',
-    '64-state-security-explainer-final.png',
+    '60-state-security-explainer-final.png',
     (_) => SecurityExplainerPage(
       content: const SecurityExplainerContent.awaitingCopyDeck(),
       onBack: _noop,
@@ -216,7 +216,7 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   // every screen after it and invalidate a reference pack that is already approved.
   _entry(
     'settingsLegal',
-    '65-settings-legal-final.png',
+    '61-settings-legal-final.png',
     (_) => LegalScreen(
       documents: legalDocuments,
       onOpen: _ignoreDocument,
@@ -225,7 +225,7 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   ),
   _entry(
     'settingsLegalDocument',
-    '66-settings-legal-document-final.png',
+    '62-settings-legal-document-final.png',
     (_) => LegalDocumentScreen(document: termsOfUse, onBack: _noop),
   ),
   // NPR-2 — the question the request wizard now asks first, and the length a consultation
@@ -233,12 +233,12 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   // reason recorded above: the pack's filenames are position-numbered.
   _entry(
     'request_wizard',
-    '67-request-purpose-step-final.png',
+    '63-request-purpose-step-final.png',
     (_) => _consultationWizard(RequestStep.purpose, const RequestDraft()),
   ),
   _entry(
     'request_wizard',
-    '68-request-consultation-length-final.png',
+    '64-request-consultation-length-final.png',
     // CON-22: a consultation asks its length on the time step.
     (_) => _consultationWizard(
       RequestStep.time,
@@ -255,7 +255,7 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   // filenames are position-numbered.
   _entry(
     'scan',
-    '69-scan-qr-final.png',
+    '65-scan-qr-final.png',
     (_) => ScanDocumentCodeScreen(
       onCode: _ignoreString,
       onEnpClientInvite: _ignoreString,
@@ -268,7 +268,7 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   ),
   _entry(
     'enpClientInvite',
-    '70-enp-client-invite-final.png',
+    '66-enp-client-invite-final.png',
     (_) => EnpClientInviteScreen(
       invite: const ResolvedEnpClientInvite(
         outcome: EnpClientInviteOutcome.ready,
@@ -285,7 +285,7 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   // and a card is not a profile.
   _entry(
     'settingsProfile',
-    '71-settings-profile-final.png',
+    '67-settings-profile-final.png',
     (_) => ProfileScreen(
       profile: _packProfile,
       onVerifyIdentity: _noop,
@@ -296,7 +296,7 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   // "Change email" or "Verify later", which only the sign-up flow has.
   _entry(
     'confirm_email',
-    '72-confirm-email-final.png',
+    '68-confirm-email-final.png',
     (_) => VerifyEmailScreen(
       email: 'juan@example.ph',
       verifier: _PackEmailVerifier(),
@@ -310,7 +310,7 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   // reaches after the statement, today's check, the location and the capture.
   _entry(
     'ien_sign',
-    '73-ien-sign-final.png',
+    '69-ien-sign-final.png',
     (_) => IenSignScreen(
       state: const IenSignState(
         phase: IenSignPhase.ready,
@@ -354,7 +354,7 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   // the sealed PDF exists.
   _entry(
     'ien_enb_sign',
-    '74-ien-enb-sign-final.png',
+    '70-ien-enb-sign-final.png',
     (_) => IenSignScreen(
       state: IenSignState(
         phase: IenSignPhase.book,
@@ -392,7 +392,7 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   // Privacy Policy before it enters the app.
   _entry(
     'terms_acceptance',
-    '75-terms-acceptance-final.png',
+    '71-terms-acceptance-final.png',
     (_) => TermsAcceptanceScreen(
       onReadTerms: _noop,
       onReadPrivacy: _noop,
@@ -404,7 +404,7 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   // rather than placed beside the checkout so the numbering of every earlier file holds.
   _entry(
     'request_external_payment',
-    '76-payment-external-final.png',
+    '72-payment-external-final.png',
     (_) => ProviderScope(
       overrides: [
         requestClientProvider.overrideWithValue(_ExternalPaymentStatus()),

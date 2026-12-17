@@ -108,9 +108,9 @@ void main() {
     await tester.pump();
     // Reached rather than assumed on screen: the reference sets the sign-up prompt and
     // the support row after the action, so the page scrolls on a short surface.
-    await tester.ensureVisible(find.text('Sign in'));
+    await tester.ensureVisible(find.byKey(const Key('login-primary')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Sign in'));
+    await tester.tap(find.byKey(const Key('login-primary')));
     await tester.pumpAndSettle();
   }
 
@@ -167,9 +167,9 @@ void main() {
       // The banner pushes the button down in an 800x600 viewport, so scroll it back into
       // reach — otherwise the tap lands on nothing and the assertion below passes for the
       // wrong reason.
-      await tester.ensureVisible(find.text('Sign in'));
+      await tester.ensureVisible(find.byKey(const Key('login-primary')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Sign in'));
+      await tester.tap(find.byKey(const Key('login-primary')));
       await tester.pump();
 
       expect(find.text("That didn't match"), findsNothing);
