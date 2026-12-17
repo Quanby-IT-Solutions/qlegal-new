@@ -1,5 +1,6 @@
 import { Logger } from "@nestjs/common"
 import { createHmac } from "node:crypto"
+import { hostname } from "node:os"
 
 import { env } from "@/config/env.config"
 
@@ -100,6 +101,8 @@ export async function raiseHyperbotRelayAlert(
 		kind,
 		ts: new Date(now).toISOString(),
 		env: process.env.APP_ENV?.trim() || process.env.NODE_ENV?.trim() || "unknown",
+		/** Staging also runs with NODE_ENV=production, so the host tells staging and prod apart. */
+		host: hostname(),
 		title: TITLES[kind],
 		body: formatDetail(detail),
 		detail,
