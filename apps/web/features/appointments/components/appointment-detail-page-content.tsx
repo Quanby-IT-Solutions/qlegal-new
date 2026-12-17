@@ -1374,13 +1374,20 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 									}
 									if (
 										clientUploaderRequesterOnly &&
-										(appointment.status === "confirmed" || appointment.status === "in_session") &&
-										(!clientStep.action || clientStep.action === "Join session")
+										(appointment.status === "confirmed" || appointment.status === "in_session")
 									) {
-										clientStep = {
-											action: null,
-											instruction: REQUESTER_ONLY_CLIENT_INSTRUCTION,
-											waitingOnOthers: true,
+										// Keep Join session when present; only swap empty/other actions for observer copy.
+										if (!clientStep.action || clientStep.action !== "Join session") {
+											clientStep = {
+												action: "Join session",
+												instruction: REQUESTER_ONLY_CLIENT_INSTRUCTION,
+												waitingOnOthers: false,
+											}
+										} else {
+											clientStep = {
+												...clientStep,
+												instruction: REQUESTER_ONLY_CLIENT_INSTRUCTION,
+											}
 										}
 									}
 									return (

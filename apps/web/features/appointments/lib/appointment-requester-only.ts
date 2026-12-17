@@ -38,7 +38,7 @@ export function appointmentUploaderRequesterOnlyScope(
 
 /**
  * True when this viewer is the booking client of the appointment and ticked "I'm not a signer"
- * on every document: they don't need Start REN / Join REN anywhere.
+ * on every document. They are not asked to sign; they may still join the live room to observe.
  */
 export function bookingClientIsRequesterOnly(
 	reviews: ReadonlyArray<DocumentReviewRequest> | null | undefined,

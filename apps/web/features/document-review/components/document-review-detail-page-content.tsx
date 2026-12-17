@@ -779,12 +779,12 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		!approvedMeetingStarted &&
 		!hasSplitRenChildren
 	const startWindowOpen = approvedMeetingQ.data?.canStart === true
-	// "I'm not a signer" is per document: only when every document is tagged is the uploader
-	// not a signer of this session, so only then is Join REN hidden for them.
+	// "I'm not a signer" is per document: when every document is tagged, the uploader is not a
+	// signer (they may still join the live room to observe; they never Start the session).
 	const requesterOnlyScope = uploaderRequesterOnlyScope(request.files)
 	const clientUploaderRequesterOnly = isRequestClient && requesterOnlyScope === "all"
 	const clientMixedRequesterOnly = isRequestClient && requesterOnlyScope === "some"
-	// A requester-only uploader (every document tagged "I'm not a signer") never starts the session.
+	// A requester-only uploader never starts the session (ENP / a signing party does).
 	const showStartMeeting =
 		meetingEligibleForStart && startWindowOpen && !clientUploaderRequesterOnly
 	const showPrepareLobby = meetingEligibleForStart && isAssignedEnp && !startWindowOpen
@@ -793,8 +793,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		approvedMeetingHref &&
 		approvedMeetingStarted &&
 		!hasSplitRenChildren &&
-		!clientUsesIenSigning &&
-		!clientUploaderRequesterOnly
+		!clientUsesIenSigning
 	)
 	const showWaitingForSchedule = Boolean(
 		approvedPathIsMeeting &&
@@ -805,8 +804,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		!isAssignedEnp &&
 		!approvedMeetingStarted &&
 		!startWindowOpen &&
-		!hasSplitRenChildren &&
-		!clientUploaderRequesterOnly
+		!hasSplitRenChildren
 	)
 	const showIenSigningLink = Boolean(
 		clientUsesIenSigning &&
@@ -999,22 +997,15 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		const progressed =
 			step && showSessionProgress ? sessionProgressStep(step, sessionProgressCurrent, viewer) : step
 		if (!progressed || viewer !== "client" || !clientUploaderRequesterOnly) return progressed
-		const signingStage =
-			showSessionProgress && sessionProgressCurrent === SESSION_PROGRESS_SIGNING_INDEX
-		// Before the signing stage the banner may still tell the client to wait for or use the
-		// session link; a requester-only uploader doesn't need it either.
-		const sessionLinkStage =
-			showSessionProgress &&
-			sessionProgressCurrent < SESSION_PROGRESS_SIGNING_INDEX &&
-			/session link/i.test(progressed.instruction)
-		if (!signingStage && !sessionLinkStage) return progressed
-		// Keep later steps (e.g. confirm the notarial book); only replace "join to sign".
-		if (progressed.action && progressed.action !== "Join session") return progressed
-		return {
-			action: null,
-			instruction: REQUESTER_ONLY_CLIENT_INSTRUCTION,
-			waitingOnOthers: true,
+		// Requester-only clients may still Join to observe; keep that action and clarify copy.
+		if (progressed.action === "Join session") {
+			return {
+				...progressed,
+				instruction: REQUESTER_ONLY_CLIENT_INSTRUCTION,
+				waitingOnOthers: false,
+			}
 		}
+		return progressed
 	}
 	const showClientAppointmentCancel = Boolean(
 		!isEnp &&
