@@ -248,6 +248,26 @@ export class SessionsController {
 		})
 	}
 
+	@Implement(v1.session.updateInSessionSignerAppearance)
+	async updateInSessionSignerAppearance(@Session() session: UserSession) {
+		return implement(v1.session.updateInSessionSignerAppearance).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.hybridSignerSetup.updateInSessionSignerAppearance(qlegal, input)
+			}
+		)
+	}
+
+	@Implement(v1.session.extendIenSessionDuration)
+	async extendIenSessionDuration(@Session() session: UserSession) {
+		return implement(v1.session.extendIenSessionDuration).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.extendIenSessionDuration(qlegal, input)
+		})
+	}
+
 	@Implement(v1.session.listSessionChat)
 	async listSessionChat(@Session() session: UserSession) {
 		return implement(v1.session.listSessionChat).handler(async ({ input, context }) => {

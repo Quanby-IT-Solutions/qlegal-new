@@ -5,6 +5,7 @@ import { and, desc, eq } from "drizzle-orm"
 
 import {
 	appointmentSupportsIenSigning,
+	shouldEnforceIenProximityGate,
 	type CapturePresenceAnchorInput,
 	type CapturePresenceInput,
 	type PresenceAnchorBlockedReason,
@@ -13,12 +14,14 @@ import {
 	type PresenceBlockedReason,
 	type PresenceCaptureResult,
 	type PresenceStatusResult,
+	type SignerAppearanceMode,
 } from "@repo/contracts"
 import {
 	appointments,
 	auditEvents,
 	dailyLivenessValidations,
 	livenessValidations,
+	meetingSignatureRequests,
 	sessionPresenceAnchors,
 	sessionPresenceCaptures,
 } from "@repo/db/schema"
@@ -81,6 +84,31 @@ async function loadAppointmentParties(appointmentId: string): Promise<Appointmen
 
 function resolveRole(userId: string, apt: AppointmentParties): PresenceRole {
 	return apt.enpUserId === userId ? "enp" : "client"
+}
+
+/**
+ * Strictest appearance across this appointment's signature requests for the user.
+ * Prefer in_person when mixed so physical presence is still enforced for IEN duties.
+ */
+async function loadSignerAppearanceForPresence(
+	appointmentId: string,
+	userId: string
+): Promise<SignerAppearanceMode | null> {
+	const rows = await db
+		.select({ appearanceMode: meetingSignatureRequests.appearanceMode })
+		.from(meetingSignatureRequests)
+		.where(
+			and(
+				eq(meetingSignatureRequests.appointmentId, appointmentId),
+				eq(meetingSignatureRequests.signerUserId, userId)
+			)
+		)
+	let hasRemote = false
+	for (const row of rows) {
+		if (row.appearanceMode === "in_person") return "in_person"
+		if (row.appearanceMode === "remote") hasRemote = true
+	}
+	return hasRemote ? "remote" : null
 }
 
 /**
@@ -245,13 +273,17 @@ export async function evaluatePresenceGate(
 
 	let distanceMeters: number | null = null
 	let withinRadius: boolean | null = null
+	const appearanceMode =
+		role === "enp" ? null : await loadSignerAppearanceForPresence(appointmentId, userId)
+	const enforceProximity = shouldEnforceIenProximityGate(apt.sessionMode, appearanceMode)
 	const devRelaxProximity =
 		env.NODE_ENV === "development" && env.SESSION_DEV_RELAX_PROXIMITY === "true"
 	if (myRow && cpRow) {
 		distanceMeters = Math.round(
 			calculateDistanceKm(myRow.latitude, myRow.longitude, cpRow.latitude, cpRow.longitude) * 1000
 		)
-		withinRadius = devRelaxProximity ? true : distanceMeters <= radiusMeters
+		withinRadius =
+			!enforceProximity || devRelaxProximity ? true : distanceMeters <= radiusMeters
 	}
 
 	const selfReady =
@@ -273,11 +305,20 @@ export async function evaluatePresenceGate(
 				calculateDistanceKm(myRow.latitude, myRow.longitude, anchor.latitude, anchor.longitude) *
 					1000
 			)
-			withinRadius = devRelaxProximity ? true : distanceMeters <= radiusMeters
+			withinRadius =
+				!enforceProximity || devRelaxProximity ? true : distanceMeters <= radiusMeters
+		} else if (!enforceProximity) {
+			withinRadius = true
 		}
 
 		const signerReady = self.locationVerified && self.livenessPassed && self.fresh
-		gateOpen = signerReady && anchorReady && withinRadius === true
+		// Remote hybrid appearance: no IEN geofence / presence capture required.
+		if (!enforceProximity) {
+			gateOpen = true
+			withinRadius = true
+		} else {
+			gateOpen = signerReady && anchorReady && withinRadius === true
+		}
 
 		if (!gateOpen) {
 			if (!signerReady) blockedReason = selfBlockedReason(self)
@@ -290,12 +331,13 @@ export async function evaluatePresenceGate(
 		if (!gateOpen) blockedReason = selfBlockedReason(self)
 	} else {
 		const counterpartReady = counterpart.present && counterpart.fresh
-		gateOpen = selfReady && counterpartReady && withinRadius === true
+		const proximityOk = !enforceProximity || withinRadius === true
+		gateOpen = selfReady && counterpartReady && proximityOk
 		if (!gateOpen) {
 			if (!selfReady) blockedReason = selfBlockedReason(self)
 			else if (!counterpart.present) blockedReason = "counterpart_absent"
 			else if (!counterpart.fresh) blockedReason = "counterpart_stale"
-			else if (withinRadius === false) blockedReason = "too_far"
+			else if (enforceProximity && withinRadius === false) blockedReason = "too_far"
 			else blockedReason = "counterpart_absent"
 		}
 	}

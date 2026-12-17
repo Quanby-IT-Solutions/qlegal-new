@@ -6,6 +6,8 @@ import {
 	hybridSigningPartyGuestsFromSigningDetails,
 	type HybridSignerSetup,
 	type SaveHybridSignerSetupInput,
+	type UpdateInSessionSignerAppearanceInput,
+	type UpdateInSessionSignerAppearanceOutput,
 } from "@repo/contracts"
 import {
 	appointments,
@@ -328,6 +330,89 @@ export class HybridSignerSetupService {
 			.update(appointments)
 			.set({ hybridClientLinkSentAt: null })
 			.where(eq(appointments.id, after.id))
+	}
+
+	async updateInSessionSignerAppearance(
+		ctx: QlegalSessionContext | null,
+		input: UpdateInSessionSignerAppearanceInput
+	): Promise<UpdateInSessionSignerAppearanceOutput> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const [apt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, input.appointmentId))
+			.limit(1)
+		if (!apt) throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
+		if (ctx.userId !== apt.enpUserId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the notary can change signer appearance during a session",
+			})
+		}
+		if (apt.status !== "confirmed" && apt.status !== "in_session") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Signer appearance can be changed only while the appointment is confirmed or in session",
+			})
+		}
+		if (apt.sessionMode !== "hybrid" && apt.sessionMode !== "in_person") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Signer appearance is only configurable for in-person or hybrid sessions",
+			})
+		}
+		if ((apt.appointmentPurpose ?? "notarization") === "consultation") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Signer appearance is not available for consultations",
+			})
+		}
+
+		const now = new Date()
+		const appointmentPatch: Partial<AppointmentRow> = {}
+		let sessionMode = apt.sessionMode
+		if (apt.sessionMode === "in_person" && input.appearanceMode === "remote") {
+			appointmentPatch.sessionMode = "hybrid"
+			sessionMode = "hybrid"
+		}
+		if (input.signerUserId === apt.clientUserId) {
+			appointmentPatch.clientAppearanceMode = input.appearanceMode
+		}
+
+		await db
+			.update(meetingSignatureRequests)
+			.set({ appearanceMode: input.appearanceMode, updatedAt: now })
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, apt.id),
+					eq(meetingSignatureRequests.signerUserId, input.signerUserId)
+				)
+			)
+
+		try {
+			const room = await this.sessions.prepareGuestInviteRoom(apt.id)
+			await db
+				.update(sessionRoomGuestInvites)
+				.set({ appearanceMode: input.appearanceMode, updatedAt: now })
+				.where(
+					and(
+						eq(sessionRoomGuestInvites.sessionRoomId, room.id),
+						eq(sessionRoomGuestInvites.inviteeUserId, input.signerUserId)
+					)
+				)
+		} catch {
+			// No session room yet (e.g. early confirmed): signature rows and client mode still apply.
+		}
+
+		if (Object.keys(appointmentPatch).length > 0) {
+			await db
+				.update(appointments)
+				.set({ ...appointmentPatch, updatedAt: now })
+				.where(eq(appointments.id, apt.id))
+		}
+
+		return {
+			appointmentId: apt.id,
+			signerUserId: input.signerUserId,
+			appearanceMode: input.appearanceMode,
+			sessionMode,
+		}
 	}
 
 	private async loadForViewer(

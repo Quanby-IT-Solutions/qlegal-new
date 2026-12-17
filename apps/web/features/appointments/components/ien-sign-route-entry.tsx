@@ -11,6 +11,7 @@ import {
 	defaultSignerAppearance,
 	notarialAttestationTextFor,
 	requiresNotarialAttestation,
+	signerUsesIenSigningPath,
 	type Appointment,
 	type IenAttestationRole,
 	type ListIenAttestationsResponse,
@@ -500,15 +501,24 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	)
 
 	// IEN path: pure in-person QuickSign, or hybrid when this user was assigned in person.
+	// Missing hybrid appearance must not default into the IEN/geofence path (remote guests).
 	const assignedAppearance = React.useMemo(() => {
 		const signers = (meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined)?.signers
 		const assigned = userId ? signers?.find(s => s.userId === userId)?.appearanceMode : undefined
-		return assigned === "in_person" || assigned === "remote" ? assigned : undefined
-	}, [meetingSignersQ.data, userId])
-	const isInPersonQuickSign =
-		Boolean(apt && appointmentSupportsIenSigning(apt)) &&
-		(apt?.sessionMode === "in_person" ||
-			(apt?.sessionMode === "hybrid" && assignedAppearance !== "remote"))
+		if (assigned === "in_person" || assigned === "remote") return assigned
+		if (!apt || apt.sessionMode !== "hybrid") return undefined
+		return defaultSignerAppearance({
+			sessionMode: "hybrid",
+			isAppointmentClient: Boolean(userId && apt.clientId === userId),
+			isEnp: role === "enp" || Boolean(userId && apt.enpId === userId),
+			clientPreferredAppearance: apt.clientAppearanceMode,
+		})
+	}, [apt, meetingSignersQ.data, role, userId])
+	const isInPersonQuickSign = Boolean(
+		apt &&
+			appointmentSupportsIenSigning(apt) &&
+			signerUsesIenSigningPath(apt.sessionMode, assignedAppearance)
+	)
 
 	// QSign in person: the appointment's ENP signs and seals in the /ien-session modal (presence
 	// check + once-per-session notarial certification), so this old page sends them there and
@@ -1210,7 +1220,12 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 						pending={pendingEnbEntries}
 						signingRequestId={signingEnbRequestId}
 						attestationRequired={Boolean(
-							apt && requiresNotarialAttestation({ kind: apt.kind, sessionMode: apt.sessionMode })
+							apt &&
+								requiresNotarialAttestation({
+									kind: apt.kind,
+									sessionMode: apt.sessionMode,
+									appearanceMode: assignedAppearance,
+								})
 						)}
 						notarizationType={apt?.notarizationType ?? "acknowledgment"}
 						sessionMode={apt?.sessionMode ?? "in_person"}

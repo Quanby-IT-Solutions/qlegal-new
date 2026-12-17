@@ -579,7 +579,15 @@ export class QuicksignService {
 			.from(appointments)
 			.where(eq(appointments.id, args.appointmentId))
 			.limit(1)
-		if (!apt || !requiresNotarialAttestation({ kind: apt.kind, sessionMode: apt.sessionMode })) {
+		if (
+			!apt ||
+			!requiresNotarialAttestation({
+				kind: apt.kind,
+				sessionMode: apt.sessionMode,
+				// Hybrid party invites apply when any signer can appear in person.
+				appearanceMode: apt.sessionMode === "hybrid" ? "in_person" : undefined,
+			})
+		) {
 			return false
 		}
 

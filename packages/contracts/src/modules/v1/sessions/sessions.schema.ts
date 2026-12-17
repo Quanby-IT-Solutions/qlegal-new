@@ -182,6 +182,32 @@ export const HybridSignerSetupSchema = z.object({
 	slots: z.array(HybridSignerSetupSlotSchema),
 })
 
+export const UpdateInSessionSignerAppearanceInputSchema = z.object({
+	appointmentId: z.string().uuid(),
+	signerUserId: z.string().min(1),
+	appearanceMode: SignerAppearanceModeEnum,
+})
+
+export const AppointmentSessionModeEnum = z.enum(["remote", "in_person", "hybrid"])
+
+export const UpdateInSessionSignerAppearanceOutputSchema = z.object({
+	appointmentId: z.string().uuid(),
+	signerUserId: z.string().min(1),
+	appearanceMode: SignerAppearanceModeEnum,
+	sessionMode: AppointmentSessionModeEnum,
+})
+
+export const ExtendIenSessionDurationInputSchema = z.object({
+	appointmentId: z.string().uuid(),
+	additionalMinutes: z.number().int().positive().max(180).default(30),
+})
+
+export const ExtendIenSessionDurationOutputSchema = z.object({
+	appointmentId: z.string().uuid(),
+	durationMinutes: z.number().int().positive(),
+	previousDurationMinutes: z.number().int().positive(),
+})
+
 export const SaveHybridSignerSetupInputSchema = z.object({
 	appointmentId: z.string().uuid(),
 	/** Booking client's own choice (client) or override (ENP). */
@@ -866,6 +892,14 @@ export type CorrectSessionGuestInviteEmailResult = z.infer<
 export type HybridSignerSetup = z.infer<typeof HybridSignerSetupSchema>
 export type HybridSignerSetupSlot = z.infer<typeof HybridSignerSetupSlotSchema>
 export type SaveHybridSignerSetupInput = z.infer<typeof SaveHybridSignerSetupInputSchema>
+export type UpdateInSessionSignerAppearanceInput = z.infer<
+	typeof UpdateInSessionSignerAppearanceInputSchema
+>
+export type UpdateInSessionSignerAppearanceOutput = z.infer<
+	typeof UpdateInSessionSignerAppearanceOutputSchema
+>
+export type ExtendIenSessionDurationInput = z.infer<typeof ExtendIenSessionDurationInputSchema>
+export type ExtendIenSessionDurationOutput = z.infer<typeof ExtendIenSessionDurationOutputSchema>
 
 // --- Meeting ENB principal e-signing (Rule §4) ---
 

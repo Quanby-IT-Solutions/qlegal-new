@@ -7,6 +7,7 @@ import {
 	resolveEnpAppearance,
 	sessionIsInPersonOnly,
 	sessionUsesVideoMeeting,
+	shouldEnforceIenProximityGate,
 	signerUsesIenSigningPath,
 	signerUsesVideoMeeting,
 } from "./session-mode.js"
@@ -63,6 +64,18 @@ describe("signerUsesIenSigningPath", () => {
 		expect(signerUsesIenSigningPath("hybrid", "in_person")).toBe(true)
 		expect(signerUsesIenSigningPath("hybrid", "remote")).toBe(false)
 		expect(signerUsesIenSigningPath("remote")).toBe(false)
+	})
+})
+
+describe("shouldEnforceIenProximityGate", () => {
+	it("skips geofence for remote hybrid appearance", () => {
+		expect(shouldEnforceIenProximityGate("hybrid", "remote")).toBe(false)
+		expect(shouldEnforceIenProximityGate("in_person", "remote")).toBe(false)
+	})
+
+	it("enforces geofence for pure IEN and hybrid in-person", () => {
+		expect(shouldEnforceIenProximityGate("in_person")).toBe(true)
+		expect(shouldEnforceIenProximityGate("hybrid", "in_person")).toBe(true)
 	})
 })
 

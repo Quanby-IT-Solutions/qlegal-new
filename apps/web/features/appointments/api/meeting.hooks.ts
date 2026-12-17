@@ -276,6 +276,56 @@ export function useSwitchPendingExtensionToEnpFaultMutation() {
 	})
 }
 
+export function useUpdateInSessionSignerAppearanceMutation(appointmentId: string) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: {
+			signerUserId: string
+			appearanceMode: "in_person" | "remote"
+		}) =>
+			(orpcClient as any).session.updateInSessionSignerAppearance({
+				appointmentId,
+				signerUserId: input.signerUserId,
+				appearanceMode: input.appearanceMode,
+			}) as Promise<{
+				appointmentId: string
+				signerUserId: string
+				appearanceMode: "in_person" | "remote"
+				sessionMode: "remote" | "in_person" | "hybrid"
+			}>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
+			})
+			await queryClient.invalidateQueries({
+				queryKey: api.session.listMeetingSignerParticipants.key({
+					input: { meetingId: appointmentId },
+				}),
+			})
+		},
+	})
+}
+
+export function useExtendIenSessionDurationMutation(appointmentId: string) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input?: { additionalMinutes?: number }) =>
+			(orpcClient as any).session.extendIenSessionDuration({
+				appointmentId,
+				additionalMinutes: input?.additionalMinutes ?? 30,
+			}) as Promise<{
+				appointmentId: string
+				durationMinutes: number
+				previousDurationMinutes: number
+			}>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
+			})
+		},
+	})
+}
+
 export function useSyncMeetingTimeBlockMutation() {
 	return useMutation({
 		mutationFn: async (input: {

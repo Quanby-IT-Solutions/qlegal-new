@@ -440,10 +440,15 @@ export class IenAttestationService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		const apt = await this.loadAppointment(appointmentId)
-		if (!this.isAttestationRequired(apt)) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Notarial attestations do not apply to this session",
-			})
+		const appearanceMode = await this.loadSignerAppearanceMode(
+			appointmentId,
+			documentFileId,
+			ctx.userId
+		)
+		// Hybrid-REN (and pure REN) skip IEN attestation; return the current list instead of 400.
+		if (!this.isAttestationRequired(apt, appearanceMode)) {
+			const project = await this.loadProjectForAppointmentDocument(apt, documentFileId)
+			return this.buildListResponse(project, await this.loadAttestationRows(project.id), apt)
 		}
 
 		const project = await this.loadProjectForAppointmentDocument(apt, documentFileId)
@@ -539,10 +544,13 @@ export class IenAttestationService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		const apt = await this.loadAppointment(appointmentId)
-		if (!this.isAttestationRequired(apt)) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Notarial attestations do not apply to this session",
-			})
+		const appearanceMode = await this.loadSignerAppearanceMode(
+			appointmentId,
+			documentFileId,
+			ctx.userId
+		)
+		if (!this.isAttestationRequired(apt, appearanceMode)) {
+			return { content: "" }
 		}
 
 		await this.assertCanViewAppointmentAttestations(ctx, apt, documentFileId)
@@ -582,7 +590,12 @@ export class IenAttestationService {
 		if (!ctx?.userId) return
 
 		const apt = await this.loadAppointment(appointmentId)
-		if (!this.isAttestationRequired(apt)) return
+		const appearanceMode = await this.loadSignerAppearanceMode(
+			appointmentId,
+			documentFileId,
+			ctx.userId
+		)
+		if (!this.isAttestationRequired(apt, appearanceMode)) return
 
 		const project = await this.loadProjectForAppointmentDocument(apt, documentFileId)
 		const rows = await this.loadAttestationRows(project.id)
@@ -604,7 +617,12 @@ export class IenAttestationService {
 		if (!enpCtx?.userId) return
 
 		const apt = await this.loadAppointment(appointmentId)
-		if (!this.isAttestationRequired(apt)) return
+		const appearanceMode = await this.loadSignerAppearanceMode(
+			appointmentId,
+			documentFileId,
+			principalUserId
+		)
+		if (!this.isAttestationRequired(apt, appearanceMode)) return
 		if (enpCtx.userId !== apt.enpUserId) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "Only the assigned notary can facilitate principal notarial book acknowledgment",
@@ -820,7 +838,12 @@ export class IenAttestationService {
 		signerUserId: string
 	}): Promise<void> {
 		const apt = await this.loadAppointment(args.appointmentId)
-		if (!this.isAttestationRequired(apt)) return
+		const appearanceMode = await this.loadSignerAppearanceMode(
+			args.appointmentId,
+			args.documentFileId,
+			args.signerUserId
+		)
+		if (!this.isAttestationRequired(apt, appearanceMode)) return
 		const role = await this.resolveUserAttestationRole(apt, args.documentFileId, args.signerUserId)
 		if (!role) return
 		await this.recordAppointmentAttestationIfRequired(
@@ -836,7 +859,12 @@ export class IenAttestationService {
 		documentFileId: string
 		signerUserId: string
 	}): Promise<void> {
-		if (!this.isAttestationRequired(args.apt)) return
+		const appearanceMode = await this.loadSignerAppearanceMode(
+			args.apt.id,
+			args.documentFileId,
+			args.signerUserId
+		)
+		if (!this.isAttestationRequired(args.apt, appearanceMode)) return
 		await this.assertTemplatesReadyForAppointmentDocument(
 			{ userId: args.apt.enpUserId } as QlegalSessionContext,
 			args.apt.id,
@@ -1821,7 +1849,15 @@ export class IenAttestationService {
 					message: "Only the assigned notary can resolve attestation template readiness",
 				})
 			}
-			if (!this.isAttestationRequired(apt)) return [...keys.values()]
+			// Hybrid needs templates whenever any party can appear in person.
+			if (
+				!this.isAttestationRequired(
+					apt,
+					apt.sessionMode === "hybrid" ? "in_person" : undefined
+				)
+			) {
+				return [...keys.values()]
+			}
 
 			const project = await this.loadProjectForAppointmentDocument(apt, input.documentFileId)
 			const roles: IenAttestationRole[] = ["enp", "principal"]
@@ -1955,7 +1991,12 @@ export class IenAttestationService {
 			requiredRoles.push("witness")
 		}
 
-		const attestationRequired = apt ? this.isAttestationRequired(apt) : true
+		const attestationRequired = apt
+			? this.isAttestationRequired(
+					apt,
+					apt.sessionMode === "hybrid" ? "in_person" : undefined
+				)
+			: true
 		const partyAttestations =
 			apt && project.signingMode === "pre_signed"
 				? await this.listPreSignedPartyAttestations(apt, project.documentFileObjectId, rows)

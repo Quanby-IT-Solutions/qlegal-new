@@ -21,6 +21,8 @@ import {
 	CreateClientExtensionRequestSchema,
 	DocoChainSignLinkResultSchema,
 	EnableGuestSignerOutputSchema,
+	ExtendIenSessionDurationInputSchema,
+	ExtendIenSessionDurationOutputSchema,
 	GenerateDocoChainSignLinkInputSchema,
 	GrantEnpFaultMeetingExtensionInputSchema,
 	GrantEnpFaultMeetingExtensionResultSchema,
@@ -77,6 +79,8 @@ import {
 	SyncMeetingTimeBlockInputSchema,
 	SyncMeetingTimeBlockResultSchema,
 	UnfinishedExtensionChoiceSchema,
+	UpdateInSessionSignerAppearanceInputSchema,
+	UpdateInSessionSignerAppearanceOutputSchema,
 	UpdateSessionStatusSchema,
 } from "./sessions.schema.js"
 
@@ -251,6 +255,27 @@ export const sessionsContract = {
 		})
 		.input(SaveHybridSignerSetupInputSchema)
 		.output(HybridSignerSetupSchema),
+
+	updateInSessionSignerAppearance: oc
+		.route({
+			method: "POST",
+			path: "/sessions/in-session-signer-appearance",
+			summary:
+				"ENP updates a signer's IEN/REN appearance during a confirmed or in-session appointment",
+			tags: ["Sessions"],
+		})
+		.input(UpdateInSessionSignerAppearanceInputSchema)
+		.output(UpdateInSessionSignerAppearanceOutputSchema),
+
+	extendIenSessionDuration: oc
+		.route({
+			method: "POST",
+			path: "/sessions/ien-duration/extend",
+			summary: "ENP adds up to 180 minutes to an in-person or hybrid appointment duration",
+			tags: ["Sessions"],
+		})
+		.input(ExtendIenSessionDurationInputSchema)
+		.output(ExtendIenSessionDurationOutputSchema),
 
 	listSessionChat: oc
 		.route({

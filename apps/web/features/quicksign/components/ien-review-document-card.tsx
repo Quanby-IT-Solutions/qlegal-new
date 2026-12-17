@@ -1035,6 +1035,17 @@ export function IenReviewDocumentCard({
 	const showEnpLocationAnchor =
 		Boolean(appointmentId && documentFileId && !enpSigned) &&
 		(activeStage === "parties" || activeStage === "enp")
+	/**
+	 * Once the ENP has sealed, the location/attestation card unmounts (`!enpSigned`).
+	 * Treat the gate as satisfied so Step 3 does not keep a dead "Confirm location" CTA
+	 * that opens a dialog which is no longer rendered.
+	 */
+	const enpLocationGateReady = enpAnchorReady || enpSigned
+
+	React.useEffect(() => {
+		if (!enpSigned) return
+		setEnpAnchorReady(true)
+	}, [enpSigned])
 
 	React.useEffect(() => {
 		if (!selectedStage) return
@@ -1425,7 +1436,7 @@ export function IenReviewDocumentCard({
 		if (effectiveLinksSent) {
 			return
 		}
-		if (appointmentId && !enpAnchorReady) {
+		if (appointmentId && !enpLocationGateReady) {
 			openEnpLocationDialog("setup")
 			return
 		}
@@ -1658,7 +1669,7 @@ export function IenReviewDocumentCard({
 	}
 
 	function openEnpSign() {
-		if (!enpAnchorReady) {
+		if (!enpLocationGateReady) {
 			openEnpLocationDialog("setup")
 			return
 		}
@@ -1724,13 +1735,13 @@ export function IenReviewDocumentCard({
 			return
 		}
 		if (!plotDone || effectiveLinksSent || sendLoading) return
-		if (appointmentId && !enpAnchorReady) return
+		if (appointmentId && !enpLocationGateReady) return
 		if (presignedAutoSessionRef.current) return
 
 		presignedAutoSessionRef.current = true
 		void handleSendSignLink()
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: we only auto-trigger on state edge
-	}, [appointmentId, effectiveLinksSent, enpAnchorReady, isPreSigned, plotDone, sendLoading])
+	}, [appointmentId, effectiveLinksSent, enpLocationGateReady, isPreSigned, plotDone, sendLoading])
 
 	// /ien-session?appointmentId=…&documentFileId=…&action=enp-sign (ENP email / old ENP page):
 	// scroll to and highlight the card, then select the ENP step when signing is ready. The ENP
@@ -1748,7 +1759,7 @@ export function IenReviewDocumentCard({
 	const deepLinkEnpSignReady =
 		isQsignSigningProvider(project?.signingProvider) &&
 		(isPreSigned ? effectiveLinksSent : plotDone) &&
-		(!isPreSigned || enpAnchorReady) &&
+		(!isPreSigned || enpLocationGateReady) &&
 		enpReadyToSign &&
 		enpCeremony.status === "ready"
 	React.useEffect(() => {
@@ -1787,7 +1798,7 @@ export function IenReviewDocumentCard({
 						reviewSignersBlockPlot,
 					placeLoading: plotting.isPlottingPending,
 					linksSent: effectiveLinksSent,
-					locationRequired: Boolean(appointmentId) && !enpAnchorReady,
+					locationRequired: Boolean(appointmentId) && !enpLocationGateReady,
 					sendLabel: sendButtonLabel,
 					sendDisabled:
 						!plotDone ||
@@ -1795,7 +1806,7 @@ export function IenReviewDocumentCard({
 						quoteSignersDirty ||
 						quoteSignersBlockPlot ||
 						reviewSignersBlockPlot ||
-						(Boolean(appointmentId) && !enpAnchorReady),
+						(Boolean(appointmentId) && !enpLocationGateReady),
 					sendLoading,
 					partiesComplete: partiesDocumentComplete,
 					enpSigned,
@@ -1998,7 +2009,7 @@ export function IenReviewDocumentCard({
 					<IenEnpSealRows
 						principalLabel={principalLabel}
 						signUrl={!enpSigned && enpReadyToSign ? enpSignUrl : null}
-						copyDisabled={!enpAnchorReady}
+						copyDisabled={!enpLocationGateReady}
 						edstReviewRequestId={documentIndex === 1 ? edstReviewRequestId : null}
 					/>
 				) : null}
@@ -2055,7 +2066,10 @@ export function IenReviewDocumentCard({
 								</p>
 							</header>
 							<div className="space-y-4 p-4">
-								{activeStage === "parties" && appointmentId && isMobile ? (
+								{activeStage === "parties" &&
+								appointmentId &&
+								(showEnpLocationAnchor || enpSigned) &&
+								isMobile ? (
 									<div
 										data-testid="ien-mobile-location-row"
 										className="flex items-center gap-2 border-b pb-4"
@@ -2064,12 +2078,12 @@ export function IenReviewDocumentCard({
 											Signing location and ENP attestation
 										</p>
 										<Badge
-											variant={enpAnchorReady ? "default" : "outline"}
+											variant={enpLocationGateReady ? "default" : "outline"}
 											className="shrink-0 text-[0.6875rem] font-medium"
 										>
-											{enpAnchorReady ? "Ready" : "Required"}
+											{enpLocationGateReady ? "Ready" : "Required"}
 										</Badge>
-										{enpAnchorReady ? (
+										{showEnpLocationAnchor && enpLocationGateReady ? (
 											<Button
 												type="button"
 												variant="link"
@@ -2081,35 +2095,39 @@ export function IenReviewDocumentCard({
 											</Button>
 										) : null}
 									</div>
-								) : activeStage === "parties" && appointmentId ? (
+								) : activeStage === "parties" &&
+								  appointmentId &&
+								  (showEnpLocationAnchor || enpSigned) ? (
 									<div className="space-y-2 border-b pb-4">
 										<div className="flex items-start justify-between gap-3">
 											<div className="space-y-1">
 												<p className="text-xs font-medium">Signing location and ENP attestation</p>
 												<p className="text-muted-foreground text-[0.6875rem] leading-snug">
-													{enpAnchorReady
+													{enpLocationGateReady
 														? "Your notarial certification and signing location are ready for this session."
 														: "Confirm your notarial certification and signing location so parties can verify their presence."}
 												</p>
 											</div>
 											<Badge
-												variant={enpAnchorReady ? "default" : "outline"}
+												variant={enpLocationGateReady ? "default" : "outline"}
 												className="shrink-0 text-[0.625rem] font-normal"
 											>
-												{enpAnchorReady ? "Ready" : "Required"}
+												{enpLocationGateReady ? "Ready" : "Required"}
 											</Badge>
 										</div>
-										<Button
-											type="button"
-											size="sm"
-											variant="outline"
-											className={cn("w-full", isMobile && !enpAnchorReady && "hidden")}
-											onClick={() => openEnpLocationDialog("setup")}
-										>
-											{enpAnchorReady
-												? "Review location and attestation"
-												: "Confirm location and attestation"}
-										</Button>
+										{showEnpLocationAnchor ? (
+											<Button
+												type="button"
+												size="sm"
+												variant="outline"
+												className={cn("w-full", isMobile && !enpLocationGateReady && "hidden")}
+												onClick={() => openEnpLocationDialog("setup")}
+											>
+												{enpLocationGateReady
+													? "Review location and attestation"
+													: "Confirm location and attestation"}
+											</Button>
+										) : null}
 									</div>
 								) : null}
 
@@ -2379,14 +2397,14 @@ export function IenReviewDocumentCard({
 												quoteSignersDirty ||
 												quoteSignersBlockPlot ||
 												reviewSignersBlockPlot ||
-												(Boolean(appointmentId) && !enpAnchorReady)
+												(Boolean(appointmentId) && !enpLocationGateReady)
 											}
 											onClick={() => void handleSendSignLink()}
 										>
 											{sendLoading && <Spinner className="mr-2" />}
 											{sendButtonLabel}
 										</Button>
-										{appointmentId && !enpAnchorReady ? (
+										{appointmentId && !enpLocationGateReady ? (
 											<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 												Confirm signing location and ENP attestation above before sending links.
 											</p>
@@ -2426,7 +2444,7 @@ export function IenReviewDocumentCard({
 															type="button"
 															size="sm"
 															variant="outline"
-															disabled={!enpAnchorReady}
+															disabled={!enpLocationGateReady}
 															onClick={() => {
 																navigator.clipboard
 																	.writeText(enpSignUrl)
@@ -2868,10 +2886,10 @@ export function IenReviewDocumentCard({
 
 			{mobileSealSheet || mobileWitnessesSheet ? sessionChat.sheet : null}
 
-			{showEnpLocationAnchor && appointmentId ? (
+			{(showEnpLocationAnchor || enpLocationDialogOpen) && appointmentId && documentFileId ? (
 				<EnpLocationAnchorCard
 					appointmentId={appointmentId}
-					documentFileId={documentFileId ?? undefined}
+					documentFileId={documentFileId}
 					requireEnpAttestation
 					notarizationType={notarizationType}
 					signerCount={attestationSignerCount}

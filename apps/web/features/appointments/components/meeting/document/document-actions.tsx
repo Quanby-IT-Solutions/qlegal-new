@@ -60,6 +60,7 @@ import {
 	useRestartMeetingDocumentSigningMutation,
 	useSetMeetingDocumentSignersMutation,
 	useSessionNotaryPresence,
+	useUpdateInSessionSignerAppearanceMutation,
 } from "../../../api/meeting.hooks"
 import {
 	placedFieldsText,
@@ -315,6 +316,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 		pollNotaryPresence: pollNotaryPresence ?? !isEnp,
 	})
 	const setSigners = useSetMeetingDocumentSignersMutation(meetingId, documentId)
+	const updateInSessionAppearance = useUpdateInSessionSignerAppearanceMutation(meetingId)
 	const reorderSigners = useReorderMeetingDocumentSignersMutation(meetingId, documentId)
 	const restartSigning = useRestartMeetingDocumentSigningMutation(meetingId, documentId)
 	// Per-document roster: pre-signed annotations, and the upload list that prefills Add Signers.
@@ -566,12 +568,34 @@ export const DocumentActions = React.memo(function DocumentActions({
 				participants: participantsForAssignment,
 			})
 			try {
+				if (
+					isEnp &&
+					(sessionMode === "hybrid" || sessionMode === "in_person")
+				) {
+					for (const [userId, mode] of Object.entries(appearances)) {
+						if (userId === enpUserId) continue
+						const prior = signerAppearances[userId]
+						if (prior === mode) continue
+						await updateInSessionAppearance.mutateAsync({
+							signerUserId: userId,
+							appearanceMode: mode,
+						})
+					}
+				}
 				await setSigners.mutateAsync({ signers })
 			} catch (e) {
 				throw new Error(getOrpcMutationErrorMessage(e, "Could not save signers."))
 			}
 		},
-		[enpUserId, participantsForAssignment, setSigners]
+		[
+			enpUserId,
+			isEnp,
+			participantsForAssignment,
+			sessionMode,
+			setSigners,
+			signerAppearances,
+			updateInSessionAppearance,
+		]
 	)
 
 	const showAddSigners = shouldShowAddSigners({

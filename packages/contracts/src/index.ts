@@ -335,6 +335,7 @@ export {
 	resolveEnpAppearance,
 	sessionIsInPersonOnly,
 	sessionUsesVideoMeeting,
+	shouldEnforceIenProximityGate,
 	signerUsesIenSigningPath,
 	signerUsesVideoMeeting,
 } from "./modules/v1/appointments/session-mode.js"
@@ -405,6 +406,10 @@ export type {
 	CorrectSessionGuestInviteEmailResult,
 	JoinTokenPayload,
 	SaveHybridSignerSetupInput,
+	UpdateInSessionSignerAppearanceInput,
+	UpdateInSessionSignerAppearanceOutput,
+	ExtendIenSessionDurationInput,
+	ExtendIenSessionDurationOutput,
 	ListMeetingDocumentSignerAssignmentsResult,
 	ReorderMeetingDocumentSignersInput,
 	ListMeetingDocumentSignersResult,

@@ -154,6 +154,7 @@ function resolveAppearanceForParticipant(
 	if (p?.appearanceMode === "in_person" || p?.appearanceMode === "remote") {
 		return p.appearanceMode
 	}
+	if (args.sessionMode === "in_person") return "in_person"
 	if (args.sessionMode === "hybrid") {
 		return defaultSignerAppearance({
 			sessionMode: "hybrid",
@@ -507,6 +508,8 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 	}, [orderedUserIds, participants])
 
 	const isHybrid = sessionMode === "hybrid"
+	const showSignerAppearancePickers =
+		sessionMode === "hybrid" || sessionMode === "in_person"
 	const pinnedFirstId = React.useMemo(
 		() => pinnedFirstSignerId(orderedUserIds, orderOptions),
 		[orderedUserIds, orderOptions]
@@ -544,8 +547,8 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 					? `Select who still needs to sign in this session, or leave ENP only to seal (up to ${maxSignerCount} signers). Already-signed parties are included as viewers automatically.`
 					: `Choose who must sign this instrument in session (up to ${maxSignerCount} signers including the notary). Already-signed parties are included as viewers automatically.`
 				: step === "roles"
-					? isHybrid
-						? "Roles from document upload or invite stay locked. Assign each signer IEN (signing link) or REN (meeting link)."
+					? showSignerAppearancePickers
+						? "Roles from document upload or invite stay locked. Assign each signer IEN (in person) or REN (video)."
 						: "Roles from document upload or invite stay locked as Witness or Principal. Only unset roles can be chosen here (ENP signs as notary)."
 					: queuedAdmission
 						? "Signing order follows each person's schedule. The earliest client or witness signs first. The notary always signs last."
@@ -771,7 +774,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 													</p>
 												) : null}
 											</div>
-											{isHybrid && !isEnpParticipant && !isPresigned ? (
+											{showSignerAppearancePickers && !isEnpParticipant && !isPresigned ? (
 												<span className="bg-muted text-foreground shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium">
 													{
 														HYBRID_MODE_LABEL[
@@ -886,7 +889,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 													</SelectContent>
 												</Select>
 											)}
-											{isHybrid ? (
+											{showSignerAppearancePickers ? (
 												<Select
 													value={resolveAppearanceForParticipant(p, {
 														existing: appearances[userId],

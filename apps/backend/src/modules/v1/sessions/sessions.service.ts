@@ -15,6 +15,8 @@ import {
 	signerUsesIenSigningPath,
 	signerUsesVideoMeeting,
 	type CorrectSessionGuestInviteEmailInput,
+	type ExtendIenSessionDurationInput,
+	type ExtendIenSessionDurationOutput,
 	type ExternalPaymentDetails,
 	type InviteSessionGuestInput,
 	type JoinTokenPayload,
@@ -120,6 +122,8 @@ import { SessionSignerQueueService } from "./session-signer-queue.service"
 function sha256Hex(value: string): string {
 	return createHash("sha256").update(value, "utf8").digest("hex")
 }
+
+const IEN_SESSION_DURATION_CAP_MINUTES = 480
 
 /** Lobby result for a per-invite link that does not admit the signed-in account. */
 function perInviteVerdictToLobbyResult(
@@ -3094,6 +3098,69 @@ export class SessionsService {
 				updatedAt: r.updatedAt,
 			}
 		})
+	}
+
+	/** ENP extends the scheduled in-person (or hybrid IEN) session window without Qredit billing. */
+	async extendIenSessionDuration(
+		ctx: QlegalSessionContext | null,
+		input: ExtendIenSessionDurationInput
+	): Promise<ExtendIenSessionDurationOutput> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const [apt] = await db
+			.select({
+				id: appointments.id,
+				enpUserId: appointments.enpUserId,
+				sessionMode: appointments.sessionMode,
+				status: appointments.status,
+				durationMinutes: appointments.durationMinutes,
+				appointmentPurpose: appointments.appointmentPurpose,
+			})
+			.from(appointments)
+			.where(eq(appointments.id, input.appointmentId))
+			.limit(1)
+		if (!apt) throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
+		if (ctx.userId !== apt.enpUserId) {
+			throw new ORPCError("FORBIDDEN", { message: "Only the notary can extend session time" })
+		}
+		if (apt.sessionMode !== "in_person" && apt.sessionMode !== "hybrid") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Session time can only be extended for in-person or hybrid appointments",
+			})
+		}
+		if (apt.status !== "confirmed" && apt.status !== "in_session") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Session time can be extended only while the appointment is confirmed or in session",
+			})
+		}
+		if ((apt.appointmentPurpose ?? "notarization") === "consultation") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Consultation duration cannot be extended from the meeting room",
+			})
+		}
+
+		const previousDurationMinutes = Math.max(1, apt.durationMinutes)
+		const additionalMinutes = input.additionalMinutes ?? 30
+		const durationMinutes = Math.min(
+			previousDurationMinutes + additionalMinutes,
+			IEN_SESSION_DURATION_CAP_MINUTES
+		)
+		if (durationMinutes === previousDurationMinutes) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: `Session duration is already at the ${IEN_SESSION_DURATION_CAP_MINUTES}-minute maximum`,
+			})
+		}
+
+		const now = new Date()
+		await db
+			.update(appointments)
+			.set({ durationMinutes, updatedAt: now })
+			.where(eq(appointments.id, apt.id))
+
+		return {
+			appointmentId: apt.id,
+			durationMinutes,
+			previousDurationMinutes,
+		}
 	}
 
 	/** ENP adds another time block. Without confirm, this only reads the timer. */

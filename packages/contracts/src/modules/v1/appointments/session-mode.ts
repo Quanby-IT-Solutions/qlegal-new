@@ -35,6 +35,18 @@ export function signerUsesIenSigningPath(
 }
 
 /**
+ * Whether the IEN presence gate must enforce GPS proximity to the ENP / session anchor.
+ * Remote hybrid appearance (and any non–IEN-path signer) must not be blocked by distance.
+ */
+export function shouldEnforceIenProximityGate(
+	sessionMode: AppointmentSessionMode,
+	appearanceMode?: SignerAppearanceMode | null
+): boolean {
+	if (appearanceMode === "remote") return false
+	return signerUsesIenSigningPath(sessionMode, appearanceMode)
+}
+
+/**
  * Whether in-person (IEN) signing — attestation, presence gate, `/ien-sign` — applies to this
  * appointment: pure IEN QuickSign, or any hybrid notarization (booked uploads stay `standard`).
  */

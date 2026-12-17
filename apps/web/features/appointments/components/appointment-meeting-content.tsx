@@ -120,6 +120,7 @@ import {
 	useStartMeetingEnbSigningMutation,
 	useStartSessionRecordingMutation,
 	useSwitchPendingExtensionToEnpFaultMutation,
+	useExtendIenSessionDurationMutation,
 	useSyncMeetingTimeBlockMutation,
 	useUnfinishedExtensionChoiceQuery,
 } from "@/features/appointments/api/meeting.hooks"
@@ -553,6 +554,7 @@ export function AppointmentMeetingContent({
 	})
 
 	const syncMeetingTimeBlock = useSyncMeetingTimeBlockMutation()
+	const extendIenSessionDuration = useExtendIenSessionDurationMutation(appointmentId)
 	const grantEnpFaultExtension = useGrantEnpFaultMeetingExtensionMutation()
 	const switchPendingExtensionToEnpFault = useSwitchPendingExtensionToEnpFaultMutation()
 	const [liveMeetingEndsAt, setLiveMeetingEndsAt] = React.useState<string | null>(
@@ -564,6 +566,10 @@ export function AppointmentMeetingContent({
 	const consultationEndsAtFallback = isConsultation
 		? consultationMeetingEndsAt(payload?.sessionStartedAt, apt?.durationMinutes)
 		: null
+	const ienMeetingEndsAtFallback =
+		!isConsultation && apt?.sessionMode === "in_person"
+			? consultationMeetingEndsAt(payload?.sessionStartedAt, apt?.durationMinutes)
+			: null
 	const extendOfferOpen = useRenExtendOfferOpen(
 		liveMeetingEndsAt ?? payload?.meetingEndsAt ?? consultationEndsAtFallback
 	)
@@ -681,6 +687,15 @@ export function AppointmentMeetingContent({
 	const onExtendThirtyMinutes = React.useCallback(() => {
 		setExtendPromptOpen(true)
 	}, [])
+	const onExtendIenThirtyMinutes = React.useCallback(async () => {
+		if (!isEnp || extendIenSessionDuration.isPending) return
+		try {
+			const result = await extendIenSessionDuration.mutateAsync({ additionalMinutes: 30 })
+			toast.success(`Session extended to ${result.durationMinutes} minutes.`)
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not extend session time."))
+		}
+	}, [extendIenSessionDuration, isEnp])
 	const grantEnpFaultAsync = grantEnpFaultExtension.mutateAsync
 	const switchPendingExtensionAsync = switchPendingExtensionToEnpFault.mutateAsync
 	const enpFaultMutationPending =
@@ -1357,7 +1372,12 @@ export function AppointmentMeetingContent({
 	const enbProgressTotal = Math.max(assignedPrincipalCount, 1)
 	const enbSignLabel = enbSignActionLabel(apt?.notarizationType ?? "acknowledgment")
 	const attestationRequired = apt
-		? requiresNotarialAttestation({ kind: apt.kind, sessionMode: apt.sessionMode })
+		? requiresNotarialAttestation({
+				kind: apt.kind,
+				sessionMode: apt.sessionMode,
+				// ENP meeting ENB / cert path: hybrid IEN parties need attestation.
+				appearanceMode: apt.sessionMode === "hybrid" ? "in_person" : undefined,
+			})
 		: false
 	const renMeetingAttestationActive = Boolean(apt && renSessionAttestationRequired(apt))
 	const enpAttestationText = React.useMemo(() => {
@@ -2669,7 +2689,8 @@ export function AppointmentMeetingContent({
 	const meetingEndsAt =
 		liveMeetingEndsAt ??
 		(payload as JoinTokenPayload & { meetingEndsAt?: string | null }).meetingEndsAt ??
-		consultationEndsAtFallback
+		consultationEndsAtFallback ??
+		ienMeetingEndsAtFallback
 	// Live pause only — never fall back to join payload (stale meetingPausedAt after resume
 	// would keep the badge on "Paused" until a full refresh remints the token).
 	const meetingPausedAt = resolveMeetingPausedAtForDisplay(liveMeetingPausedAt)
@@ -2724,6 +2745,11 @@ export function AppointmentMeetingContent({
 		enbSigningStatus === "active" &&
 		!enbSigningComplete &&
 		(enbSigningData?.pendingCount ?? 0) > 0
+	const showExtendIenSessionAction =
+		isEnp &&
+		!isConsultation &&
+		apt?.sessionMode === "in_person" &&
+		(apt.status === "confirmed" || apt.status === "in_session")
 	const showExtendSessionAction =
 		isEnp &&
 		!isConsultation &&
@@ -2795,6 +2821,7 @@ export function AppointmentMeetingContent({
 	const hasSigningActions = showEnbSignAction || showCompleteNotarization || showEnbHandoffAction
 	const hasExtensionOrRescheduleActions =
 		showExtendSessionAction ||
+		showExtendIenSessionAction ||
 		showEnpFaultExtension ||
 		showSwitchPendingExtensionToEnpFault ||
 		extensionControls.showRequest ||
@@ -2859,6 +2886,14 @@ export function AppointmentMeetingContent({
 			) : null}
 			{hasSigningActions && (hasExtensionOrRescheduleActions || hasDestructiveActions) ? (
 				<DropdownMenuSeparator />
+			) : null}
+			{showExtendIenSessionAction ? (
+				<DropdownMenuItem
+					disabled={extendIenSessionDuration.isPending}
+					onClick={() => void onExtendIenThirtyMinutes()}
+				>
+					{extendIenSessionDuration.isPending ? "Extending…" : "Extend 30 min"}
+				</DropdownMenuItem>
 			) : null}
 			{showExtendSessionAction ? (
 				<DropdownMenuItem
@@ -3576,8 +3611,12 @@ export function AppointmentMeetingContent({
 	}
 	/** Extend sheet has something to offer (same gating as the menu items). */
 	const compactExtendAvailable =
-		showExtendSessionAction || showEnpFaultExtension || showRescheduleAction
-	const compactExtendOffered = showExtendSessionAction || showEnpFaultExtension
+		showExtendSessionAction ||
+		showExtendIenSessionAction ||
+		showEnpFaultExtension ||
+		showRescheduleAction
+	const compactExtendOffered =
+		showExtendSessionAction || showExtendIenSessionAction || showEnpFaultExtension
 
 	// Documents first (same rule as each card's Sign Document button), then the ENB.
 	const compactDocumentSignTurn = isEnp ? undefined : documentSignTurns[0]
@@ -3737,6 +3776,14 @@ export function AppointmentMeetingContent({
 
 	const compactExtendItems = (close: (open: boolean) => void) => (
 		<>
+			{showExtendIenSessionAction ? (
+				<CompactSheetItem
+					icon={Clock01Icon}
+					label={extendIenSessionDuration.isPending ? "Extending…" : "Extend 30 min"}
+					disabled={extendIenSessionDuration.isPending}
+					onClick={() => fromCompactSheet(close, () => void onExtendIenThirtyMinutes())}
+				/>
+			) : null}
 			{showExtendSessionAction ? (
 				<CompactSheetItem
 					icon={Clock01Icon}
