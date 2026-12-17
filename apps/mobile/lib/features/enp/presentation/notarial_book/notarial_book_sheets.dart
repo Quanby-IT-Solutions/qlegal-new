@@ -399,7 +399,7 @@ class _BulkSyncSheetState extends State<_BulkSyncSheet> {
                     children: <Widget>[
                       Expanded(
                         child: Text(
-                          '${a.entryNo}  ${a.title}',
+                          '${a.entryNo}  ${a.displayTitle}',
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.bodyMedium,

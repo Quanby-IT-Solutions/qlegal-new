@@ -9267,10 +9267,10 @@ abstract class AppL10n {
   /// **'Companies, retainers, statements'**
   String get enpMoreBillingSub;
 
-  /// ENP More row: help.
+  /// ENP More → Support → Help centre (mockup 08b).
   ///
   /// In en, this message translates to:
-  /// **'Help'**
+  /// **'Help centre'**
   String get enpMoreHelp;
 
   /// ENP More row: the notary's client invite QR code.
@@ -9387,6 +9387,48 @@ abstract class AppL10n {
   /// **'Support'**
   String get enpMoreSectionSupport;
 
+  /// ENP More screen: Money group label (clean layout §2.18).
+  ///
+  /// In en, this message translates to:
+  /// **'Money'**
+  String get enpMoreSectionMoney;
+
+  /// ENP More screen: Practice group label (clean layout §2.18).
+  ///
+  /// In en, this message translates to:
+  /// **'Practice'**
+  String get enpMoreSectionPractice;
+
+  /// ENP More → Practice → Activity & stats row.
+  ///
+  /// In en, this message translates to:
+  /// **'Activity & stats'**
+  String get enpMoreActivityStats;
+
+  /// Trailing hint on the Activity & stats More row.
+  ///
+  /// In en, this message translates to:
+  /// **'Charts'**
+  String get enpMoreActivityStatsHint;
+
+  /// ENP More → Account & tools → What's new row.
+  ///
+  /// In en, this message translates to:
+  /// **'What\'s new'**
+  String get enpMoreWhatsNew;
+
+  /// ENP More → Account & tools → Profile row.
+  ///
+  /// In en, this message translates to:
+  /// **'Profile'**
+  String get enpMoreProfile;
+
+  /// Trailing text on Notarial Book More row when sync is pending.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} to sync'**
+  String enpMoreToSync(num count);
+
   /// ENP More row: settings.
   ///
   /// In en, this message translates to:
@@ -9429,11 +9471,17 @@ abstract class AppL10n {
   /// **'Your own notarization requests'**
   String get enpMoreTransactionsSub;
 
-  /// ENP More row: opens the web document verifier.
+  /// ENP More → Account & tools → Verify a document (mockup 08b).
   ///
   /// In en, this message translates to:
-  /// **'Document verifier'**
+  /// **'Verify a document'**
   String get enpMoreVerifier;
+
+  /// ENP More QChat trailing unread count (mockup 08/08b).
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 unread} other{{count} unread}}'**
+  String enpMoreQchatUnread(num count);
 
   /// ENP More: shown when the web verifier cannot be opened.
   ///
@@ -12723,10 +12771,10 @@ abstract class AppL10n {
   /// **'Number of signers'**
   String get enpQuoteSignerCountLabel;
 
-  /// Send quote form — one option in the number-of-signers dropdown, e.g. '1 signer' or '3 signers'.
+  /// Quote sheet Signers & payment summary count
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{{count} signer} other{{count} signers}}'**
+  /// **'{count, plural, =1{1 signer} other{{count} signers}}'**
   String enpQuoteSignerCount(int count);
 
   /// Send quote form — heading above the per-signer role and schedule controls.
@@ -16725,30 +16773,6 @@ abstract class AppL10n {
   /// **'Fields of law: {fields}'**
   String enpApptsLegalFields(String fields);
 
-  /// ENP appointments screen: badge on an open upload the deck has reserved exclusively for this notary.
-  ///
-  /// In en, this message translates to:
-  /// **'Your turn'**
-  String get enpApptsYourTurn;
-
-  /// ENP appointments screen: countdown under a deck-reserved upload; the window advances to the next notary when it ends.
-  ///
-  /// In en, this message translates to:
-  /// **'Your turn · {time} left'**
-  String enpApptsYourTurnLeft(String time);
-
-  /// ENP appointments screen: button that declines this notary's exclusive turn so the upload moves to the next notary in rotation.
-  ///
-  /// In en, this message translates to:
-  /// **'Pass'**
-  String get enpApptsPass;
-
-  /// ENP appointments screen: confirmation after passing a deck turn.
-  ///
-  /// In en, this message translates to:
-  /// **'Passed — the upload moved to the next notary in rotation.'**
-  String get enpApptsPassedToNext;
-
   /// Send quote form, direct payment: heading of the choice between AltPayNet e-invoice and paying the lawyer directly. Web copy.
   ///
   /// In en, this message translates to:
@@ -19964,12 +19988,6 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Review'**
   String get enpDailyReview;
-
-  /// ENP native UI — DailyStrings.pass
-  ///
-  /// In en, this message translates to:
-  /// **'Pass'**
-  String get enpDailyPass;
 
   /// ENP native UI — DailyStrings.approve
   ///
@@ -25232,6 +25250,672 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Issued {date} · {certNo}'**
   String enpDashCertIssued(String date, String certNo);
+
+  /// ENP Home book notice — pending SC sync scoped to all books (R-08)
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No pending SC sync across all books} =1{1 pending SC sync across all books} other{{count} pending SC sync across all books}}'**
+  String enpDailyPendingScSyncAcrossBooks(num count);
+
+  /// ENP Home / Notarial Book failed SC sync count (R-08)
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No failed SC sync} =1{1 failed SC sync} other{{count} failed SC sync}}'**
+  String enpDailyFailedScSync(num count);
+
+  /// ENP Home book due line (R-08)
+  ///
+  /// In en, this message translates to:
+  /// **'{month} book due {date}'**
+  String enpDailyBookDue(String month, String date);
+
+  /// Template fill error state title (R-01)
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t open this template'**
+  String get enpTplCouldntOpen;
+
+  /// Pool-open remaining time on Available Documents / incoming card (replaces deck Your turn countdown)
+  ///
+  /// In en, this message translates to:
+  /// **'Open for {time}'**
+  String enpDeckOpenFor(String time);
+
+  /// Documents tab root title — Available uploads only (clean layout §2.8)
+  ///
+  /// In en, this message translates to:
+  /// **'Documents'**
+  String get enpDocsTabTitle;
+
+  /// Documents tab one-line subtitle (mockup 04 / 15)
+  ///
+  /// In en, this message translates to:
+  /// **'Uploads open for quotes. First to approve gets the request.'**
+  String get enpDocsTabSubtitle;
+
+  /// Documents tab empty-state hint (mockup 10a)
+  ///
+  /// In en, this message translates to:
+  /// **'New uploads appear here and as a pop-up while you\'re available. Pull down to refresh.'**
+  String get enpDocsTabEmptyHint;
+
+  /// Documents tab Qredit callout when estimate is known (mockup 04)
+  ///
+  /// In en, this message translates to:
+  /// **'{balance} Qredits · Approving uses about {estimate} per document.'**
+  String enpDocsTabQreditLine(String balance, String estimate);
+
+  /// Documents tab Qredit callout before estimate loads
+  ///
+  /// In en, this message translates to:
+  /// **'{balance} Qredits · Approving uses Qredits per document.'**
+  String enpDocsTabQreditBalanceOnly(String balance);
+
+  /// Documents card session mode chip — video / remote
+  ///
+  /// In en, this message translates to:
+  /// **'Video'**
+  String get enpDocsTabModeVideo;
+
+  /// Documents card session mode chip — in-person
+  ///
+  /// In en, this message translates to:
+  /// **'In-person'**
+  String get enpDocsTabModeInPerson;
+
+  /// Documents card upload time prefix
+  ///
+  /// In en, this message translates to:
+  /// **'uploaded {time}'**
+  String enpDocsTabUploaded(String time);
+
+  /// Incoming-request card pill
+  ///
+  /// In en, this message translates to:
+  /// **'New request'**
+  String get enpIncomingNewRequest;
+
+  /// Incoming-request card source pill for open-pool uploads
+  ///
+  /// In en, this message translates to:
+  /// **'Shared pool'**
+  String get enpIncomingSharedPool;
+
+  /// Incoming-request card client line (first name + last initial)
+  ///
+  /// In en, this message translates to:
+  /// **'From {name}'**
+  String enpIncomingFromClient(String name);
+
+  /// Incoming-request card page count
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 page} other{{count} pages}}'**
+  String enpIncomingPages(int count);
+
+  /// Incoming-request card upload time
+  ///
+  /// In en, this message translates to:
+  /// **'uploaded {time}'**
+  String enpIncomingUploadedAt(String time);
+
+  /// Incoming-request card session mode — video
+  ///
+  /// In en, this message translates to:
+  /// **'Video'**
+  String get enpIncomingModeVideo;
+
+  /// Incoming-request card session mode — in-person
+  ///
+  /// In en, this message translates to:
+  /// **'In-person'**
+  String get enpIncomingModeInPerson;
+
+  /// Incoming-request card signer count
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 signer} other{{count} signers}}'**
+  String enpIncomingSigners(int count);
+
+  /// Incoming-request card Qredit estimate
+  ///
+  /// In en, this message translates to:
+  /// **'Uses Est. {count} Qredits'**
+  String enpIncomingUsesQredits(int count);
+
+  /// Incoming-request card Qredit line before estimate loads
+  ///
+  /// In en, this message translates to:
+  /// **'Uses Est. Qredits'**
+  String get enpIncomingUsesQreditsEst;
+
+  /// Incoming-request card fee line
+  ///
+  /// In en, this message translates to:
+  /// **'Fee to client: You set it in your quote'**
+  String get enpIncomingFeeToClient;
+
+  /// Incoming-request card fairness explanation for shared-pool uploads while Available (spec §9.3 / §9.4)
+  ///
+  /// In en, this message translates to:
+  /// **'Why you see this: you\'re Available for new requests, a certified notary, and this upload is open to all. First to approve gets it.'**
+  String get enpIncomingWhyYouSeeThis;
+
+  /// Incoming-request card fairness explanation for a direct booking (spec §9.3)
+  ///
+  /// In en, this message translates to:
+  /// **'Why you see this: the client chose you.'**
+  String get enpIncomingWhyDirect;
+
+  /// Incoming-request card — local dismiss (no server call)
+  ///
+  /// In en, this message translates to:
+  /// **'Not now'**
+  String get enpIncomingNotNow;
+
+  /// Incoming-request card primary — claim the upload
+  ///
+  /// In en, this message translates to:
+  /// **'Approve'**
+  String get enpIncomingApprove;
+
+  /// Incoming-request card link to open the file
+  ///
+  /// In en, this message translates to:
+  /// **'Review document first'**
+  String get enpIncomingReviewFirst;
+
+  /// Incoming-request card — other open uploads count
+  ///
+  /// In en, this message translates to:
+  /// **'{count} more open'**
+  String enpIncomingMoreOpen(int count);
+
+  /// Snack after Not now on the incoming card
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden. Still in Documents.'**
+  String get enpIncomingHiddenSnackbar;
+
+  /// Screen-reader announcement when the incoming card arrives
+  ///
+  /// In en, this message translates to:
+  /// **'New request: {title}, shared pool'**
+  String enpIncomingAnnouncement(String title);
+
+  /// Incoming card conflict state title
+  ///
+  /// In en, this message translates to:
+  /// **'Taken by another notary'**
+  String get enpIncomingTakenTitle;
+
+  /// Incoming card conflict state body
+  ///
+  /// In en, this message translates to:
+  /// **'{title} · {client} was approved by another notary first.'**
+  String enpIncomingTakenBody(String title, String client);
+
+  /// Incoming card conflict — no Qredit charge
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was charged to you.'**
+  String get enpIncomingNothingCharged;
+
+  /// Incoming taken state — link to other open uploads
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 more upload open for quotes} other{{count} more uploads open for quotes}}'**
+  String enpIncomingMoreUploadsOpen(int count);
+
+  /// Incoming taken state — Documents tab link label
+  ///
+  /// In en, this message translates to:
+  /// **'Available documents'**
+  String get enpIncomingAvailableDocumentsLink;
+
+  /// Incoming taken state dismiss
+  ///
+  /// In en, this message translates to:
+  /// **'OK'**
+  String get enpIncomingOk;
+
+  /// Incoming card after successful claim
+  ///
+  /// In en, this message translates to:
+  /// **'Approved. Send your quote within 30 min.'**
+  String get enpIncomingApprovedTitle;
+
+  /// Incoming card approved helper
+  ///
+  /// In en, this message translates to:
+  /// **'The request moved to Appointments → Reviews.'**
+  String get enpIncomingApprovedBody;
+
+  /// Incoming approved — open quote sheet
+  ///
+  /// In en, this message translates to:
+  /// **'Send quote'**
+  String get enpIncomingSendQuote;
+
+  /// Incoming approved — dismiss without quoting now
+  ///
+  /// In en, this message translates to:
+  /// **'Later'**
+  String get enpIncomingLater;
+
+  /// ENP Home availability pill when Available (clean layout §2.1).
+  ///
+  /// In en, this message translates to:
+  /// **'Available for new requests'**
+  String get enpHomeAvailableForRequests;
+
+  /// ENP Home availability pill when Do not disturb.
+  ///
+  /// In en, this message translates to:
+  /// **'Do not disturb'**
+  String get enpHomeDoNotDisturb;
+
+  /// ENP Home availability pill when Pause for 1 hour is active.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused until {time}'**
+  String enpHomePausedUntil(String time);
+
+  /// ENP Home availability pill Change action.
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get enpHomeAvailabilityChange;
+
+  /// ENP availability sheet title (mockup 20).
+  ///
+  /// In en, this message translates to:
+  /// **'Request alerts'**
+  String get enpHomeRequestAlertsTitle;
+
+  /// ENP availability sheet body copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose when new client uploads pop up. Your sessions and messages are not affected.'**
+  String get enpHomeRequestAlertsBody;
+
+  /// ENP availability option: Available.
+  ///
+  /// In en, this message translates to:
+  /// **'Available'**
+  String get enpHomeAvailOptionAvailable;
+
+  /// ENP availability option Available subtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Pop up new requests on Home and Appointments'**
+  String get enpHomeAvailOptionAvailableSub;
+
+  /// ENP availability option: Do not disturb.
+  ///
+  /// In en, this message translates to:
+  /// **'Do not disturb'**
+  String get enpHomeAvailOptionDnd;
+
+  /// ENP availability option Do not disturb subtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No pop-ups. Requests still appear in Documents'**
+  String get enpHomeAvailOptionDndSub;
+
+  /// ENP availability option: Pause for 1 hour.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause for 1 hour'**
+  String get enpHomeAvailOptionPause;
+
+  /// ENP availability option Pause subtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to Available at {time}'**
+  String enpHomeAvailOptionPauseSub(String time);
+
+  /// ENP availability sheet Alert style kicker.
+  ///
+  /// In en, this message translates to:
+  /// **'Alert style'**
+  String get enpHomeAlertStyle;
+
+  /// ENP availability sheet Sound switch.
+  ///
+  /// In en, this message translates to:
+  /// **'Sound'**
+  String get enpHomeAlertSound;
+
+  /// ENP availability sheet Vibrate switch.
+  ///
+  /// In en, this message translates to:
+  /// **'Vibrate'**
+  String get enpHomeAlertVibrate;
+
+  /// ENP availability sheet Save button.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get enpHomeAvailabilitySave;
+
+  /// ENP Home readiness row detail when ready to notarize.
+  ///
+  /// In en, this message translates to:
+  /// **'Commission, ID and liveness all set'**
+  String get enpHomeReadyDetail;
+
+  /// ENP Home KPI section title.
+  ///
+  /// In en, this message translates to:
+  /// **'Overview'**
+  String get enpHomeOverview;
+
+  /// ENP Home Notarial Book pending sync row title.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 entry pending SC sync} other{{count} entries pending SC sync}}'**
+  String enpHomePendingScSync(num count);
+
+  /// ENP Home Notarial Book Sync button.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync'**
+  String get enpHomeSync;
+
+  /// ENP Home link to Activity & stats page.
+  ///
+  /// In en, this message translates to:
+  /// **'View activity & stats'**
+  String get enpHomeViewActivityStats;
+
+  /// ENP Home Activity & stats link subtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Charts, earnings and document types'**
+  String get enpHomeViewActivityStatsSub;
+
+  /// ENP Activity & stats pushed page title.
+  ///
+  /// In en, this message translates to:
+  /// **'Activity & stats'**
+  String get enpStatsTitle;
+
+  /// ENP What's new screen title.
+  ///
+  /// In en, this message translates to:
+  /// **'What\'s new'**
+  String get enpWhatsNewTitle;
+
+  /// ENP What's new release date kicker.
+  ///
+  /// In en, this message translates to:
+  /// **'Release · {date}'**
+  String enpWhatsNewReleaseLabel(String date);
+
+  /// ENP What's new default link label.
+  ///
+  /// In en, this message translates to:
+  /// **'Take a look'**
+  String get enpWhatsNewTakeALook;
+
+  /// ENP What's new when a deep link fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open that link.'**
+  String get enpWhatsNewOpenFailed;
+
+  /// ENP What's new empty state hint.
+  ///
+  /// In en, this message translates to:
+  /// **'No release notes yet.'**
+  String get enpWhatsNewEmptyHint;
+
+  /// Notarial Book tour — end of Part 1, open Part 2 (⋯ menu steps).
+  ///
+  /// In en, this message translates to:
+  /// **'Next: More actions'**
+  String get enpBookTourNextMoreActions;
+
+  /// Notarial Book tour progress within Part 1 or Part 2.
+  ///
+  /// In en, this message translates to:
+  /// **'Part {part} · {current} of {total}'**
+  String enpBookTourPartLabel(int part, int current, int total);
+
+  /// Notarial Book empty-state hint under the title.
+  ///
+  /// In en, this message translates to:
+  /// **'Acts appear here when you finish a notarisation.'**
+  String get enpBookEmptyHint;
+
+  /// Notarial Book filtered-empty hint.
+  ///
+  /// In en, this message translates to:
+  /// **'Try another search or clear filters.'**
+  String get enpBookEmptyFilteredHint;
+
+  /// IEN hub Guide sheet title.
+  ///
+  /// In en, this message translates to:
+  /// **'In-person session guide'**
+  String get enpIenGuideTitle;
+
+  /// IEN hub Guide sheet body.
+  ///
+  /// In en, this message translates to:
+  /// **'1. Complete eDST, liveness and signing location before you start.\n\n2. Open each document and follow the seven steps in order.\n\n3. Place signature fields, prepare the session, confirm location, then sign and seal.\n\n4. When every document is done, a Notarial Book entry is created.'**
+  String get enpIenGuideBody;
+
+  /// IEN hub empty-state hint.
+  ///
+  /// In en, this message translates to:
+  /// **'Open this session again once the client documents are ready.'**
+  String get enpIenEmptyHint;
+
+  /// IEN hub summary card — client name with IEN mode tag (mockup 06).
+  ///
+  /// In en, this message translates to:
+  /// **'{name} · IEN'**
+  String enpIenSummaryClientIen(String name);
+
+  /// IEN hub checklist kicker when some checks are done.
+  ///
+  /// In en, this message translates to:
+  /// **'Before you start · {done} of {total} done'**
+  String enpIenBeforeDone(int done, int total);
+
+  /// Billing accounts empty-state hint.
+  ///
+  /// In en, this message translates to:
+  /// **'Billing accounts appear after a company is linked to your practice.'**
+  String get enpBillEmptyHint;
+
+  /// Recordings empty-state hint.
+  ///
+  /// In en, this message translates to:
+  /// **'Recordings appear after video sessions.'**
+  String get enpRecEmptyHint;
+
+  /// QChat header pencil tooltip (ENP clean layout).
+  ///
+  /// In en, this message translates to:
+  /// **'New message'**
+  String get enpChatNewMessageTooltip;
+
+  /// Notifications header text action (clean layout).
+  ///
+  /// In en, this message translates to:
+  /// **'Mark all read'**
+  String get enpPagesMarkAllRead;
+
+  /// ENP Settings row that opens the availability sheet (clean layout §2.19).
+  ///
+  /// In en, this message translates to:
+  /// **'Alerts for new requests'**
+  String get enpPagesAlertsNewRequests;
+
+  /// Subtitle for Alerts for new requests Settings row.
+  ///
+  /// In en, this message translates to:
+  /// **'Available, pause, or sounds for incoming requests'**
+  String get enpPagesAlertsNewRequestsSubtitle;
+
+  /// Appointments header ⋯ → Counts sheet (Reviews / In-person)
+  ///
+  /// In en, this message translates to:
+  /// **'Counts'**
+  String get enpApptsCounts;
+
+  /// Title of the Counts bottom sheet on Appointments
+  ///
+  /// In en, this message translates to:
+  /// **'Appointment counts'**
+  String get enpApptsCountsTitle;
+
+  /// Appointments list error state message
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load appointments. Check your connection.'**
+  String get enpApptsLoadFailed;
+
+  /// Appointment detail ⋯ → copy reference id
+  ///
+  /// In en, this message translates to:
+  /// **'Copy reference'**
+  String get enpDetailCopyReference;
+
+  /// Snack after copying appointment reference
+  ///
+  /// In en, this message translates to:
+  /// **'Reference copied'**
+  String get enpDetailReferenceCopied;
+
+  /// Appointment detail white section heading
+  ///
+  /// In en, this message translates to:
+  /// **'Documents'**
+  String get enpDetailDocumentsSection;
+
+  /// Appointment detail white section heading
+  ///
+  /// In en, this message translates to:
+  /// **'Signers & progress'**
+  String get enpDetailSignersSection;
+
+  /// Appointment detail white section heading
+  ///
+  /// In en, this message translates to:
+  /// **'Payment'**
+  String get enpDetailPaymentSection;
+
+  /// Appointment detail white section heading
+  ///
+  /// In en, this message translates to:
+  /// **'eDST receipt'**
+  String get enpDetailEdstSection;
+
+  /// Appointment detail white section heading
+  ///
+  /// In en, this message translates to:
+  /// **'Recording'**
+  String get enpDetailRecordingSection;
+
+  /// Appointment detail white section heading
+  ///
+  /// In en, this message translates to:
+  /// **'Signer schedules'**
+  String get enpDetailSchedulesSection;
+
+  /// Sticky footer label when the session can no longer be started
+  ///
+  /// In en, this message translates to:
+  /// **'Session ended'**
+  String get enpDetailSessionEnded;
+
+  /// Quote sheet Fees section heading
+  ///
+  /// In en, this message translates to:
+  /// **'Fees'**
+  String get enpQuoteFeesSection;
+
+  /// Quote sheet grey summary row
+  ///
+  /// In en, this message translates to:
+  /// **'Total to client'**
+  String get enpQuoteTotalToClient;
+
+  /// Quote sheet grey summary row
+  ///
+  /// In en, this message translates to:
+  /// **'Qredits used'**
+  String get enpQuoteQreditsUsed;
+
+  /// Quote sheet section heading
+  ///
+  /// In en, this message translates to:
+  /// **'Signers & payment'**
+  String get enpQuoteSignersPaymentSection;
+
+  /// H3 title for Upload for client flow
+  ///
+  /// In en, this message translates to:
+  /// **'Upload for client'**
+  String get enpCreateUploadForClient;
+
+  /// Generic list/detail error line for clean-layout pages
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load. Check your connection.'**
+  String get enpSharedCouldntLoad;
+
+  /// Quote sheet Fees section — primary fee field label (mockup 05)
+  ///
+  /// In en, this message translates to:
+  /// **'Notarial fee'**
+  String get enpQuoteNotarialFeeLabel;
+
+  /// Quote sheet 30-minute send window callout
+  ///
+  /// In en, this message translates to:
+  /// **'Send within 30 min of approving (by {time}), or the upload returns to the pool.'**
+  String enpQuoteWindowBanner(String time);
+
+  /// Appointment detail summary reference line
+  ///
+  /// In en, this message translates to:
+  /// **'Ref. {ref}'**
+  String enpDetailRefLabel(String ref);
+
+  /// Appointment detail eDST receipt empty state
+  ///
+  /// In en, this message translates to:
+  /// **'Not yet issued. Issued after the session.'**
+  String get enpDetailEdstNotIssued;
+
+  /// Appointment detail summary schedule line label
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule'**
+  String get enpDetailScheduleLabel;
+
+  /// Appointment detail summary mode/duration line label
+  ///
+  /// In en, this message translates to:
+  /// **'Mode · duration'**
+  String get enpDetailModeDurationLabel;
+
+  /// Appointment detail summary quoted total line label
+  ///
+  /// In en, this message translates to:
+  /// **'Quoted total'**
+  String get enpDetailQuotedTotalLabel;
+
+  /// Appointment detail Payment row paid-at fragment
+  ///
+  /// In en, this message translates to:
+  /// **'paid {when}'**
+  String enpDetailPaidOn(String when);
 
   /// No description provided for @authLoginHeroLineOne.
   ///

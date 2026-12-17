@@ -8,6 +8,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/documents/domain/document_status.dart';
 import 'package:mobile/features/documents/domain/document_summary.dart';
 import 'package:mobile/features/home/presentation/widgets/client_filter_sheet.dart';
+import 'package:mobile/features/home/presentation/widgets/client_search_filter_bar.dart';
 import 'package:mobile/features/home/presentation/widgets/client_top_bar.dart';
 import 'package:mobile/features/home/presentation/widgets/directory_cards.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
@@ -388,40 +389,17 @@ class _ClientRequestsScreenState extends State<ClientRequestsScreen> {
         unread: widget.unreadNotifications,
       ),
       const SizedBox(height: 12),
-      Row(
-        children: <Widget>[
-          ClientRoundButton(
-            key: const Key('requests-filter-button'),
-            tooltip: l10n.requestsFilter,
-            icon: Icons.tune,
-            onPressed: widget.loading ? null : _openFilter,
-            badgeCount: filterCount,
-            badgeKey: const Key('requests-filter-badge'),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: TextField(
-              key: const Key('requests-search'),
-              controller: _search,
-              textInputAction: TextInputAction.search,
-              autocorrect: false,
-              decoration: InputDecoration(
-                hintText: l10n.docListSearchHint,
-                prefixIcon: const Icon(Icons.search),
-                isDense: true,
-                filled: true,
-                fillColor: AppPalette.white,
-                contentPadding: const EdgeInsets.symmetric(
-                  vertical: 12,
-                  horizontal: 16,
-                ),
-                border: _pill(AppSemanticColors.borderSubtle),
-                enabledBorder: _pill(AppSemanticColors.borderSubtle),
-                focusedBorder: _pill(kClientHomeBrandBlue),
-              ),
-            ),
-          ),
-        ],
+      ClientSearchFilterBar(
+        hint: l10n.docListSearchHint,
+        controller: _search,
+        onChanged: (_) => setState(() {}),
+        onFilter: _openFilter,
+        filterEnabled: !widget.loading,
+        activeFilters: filterCount,
+        filterTooltip: l10n.requestsFilter,
+        filterKey: const Key('requests-filter-button'),
+        searchKey: const Key('requests-search'),
+        badgeKey: const Key('requests-filter-badge'),
       ),
       const SizedBox(height: 12),
       RequestPurposeTabs(
@@ -520,10 +498,6 @@ class _ClientRequestsScreenState extends State<ClientRequestsScreen> {
     );
   }
 
-  static OutlineInputBorder _pill(Color colour) => OutlineInputBorder(
-    borderRadius: BorderRadius.circular(999),
-    borderSide: BorderSide(color: colour),
-  );
 }
 
 /// Notarization | Consultation, a full-width pill: the selected side is solid brand blue

@@ -371,6 +371,27 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     }
   }
 
+  /// ENP moved-not-removed: header ⋯ → Mark all read (All + Archived lists).
+  Future<void> _markAllRead() async {
+    final List<DmConversation> unread = (_conversations ?? const <DmConversation>[])
+        .where((DmConversation c) => c.hasUnread)
+        .toList();
+    if (unread.isEmpty) return;
+    final QChat chat = ref.read(qChatProvider);
+    for (final DmConversation c in unread) {
+      try {
+        await chat.markRead(c.id);
+      } on Object {
+        // Keep going; a single failed receipt must not block the rest.
+      }
+    }
+    if (!mounted) return;
+    ref
+      ..invalidate(notificationCentreProvider)
+      ..invalidate(unreadConversationsProvider);
+    await _loadList(quiet: true, inPlace: true);
+  }
+
   Future<void> _openThread(DmConversation conversation) async {
     _listen(conversation.id);
     // **Guarded, because this is the path with nothing behind it** (`WN-261`). Arriving
@@ -982,14 +1003,18 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     final List<DmConversation>? rows = _conversations;
     if (rows == null) return QLoadingView.standard(context);
 
+    final bool isEnp =
+        ref.watch(currentProfileProvider).value?.isEnp == true;
     return MessagesScreen(
       conversations: rows,
       selfId: ref.watch(currentProfileProvider).value?.id,
       onOpen: (DmConversation c) => _openThread(c),
       onBack: widget.onBack,
       showBack: widget.showListBack,
+      compactGutters: isEnp,
       onRefresh: _loadList,
       onNewMessage: _startPicking,
+      onMarkAllRead: isEnp ? () => unawaited(_markAllRead()) : null,
     );
   }
 }

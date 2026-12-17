@@ -6946,9 +6946,9 @@
   "@enpMoreBillingSub": {
     "description": "ENP More row subtitle for billing accounts."
   },
-  "enpMoreHelp": "Help",
+  "enpMoreHelp": "Help centre",
   "@enpMoreHelp": {
-    "description": "ENP More row: help."
+    "description": "ENP More → Support → Help centre (mockup 08b)."
   },
   "enpMoreInviteQr": "My client invite QR",
   "@enpMoreInviteQr": {
@@ -7031,6 +7031,37 @@
   "@enpMoreSectionSupport": {
     "description": "ENP More screen: group header."
   },
+  "enpMoreSectionMoney": "Money",
+  "@enpMoreSectionMoney": {
+    "description": "ENP More screen: Money group label (clean layout §2.18)."
+  },
+  "enpMoreSectionPractice": "Practice",
+  "@enpMoreSectionPractice": {
+    "description": "ENP More screen: Practice group label (clean layout §2.18)."
+  },
+  "enpMoreActivityStats": "Activity & stats",
+  "@enpMoreActivityStats": {
+    "description": "ENP More → Practice → Activity & stats row."
+  },
+  "enpMoreActivityStatsHint": "Charts",
+  "@enpMoreActivityStatsHint": {
+    "description": "Trailing hint on the Activity & stats More row."
+  },
+  "enpMoreWhatsNew": "What's new",
+  "@enpMoreWhatsNew": {
+    "description": "ENP More → Account & tools → What's new row."
+  },
+  "enpMoreProfile": "Profile",
+  "@enpMoreProfile": {
+    "description": "ENP More → Account & tools → Profile row."
+  },
+  "enpMoreToSync": "{count} to sync",
+  "@enpMoreToSync": {
+    "description": "Trailing text on Notarial Book More row when sync is pending.",
+    "placeholders": {
+      "count": { "type": "num" }
+    }
+  },
   "enpMoreSettings": "Settings",
   "@enpMoreSettings": {
     "description": "ENP More row: settings."
@@ -7059,9 +7090,16 @@
   "@enpMoreTransactionsSub": {
     "description": "ENP More row subtitle for transactions."
   },
-  "enpMoreVerifier": "Document verifier",
+  "enpMoreVerifier": "Verify a document",
   "@enpMoreVerifier": {
-    "description": "ENP More row: opens the web document verifier."
+    "description": "ENP More → Account & tools → Verify a document (mockup 08b)."
+  },
+  "enpMoreQchatUnread": "{count, plural, =1{1 unread} other{{count} unread}}",
+  "@enpMoreQchatUnread": {
+    "description": "ENP More QChat trailing unread count (mockup 08/08b).",
+    "placeholders": {
+      "count": { "type": "num" }
+    }
   },
   "enpMoreVerifierFailed": "Could not open the document verifier.",
   "@enpMoreVerifierFailed": {
@@ -12691,28 +12729,6 @@
     "description": "Review row naming the fields of law the client picked for a consultation."
   },
   "enpApptsLegalFields": "Fields of law: {fields}",
-  "enpApptsYourTurn": "Your turn",
-  "@enpApptsYourTurn": {
-    "description": "ENP appointments screen: badge on an open upload the deck has reserved exclusively for this notary."
-  },
-  "enpApptsYourTurnLeft": "Your turn · {time} left",
-  "@enpApptsYourTurnLeft": {
-    "description": "ENP appointments screen: countdown under a deck-reserved upload; the window advances to the next notary when it ends.",
-    "placeholders": {
-      "time": {
-        "type": "String",
-        "example": "1:45"
-      }
-    }
-  },
-  "enpApptsPass": "Pass",
-  "@enpApptsPass": {
-    "description": "ENP appointments screen: button that declines this notary's exclusive turn so the upload moves to the next notary in rotation."
-  },
-  "enpApptsPassedToNext": "Passed — the upload moved to the next notary in rotation.",
-  "@enpApptsPassedToNext": {
-    "description": "ENP appointments screen: confirmation after passing a deck turn."
-  },
   "@enpApptsLegalFields": {
     "description": "Line on a lawyer's consultation request card listing the client's picks, comma-separated.",
     "placeholders": {
@@ -14713,10 +14729,6 @@
   "enpDailyReview": "Review",
   "@enpDailyReview": {
     "description": "ENP native UI — DailyStrings.review"
-  },
-  "enpDailyPass": "Pass",
-  "@enpDailyPass": {
-    "description": "ENP native UI — DailyStrings.pass"
   },
   "enpDailyApprove": "Approve",
   "@enpDailyApprove": {
@@ -18543,6 +18555,541 @@
           "certNo": {
                 "type": "String"
           }
+    }
+  },
+  "enpDailyPendingScSyncAcrossBooks": "{count, plural, =0{No pending SC sync across all books} =1{1 pending SC sync across all books} other{{count} pending SC sync across all books}}",
+  "@enpDailyPendingScSyncAcrossBooks": {
+    "description": "ENP Home book notice — pending SC sync scoped to all books (R-08)",
+    "placeholders": {
+      "count": { "type": "num" }
+    }
+  },
+  "enpDailyFailedScSync": "{count, plural, =0{No failed SC sync} =1{1 failed SC sync} other{{count} failed SC sync}}",
+  "@enpDailyFailedScSync": {
+    "description": "ENP Home / Notarial Book failed SC sync count (R-08)",
+    "placeholders": {
+      "count": { "type": "num" }
+    }
+  },
+  "enpDailyBookDue": "{month} book due {date}",
+  "@enpDailyBookDue": {
+    "description": "ENP Home book due line (R-08)",
+    "placeholders": {
+      "month": { "type": "String" },
+      "date": { "type": "String" }
+    }
+  },
+  "enpTplCouldntOpen": "Couldn't open this template",
+  "@enpTplCouldntOpen": {
+    "description": "Template fill error state title (R-01)"
+  },
+  "enpDeckOpenFor": "Open for {time}",
+  "@enpDeckOpenFor": {
+    "description": "Pool-open remaining time on Available Documents / incoming card (replaces deck Your turn countdown)",
+    "placeholders": {
+      "time": { "type": "String", "example": "23 h 40 m" }
+    }
+  },
+  "enpDocsTabTitle": "Documents",
+  "@enpDocsTabTitle": {
+    "description": "Documents tab root title — Available uploads only (clean layout §2.8)"
+  },
+  "enpDocsTabSubtitle": "Uploads open for quotes. First to approve gets the request.",
+  "@enpDocsTabSubtitle": {
+    "description": "Documents tab one-line subtitle (mockup 04 / 15)"
+  },
+  "enpDocsTabEmptyHint": "New uploads appear here and as a pop-up while you're available. Pull down to refresh.",
+  "@enpDocsTabEmptyHint": {
+    "description": "Documents tab empty-state hint (mockup 10a)"
+  },
+  "enpDocsTabQreditLine": "{balance} Qredits · Approving uses about {estimate} per document.",
+  "@enpDocsTabQreditLine": {
+    "description": "Documents tab Qredit callout when estimate is known (mockup 04)",
+    "placeholders": {
+      "balance": { "type": "String" },
+      "estimate": { "type": "String" }
+    }
+  },
+  "enpDocsTabQreditBalanceOnly": "{balance} Qredits · Approving uses Qredits per document.",
+  "@enpDocsTabQreditBalanceOnly": {
+    "description": "Documents tab Qredit callout before estimate loads",
+    "placeholders": {
+      "balance": { "type": "String" }
+    }
+  },
+  "enpDocsTabModeVideo": "Video",
+  "@enpDocsTabModeVideo": {
+    "description": "Documents card session mode chip — video / remote"
+  },
+  "enpDocsTabModeInPerson": "In-person",
+  "@enpDocsTabModeInPerson": {
+    "description": "Documents card session mode chip — in-person"
+  },
+  "enpDocsTabUploaded": "uploaded {time}",
+  "@enpDocsTabUploaded": {
+    "description": "Documents card upload time prefix",
+    "placeholders": {
+      "time": { "type": "String" }
+    }
+  },
+  "enpIncomingNewRequest": "New request",
+  "@enpIncomingNewRequest": {
+    "description": "Incoming-request card pill"
+  },
+  "enpIncomingSharedPool": "Shared pool",
+  "@enpIncomingSharedPool": {
+    "description": "Incoming-request card source pill for open-pool uploads"
+  },
+  "enpIncomingFromClient": "From {name}",
+  "@enpIncomingFromClient": {
+    "description": "Incoming-request card client line (first name + last initial)",
+    "placeholders": {
+      "name": { "type": "String", "example": "Maria S." }
+    }
+  },
+  "enpIncomingPages": "{count, plural, =1{1 page} other{{count} pages}}",
+  "@enpIncomingPages": {
+    "description": "Incoming-request card page count",
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "enpIncomingUploadedAt": "uploaded {time}",
+  "@enpIncomingUploadedAt": {
+    "description": "Incoming-request card upload time",
+    "placeholders": {
+      "time": { "type": "String", "example": "9:12 AM" }
+    }
+  },
+  "enpIncomingModeVideo": "Video",
+  "@enpIncomingModeVideo": {
+    "description": "Incoming-request card session mode — video"
+  },
+  "enpIncomingModeInPerson": "In-person",
+  "@enpIncomingModeInPerson": {
+    "description": "Incoming-request card session mode — in-person"
+  },
+  "enpIncomingSigners": "{count, plural, =1{1 signer} other{{count} signers}}",
+  "@enpIncomingSigners": {
+    "description": "Incoming-request card signer count",
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "enpIncomingUsesQredits": "Uses Est. {count} Qredits",
+  "@enpIncomingUsesQredits": {
+    "description": "Incoming-request card Qredit estimate",
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "enpIncomingUsesQreditsEst": "Uses Est. Qredits",
+  "@enpIncomingUsesQreditsEst": {
+    "description": "Incoming-request card Qredit line before estimate loads"
+  },
+  "enpIncomingFeeToClient": "Fee to client: You set it in your quote",
+  "@enpIncomingFeeToClient": {
+    "description": "Incoming-request card fee line"
+  },
+  "enpIncomingWhyYouSeeThis": "Why you see this: you're Available for new requests, a certified notary, and this upload is open to all. First to approve gets it.",
+  "@enpIncomingWhyYouSeeThis": {
+    "description": "Incoming-request card fairness explanation for shared-pool uploads while Available (spec §9.3 / §9.4)"
+  },
+  "enpIncomingWhyDirect": "Why you see this: the client chose you.",
+  "@enpIncomingWhyDirect": {
+    "description": "Incoming-request card fairness explanation for a direct booking (spec §9.3)"
+  },
+  "enpIncomingNotNow": "Not now",
+  "@enpIncomingNotNow": {
+    "description": "Incoming-request card — local dismiss (no server call)"
+  },
+  "enpIncomingApprove": "Approve",
+  "@enpIncomingApprove": {
+    "description": "Incoming-request card primary — claim the upload"
+  },
+  "enpIncomingReviewFirst": "Review document first",
+  "@enpIncomingReviewFirst": {
+    "description": "Incoming-request card link to open the file"
+  },
+  "enpIncomingMoreOpen": "{count} more open",
+  "@enpIncomingMoreOpen": {
+    "description": "Incoming-request card — other open uploads count",
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "enpIncomingHiddenSnackbar": "Hidden. Still in Documents.",
+  "@enpIncomingHiddenSnackbar": {
+    "description": "Snack after Not now on the incoming card"
+  },
+  "enpIncomingAnnouncement": "New request: {title}, shared pool",
+  "@enpIncomingAnnouncement": {
+    "description": "Screen-reader announcement when the incoming card arrives",
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
+  "enpIncomingTakenTitle": "Taken by another notary",
+  "@enpIncomingTakenTitle": {
+    "description": "Incoming card conflict state title"
+  },
+  "enpIncomingTakenBody": "{title} · {client} was approved by another notary first.",
+  "@enpIncomingTakenBody": {
+    "description": "Incoming card conflict state body",
+    "placeholders": {
+      "title": { "type": "String" },
+      "client": { "type": "String" }
+    }
+  },
+  "enpIncomingNothingCharged": "Nothing was charged to you.",
+  "@enpIncomingNothingCharged": {
+    "description": "Incoming card conflict — no Qredit charge"
+  },
+  "enpIncomingMoreUploadsOpen": "{count, plural, =1{1 more upload open for quotes} other{{count} more uploads open for quotes}}",
+  "@enpIncomingMoreUploadsOpen": {
+    "description": "Incoming taken state — link to other open uploads",
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "enpIncomingAvailableDocumentsLink": "Available documents",
+  "@enpIncomingAvailableDocumentsLink": {
+    "description": "Incoming taken state — Documents tab link label"
+  },
+  "enpIncomingOk": "OK",
+  "@enpIncomingOk": {
+    "description": "Incoming taken state dismiss"
+  },
+  "enpIncomingApprovedTitle": "Approved. Send your quote within 30 min.",
+  "@enpIncomingApprovedTitle": {
+    "description": "Incoming card after successful claim"
+  },
+  "enpIncomingApprovedBody": "The request moved to Appointments → Reviews.",
+  "@enpIncomingApprovedBody": {
+    "description": "Incoming card approved helper"
+  },
+  "enpIncomingSendQuote": "Send quote",
+  "@enpIncomingSendQuote": {
+    "description": "Incoming approved — open quote sheet"
+  },
+  "enpIncomingLater": "Later",
+  "@enpIncomingLater": {
+    "description": "Incoming approved — dismiss without quoting now"
+  },
+  "enpHomeAvailableForRequests": "Available for new requests",
+  "@enpHomeAvailableForRequests": {
+    "description": "ENP Home availability pill when Available (clean layout §2.1)."
+  },
+  "enpHomeDoNotDisturb": "Do not disturb",
+  "@enpHomeDoNotDisturb": {
+    "description": "ENP Home availability pill when Do not disturb."
+  },
+  "enpHomePausedUntil": "Paused until {time}",
+  "@enpHomePausedUntil": {
+    "description": "ENP Home availability pill when Pause for 1 hour is active.",
+    "placeholders": {
+      "time": { "type": "String" }
+    }
+  },
+  "enpHomeAvailabilityChange": "Change",
+  "@enpHomeAvailabilityChange": {
+    "description": "ENP Home availability pill Change action."
+  },
+  "enpHomeRequestAlertsTitle": "Request alerts",
+  "@enpHomeRequestAlertsTitle": {
+    "description": "ENP availability sheet title (mockup 20)."
+  },
+  "enpHomeRequestAlertsBody": "Choose when new client uploads pop up. Your sessions and messages are not affected.",
+  "@enpHomeRequestAlertsBody": {
+    "description": "ENP availability sheet body copy."
+  },
+  "enpHomeAvailOptionAvailable": "Available",
+  "@enpHomeAvailOptionAvailable": {
+    "description": "ENP availability option: Available."
+  },
+  "enpHomeAvailOptionAvailableSub": "Pop up new requests on Home and Appointments",
+  "@enpHomeAvailOptionAvailableSub": {
+    "description": "ENP availability option Available subtitle."
+  },
+  "enpHomeAvailOptionDnd": "Do not disturb",
+  "@enpHomeAvailOptionDnd": {
+    "description": "ENP availability option: Do not disturb."
+  },
+  "enpHomeAvailOptionDndSub": "No pop-ups. Requests still appear in Documents",
+  "@enpHomeAvailOptionDndSub": {
+    "description": "ENP availability option Do not disturb subtitle."
+  },
+  "enpHomeAvailOptionPause": "Pause for 1 hour",
+  "@enpHomeAvailOptionPause": {
+    "description": "ENP availability option: Pause for 1 hour."
+  },
+  "enpHomeAvailOptionPauseSub": "Back to Available at {time}",
+  "@enpHomeAvailOptionPauseSub": {
+    "description": "ENP availability option Pause subtitle.",
+    "placeholders": {
+      "time": { "type": "String" }
+    }
+  },
+  "enpHomeAlertStyle": "Alert style",
+  "@enpHomeAlertStyle": {
+    "description": "ENP availability sheet Alert style kicker."
+  },
+  "enpHomeAlertSound": "Sound",
+  "@enpHomeAlertSound": {
+    "description": "ENP availability sheet Sound switch."
+  },
+  "enpHomeAlertVibrate": "Vibrate",
+  "@enpHomeAlertVibrate": {
+    "description": "ENP availability sheet Vibrate switch."
+  },
+  "enpHomeAvailabilitySave": "Save",
+  "@enpHomeAvailabilitySave": {
+    "description": "ENP availability sheet Save button."
+  },
+  "enpHomeReadyDetail": "Commission, ID and liveness all set",
+  "@enpHomeReadyDetail": {
+    "description": "ENP Home readiness row detail when ready to notarize."
+  },
+  "enpHomeOverview": "Overview",
+  "@enpHomeOverview": {
+    "description": "ENP Home KPI section title."
+  },
+  "enpHomePendingScSync": "{count, plural, =1{1 entry pending SC sync} other{{count} entries pending SC sync}}",
+  "@enpHomePendingScSync": {
+    "description": "ENP Home Notarial Book pending sync row title.",
+    "placeholders": {
+      "count": { "type": "num" }
+    }
+  },
+  "enpHomeSync": "Sync",
+  "@enpHomeSync": {
+    "description": "ENP Home Notarial Book Sync button."
+  },
+  "enpHomeViewActivityStats": "View activity & stats",
+  "@enpHomeViewActivityStats": {
+    "description": "ENP Home link to Activity & stats page."
+  },
+  "enpHomeViewActivityStatsSub": "Charts, earnings and document types",
+  "@enpHomeViewActivityStatsSub": {
+    "description": "ENP Home Activity & stats link subtitle."
+  },
+  "enpStatsTitle": "Activity & stats",
+  "@enpStatsTitle": {
+    "description": "ENP Activity & stats pushed page title."
+  },
+  "enpWhatsNewTitle": "What's new",
+  "@enpWhatsNewTitle": {
+    "description": "ENP What's new screen title."
+  },
+  "enpWhatsNewReleaseLabel": "Release · {date}",
+  "@enpWhatsNewReleaseLabel": {
+    "description": "ENP What's new release date kicker.",
+    "placeholders": {
+      "date": { "type": "String" }
+    }
+  },
+  "enpWhatsNewTakeALook": "Take a look",
+  "@enpWhatsNewTakeALook": {
+    "description": "ENP What's new default link label."
+  },
+  "enpWhatsNewOpenFailed": "Could not open that link.",
+  "@enpWhatsNewOpenFailed": {
+    "description": "ENP What's new when a deep link fails."
+  },
+  "enpWhatsNewEmptyHint": "No release notes yet.",
+  "@enpWhatsNewEmptyHint": {
+    "description": "ENP What's new empty state hint."
+  },
+  "enpBookTourNextMoreActions": "Next: More actions",
+  "@enpBookTourNextMoreActions": {
+    "description": "Notarial Book tour — end of Part 1, open Part 2 (⋯ menu steps)."
+  },
+  "enpBookTourPartLabel": "Part {part} · {current} of {total}",
+  "@enpBookTourPartLabel": {
+    "description": "Notarial Book tour progress within Part 1 or Part 2.",
+    "placeholders": {
+      "part": { "type": "int" },
+      "current": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "enpBookEmptyHint": "Acts appear here when you finish a notarisation.",
+  "@enpBookEmptyHint": {
+    "description": "Notarial Book empty-state hint under the title."
+  },
+  "enpBookEmptyFilteredHint": "Try another search or clear filters.",
+  "@enpBookEmptyFilteredHint": {
+    "description": "Notarial Book filtered-empty hint."
+  },
+  "enpIenGuideTitle": "In-person session guide",
+  "@enpIenGuideTitle": {
+    "description": "IEN hub Guide sheet title."
+  },
+  "enpIenGuideBody": "1. Complete eDST, liveness and signing location before you start.\n\n2. Open each document and follow the seven steps in order.\n\n3. Place signature fields, prepare the session, confirm location, then sign and seal.\n\n4. When every document is done, a Notarial Book entry is created.",
+  "@enpIenGuideBody": {
+    "description": "IEN hub Guide sheet body."
+  },
+  "enpIenEmptyHint": "Open this session again once the client documents are ready.",
+  "@enpIenEmptyHint": {
+    "description": "IEN hub empty-state hint."
+  },
+  "enpIenSummaryClientIen": "{name} · IEN",
+  "@enpIenSummaryClientIen": {
+    "description": "IEN hub summary card — client name with IEN mode tag (mockup 06).",
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "enpIenBeforeDone": "Before you start · {done} of {total} done",
+  "@enpIenBeforeDone": {
+    "description": "IEN hub checklist kicker when some checks are done.",
+    "placeholders": {
+      "done": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "enpBillEmptyHint": "Billing accounts appear after a company is linked to your practice.",
+  "@enpBillEmptyHint": {
+    "description": "Billing accounts empty-state hint."
+  },
+  "enpRecEmptyHint": "Recordings appear after video sessions.",
+  "@enpRecEmptyHint": {
+    "description": "Recordings empty-state hint."
+  },
+  "enpChatNewMessageTooltip": "New message",
+  "@enpChatNewMessageTooltip": {
+    "description": "QChat header pencil tooltip (ENP clean layout)."
+  },
+  "enpPagesMarkAllRead": "Mark all read",
+  "@enpPagesMarkAllRead": {
+    "description": "Notifications header text action (clean layout)."
+  },
+  "enpPagesAlertsNewRequests": "Alerts for new requests",
+  "@enpPagesAlertsNewRequests": {
+    "description": "ENP Settings row that opens the availability sheet (clean layout §2.19)."
+  },
+  "enpPagesAlertsNewRequestsSubtitle": "Available, pause, or sounds for incoming requests",
+  "@enpPagesAlertsNewRequestsSubtitle": {
+    "description": "Subtitle for Alerts for new requests Settings row."
+  },
+  "enpApptsCounts": "Counts",
+  "@enpApptsCounts": {
+    "description": "Appointments header ⋯ → Counts sheet (Reviews / In-person)"
+  },
+  "enpApptsCountsTitle": "Appointment counts",
+  "@enpApptsCountsTitle": {
+    "description": "Title of the Counts bottom sheet on Appointments"
+  },
+  "enpApptsLoadFailed": "Couldn't load appointments. Check your connection.",
+  "@enpApptsLoadFailed": {
+    "description": "Appointments list error state message"
+  },
+  "enpDetailCopyReference": "Copy reference",
+  "@enpDetailCopyReference": {
+    "description": "Appointment detail ⋯ → copy reference id"
+  },
+  "enpDetailReferenceCopied": "Reference copied",
+  "@enpDetailReferenceCopied": {
+    "description": "Snack after copying appointment reference"
+  },
+  "enpDetailDocumentsSection": "Documents",
+  "@enpDetailDocumentsSection": {
+    "description": "Appointment detail white section heading"
+  },
+  "enpDetailSignersSection": "Signers & progress",
+  "@enpDetailSignersSection": {
+    "description": "Appointment detail white section heading"
+  },
+  "enpDetailPaymentSection": "Payment",
+  "@enpDetailPaymentSection": {
+    "description": "Appointment detail white section heading"
+  },
+  "enpDetailEdstSection": "eDST receipt",
+  "@enpDetailEdstSection": {
+    "description": "Appointment detail white section heading"
+  },
+  "enpDetailRecordingSection": "Recording",
+  "@enpDetailRecordingSection": {
+    "description": "Appointment detail white section heading"
+  },
+  "enpDetailSchedulesSection": "Signer schedules",
+  "@enpDetailSchedulesSection": {
+    "description": "Appointment detail white section heading"
+  },
+  "enpDetailSessionEnded": "Session ended",
+  "@enpDetailSessionEnded": {
+    "description": "Sticky footer label when the session can no longer be started"
+  },
+  "enpQuoteFeesSection": "Fees",
+  "@enpQuoteFeesSection": {
+    "description": "Quote sheet Fees section heading"
+  },
+  "enpQuoteTotalToClient": "Total to client",
+  "@enpQuoteTotalToClient": {
+    "description": "Quote sheet grey summary row"
+  },
+  "enpQuoteQreditsUsed": "Qredits used",
+  "@enpQuoteQreditsUsed": {
+    "description": "Quote sheet grey summary row"
+  },
+  "enpQuoteSignersPaymentSection": "Signers & payment",
+  "@enpQuoteSignersPaymentSection": {
+    "description": "Quote sheet section heading"
+  },
+  "enpCreateUploadForClient": "Upload for client",
+  "@enpCreateUploadForClient": {
+    "description": "H3 title for Upload for client flow"
+  },
+  "enpSharedCouldntLoad": "Couldn't load. Check your connection.",
+  "@enpSharedCouldntLoad": {
+    "description": "Generic list/detail error line for clean-layout pages"
+  },
+  "enpQuoteNotarialFeeLabel": "Notarial fee",
+  "@enpQuoteNotarialFeeLabel": {
+    "description": "Quote sheet Fees section — primary fee field label (mockup 05)"
+  },
+  "enpQuoteWindowBanner": "Send within 30 min of approving (by {time}), or the upload returns to the pool.",
+  "@enpQuoteWindowBanner": {
+    "description": "Quote sheet 30-minute send window callout",
+    "placeholders": {
+      "time": { "type": "String", "example": "10:12 AM" }
+    }
+  },
+  "enpQuoteSignerCount": "{count, plural, =1{1 signer} other{{count} signers}}",
+  "@enpQuoteSignerCount": {
+    "description": "Quote sheet Signers & payment summary count",
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "enpDetailRefLabel": "Ref. {ref}",
+  "@enpDetailRefLabel": {
+    "description": "Appointment detail summary reference line",
+    "placeholders": {
+      "ref": { "type": "String", "example": "QL-2024-001" }
+    }
+  },
+  "enpDetailEdstNotIssued": "Not yet issued. Issued after the session.",
+  "@enpDetailEdstNotIssued": {
+    "description": "Appointment detail eDST receipt empty state"
+  },
+  "enpDetailScheduleLabel": "Schedule",
+  "@enpDetailScheduleLabel": {
+    "description": "Appointment detail summary schedule line label"
+  },
+  "enpDetailModeDurationLabel": "Mode · duration",
+  "@enpDetailModeDurationLabel": {
+    "description": "Appointment detail summary mode/duration line label"
+  },
+  "enpDetailQuotedTotalLabel": "Quoted total",
+  "@enpDetailQuotedTotalLabel": {
+    "description": "Appointment detail summary quoted total line label"
+  },
+  "enpDetailPaidOn": "paid {when}",
+  "@enpDetailPaidOn": {
+    "description": "Appointment detail Payment row paid-at fragment",
+    "placeholders": {
+      "when": { "type": "String", "example": "16 Dec" }
     }
   },
   "authLoginHeroLineOne": "Sign in to get your",

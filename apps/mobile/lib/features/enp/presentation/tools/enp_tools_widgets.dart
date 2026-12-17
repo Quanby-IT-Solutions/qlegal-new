@@ -42,37 +42,22 @@ class EnpToolsScaffold extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(
                 AppSpacing.xs,
                 AppSpacing.xs,
-                AppSpacing.xs,
+                AppSpacing.md,
                 AppSpacing.xs,
               ),
-              child: Row(
-                children: <Widget>[
-                  IconButton(
-                    key: const Key('enp-tools-back'),
-                    tooltip: MaterialLocalizations.of(
-                      context,
-                    ).backButtonTooltip,
-                    icon: const Icon(Icons.arrow_back),
-                    onPressed: () => context.canPop()
-                        ? context.pop()
-                        : context.go(AppRoutes.others),
-                  ),
-                  Expanded(
-                    child: Semantics(
-                      header: true,
-                      child: Text(
-                        title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          color: AppPalette.navy,
-                          fontWeight: FontWeight.w700,
-                        ),
+              child: QPageHeader.pushed(
+                title: title,
+                onBack: () => context.canPop()
+                    ? context.pop()
+                    : context.go(AppRoutes.others),
+                trailing: actions.isEmpty
+                    ? null
+                    : actions.length == 1
+                    ? actions.first
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: actions,
                       ),
-                    ),
-                  ),
-                  ...actions,
-                ],
               ),
             ),
             Expanded(child: body),

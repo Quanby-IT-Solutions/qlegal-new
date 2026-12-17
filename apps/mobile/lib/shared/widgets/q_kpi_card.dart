@@ -25,11 +25,18 @@ class QKpiCell {
 ///
 /// [columns] 2 draws the 2x2 grid of four cells; 3 draws the one-row strip.
 class QKpiCard extends StatelessWidget {
-  const QKpiCard({super.key, required this.cells, this.columns = 2})
-    : assert(columns >= 1);
+  const QKpiCard({
+    super.key,
+    required this.cells,
+    this.columns = 2,
+    this.labelOnTop = false,
+  }) : assert(columns >= 1);
 
   final List<QKpiCell> cells;
   final int columns;
+
+  /// Mockup 02 / KPI kickers: uppercase-feeling label above the value.
+  final bool labelOnTop;
 
   @override
   Widget build(BuildContext context) {
@@ -57,7 +64,7 @@ class QKpiCard extends StatelessWidget {
                       VerticalDivider(width: 1, thickness: 1, color: hairline),
                     Expanded(
                       child: c < row.length
-                          ? _Cell(cell: row[c])
+                          ? _Cell(cell: row[c], labelOnTop: labelOnTop)
                           : const SizedBox.shrink(),
                     ),
                   ],
@@ -72,13 +79,35 @@ class QKpiCard extends StatelessWidget {
 }
 
 class _Cell extends StatelessWidget {
-  const _Cell({required this.cell});
+  const _Cell({required this.cell, this.labelOnTop = false});
 
   final QKpiCell cell;
+  final bool labelOnTop;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    final Widget value = FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: AlignmentDirectional.centerStart,
+      child: Text(
+        cell.value,
+        style: theme.textTheme.titleLarge?.copyWith(
+          color: AppPalette.navy,
+          fontWeight: FontWeight.w700,
+          fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+        ),
+      ),
+    );
+    final Widget label = Text(
+      labelOnTop ? cell.label.toUpperCase() : cell.label,
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: AppSemanticColors.textSecondary,
+        fontWeight: labelOnTop ? FontWeight.w600 : null,
+        letterSpacing: labelOnTop ? 0.66 : null,
+        fontSize: labelOnTop ? 11 : null,
+      ),
+    );
     final Widget body = Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.md,
@@ -87,27 +116,17 @@ class _Cell extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.center,
-        children: <Widget>[
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: AlignmentDirectional.centerStart,
-            child: Text(
-              cell.value,
-              style: theme.textTheme.titleLarge?.copyWith(
-                color: AppPalette.navy,
-                fontWeight: FontWeight.w700,
-                fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
-              ),
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            cell.label,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: AppSemanticColors.textSecondary,
-            ),
-          ),
-        ],
+        children: labelOnTop
+            ? <Widget>[
+                label,
+                const SizedBox(height: 2),
+                value,
+              ]
+            : <Widget>[
+                value,
+                const SizedBox(height: 2),
+                label,
+              ],
       ),
     );
     return Semantics(

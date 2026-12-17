@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:mobile/core/navigation/app_router.dart';
-import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
 
 /// Back arrow + title row shared by the pages this phase owns that open from the More tab
 /// (record requests, notarized documents). Back returns to the previous page, or to More
@@ -26,7 +26,6 @@ class EnpPageHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.xs,
@@ -34,41 +33,29 @@ class EnpPageHeader extends StatelessWidget {
         AppSpacing.md,
         AppSpacing.xs,
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          IconButton(
-            key: const Key('enp-page-back'),
-            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-            icon: const Icon(Icons.arrow_back),
-            onPressed: () => context.canPop()
+          QPageHeader.pushed(
+            title: title,
+            onBack: () => context.canPop()
                 ? context.pop()
                 : context.go(fallbackRoute ?? AppRoutes.others),
+            trailing: trailing,
           ),
-          Expanded(
-            child: Semantics(
-              header: true,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    title,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      color: AppPalette.navy,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  if (subtitle != null)
-                    Text(
-                      subtitle!,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: AppSemanticColors.textSecondary,
-                      ),
-                    ),
-                ],
+          if (subtitle != null)
+            Padding(
+              padding: const EdgeInsets.only(
+                left: AppSpacing.xl + AppSpacing.sm,
+                right: AppSpacing.xs,
+              ),
+              child: Text(
+                subtitle!,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
             ),
-          ),
-          ?trailing,
         ],
       ),
     );

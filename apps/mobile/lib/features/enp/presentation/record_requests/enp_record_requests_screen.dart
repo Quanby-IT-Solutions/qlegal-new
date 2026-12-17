@@ -7,12 +7,12 @@ import 'package:intl/intl.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
-import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/features/enp/presentation/record_requests/enp_record_requests_api.dart';
-import 'package:mobile/features/enp/presentation/record_requests/record_page_header.dart';
 import 'package:mobile/features/enp/presentation/record_requests/record_request_models.dart';
+import 'package:mobile/features/home/presentation/widgets/client_filter_sheet.dart';
+import 'package:mobile/features/home/presentation/widgets/client_search_filter_bar.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// Record requests (spec §4.7, web `/notarial-record-requests`): inspection and
@@ -56,79 +56,54 @@ class _EnpRecordRequestsScreenState
 
   Future<void> _openFilters() async {
     final AppL10n l10n = context.l10n;
-    String kind = _kind;
-    String status = _status;
-    int gen = 0;
-    StateSetter? setSheet;
-    final bool? applied = await showQFilterSheet(
-      context: context,
-      title: l10n.enpRrFilterTitle,
-      onReset: () {
-        kind = 'all';
-        status = 'all';
-        gen++;
-        setSheet?.call(() {});
+    final ClientFilterSelection? applied = await showClientFilterSheet(
+      context,
+      key: const Key('record-filter-sheet'),
+      initial: <String, Set<Object>>{
+        if (_kind != 'all') 'kind': <Object>{_kind},
+        if (_status != 'all') 'status': <Object>{_status},
       },
-      builder: (BuildContext _) => StatefulBuilder(
-        builder: (BuildContext context, StateSetter set) {
-          setSheet = set;
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              QFormField(
-                label: l10n.enpRrFilterType,
-                child: DropdownButtonFormField<String>(
-                  key: ValueKey<String>('record-filter-kind-$gen'),
-                  initialValue: kind,
-                  decoration: QFormField.decoration(context),
-                  items: <DropdownMenuItem<String>>[
-                    DropdownMenuItem<String>(
-                      value: 'all',
-                      child: Text(l10n.enpRrAllTypes),
-                    ),
-                    for (final MapEntry<String, String> k
-                        in recordKindLabels(l10n).entries)
-                      DropdownMenuItem<String>(
-                        value: k.key,
-                        child: Text(k.value),
-                      ),
-                  ],
-                  onChanged: (String? v) => set(() => kind = v ?? 'all'),
-                ),
+      sections: <ClientFilterSection>[
+        ClientFilterSection(
+          id: 'kind',
+          title: l10n.enpRrFilterType,
+          exclusive: true,
+          options: <ClientFilterOption>[
+            for (final MapEntry<String, String> k
+                in recordKindLabels(l10n).entries)
+              ClientFilterOption(
+                key: Key('record-filter-kind-${k.key}'),
+                value: k.key,
+                label: k.value,
               ),
-              const SizedBox(height: AppSpacing.md),
-              QFormField(
-                label: l10n.enpRrFilterStatus,
-                child: DropdownButtonFormField<String>(
-                  key: ValueKey<String>('record-filter-status-$gen'),
-                  initialValue: status,
-                  decoration: QFormField.decoration(context),
-                  items: <DropdownMenuItem<String>>[
-                    DropdownMenuItem<String>(
-                      value: 'all',
-                      child: Text(l10n.enpRrAllStatuses),
-                    ),
-                    for (final MapEntry<String, String> s
-                        in recordStatusLabels(l10n).entries)
-                      DropdownMenuItem<String>(
-                        value: s.key,
-                        child: Text(s.value),
-                      ),
-                  ],
-                  onChanged: (String? v) => set(() => status = v ?? 'all'),
-                ),
+          ],
+        ),
+        ClientFilterSection(
+          id: 'status',
+          title: l10n.enpRrFilterStatus,
+          exclusive: true,
+          options: <ClientFilterOption>[
+            for (final MapEntry<String, String> s
+                in recordStatusLabels(l10n).entries)
+              ClientFilterOption(
+                key: Key('record-filter-status-${s.key}'),
+                value: s.key,
+                label: s.value,
               ),
-            ],
-          );
-        },
-      ),
-      onApply: () {},
+          ],
+        ),
+      ],
     );
-    if (applied != true || !mounted) return;
+    if (applied == null || !mounted) return;
+    final Set<Object>? kindPicked = applied['kind'];
+    final Set<Object>? statusPicked = applied['status'];
     setState(() {
-      _kind = kind;
-      _status = status;
+      _kind = kindPicked == null || kindPicked.isEmpty
+          ? 'all'
+          : kindPicked.first as String;
+      _status = statusPicked == null || statusPicked.isEmpty
+          ? 'all'
+          : statusPicked.first as String;
     });
   }
 
@@ -154,7 +129,20 @@ class _EnpRecordRequestsScreenState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            EnpPageHeader(title: context.l10n.enpMoreRecordRequests),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.xs,
+                AppSpacing.xs,
+                AppSpacing.md,
+                AppSpacing.xs,
+              ),
+              child: QPageHeader.pushed(
+                title: context.l10n.enpMoreRecordRequests,
+                onBack: () => context.canPop()
+                    ? context.pop()
+                    : context.go(AppRoutes.others),
+              ),
+            ),
             Expanded(
               child: QRefreshable(
                 onRefresh: _refresh,
@@ -181,33 +169,17 @@ class _EnpRecordRequestsScreenState
     BuildContext context,
     AsyncValue<List<RecordRequestSummary>> async,
   ) {
-    final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
     if (async.isLoading && !async.hasValue) {
       return const <Widget>[
-        QSkeletonKpi(),
-        SizedBox(height: AppSpacing.md),
-        QSkeletonRows(count: 5),
+        QPageListSkeleton(showStatStrip: true, groups: 1, rowsPerGroup: 5),
       ];
     }
     if (async.hasError && !async.hasValue) {
       return <Widget>[
-        const SizedBox(height: AppSpacing.xl),
-        Center(
-          child: Text(
-            enpError(async.error!),
-            key: const Key('record-requests-error'),
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: AppSurfaces.formError,
-            ),
-          ),
-        ),
-        Center(
-          child: TextButton(
-            onPressed: () => unawaited(_refresh()),
-            child: Text(l10n.enpRrRetry),
-          ),
+        QPageErrorState(
+          message: enpError(async.error!),
+          onRetry: () => unawaited(_refresh()),
         ),
       ];
     }
@@ -229,11 +201,14 @@ class _EnpRecordRequestsScreenState
         columns: 3,
       ),
       const SizedBox(height: AppSpacing.md),
-      QSearchFilterBar(
+      ClientSearchFilterBar(
         hint: l10n.enpRrSearchHint,
         onChanged: _debounce.call,
         onFilter: _openFilters,
         activeFilters: _active,
+        filterKey: const Key('q-filter-button'),
+        searchKey: const Key('q-search-field'),
+        filterTrailing: true,
       ),
       if (_active > 0) ...<Widget>[
         const SizedBox(height: AppSpacing.xs),
@@ -261,42 +236,40 @@ class _EnpRecordRequestsScreenState
       ],
       const SizedBox(height: AppSpacing.md),
       if (rows.isEmpty)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
-          child: Center(
-            child: Text(
-              all.isEmpty ? l10n.enpRrEmpty : l10n.enpRrNoMatch,
-              key: const Key('record-requests-empty'),
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: AppSemanticColors.textSecondary,
-              ),
-            ),
-          ),
+        QPageEmptyState(
+          key: const Key('record-requests-empty'),
+          icon: Icons.folder_open_outlined,
+          title: all.isEmpty ? l10n.enpRrEmpty : l10n.enpRrNoMatch,
+          hint: all.isEmpty ? '' : l10n.enpRrSearchHint,
         )
       else
-        for (final RecordRequestSummary r in rows) ...<Widget>[
-          QEntityRow(
-            key: Key('record-request-${r.id}'),
-            title: r.title(l10n),
-            detail: <String>[
-              r.kindLabel(l10n),
-              if (r.requesterName.isNotEmpty) r.requesterName,
-              if (r.referenceNo.isNotEmpty) r.referenceNo,
-            ].join(' · '),
-            statusLabel: r.statusLabel(l10n),
-            statusTone: QStatusBadge.enpTone(r.status),
-            stamp: r.updatedAt == null ? null : fmt.format(r.updatedAt!),
-            leadingIcon: r.kind == 'inspection'
-                ? Icons.search_outlined
-                : Icons.content_copy_outlined,
-            semanticLabel:
-                '${r.title(l10n)}, ${r.kindLabel(l10n)}, ${r.statusLabel(l10n)}',
-            onTap: () =>
-                context.push<void>(AppRoutes.enpRecordRequestDetailFor(r.id)),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-        ],
+        QSoftGroup(
+          dividerInset: AppSpacing.md,
+          children: <Widget>[
+            for (final RecordRequestSummary r in rows)
+              QEntityRow(
+                key: Key('record-request-${r.id}'),
+                embedded: true,
+                title: r.title(l10n),
+                detail: <String>[
+                  r.kindLabel(l10n),
+                  if (r.requesterName.isNotEmpty) r.requesterName,
+                  if (r.referenceNo.isNotEmpty) r.referenceNo,
+                ].join(' · '),
+                statusLabel: r.statusLabel(l10n),
+                statusTone: QStatusBadge.enpTone(r.status),
+                stamp: r.updatedAt == null ? null : fmt.format(r.updatedAt!),
+                leadingIcon: r.kind == 'inspection'
+                    ? Icons.search_outlined
+                    : Icons.content_copy_outlined,
+                semanticLabel:
+                    '${r.title(l10n)}, ${r.kindLabel(l10n)}, ${r.statusLabel(l10n)}',
+                onTap: () => context.push<void>(
+                  AppRoutes.enpRecordRequestDetailFor(r.id),
+                ),
+              ),
+          ],
+        ),
     ];
   }
 }

@@ -9,17 +9,24 @@ import 'package:mobile/core/auth/sign_out_confirmation.dart';
 import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/core/navigation/step_back.dart';
 import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/enp/data/enp_dashboard.dart';
+import 'package:mobile/features/enp/presentation/notarial_book/notarial_book_client.dart'
+    show EnbSyncCounts, enbSyncCountsProvider;
+import 'package:mobile/features/enp/presentation/whats_new/whats_new_entries.dart';
+import 'package:mobile/features/enp/presentation/whats_new/whats_new_seen.dart';
+import 'package:mobile/features/help/presentation/screens/help_route.dart';
 import 'package:mobile/features/help/presentation/screens/messages_route.dart';
+import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
+import 'package:mobile/features/onboarding/presentation/email_confirmation.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
-/// The ENP variant of the More tab (spec §3.1, mockup 06): a profile card, then the web
-/// sidebar's groups as grey grouped lists, then Sign out. Every row opens an existing
-/// screen or a registered ENP page.
+/// ENP More tab (clean layout §2.18 / mockups 08, 08b).
 class EnpMoreScreen extends ConsumerWidget {
   const EnpMoreScreen({super.key});
 
@@ -30,6 +37,10 @@ class EnpMoreScreen extends ConsumerWidget {
     final UserProfile? profile = ref.watch(currentProfileProvider).value;
     final DashboardData? dash = ref.watch(enpDashboardProvider).value;
     final int unreadChats = ref.watch(unreadConversationsProvider).value ?? 0;
+    final EnbSyncCounts? sync = ref.watch(enbSyncCountsProvider).value;
+    final String? seen = ref.watch(whatsNewSeenProvider);
+    final bool whatsNewUnseen =
+        latestWhatsNewId() != null && seen != latestWhatsNewId();
     final Map<String, dynamic> practice = dash?.profile ?? <String, dynamic>{};
     final bool lawyerOnly = practice['consultationsOnly'] == true;
     final bool commissionActive =
@@ -38,7 +49,102 @@ class EnpMoreScreen extends ConsumerWidget {
     final Object? tokens = dash?.map('tokens')['availableTokens'];
     final String? balance = tokens == null ? null : '$tokens';
 
-    void push(String route) => unawaited(context.push<void>(route));
+    // N-14: Help / Notifications / QChat / Transactions are shell *tab* routes.
+    // `context.push` switches the shell branch but leaves QAppShell drawing the
+    // bottom nav (matchedLocation/uri can stay on More). Push them on the root
+    // navigator so they cover the shell; header/system back still pop to More.
+    void pushAboveShell(Widget page) {
+      unawaited(
+        Navigator.of(context, rootNavigator: true).push<void>(
+          MaterialPageRoute<void>(builder: (_) => page),
+        ),
+      );
+    }
+
+    void push(String route) {
+      switch (route) {
+        case AppRoutes.help:
+          pushAboveShell(const HelpRoute(fromPath: AppRoutes.others));
+          return;
+        case AppRoutes.notifications:
+          pushAboveShell(
+            NotificationCentreRoute(
+              onFollowDeepLink: (String path) => followDeepLink(context, path),
+            ),
+          );
+          return;
+        case AppRoutes.messages:
+          pushAboveShell(
+            EmailConfirmationGate(
+              onBack: () => Navigator.of(context, rootNavigator: true).pop(),
+              child: MessagesRoute(
+                showListBack: true,
+                onBack: () => Navigator.of(context, rootNavigator: true).pop(),
+              ),
+            ),
+          );
+          return;
+        case AppRoutes.documents:
+          pushAboveShell(
+            EmailConfirmationGate(
+              onBack: () => Navigator.of(context, rootNavigator: true).pop(),
+              child: DocumentListRoute(
+                onGetHelp: () => pushAboveShell(
+                  const HelpRoute(fromPath: AppRoutes.documents),
+                ),
+              ),
+            ),
+          );
+          return;
+        default:
+          unawaited(context.push<void>(route));
+      }
+    }
+
+    Widget iconTile(IconData icon, {bool destructive = false}) => Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        color: destructive
+            ? AppSemanticColors.errorContainer
+            : theme.colorScheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(AppRadius.field),
+      ),
+      child: Icon(
+        icon,
+        size: 22,
+        color: destructive ? AppPalette.accentRed : AppPalette.royalBlue,
+      ),
+    );
+
+    Widget? trailingHint(String? text, {bool showDot = false}) {
+      if (text == null && !showDot) return null;
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          if (text != null)
+            Text(
+              text,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: AppSemanticColors.textSecondary,
+              ),
+            ),
+          if (showDot) ...<Widget>[
+            if (text != null) const SizedBox(width: AppSpacing.xs),
+            Container(
+              width: 8,
+              height: 8,
+              decoration: const BoxDecoration(
+                color: AppPalette.royalBlue,
+                shape: BoxShape.circle,
+              ),
+            ),
+          ],
+          const SizedBox(width: AppSpacing.xxs),
+          const Icon(Icons.chevron_right, color: AppPalette.royalBlue),
+        ],
+      );
+    }
 
     return Material(
       color: theme.colorScheme.surface,
@@ -46,23 +152,17 @@ class EnpMoreScreen extends ConsumerWidget {
         bottom: false,
         child: ListView(
           key: const Key('enp-more-scroll'),
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.md,
-            AppSpacing.md,
-            AppSpacing.md,
-            AppSpacing.xl,
+          padding: AppLayout.behindBottomBar(
+            context,
+            const EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              AppSpacing.md,
+              AppSpacing.md,
+              AppSpacing.xl,
+            ),
           ),
           children: <Widget>[
-            Semantics(
-              header: true,
-              child: Text(
-                l10n.enpMoreTitle,
-                style: theme.textTheme.headlineMedium?.copyWith(
-                  color: AppPalette.navy,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
+            QPageHeader.tab(title: l10n.enpMoreTitle),
             const SizedBox(height: AppSpacing.md),
             _ProfileCard(
               name: profile?.name ?? '',
@@ -73,32 +173,45 @@ class EnpMoreScreen extends ConsumerWidget {
             QSoftGroup(
               children: <Widget>[
                 if (!lawyerOnly)
-                  _Row(
+                  QEntityRow(
                     key: const Key('enp-more-notarial-book'),
-                    icon: Icons.menu_book_outlined,
+                    embedded: true,
                     title: l10n.enpMoreNotarialBook,
-                    subtitle: l10n.enpMoreNotarialBookSub,
+                    titleMaxLines: 1,
+                    leading: iconTile(Icons.menu_book_outlined),
+                    trailing: trailingHint(
+                      sync != null && sync.pendingAll > 0
+                          ? l10n.enpMoreToSync(sync.pendingAll)
+                          : null,
+                    ),
+                    semanticLabel: l10n.enpMoreNotarialBook,
                     onTap: () => push(AppRoutes.enpNotarialBook),
                   ),
-                _Row(
-                  key: const Key('enp-more-recordings'),
-                  icon: Icons.video_library_outlined,
-                  title: l10n.enpMoreRecordings,
-                  subtitle: l10n.enpMoreRecordingsSub,
-                  onTap: () => push(AppRoutes.enpRecordings),
-                ),
-                _Row(
+                QEntityRow(
                   key: const Key('enp-more-templates'),
-                  icon: Icons.article_outlined,
+                  embedded: true,
                   title: l10n.enpMoreTemplates,
-                  subtitle: l10n.enpMoreTemplatesSub,
+                  titleMaxLines: 1,
+                  leading: iconTile(Icons.article_outlined),
+                  semanticLabel: l10n.enpMoreTemplates,
                   onTap: () => push(AppRoutes.enpTemplates),
                 ),
-                _Row(
+                QEntityRow(
+                  key: const Key('enp-more-recordings'),
+                  embedded: true,
+                  title: l10n.enpMoreRecordings,
+                  titleMaxLines: 1,
+                  leading: iconTile(Icons.video_library_outlined),
+                  semanticLabel: l10n.enpMoreRecordings,
+                  onTap: () => push(AppRoutes.enpRecordings),
+                ),
+                QEntityRow(
                   key: const Key('enp-more-record-requests'),
-                  icon: Icons.fact_check_outlined,
+                  embedded: true,
                   title: l10n.enpMoreRecordRequests,
-                  subtitle: l10n.enpMoreRecordRequestsSub,
+                  titleMaxLines: 1,
+                  leading: iconTile(Icons.fact_check_outlined),
+                  semanticLabel: l10n.enpMoreRecordRequests,
                   onTap: () => push(AppRoutes.enpRecordRequests),
                 ),
               ],
@@ -106,64 +219,135 @@ class EnpMoreScreen extends ConsumerWidget {
             _Section(l10n.enpMoreSectionMyDocuments),
             QSoftGroup(
               children: <Widget>[
-                _Row(
+                QEntityRow(
                   key: const Key('enp-more-transactions'),
-                  icon: Icons.upload_file_outlined,
+                  embedded: true,
                   title: l10n.enpMoreTransactions,
-                  subtitle: l10n.enpMoreTransactionsSub,
+                  titleMaxLines: 1,
+                  leading: iconTile(Icons.upload_file_outlined),
+                  semanticLabel: l10n.enpMoreTransactions,
                   onTap: () => push(AppRoutes.documents),
                 ),
-                _Row(
+                QEntityRow(
                   key: const Key('enp-more-notarized'),
-                  icon: Icons.task_outlined,
+                  embedded: true,
                   title: l10n.enpMoreNotarized,
-                  subtitle: l10n.enpMoreNotarizedSub,
+                  titleMaxLines: 1,
+                  leading: iconTile(Icons.task_outlined),
+                  semanticLabel: l10n.enpMoreNotarized,
                   onTap: () => push(AppRoutes.enpNotarized),
+                ),
+              ],
+            ),
+            _Section(l10n.enpMoreSectionMoney),
+            QSoftGroup(
+              children: <Widget>[
+                QEntityRow(
+                  key: const Key('enp-more-billing'),
+                  embedded: true,
+                  title: l10n.enpMoreBilling,
+                  titleMaxLines: 1,
+                  leading: iconTile(Icons.account_balance_outlined),
+                  semanticLabel: l10n.enpMoreBilling,
+                  onTap: () => push(AppRoutes.enpBillingAccounts),
+                ),
+                QEntityRow(
+                  key: const Key('enp-more-qredits'),
+                  embedded: true,
+                  title: l10n.enpMoreQredits,
+                  titleMaxLines: 1,
+                  leading: iconTile(Icons.toll_outlined),
+                  trailing: trailingHint(balance),
+                  semanticLabel: l10n.enpMoreQredits,
+                  onTap: () => push(AppRoutes.enpQredits),
+                ),
+              ],
+            ),
+            _Section(l10n.enpMoreSectionPractice),
+            QSoftGroup(
+              children: <Widget>[
+                QEntityRow(
+                  key: const Key('enp-more-activity-stats'),
+                  embedded: true,
+                  title: l10n.enpMoreActivityStats,
+                  titleMaxLines: 1,
+                  leading: iconTile(Icons.show_chart_outlined),
+                  trailing: trailingHint(l10n.enpMoreActivityStatsHint),
+                  semanticLabel: l10n.enpMoreActivityStats,
+                  onTap: () => push(AppRoutes.enpActivityStats),
                 ),
               ],
             ),
             _Section(l10n.enpMoreSectionAccountTools),
             QSoftGroup(
               children: <Widget>[
-                _Row(
+                QEntityRow(
                   key: const Key('enp-more-qchat'),
-                  icon: Icons.chat_bubble_outline,
+                  embedded: true,
                   title: l10n.enpMoreQchat,
-                  badge: unreadChats,
+                  titleMaxLines: 1,
+                  leading: iconTile(Icons.chat_bubble_outline),
+                  trailing: trailingHint(
+                    unreadChats > 0
+                        ? l10n.enpMoreQchatUnread(unreadChats)
+                        : null,
+                  ),
+                  semanticLabel: l10n.enpMoreQchat,
                   onTap: () => push(AppRoutes.messages),
                 ),
-                _Row(
+                QEntityRow(
                   key: const Key('enp-more-notifications'),
-                  icon: Icons.notifications_none,
+                  embedded: true,
                   title: l10n.enpMoreNotifications,
-                  onTap: () => context.go(AppRoutes.notifications),
+                  titleMaxLines: 1,
+                  leading: iconTile(Icons.notifications_none),
+                  semanticLabel: l10n.enpMoreNotifications,
+                  onTap: () => push(AppRoutes.notifications),
                 ),
-                _Row(
-                  key: const Key('enp-more-billing'),
-                  icon: Icons.receipt_long_outlined,
-                  title: l10n.enpMoreBilling,
-                  subtitle: l10n.enpMoreBillingSub,
-                  onTap: () => push(AppRoutes.enpBillingAccounts),
+                QEntityRow(
+                  key: const Key('enp-more-whats-new'),
+                  embedded: true,
+                  title: l10n.enpMoreWhatsNew,
+                  titleMaxLines: 1,
+                  leading: iconTile(Icons.campaign_outlined),
+                  trailing: trailingHint(null, showDot: whatsNewUnseen),
+                  semanticLabel: l10n.enpMoreWhatsNew,
+                  onTap: () => push(AppRoutes.enpWhatsNew),
                 ),
-                _Row(
-                  key: const Key('enp-more-qredits'),
-                  icon: Icons.toll_outlined,
-                  title: l10n.enpMoreQredits,
-                  subtitle: balance == null
-                      ? null
-                      : l10n.enpMoreQreditsBalance(balance),
-                  onTap: () => push(AppRoutes.enpQredits),
+                QEntityRow(
+                  key: const Key('enp-more-profile'),
+                  embedded: true,
+                  title: l10n.enpMoreProfile,
+                  titleMaxLines: 1,
+                  leading: iconTile(Icons.person_outline),
+                  semanticLabel: l10n.enpMoreProfile,
+                  onTap: () => push(AppRoutes.settingsProfile),
                 ),
-                _Row(
+                QEntityRow(
+                  key: const Key('enp-more-settings'),
+                  embedded: true,
+                  title: l10n.enpMoreSettings,
+                  titleMaxLines: 1,
+                  leading: iconTile(Icons.settings_outlined),
+                  semanticLabel: l10n.enpMoreSettings,
+                  onTap: () => push(AppRoutes.settings),
+                ),
+                QEntityRow(
                   key: const Key('enp-more-invite-qr'),
-                  icon: Icons.qr_code_2,
+                  embedded: true,
                   title: l10n.enpMoreInviteQr,
+                  titleMaxLines: 1,
+                  leading: iconTile(Icons.qr_code_2),
+                  semanticLabel: l10n.enpMoreInviteQr,
                   onTap: () => push(AppRoutes.enpInviteQr),
                 ),
-                _Row(
+                QEntityRow(
                   key: const Key('enp-more-verifier'),
-                  icon: Icons.verified_outlined,
+                  embedded: true,
                   title: l10n.enpMoreVerifier,
+                  titleMaxLines: 1,
+                  leading: iconTile(Icons.qr_code_scanner_outlined),
+                  semanticLabel: l10n.enpMoreVerifier,
                   onTap: () => unawaited(_openVerifier(context)),
                 ),
               ],
@@ -171,37 +355,54 @@ class EnpMoreScreen extends ConsumerWidget {
             _Section(l10n.enpMoreSectionSupport),
             QSoftGroup(
               children: <Widget>[
-                _Row(
+                QEntityRow(
                   key: const Key('enp-more-help'),
-                  icon: Icons.help_outline,
+                  embedded: true,
                   title: l10n.enpMoreHelp,
-                  onTap: () => context.go(AppRoutes.help),
-                ),
-                _Row(
-                  key: const Key('enp-more-settings'),
-                  icon: Icons.settings_outlined,
-                  title: l10n.enpMoreSettings,
-                  onTap: () => push(AppRoutes.settings),
+                  titleMaxLines: 1,
+                  leading: iconTile(Icons.help_outline),
+                  semanticLabel: l10n.enpMoreHelp,
+                  onTap: () => push(AppRoutes.help),
                 ),
               ],
             ),
             const SizedBox(height: AppSpacing.md),
             QSoftGroup(
               children: <Widget>[
-                _Row(
-                  key: const Key('enp-more-sign-out'),
-                  icon: Icons.logout,
-                  title: l10n.enpMoreSignOut,
-                  destructive: true,
-                  onTap: () async {
-                    final bool signedOut = await confirmAndSignOut(
-                      context,
-                      ref,
-                    );
-                    if (signedOut && context.mounted) {
-                      context.go(AppRoutes.login);
-                    }
-                  },
+                Semantics(
+                  button: true,
+                  label: l10n.enpMoreSignOut,
+                  excludeSemantics: true,
+                  child: InkWell(
+                    key: const Key('enp-more-sign-out'),
+                    onTap: () async {
+                      final bool signedOut = await confirmAndSignOut(
+                        context,
+                        ref,
+                      );
+                      if (signedOut && context.mounted) {
+                        context.go(AppRoutes.login);
+                      }
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpacing.sm),
+                      child: Row(
+                        children: <Widget>[
+                          iconTile(Icons.logout, destructive: true),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              l10n.enpMoreSignOut,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                color: AppPalette.accentRed,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -211,7 +412,6 @@ class EnpMoreScreen extends ConsumerWidget {
     );
   }
 
-  /// The web document verifier, as the dashboard's own row opens it.
   Future<void> _openVerifier(BuildContext context) async {
     final Uri uri = Uri.parse(
       AppConfig.webPortalUrl,
@@ -219,6 +419,7 @@ class EnpMoreScreen extends ConsumerWidget {
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     final String failed = context.l10n.enpMoreVerifierFailed;
     try {
+      if (await launchUrl(uri, mode: LaunchMode.inAppBrowserView)) return;
       if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
     } on Object {
       // Fall through to the message.
@@ -248,6 +449,7 @@ class _Section extends StatelessWidget {
           color: AppSemanticColors.textSecondary,
           letterSpacing: 0.8,
           fontWeight: FontWeight.w700,
+          fontSize: 11,
         ),
       ),
     ),
@@ -276,15 +478,20 @@ class _ProfileCard extends StatelessWidget {
       semanticLabel: name,
       child: Row(
         children: <Widget>[
-          CircleAvatar(
-            radius: 26,
-            backgroundColor: AppPalette.navy,
+          Container(
+            width: 52,
+            height: 52,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainerLowest,
+              borderRadius: BorderRadius.circular(AppRadius.field),
+            ),
             child: initials.isEmpty
-                ? const Icon(Icons.person_outline, color: AppPalette.white)
+                ? const Icon(Icons.person_outline, color: AppPalette.royalBlue)
                 : Text(
                     initials,
                     style: theme.textTheme.titleMedium?.copyWith(
-                      color: AppPalette.white,
+                      color: AppPalette.royalBlue,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -324,115 +531,6 @@ class _ProfileCard extends StatelessWidget {
           ),
           const Icon(Icons.chevron_right, color: AppPalette.royalBlue),
         ],
-      ),
-    );
-  }
-}
-
-class _Row extends StatelessWidget {
-  const _Row({
-    super.key,
-    required this.icon,
-    required this.title,
-    required this.onTap,
-    this.subtitle,
-    this.badge = 0,
-    this.destructive = false,
-  });
-
-  final IconData icon;
-  final String title;
-  final String? subtitle;
-  final int badge;
-  final bool destructive;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final Color ink = destructive ? AppPalette.accentRed : AppPalette.navy;
-    return Semantics(
-      button: true,
-      label: <String>[title, ?subtitle, if (badge > 0) '$badge'].join(', '),
-      excludeSemantics: true,
-      child: InkWell(
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 56),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.md,
-              vertical: AppSpacing.sm,
-            ),
-            child: Row(
-              children: <Widget>[
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: destructive
-                        ? AppSemanticColors.errorContainer
-                        : theme.colorScheme.surfaceContainerLowest,
-                    borderRadius: BorderRadius.circular(AppRadius.field),
-                  ),
-                  child: Icon(
-                    icon,
-                    size: 22,
-                    color: destructive
-                        ? AppPalette.accentRed
-                        : AppPalette.royalBlue,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        title,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          color: ink,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      if (subtitle != null)
-                        Text(
-                          subtitle!,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: AppSemanticColors.textSecondary,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                if (badge > 0) ...<Widget>[
-                  Container(
-                    constraints: const BoxConstraints(minWidth: 24),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 3,
-                    ),
-                    decoration: const BoxDecoration(
-                      color: AppSemanticColors.error,
-                      borderRadius: AppRadius.pillAll,
-                    ),
-                    child: Text(
-                      badge > 9 ? '9+' : '$badge',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: AppPalette.white,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.xs),
-                ],
-                if (!destructive)
-                  const Icon(Icons.chevron_right, color: AppPalette.royalBlue),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }

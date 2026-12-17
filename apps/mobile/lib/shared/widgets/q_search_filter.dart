@@ -135,10 +135,18 @@ class QFilterChips extends StatelessWidget {
             side: BorderSide.none,
             labelStyle: TextStyle(color: scheme.primary),
             deleteIconColor: scheme.primary,
+            // R-23: padded material target meets 48 dp without growing the chip visual.
+            materialTapTargetSize: MaterialTapTargetSize.padded,
             onDeleted: () => onRemove(i),
           ),
         if (onClearAll != null)
           TextButton(
+            style: TextButton.styleFrom(
+              minimumSize: const Size(
+                AppSizing.minTouchTarget,
+                AppSizing.minTouchTarget,
+              ),
+            ),
             onPressed: onClearAll,
             child: Text(context.l10n.qFilterClearAll),
           ),

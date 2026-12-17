@@ -5449,7 +5449,7 @@ class AppL10nEn extends AppL10n {
   String get enpMoreBillingSub => 'Companies, retainers, statements';
 
   @override
-  String get enpMoreHelp => 'Help';
+  String get enpMoreHelp => 'Help centre';
 
   @override
   String get enpMoreInviteQr => 'My client invite QR';
@@ -5511,6 +5511,29 @@ class AppL10nEn extends AppL10n {
   String get enpMoreSectionSupport => 'Support';
 
   @override
+  String get enpMoreSectionMoney => 'Money';
+
+  @override
+  String get enpMoreSectionPractice => 'Practice';
+
+  @override
+  String get enpMoreActivityStats => 'Activity & stats';
+
+  @override
+  String get enpMoreActivityStatsHint => 'Charts';
+
+  @override
+  String get enpMoreWhatsNew => 'What\'s new';
+
+  @override
+  String get enpMoreProfile => 'Profile';
+
+  @override
+  String enpMoreToSync(num count) {
+    return '$count to sync';
+  }
+
+  @override
   String get enpMoreSettings => 'Settings';
 
   @override
@@ -5532,7 +5555,18 @@ class AppL10nEn extends AppL10n {
   String get enpMoreTransactionsSub => 'Your own notarization requests';
 
   @override
-  String get enpMoreVerifier => 'Document verifier';
+  String get enpMoreVerifier => 'Verify a document';
+
+  @override
+  String enpMoreQchatUnread(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count unread',
+      one: '1 unread',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get enpMoreVerifierFailed => 'Could not open the document verifier.';
@@ -7568,7 +7602,7 @@ class AppL10nEn extends AppL10n {
       count,
       locale: localeName,
       other: '$count signers',
-      one: '$count signer',
+      one: '1 signer',
     );
     return '$_temp0';
   }
@@ -9866,21 +9900,6 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
-  String get enpApptsYourTurn => 'Your turn';
-
-  @override
-  String enpApptsYourTurnLeft(String time) {
-    return 'Your turn · $time left';
-  }
-
-  @override
-  String get enpApptsPass => 'Pass';
-
-  @override
-  String get enpApptsPassedToNext =>
-      'Passed — the upload moved to the next notary in rotation.';
-
-  @override
   String get enpExtPayChannel => 'How will the client pay?';
 
   @override
@@ -11674,9 +11693,6 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get enpDailyReview => 'Review';
-
-  @override
-  String get enpDailyPass => 'Pass';
 
   @override
   String get enpDailyApprove => 'Approve';
@@ -14632,6 +14648,446 @@ class AppL10nEn extends AppL10n {
   @override
   String enpDashCertIssued(String date, String certNo) {
     return 'Issued $date · $certNo';
+  }
+
+  @override
+  String enpDailyPendingScSyncAcrossBooks(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count pending SC sync across all books',
+      one: '1 pending SC sync across all books',
+      zero: 'No pending SC sync across all books',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String enpDailyFailedScSync(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count failed SC sync',
+      one: '1 failed SC sync',
+      zero: 'No failed SC sync',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String enpDailyBookDue(String month, String date) {
+    return '$month book due $date';
+  }
+
+  @override
+  String get enpTplCouldntOpen => 'Couldn\'t open this template';
+
+  @override
+  String enpDeckOpenFor(String time) {
+    return 'Open for $time';
+  }
+
+  @override
+  String get enpDocsTabTitle => 'Documents';
+
+  @override
+  String get enpDocsTabSubtitle =>
+      'Uploads open for quotes. First to approve gets the request.';
+
+  @override
+  String get enpDocsTabEmptyHint =>
+      'New uploads appear here and as a pop-up while you\'re available. Pull down to refresh.';
+
+  @override
+  String enpDocsTabQreditLine(String balance, String estimate) {
+    return '$balance Qredits · Approving uses about $estimate per document.';
+  }
+
+  @override
+  String enpDocsTabQreditBalanceOnly(String balance) {
+    return '$balance Qredits · Approving uses Qredits per document.';
+  }
+
+  @override
+  String get enpDocsTabModeVideo => 'Video';
+
+  @override
+  String get enpDocsTabModeInPerson => 'In-person';
+
+  @override
+  String enpDocsTabUploaded(String time) {
+    return 'uploaded $time';
+  }
+
+  @override
+  String get enpIncomingNewRequest => 'New request';
+
+  @override
+  String get enpIncomingSharedPool => 'Shared pool';
+
+  @override
+  String enpIncomingFromClient(String name) {
+    return 'From $name';
+  }
+
+  @override
+  String enpIncomingPages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count pages',
+      one: '1 page',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String enpIncomingUploadedAt(String time) {
+    return 'uploaded $time';
+  }
+
+  @override
+  String get enpIncomingModeVideo => 'Video';
+
+  @override
+  String get enpIncomingModeInPerson => 'In-person';
+
+  @override
+  String enpIncomingSigners(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count signers',
+      one: '1 signer',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String enpIncomingUsesQredits(int count) {
+    return 'Uses Est. $count Qredits';
+  }
+
+  @override
+  String get enpIncomingUsesQreditsEst => 'Uses Est. Qredits';
+
+  @override
+  String get enpIncomingFeeToClient =>
+      'Fee to client: You set it in your quote';
+
+  @override
+  String get enpIncomingWhyYouSeeThis =>
+      'Why you see this: you\'re Available for new requests, a certified notary, and this upload is open to all. First to approve gets it.';
+
+  @override
+  String get enpIncomingWhyDirect => 'Why you see this: the client chose you.';
+
+  @override
+  String get enpIncomingNotNow => 'Not now';
+
+  @override
+  String get enpIncomingApprove => 'Approve';
+
+  @override
+  String get enpIncomingReviewFirst => 'Review document first';
+
+  @override
+  String enpIncomingMoreOpen(int count) {
+    return '$count more open';
+  }
+
+  @override
+  String get enpIncomingHiddenSnackbar => 'Hidden. Still in Documents.';
+
+  @override
+  String enpIncomingAnnouncement(String title) {
+    return 'New request: $title, shared pool';
+  }
+
+  @override
+  String get enpIncomingTakenTitle => 'Taken by another notary';
+
+  @override
+  String enpIncomingTakenBody(String title, String client) {
+    return '$title · $client was approved by another notary first.';
+  }
+
+  @override
+  String get enpIncomingNothingCharged => 'Nothing was charged to you.';
+
+  @override
+  String enpIncomingMoreUploadsOpen(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count more uploads open for quotes',
+      one: '1 more upload open for quotes',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get enpIncomingAvailableDocumentsLink => 'Available documents';
+
+  @override
+  String get enpIncomingOk => 'OK';
+
+  @override
+  String get enpIncomingApprovedTitle =>
+      'Approved. Send your quote within 30 min.';
+
+  @override
+  String get enpIncomingApprovedBody =>
+      'The request moved to Appointments → Reviews.';
+
+  @override
+  String get enpIncomingSendQuote => 'Send quote';
+
+  @override
+  String get enpIncomingLater => 'Later';
+
+  @override
+  String get enpHomeAvailableForRequests => 'Available for new requests';
+
+  @override
+  String get enpHomeDoNotDisturb => 'Do not disturb';
+
+  @override
+  String enpHomePausedUntil(String time) {
+    return 'Paused until $time';
+  }
+
+  @override
+  String get enpHomeAvailabilityChange => 'Change';
+
+  @override
+  String get enpHomeRequestAlertsTitle => 'Request alerts';
+
+  @override
+  String get enpHomeRequestAlertsBody =>
+      'Choose when new client uploads pop up. Your sessions and messages are not affected.';
+
+  @override
+  String get enpHomeAvailOptionAvailable => 'Available';
+
+  @override
+  String get enpHomeAvailOptionAvailableSub =>
+      'Pop up new requests on Home and Appointments';
+
+  @override
+  String get enpHomeAvailOptionDnd => 'Do not disturb';
+
+  @override
+  String get enpHomeAvailOptionDndSub =>
+      'No pop-ups. Requests still appear in Documents';
+
+  @override
+  String get enpHomeAvailOptionPause => 'Pause for 1 hour';
+
+  @override
+  String enpHomeAvailOptionPauseSub(String time) {
+    return 'Back to Available at $time';
+  }
+
+  @override
+  String get enpHomeAlertStyle => 'Alert style';
+
+  @override
+  String get enpHomeAlertSound => 'Sound';
+
+  @override
+  String get enpHomeAlertVibrate => 'Vibrate';
+
+  @override
+  String get enpHomeAvailabilitySave => 'Save';
+
+  @override
+  String get enpHomeReadyDetail => 'Commission, ID and liveness all set';
+
+  @override
+  String get enpHomeOverview => 'Overview';
+
+  @override
+  String enpHomePendingScSync(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count entries pending SC sync',
+      one: '1 entry pending SC sync',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get enpHomeSync => 'Sync';
+
+  @override
+  String get enpHomeViewActivityStats => 'View activity & stats';
+
+  @override
+  String get enpHomeViewActivityStatsSub =>
+      'Charts, earnings and document types';
+
+  @override
+  String get enpStatsTitle => 'Activity & stats';
+
+  @override
+  String get enpWhatsNewTitle => 'What\'s new';
+
+  @override
+  String enpWhatsNewReleaseLabel(String date) {
+    return 'Release · $date';
+  }
+
+  @override
+  String get enpWhatsNewTakeALook => 'Take a look';
+
+  @override
+  String get enpWhatsNewOpenFailed => 'Could not open that link.';
+
+  @override
+  String get enpWhatsNewEmptyHint => 'No release notes yet.';
+
+  @override
+  String get enpBookTourNextMoreActions => 'Next: More actions';
+
+  @override
+  String enpBookTourPartLabel(int part, int current, int total) {
+    return 'Part $part · $current of $total';
+  }
+
+  @override
+  String get enpBookEmptyHint =>
+      'Acts appear here when you finish a notarisation.';
+
+  @override
+  String get enpBookEmptyFilteredHint => 'Try another search or clear filters.';
+
+  @override
+  String get enpIenGuideTitle => 'In-person session guide';
+
+  @override
+  String get enpIenGuideBody =>
+      '1. Complete eDST, liveness and signing location before you start.\n\n2. Open each document and follow the seven steps in order.\n\n3. Place signature fields, prepare the session, confirm location, then sign and seal.\n\n4. When every document is done, a Notarial Book entry is created.';
+
+  @override
+  String get enpIenEmptyHint =>
+      'Open this session again once the client documents are ready.';
+
+  @override
+  String enpIenSummaryClientIen(String name) {
+    return '$name · IEN';
+  }
+
+  @override
+  String enpIenBeforeDone(int done, int total) {
+    return 'Before you start · $done of $total done';
+  }
+
+  @override
+  String get enpBillEmptyHint =>
+      'Billing accounts appear after a company is linked to your practice.';
+
+  @override
+  String get enpRecEmptyHint => 'Recordings appear after video sessions.';
+
+  @override
+  String get enpChatNewMessageTooltip => 'New message';
+
+  @override
+  String get enpPagesMarkAllRead => 'Mark all read';
+
+  @override
+  String get enpPagesAlertsNewRequests => 'Alerts for new requests';
+
+  @override
+  String get enpPagesAlertsNewRequestsSubtitle =>
+      'Available, pause, or sounds for incoming requests';
+
+  @override
+  String get enpApptsCounts => 'Counts';
+
+  @override
+  String get enpApptsCountsTitle => 'Appointment counts';
+
+  @override
+  String get enpApptsLoadFailed =>
+      'Couldn\'t load appointments. Check your connection.';
+
+  @override
+  String get enpDetailCopyReference => 'Copy reference';
+
+  @override
+  String get enpDetailReferenceCopied => 'Reference copied';
+
+  @override
+  String get enpDetailDocumentsSection => 'Documents';
+
+  @override
+  String get enpDetailSignersSection => 'Signers & progress';
+
+  @override
+  String get enpDetailPaymentSection => 'Payment';
+
+  @override
+  String get enpDetailEdstSection => 'eDST receipt';
+
+  @override
+  String get enpDetailRecordingSection => 'Recording';
+
+  @override
+  String get enpDetailSchedulesSection => 'Signer schedules';
+
+  @override
+  String get enpDetailSessionEnded => 'Session ended';
+
+  @override
+  String get enpQuoteFeesSection => 'Fees';
+
+  @override
+  String get enpQuoteTotalToClient => 'Total to client';
+
+  @override
+  String get enpQuoteQreditsUsed => 'Qredits used';
+
+  @override
+  String get enpQuoteSignersPaymentSection => 'Signers & payment';
+
+  @override
+  String get enpCreateUploadForClient => 'Upload for client';
+
+  @override
+  String get enpSharedCouldntLoad => 'Couldn\'t load. Check your connection.';
+
+  @override
+  String get enpQuoteNotarialFeeLabel => 'Notarial fee';
+
+  @override
+  String enpQuoteWindowBanner(String time) {
+    return 'Send within 30 min of approving (by $time), or the upload returns to the pool.';
+  }
+
+  @override
+  String enpDetailRefLabel(String ref) {
+    return 'Ref. $ref';
+  }
+
+  @override
+  String get enpDetailEdstNotIssued =>
+      'Not yet issued. Issued after the session.';
+
+  @override
+  String get enpDetailScheduleLabel => 'Schedule';
+
+  @override
+  String get enpDetailModeDurationLabel => 'Mode · duration';
+
+  @override
+  String get enpDetailQuotedTotalLabel => 'Quoted total';
+
+  @override
+  String enpDetailPaidOn(String when) {
+    return 'paid $when';
   }
 
   @override
@@ -20402,7 +20858,7 @@ class AppL10nEnXa extends AppL10nEn {
       '«Çômpáñîéš, řéţáîñéřš, šţáţéméñţš ng ang mga sa»';
 
   @override
-  String get enpMoreHelp => '«Ĥéļp ng»';
+  String get enpMoreHelp => '«Ĥéļp çéñţřé ng ang»';
 
   @override
   String get enpMoreInviteQr => '«Mÿ çļîéñţ îñvîţé QŘ ng ang mga»';
@@ -20466,6 +20922,29 @@ class AppL10nEnXa extends AppL10nEn {
   String get enpMoreSectionSupport => '«Šûppôřţ ng»';
 
   @override
+  String get enpMoreSectionMoney => '«Môñéÿ ng»';
+
+  @override
+  String get enpMoreSectionPractice => '«Přáçţîçé ng ang»';
+
+  @override
+  String get enpMoreActivityStats => '«Áçţîvîţÿ & šţáţš ng ang»';
+
+  @override
+  String get enpMoreActivityStatsHint => '«Çĥářţš ng»';
+
+  @override
+  String get enpMoreWhatsNew => '«Ŵĥáţ\'š ñéŵ ng ang»';
+
+  @override
+  String get enpMoreProfile => '«Přôfîļé ng»';
+
+  @override
+  String enpMoreToSync(num count) {
+    return '«$count ţô šÿñç ng ang»';
+  }
+
+  @override
   String get enpMoreSettings => '«Šéţţîñğš ng ang»';
 
   @override
@@ -20488,7 +20967,18 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ÿôûř ôŵñ ñôţářîžáţîôñ řéqûéšţš ng ang mga sa»';
 
   @override
-  String get enpMoreVerifier => '«Ðôçûméñţ véřîfîéř ng ang»';
+  String get enpMoreVerifier => '«Véřîfÿ á ðôçûméñţ ng ang»';
+
+  @override
+  String enpMoreQchatUnread(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ûñřéáð',
+      one: '1 ûñřéáð',
+    );
+    return '«$_temp0 ng ang mga»';
+  }
 
   @override
   String get enpMoreVerifierFailed =>
@@ -22574,7 +23064,7 @@ class AppL10nEnXa extends AppL10nEn {
       count,
       locale: localeName,
       other: '$count šîğñéřš',
-      one: '$count šîğñéř',
+      one: '1 šîğñéř',
     );
     return '«$_temp0 ng ang mga»';
   }
@@ -24969,21 +25459,6 @@ class AppL10nEnXa extends AppL10nEn {
   }
 
   @override
-  String get enpApptsYourTurn => '«Ÿôûř ţûřñ ng ang»';
-
-  @override
-  String enpApptsYourTurnLeft(String time) {
-    return '«Ÿôûř ţûřñ · $time ļéfţ ng ang»';
-  }
-
-  @override
-  String get enpApptsPass => '«Pášš ng»';
-
-  @override
-  String get enpApptsPassedToNext =>
-      '«Páššéð — ţĥé ûpļôáð môvéð ţô ţĥé ñéxţ ñôţářÿ îñ řôţáţîôñ. ng ang mga sa ay at ito»';
-
-  @override
   String get enpExtPayChannel => '«Ĥôŵ ŵîļļ ţĥé çļîéñţ páÿ? ng ang mga»';
 
   @override
@@ -26826,9 +27301,6 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get enpDailyReview => '«Řévîéŵ ng»';
-
-  @override
-  String get enpDailyPass => '«Pášš ng»';
 
   @override
   String get enpDailyApprove => '«Áppřôvé ng»';
@@ -29868,6 +30340,456 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String enpDashCertIssued(String date, String certNo) {
     return '«Îššûéð $date · $certNo ng ang»';
+  }
+
+  @override
+  String enpDailyPendingScSyncAcrossBooks(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count péñðîñğ ŠÇ šÿñç áçřôšš áļļ bôôķš',
+      one: '1 péñðîñğ ŠÇ šÿñç áçřôšš áļļ bôôķš',
+      zero: 'Ñô péñðîñğ ŠÇ šÿñç áçřôšš áļļ bôôķš',
+    );
+    return '«$_temp0 ng ang mga sa ay at ito para ng ang mga sa ay»';
+  }
+
+  @override
+  String enpDailyFailedScSync(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count fáîļéð ŠÇ šÿñç',
+      one: '1 fáîļéð ŠÇ šÿñç',
+      zero: 'Ñô fáîļéð ŠÇ šÿñç',
+    );
+    return '«$_temp0 ng ang mga sa ay at ito»';
+  }
+
+  @override
+  String enpDailyBookDue(String month, String date) {
+    return '«$month bôôķ ðûé $date ng ang»';
+  }
+
+  @override
+  String get enpTplCouldntOpen => '«Çôûļðñ\'ţ ôpéñ ţĥîš ţémpļáţé ng ang mga»';
+
+  @override
+  String enpDeckOpenFor(String time) {
+    return '«Ôpéñ fôř $time ng ang»';
+  }
+
+  @override
+  String get enpDocsTabTitle => '«Ðôçûméñţš ng ang»';
+
+  @override
+  String get enpDocsTabSubtitle =>
+      '«Ûpļôáðš ôpéñ fôř qûôţéš. Fîřšţ ţô áppřôvé ğéţš ţĥé řéqûéšţ. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpDocsTabEmptyHint =>
+      '«Ñéŵ ûpļôáðš áppéář ĥéřé áñð áš á pôp-ûp ŵĥîļé ÿôû\'řé áváîļábļé. Pûļļ ðôŵñ ţô řéfřéšĥ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String enpDocsTabQreditLine(String balance, String estimate) {
+    return '«$balance Qřéðîţš · Áppřôvîñğ ûšéš ábôûţ $estimate péř ðôçûméñţ. ng ang mga sa ay at»';
+  }
+
+  @override
+  String enpDocsTabQreditBalanceOnly(String balance) {
+    return '«$balance Qřéðîţš · Áppřôvîñğ ûšéš Qřéðîţš péř ðôçûméñţ. ng ang mga sa ay at»';
+  }
+
+  @override
+  String get enpDocsTabModeVideo => '«Vîðéô ng»';
+
+  @override
+  String get enpDocsTabModeInPerson => '«Îñ-péřšôñ ng ang»';
+
+  @override
+  String enpDocsTabUploaded(String time) {
+    return '«ûpļôáðéð $time ng ang»';
+  }
+
+  @override
+  String get enpIncomingNewRequest => '«Ñéŵ řéqûéšţ ng ang»';
+
+  @override
+  String get enpIncomingSharedPool => '«Šĥářéð pôôļ ng ang»';
+
+  @override
+  String enpIncomingFromClient(String name) {
+    return '«Fřôm $name ng»';
+  }
+
+  @override
+  String enpIncomingPages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count páğéš',
+      one: '1 páğé',
+    );
+    return '«$_temp0 ng ang»';
+  }
+
+  @override
+  String enpIncomingUploadedAt(String time) {
+    return '«ûpļôáðéð $time ng ang»';
+  }
+
+  @override
+  String get enpIncomingModeVideo => '«Vîðéô ng»';
+
+  @override
+  String get enpIncomingModeInPerson => '«Îñ-péřšôñ ng ang»';
+
+  @override
+  String enpIncomingSigners(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count šîğñéřš',
+      one: '1 šîğñéř',
+    );
+    return '«$_temp0 ng ang mga»';
+  }
+
+  @override
+  String enpIncomingUsesQredits(int count) {
+    return '«Ûšéš Éšţ. $count Qřéðîţš ng ang mga»';
+  }
+
+  @override
+  String get enpIncomingUsesQreditsEst => '«Ûšéš Éšţ. Qřéðîţš ng ang»';
+
+  @override
+  String get enpIncomingFeeToClient =>
+      '«Féé ţô çļîéñţ: Ÿôû šéţ îţ îñ ÿôûř qûôţé ng ang mga sa ay»';
+
+  @override
+  String get enpIncomingWhyYouSeeThis =>
+      '«Ŵĥÿ ÿôû šéé ţĥîš: ÿôû\'řé Áváîļábļé fôř ñéŵ řéqûéšţš, á çéřţîfîéð ñôţářÿ, áñð ţĥîš ûpļôáð îš ôpéñ ţô áļļ. Fîřšţ ţô áppřôvé ğéţš îţ. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get enpIncomingWhyDirect =>
+      '«Ŵĥÿ ÿôû šéé ţĥîš: ţĥé çļîéñţ çĥôšé ÿôû. ng ang mga sa ay»';
+
+  @override
+  String get enpIncomingNotNow => '«Ñôţ ñôŵ ng»';
+
+  @override
+  String get enpIncomingApprove => '«Áppřôvé ng»';
+
+  @override
+  String get enpIncomingReviewFirst => '«Řévîéŵ ðôçûméñţ fîřšţ ng ang mga»';
+
+  @override
+  String enpIncomingMoreOpen(int count) {
+    return '«$count môřé ôpéñ ng ang»';
+  }
+
+  @override
+  String get enpIncomingHiddenSnackbar =>
+      '«Ĥîððéñ. Šţîļļ îñ Ðôçûméñţš. ng ang mga»';
+
+  @override
+  String enpIncomingAnnouncement(String title) {
+    return '«Ñéŵ řéqûéšţ: $title, šĥářéð pôôļ ng ang mga»';
+  }
+
+  @override
+  String get enpIncomingTakenTitle => '«Ţáķéñ bÿ áñôţĥéř ñôţářÿ ng ang mga»';
+
+  @override
+  String enpIncomingTakenBody(String title, String client) {
+    return '«$title · $client ŵáš áppřôvéð bÿ áñôţĥéř ñôţářÿ fîřšţ. ng ang mga sa ay»';
+  }
+
+  @override
+  String get enpIncomingNothingCharged =>
+      '«Ñôţĥîñğ ŵáš çĥářğéð ţô ÿôû. ng ang mga»';
+
+  @override
+  String enpIncomingMoreUploadsOpen(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count môřé ûpļôáðš ôpéñ fôř qûôţéš',
+      one: '1 môřé ûpļôáð ôpéñ fôř qûôţéš',
+    );
+    return '«$_temp0 ng ang mga sa ay at ito para»';
+  }
+
+  @override
+  String get enpIncomingAvailableDocumentsLink =>
+      '«Áváîļábļé ðôçûméñţš ng ang mga»';
+
+  @override
+  String get enpIncomingOk => '«ÔĶ ng»';
+
+  @override
+  String get enpIncomingApprovedTitle =>
+      '«Áppřôvéð. Šéñð ÿôûř qûôţé ŵîţĥîñ 30 mîñ. ng ang mga sa ay»';
+
+  @override
+  String get enpIncomingApprovedBody =>
+      '«Ţĥé řéqûéšţ môvéð ţô Áppôîñţméñţš → Řévîéŵš. ng ang mga sa ay at»';
+
+  @override
+  String get enpIncomingSendQuote => '«Šéñð qûôţé ng ang»';
+
+  @override
+  String get enpIncomingLater => '«Ļáţéř ng»';
+
+  @override
+  String get enpHomeAvailableForRequests =>
+      '«Áváîļábļé fôř ñéŵ řéqûéšţš ng ang mga»';
+
+  @override
+  String get enpHomeDoNotDisturb => '«Ðô ñôţ ðîšţûřb ng ang»';
+
+  @override
+  String enpHomePausedUntil(String time) {
+    return '«Páûšéð ûñţîļ $time ng ang»';
+  }
+
+  @override
+  String get enpHomeAvailabilityChange => '«Çĥáñğé ng»';
+
+  @override
+  String get enpHomeRequestAlertsTitle => '«Řéqûéšţ áļéřţš ng ang»';
+
+  @override
+  String get enpHomeRequestAlertsBody =>
+      '«Çĥôôšé ŵĥéñ ñéŵ çļîéñţ ûpļôáðš pôp ûp. Ÿôûř šéššîôñš áñð méššáğéš ářé ñôţ áfféçţéð. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get enpHomeAvailOptionAvailable => '«Áváîļábļé ng ang»';
+
+  @override
+  String get enpHomeAvailOptionAvailableSub =>
+      '«Pôp ûp ñéŵ řéqûéšţš ôñ Ĥômé áñð Áppôîñţméñţš ng ang mga sa ay at»';
+
+  @override
+  String get enpHomeAvailOptionDnd => '«Ðô ñôţ ðîšţûřb ng ang»';
+
+  @override
+  String get enpHomeAvailOptionDndSub =>
+      '«Ñô pôp-ûpš. Řéqûéšţš šţîļļ áppéář îñ Ðôçûméñţš ng ang mga sa ay at»';
+
+  @override
+  String get enpHomeAvailOptionPause => '«Páûšé fôř 1 ĥôûř ng ang»';
+
+  @override
+  String enpHomeAvailOptionPauseSub(String time) {
+    return '«Báçķ ţô Áváîļábļé áţ $time ng ang mga»';
+  }
+
+  @override
+  String get enpHomeAlertStyle => '«Áļéřţ šţÿļé ng ang»';
+
+  @override
+  String get enpHomeAlertSound => '«Šôûñð ng»';
+
+  @override
+  String get enpHomeAlertVibrate => '«Vîbřáţé ng»';
+
+  @override
+  String get enpHomeAvailabilitySave => '«Šávé ng»';
+
+  @override
+  String get enpHomeReadyDetail =>
+      '«Çômmîššîôñ, ÎÐ áñð ļîvéñéšš áļļ šéţ ng ang mga sa»';
+
+  @override
+  String get enpHomeOverview => '«Ôvéřvîéŵ ng ang»';
+
+  @override
+  String enpHomePendingScSync(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count éñţřîéš péñðîñğ ŠÇ šÿñç',
+      one: '1 éñţřÿ péñðîñğ ŠÇ šÿñç',
+    );
+    return '«$_temp0 ng ang mga sa ay at ito»';
+  }
+
+  @override
+  String get enpHomeSync => '«Šÿñç ng»';
+
+  @override
+  String get enpHomeViewActivityStats => '«Vîéŵ áçţîvîţÿ & šţáţš ng ang mga»';
+
+  @override
+  String get enpHomeViewActivityStatsSub =>
+      '«Çĥářţš, éářñîñğš áñð ðôçûméñţ ţÿpéš ng ang mga sa»';
+
+  @override
+  String get enpStatsTitle => '«Áçţîvîţÿ & šţáţš ng ang»';
+
+  @override
+  String get enpWhatsNewTitle => '«Ŵĥáţ\'š ñéŵ ng ang»';
+
+  @override
+  String enpWhatsNewReleaseLabel(String date) {
+    return '«Řéļéášé · $date ng ang»';
+  }
+
+  @override
+  String get enpWhatsNewTakeALook => '«Ţáķé á ļôôķ ng ang»';
+
+  @override
+  String get enpWhatsNewOpenFailed => '«Çôûļð ñôţ ôpéñ ţĥáţ ļîñķ. ng ang mga»';
+
+  @override
+  String get enpWhatsNewEmptyHint => '«Ñô řéļéášé ñôţéš ÿéţ. ng ang mga»';
+
+  @override
+  String get enpBookTourNextMoreActions => '«Ñéxţ: Môřé áçţîôñš ng ang mga»';
+
+  @override
+  String enpBookTourPartLabel(int part, int current, int total) {
+    return '«Pářţ $part · $current ôf $total ng ang»';
+  }
+
+  @override
+  String get enpBookEmptyHint =>
+      '«Áçţš áppéář ĥéřé ŵĥéñ ÿôû fîñîšĥ á ñôţářîšáţîôñ. ng ang mga sa ay at»';
+
+  @override
+  String get enpBookEmptyFilteredHint =>
+      '«Ţřÿ áñôţĥéř šéářçĥ ôř çļéář fîļţéřš. ng ang mga sa ay»';
+
+  @override
+  String get enpIenGuideTitle => '«Îñ-péřšôñ šéššîôñ ğûîðé ng ang mga»';
+
+  @override
+  String get enpIenGuideBody =>
+      '«1. Çômpļéţé éÐŠŢ, ļîvéñéšš áñð šîğñîñğ ļôçáţîôñ béfôřé ÿôû šţářţ.\n\n2. Ôpéñ éáçĥ ðôçûméñţ áñð fôļļôŵ ţĥé šévéñ šţépš îñ ôřðéř.\n\n3. Pļáçé šîğñáţûřé fîéļðš, přépářé ţĥé šéššîôñ, çôñfîřm ļôçáţîôñ, ţĥéñ šîğñ áñð šéáļ.\n\n4. Ŵĥéñ évéřÿ ðôçûméñţ îš ðôñé, á Ñôţářîáļ Bôôķ éñţřÿ îš çřéáţéð. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpIenEmptyHint =>
+      '«Ôpéñ ţĥîš šéššîôñ áğáîñ ôñçé ţĥé çļîéñţ ðôçûméñţš ářé řéáðÿ. ng ang mga sa ay at ito»';
+
+  @override
+  String enpIenSummaryClientIen(String name) {
+    return '«$name · ÎÉÑ ng»';
+  }
+
+  @override
+  String enpIenBeforeDone(int done, int total) {
+    return '«Béfôřé ÿôû šţářţ · $done ôf $total ðôñé ng ang mga sa»';
+  }
+
+  @override
+  String get enpBillEmptyHint =>
+      '«Bîļļîñğ áççôûñţš áppéář áfţéř á çômpáñÿ îš ļîñķéð ţô ÿôûř přáçţîçé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpRecEmptyHint =>
+      '«Řéçôřðîñğš áppéář áfţéř vîðéô šéššîôñš. ng ang mga sa ay»';
+
+  @override
+  String get enpChatNewMessageTooltip => '«Ñéŵ méššáğé ng ang»';
+
+  @override
+  String get enpPagesMarkAllRead => '«Mářķ áļļ řéáð ng ang»';
+
+  @override
+  String get enpPagesAlertsNewRequests =>
+      '«Áļéřţš fôř ñéŵ řéqûéšţš ng ang mga»';
+
+  @override
+  String get enpPagesAlertsNewRequestsSubtitle =>
+      '«Áváîļábļé, páûšé, ôř šôûñðš fôř îñçômîñğ řéqûéšţš ng ang mga sa ay at»';
+
+  @override
+  String get enpApptsCounts => '«Çôûñţš ng»';
+
+  @override
+  String get enpApptsCountsTitle => '«Áppôîñţméñţ çôûñţš ng ang mga»';
+
+  @override
+  String get enpApptsLoadFailed =>
+      '«Çôûļðñ\'ţ ļôáð áppôîñţméñţš. Çĥéçķ ÿôûř çôññéçţîôñ. ng ang mga sa ay at»';
+
+  @override
+  String get enpDetailCopyReference => '«Çôpÿ řéféřéñçé ng ang»';
+
+  @override
+  String get enpDetailReferenceCopied => '«Řéféřéñçé çôpîéð ng ang»';
+
+  @override
+  String get enpDetailDocumentsSection => '«Ðôçûméñţš ng ang»';
+
+  @override
+  String get enpDetailSignersSection => '«Šîğñéřš & přôğřéšš ng ang mga»';
+
+  @override
+  String get enpDetailPaymentSection => '«Páÿméñţ ng»';
+
+  @override
+  String get enpDetailEdstSection => '«éÐŠŢ řéçéîpţ ng ang»';
+
+  @override
+  String get enpDetailRecordingSection => '«Řéçôřðîñğ ng ang»';
+
+  @override
+  String get enpDetailSchedulesSection => '«Šîğñéř šçĥéðûļéš ng ang»';
+
+  @override
+  String get enpDetailSessionEnded => '«Šéššîôñ éñðéð ng ang»';
+
+  @override
+  String get enpQuoteFeesSection => '«Fééš ng»';
+
+  @override
+  String get enpQuoteTotalToClient => '«Ţôţáļ ţô çļîéñţ ng ang»';
+
+  @override
+  String get enpQuoteQreditsUsed => '«Qřéðîţš ûšéð ng ang»';
+
+  @override
+  String get enpQuoteSignersPaymentSection => '«Šîğñéřš & páÿméñţ ng ang»';
+
+  @override
+  String get enpCreateUploadForClient => '«Ûpļôáð fôř çļîéñţ ng ang»';
+
+  @override
+  String get enpSharedCouldntLoad =>
+      '«Çôûļðñ\'ţ ļôáð. Çĥéçķ ÿôûř çôññéçţîôñ. ng ang mga sa ay»';
+
+  @override
+  String get enpQuoteNotarialFeeLabel => '«Ñôţářîáļ féé ng ang»';
+
+  @override
+  String enpQuoteWindowBanner(String time) {
+    return '«Šéñð ŵîţĥîñ 30 mîñ ôf áppřôvîñğ (bÿ $time), ôř ţĥé ûpļôáð řéţûřñš ţô ţĥé pôôļ. ng ang mga sa ay at ito para ng»';
+  }
+
+  @override
+  String enpDetailRefLabel(String ref) {
+    return '«Řéf. $ref ng»';
+  }
+
+  @override
+  String get enpDetailEdstNotIssued =>
+      '«Ñôţ ÿéţ îššûéð. Îššûéð áfţéř ţĥé šéššîôñ. ng ang mga sa ay»';
+
+  @override
+  String get enpDetailScheduleLabel => '«Šçĥéðûļé ng ang»';
+
+  @override
+  String get enpDetailModeDurationLabel => '«Môðé · ðûřáţîôñ ng ang»';
+
+  @override
+  String get enpDetailQuotedTotalLabel => '«Qûôţéð ţôţáļ ng ang»';
+
+  @override
+  String enpDetailPaidOn(String when) {
+    return '«páîð $when ng»';
   }
 
   @override

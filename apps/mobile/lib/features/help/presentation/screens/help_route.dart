@@ -268,12 +268,33 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
       );
     }
 
+    final bool isEnp =
+        ref.watch(currentProfileProvider).value?.isEnp == true;
+    // ENP-002 / R-02: ENP-only — client Help keeps brand header (follow-up §8).
+    // N-14: Prefer Navigator.pop so root-pushed Help (from ENP More) dismisses
+    // the covering route; fall back to More when Help is a bare shell tab.
+    final VoidCallback? onBack = isEnp
+        ? () {
+            final NavigatorState nav = Navigator.of(context);
+            if (nav.canPop()) {
+              nav.pop();
+              return;
+            }
+            context.go(AppRoutes.others);
+          }
+        : null;
+
     return HelpScreen(
-      onOpenProfile: () => context.push(AppRoutes.settings),
-      initials: QScreenHeader.initialsFrom(
-        ref.watch(currentProfileProvider).value?.name,
-      ),
-      lawyerQuestions: ref.watch(currentProfileProvider).value?.isEnp == true
+      onBack: onBack,
+      onOpenProfile: onBack == null
+          ? () => context.push(AppRoutes.settings)
+          : null,
+      initials: onBack == null
+          ? QScreenHeader.initialsFrom(
+              ref.watch(currentProfileProvider).value?.name,
+            )
+          : null,
+      lawyerQuestions: isEnp
           ? lawyerCommonQuestions(publishedFaqs)
           : const <PublishedFaq>[],
       onOpenPublishedFaq: (PublishedFaq entry) =>

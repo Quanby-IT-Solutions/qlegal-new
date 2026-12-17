@@ -63,7 +63,6 @@ abstract final class DailyStrings {
   static String increaseQredits(AppL10n l10n) => l10n.enpDailyIncreaseQredits;
   static String balanceShort(AppL10n l10n) => l10n.enpDailyBalanceShort;
   static String review(AppL10n l10n) => l10n.enpDailyReview;
-  static String pass(AppL10n l10n) => l10n.enpDailyPass;
   static String approve(AppL10n l10n) => l10n.enpDailyApprove;
   static String approving(AppL10n l10n) => l10n.enpDailyApproving;
   static String openForQuotes(AppL10n l10n) => l10n.enpDailyOpenForQuotes;

@@ -33,6 +33,8 @@ class DocumentListScreen extends StatefulWidget {
     this.onStartRequest,
     this.uploadForYourself = false,
     this.connectionNoticeShown = false,
+    this.onBack,
+    this.pageTitle,
   });
 
   final DocumentList list;
@@ -48,6 +50,12 @@ class DocumentListScreen extends StatefulWidget {
 
   /// A lawyer account: web labels the same action "Upload for yourself".
   final bool uploadForYourself;
+
+  /// ENP Transactions (R-20): Back + title instead of client branding.
+  final VoidCallback? onBack;
+
+  /// Overrides [l10n.docListTitle] when set (e.g. "Transactions").
+  final String? pageTitle;
 
   /// Opens the notifications centre from the header bell. Null draws no bell.
   final VoidCallback? onOpenNotifications;
@@ -323,7 +331,13 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: AppLayout.behindBottomBar(
                 context,
-                AppLayout.pagePadding,
+                EdgeInsets.symmetric(
+                  // R-14 / R-20: ENP Transactions use 16 dp; client Documents unchanged.
+                  horizontal: widget.onBack != null
+                      ? AppLayout.compactPageGutter
+                      : AppLayout.pageGutter,
+                  vertical: AppSpacing.xl,
+                ),
               ),
               scrollCacheExtent: QRefreshable.unboundedCacheExtent,
               addSemanticIndexes: false,
@@ -334,41 +348,52 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      // **The mark comes from one place or the other, never both.**
-                      // `QScreenHeader` draws the lockup itself alongside the bell and the
-                      // avatar; adding it here as well put two NotarioPH marks one under
-                      // the other. The header wins where the route gave its controls
-                      // somewhere to go, and the bare lockup stands in where it did not.
-                      if (widget.onOpenNotifications != null ||
-                          widget.onOpenProfile != null) ...<Widget>[
-                        QScreenHeader(
-                          onOpenNotifications: widget.onOpenNotifications,
-                          unread: widget.unreadNotifications,
-                          onOpenProfile: widget.onOpenProfile,
-                          initials: widget.initials,
+                      if (widget.onBack != null) ...<Widget>[
+                        // N-14: ENP Transactions uses the pushed-page header (not client
+                        // "Back" text + headline).
+                        QPageHeader.pushed(
+                          title: widget.pageTitle ?? l10n.docListTitle,
+                          onBack: widget.onBack!,
                         ),
-                        const SizedBox(height: AppSpacing.sm),
-                      ] else
-                        QBrandLockup(
-                          height: AppSizing.brandLockupHeight,
-                          semantics: QImageSemantics.informative(l10n.appTitle),
+                      ] else ...<Widget>[
+                        // **The mark comes from one place or the other, never both.**
+                        // `QScreenHeader` draws the lockup itself alongside the bell and the
+                        // avatar; adding it here as well put two NotarioPH marks one under
+                        // the other. The header wins where the route gave its controls
+                        // somewhere to go, and the bare lockup stands in where it did not.
+                        if (widget.onOpenNotifications != null ||
+                            widget.onOpenProfile != null) ...<Widget>[
+                          QScreenHeader(
+                            onOpenNotifications: widget.onOpenNotifications,
+                            unread: widget.unreadNotifications,
+                            onOpenProfile: widget.onOpenProfile,
+                            initials: widget.initials,
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                        ] else
+                          QBrandLockup(
+                            height: AppSizing.brandLockupHeight,
+                            semantics: QImageSemantics.informative(
+                              l10n.appTitle,
+                            ),
+                          ),
+                        // Sentence case: the letter-spaced eyebrow belongs to Welcome alone (`NPH-UI-5`).
+                        Text(
+                          l10n.authEyebrow,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: theme.colorScheme.primary,
+                          ),
                         ),
-                      // Sentence case: the letter-spaced eyebrow belongs to Welcome alone (`NPH-UI-5`).
-                      Text(
-                        l10n.authEyebrow,
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          color: theme.colorScheme.primary,
+                        const SizedBox(height: AppSpacing.xxs),
+                        Semantics(
+                          header: true,
+                          // NTF-22: "documents" broke mid-word at 310%.
+                          child: QWordSafeText(
+                            widget.pageTitle ?? l10n.docListTitle,
+                            style: theme.textTheme.displaySmall,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: AppSpacing.xxs),
-                      Semantics(
-                        header: true,
-                        // NTF-22: "documents" broke mid-word at 310%.
-                        child: QWordSafeText(
-                          l10n.docListTitle,
-                          style: theme.textTheme.displaySmall,
-                        ),
-                      ),
+                      ],
                       const SizedBox(height: AppSpacing.xxs),
                       Text(
                         // **The reference's line says "notarization requests", and this
