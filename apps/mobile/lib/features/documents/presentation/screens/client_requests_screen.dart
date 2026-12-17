@@ -81,7 +81,28 @@ enum RequestStatusGroup {
   };
 }
 
-/// The Status chips each tab shows, in order.
+/// The groups that belong to History rather than the active Requests tabs.
+const Set<RequestStatusGroup> requestHistoryGroups = <RequestStatusGroup>{
+  RequestStatusGroup.completed,
+  RequestStatusGroup.ended,
+  RequestStatusGroup.cancelled,
+};
+
+/// The History group a request falls in, or null while it is still active.
+RequestStatusGroup? requestHistoryGroupOf(DocumentSummary d) {
+  final PlainStatus s = d.status.filterGroup;
+  for (final RequestStatusGroup g in requestHistoryGroups) {
+    if (g.statuses.contains(s)) return g;
+  }
+  return null;
+}
+
+/// Whether a request is finished (Completed, Ended or Cancelled) and so listed in
+/// History instead of the Requests tabs.
+bool requestIsHistory(DocumentSummary d) => requestHistoryGroupOf(d) != null;
+
+/// The Status chips each tab shows, in order: the active groups only. Completed,
+/// Ended and Cancelled live on the History page.
 ///
 /// Booked is consultation-only: consultationBooked comes only from a consultation's
 /// pending or confirmed stage, and invitedToSign is not produced for the client list.
@@ -90,8 +111,9 @@ enum RequestStatusGroup {
 List<RequestStatusGroup> requestStatusGroupsFor(AppointmentPurpose tab) =>
     <RequestStatusGroup>[
       for (final RequestStatusGroup g in RequestStatusGroup.values)
-        if (g != RequestStatusGroup.booked ||
-            tab == AppointmentPurpose.consultation)
+        if (!requestHistoryGroups.contains(g) &&
+            (g != RequestStatusGroup.booked ||
+                tab == AppointmentPurpose.consultation))
           g,
     ];
 
@@ -220,7 +242,11 @@ class ClientRequestsScreen extends StatefulWidget {
     this.unreadNotifications = 0,
     this.notaries = const <String, NotaryOption>{},
     this.connectionNoticeShown = false,
+    this.onOpenHistory,
   });
+
+  /// Opens the History page (finished requests). Null hides the History button.
+  final VoidCallback? onOpenHistory;
 
   final DocumentList list;
 
@@ -291,7 +317,9 @@ class _ClientRequestsScreenState extends State<ClientRequestsScreen> {
     final DocumentList matching = DocumentList(
       documents: <DocumentSummary>[
         for (final DocumentSummary d in searched.documents)
-          if (requestMatchesFilter(d, filters, now: now)) d,
+          if (!requestIsHistory(d) &&
+              requestMatchesFilter(d, filters, now: now))
+            d,
       ],
     );
     final List<DocumentSummary> upcoming = matching.upcomingSessions(now);
@@ -375,7 +403,12 @@ class _ClientRequestsScreenState extends State<ClientRequestsScreen> {
     final AppL10n l10n = context.l10n;
     final AppointmentPurpose tab = _openTab;
     final String query = _search.text.trim();
-    final DocumentList ofTab = _list.wherePurpose(tab);
+    final DocumentList ofTab = DocumentList(
+      documents: <DocumentSummary>[
+        for (final DocumentSummary d in _list.wherePurpose(tab).documents)
+          if (!requestIsHistory(d)) d,
+      ],
+    );
     final List<DocumentSummary> rows = widget.loading
         ? const <DocumentSummary>[]
         : _rows(_filters);
@@ -400,6 +433,15 @@ class _ClientRequestsScreenState extends State<ClientRequestsScreen> {
         filterKey: const Key('requests-filter-button'),
         searchKey: const Key('requests-search'),
         badgeKey: const Key('requests-filter-badge'),
+        filterTrailing: true,
+        trailing: widget.onOpenHistory == null
+            ? null
+            : ClientRoundButton(
+                key: const Key('requests-history-button'),
+                tooltip: l10n.requestsHistory,
+                icon: Icons.history,
+                onPressed: widget.onOpenHistory,
+              ),
       ),
       const SizedBox(height: 12),
       RequestPurposeTabs(
@@ -497,7 +539,6 @@ class _ClientRequestsScreenState extends State<ClientRequestsScreen> {
       ),
     );
   }
-
 }
 
 /// Notarization | Consultation, a full-width pill: the selected side is solid brand blue

@@ -88,6 +88,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    if (find
+        .byKey(const Key('requests-history-button'))
+        .evaluate()
+        .isNotEmpty) {
+      // Requests History: finished requests are listed on the History page.
+      await tester.tap(find.byKey(const Key('requests-history-button')));
+      await tester.pumpAndSettle();
+    }
     await tester.tap(find.text('Deed of Sale').first);
     await tester.pumpAndSettle();
 

@@ -4389,5 +4389,9 @@
   "reqCancelForCurrentEnp": "«Çáñçéļ fôř çûřřéñţ ËÑÞ ng ang mga»",
   "reqCancelCompletely": "«Çáñçéļ çômþļéţéļÿ ng ang mga»",
   "reqCancelRequest": "«Çáñçéļ řéqûéšţ ng ang mga»",
-  "reqCancelReturnedToPool": "«Çáñçéļļéð fôř ţĥé çûřřéñţ ñôţářÿ. Ÿôûř řéqûéšţ îš ŵáîţîñğ fôř áñôţĥéř ñôţářÿ. ng ang mga sa ay at ito para»"
+  "reqCancelReturnedToPool": "«Çáñçéļļéð fôř ţĥé çûřřéñţ ñôţářÿ. Ÿôûř řéqûéšţ îš ŵáîţîñğ fôř áñôţĥéř ñôţářÿ. ng ang mga sa ay at ito para»",
+  "requestsHistory": "«Ĥîšţôřÿ ng»",
+  "requestsHistorySearchHint": "«Šéářçĥ ĥîšţôřÿ ng ang»",
+  "requestsHistoryAll": "«Áļļ ng»",
+  "requestsHistoryEmpty": "«Ñô fîñîšĥéð řéqûéšţš ÿéţ. ng ang mga»"
 }

@@ -142,7 +142,8 @@ void main() {
         final Rect search = tester.getRect(
           find.byKey(const Key('requests-search')),
         );
-        expect(filter.right, lessThan(search.left));
+        // Requests History: search first, then the filter button on its right.
+        expect(search.right, lessThan(filter.left));
         final Rect bar = tester.getRect(find.byType(ClientTopBar));
         expect(search.top - bar.bottom, lessThan(24));
         expect(find.text('Search requests'), findsOneWidget);
@@ -273,7 +274,10 @@ void main() {
         findsWidgets,
       );
       expect(pillOf('a2').color, AppPalette.lightBlue);
-      expect(pillOf('a3').color, AppSemanticColors.errorContainer);
+      expect(
+        requestStatusColours(PlainStatus.cancelled).fill,
+        AppSemanticColors.errorContainer,
+      );
       expect(
         requestStatusColours(PlainStatus.sessionEnded).fill,
         AppPalette.warmGray,
@@ -316,11 +320,14 @@ void main() {
         ]) {
           expect(find.text(section), findsOneWidget);
         }
-        // Notarization: every group but Booked, all shown, no See more.
+        // Notarization: the active groups but Booked. Completed, Ended and
+        // Cancelled moved to History. No See more.
         for (final RequestStatusGroup g in RequestStatusGroup.values) {
           expect(
             find.byKey(Key('requests-filter-status-${g.name}')),
-            g == RequestStatusGroup.booked ? findsNothing : findsOneWidget,
+            g == RequestStatusGroup.booked || requestHistoryGroups.contains(g)
+                ? findsNothing
+                : findsOneWidget,
           );
         }
         expect(find.text('See more'), findsNothing);
@@ -383,16 +390,16 @@ void main() {
         await tester.pump();
 
         await tester.ensureVisible(
-          find.byKey(const Key('requests-filter-status-cancelled')),
+          find.byKey(const Key('requests-filter-status-quote')),
         );
-        await tester.tap(
-          find.byKey(const Key('requests-filter-status-cancelled')),
-        );
+        await tester.tap(find.byKey(const Key('requests-filter-status-quote')));
         await tester.pump();
         await tester.tap(apply);
         await tester.pumpAndSettle();
-        expect(_card('a3'), findsOneWidget);
+        expect(_card('a2'), findsOneWidget);
         expect(_card('a1'), findsNothing);
+        // The cancelled a3 is finished: it lives in History, not here.
+        expect(_card('a3'), findsNothing);
         // One active filter: the badge shows 1.
         final Finder badge = find.byKey(const Key('requests-filter-badge'));
         expect(badge, findsOneWidget);
@@ -455,14 +462,11 @@ void main() {
       await pick(RequestStatusGroup.ready);
       expect(shown(), <String>{'s5', 's6'});
       await pick(RequestStatusGroup.ready);
-      await pick(RequestStatusGroup.completed);
-      expect(shown(), <String>{'s7'});
-      await pick(RequestStatusGroup.completed);
-      await pick(RequestStatusGroup.ended);
-      expect(shown(), <String>{'s8', 's9', 's10'});
-      await pick(RequestStatusGroup.ended);
-      await pick(RequestStatusGroup.cancelled);
-      expect(shown(), <String>{'s11'});
+      // Finished statuses (s7-s11) are never in the tabs: they are in History.
+      expect(shown(), <String>{'s0', 's1', 's2', 's3', 's4', 's5', 's6'});
+      for (int i = 7; i < rows.length; i++) {
+        expect(_card('s$i'), findsNothing);
+      }
     });
 
     testWidgets('the badge counts active filters across sections', (
@@ -516,7 +520,7 @@ void main() {
       for (final RequestStatusGroup g in RequestStatusGroup.values) {
         expect(
           find.byKey(Key('requests-filter-status-${g.name}')),
-          findsOneWidget,
+          requestHistoryGroups.contains(g) ? findsNothing : findsOneWidget,
         );
       }
       await tester.tap(find.byKey(const Key('requests-filter-status-booked')));
@@ -552,7 +556,12 @@ void main() {
       );
       expect(
         requestStatusGroupsFor(AppointmentPurpose.consultation),
-        RequestStatusGroup.values,
+        <RequestStatusGroup>[
+          RequestStatusGroup.waiting,
+          RequestStatusGroup.quote,
+          RequestStatusGroup.booked,
+          RequestStatusGroup.ready,
+        ],
       );
     });
 
@@ -562,9 +571,7 @@ void main() {
       await _pump(tester);
       await tester.tap(find.byKey(const Key('requests-filter-button')));
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.byKey(const Key('requests-filter-status-completed')),
-      );
+      await tester.tap(find.byKey(const Key('requests-filter-status-ready')));
       await tester.pump();
       await tester.tap(find.byKey(ClientFilterSheet.applyKey));
       await tester.pumpAndSettle();

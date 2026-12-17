@@ -15382,6 +15382,18 @@ class AppL10nEn extends AppL10n {
   @override
   String get reqCancelReturnedToPool =>
       'Cancelled for the current notary. Your request is waiting for another notary.';
+
+  @override
+  String get requestsHistory => 'History';
+
+  @override
+  String get requestsHistorySearchHint => 'Search history';
+
+  @override
+  String get requestsHistoryAll => 'All';
+
+  @override
+  String get requestsHistoryEmpty => 'No finished requests yet.';
 }
 
 /// The translations for English (`en_XA`).
@@ -31241,4 +31253,16 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get reqCancelReturnedToPool =>
       '«Çáñçéļļéð fôř ţĥé çûřřéñţ ñôţářÿ. Ÿôûř řéqûéšţ îš ŵáîţîñğ fôř áñôţĥéř ñôţářÿ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get requestsHistory => '«Ĥîšţôřÿ ng»';
+
+  @override
+  String get requestsHistorySearchHint => '«Šéářçĥ ĥîšţôřÿ ng ang»';
+
+  @override
+  String get requestsHistoryAll => '«Áļļ ng»';
+
+  @override
+  String get requestsHistoryEmpty => '«Ñô fîñîšĥéð řéqûéšţš ÿéţ. ng ang mga»';
 }

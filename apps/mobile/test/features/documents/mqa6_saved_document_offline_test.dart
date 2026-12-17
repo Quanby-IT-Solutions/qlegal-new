@@ -81,6 +81,14 @@ void main() {
     await tester.pumpAndSettle();
 
     // Online: open the document and download it.
+    if (find
+        .byKey(const Key('requests-history-button'))
+        .evaluate()
+        .isNotEmpty) {
+      // Requests History: finished requests are listed on the History page.
+      await tester.tap(find.byKey(const Key('requests-history-button')));
+      await tester.pumpAndSettle();
+    }
     await tester.tap(find.text('Deed of Sale').first);
     await tester.pumpAndSettle();
     final Finder download = find.text(l10n.delDownload);
@@ -94,6 +102,14 @@ void main() {
 
     tester.state<NavigatorState>(find.byType(Navigator).last).pop();
     await tester.pumpAndSettle();
+    if (find
+        .byKey(const Key('requests-history-button'))
+        .evaluate()
+        .isNotEmpty) {
+      // Requests History: finished requests are listed on the History page.
+      await tester.tap(find.byKey(const Key('requests-history-button')));
+      await tester.pumpAndSettle();
+    }
     await tester.tap(find.text('Deed of Sale').first);
     await tester.pumpAndSettle();
 

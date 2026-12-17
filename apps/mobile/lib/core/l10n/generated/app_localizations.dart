@@ -26432,6 +26432,30 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Cancelled for the current notary. Your request is waiting for another notary.'**
   String get reqCancelReturnedToPool;
+
+  /// Requests History: the title of the History page and the spoken label of the History button beside the search field.
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
+  String get requestsHistory;
+
+  /// Requests History: placeholder of the History search field.
+  ///
+  /// In en, this message translates to:
+  /// **'Search history'**
+  String get requestsHistorySearchHint;
+
+  /// Requests History: the chip showing every finished request.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get requestsHistoryAll;
+
+  /// Requests History: empty state when there is no finished request.
+  ///
+  /// In en, this message translates to:
+  /// **'No finished requests yet.'**
+  String get requestsHistoryEmpty;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {
