@@ -43,10 +43,8 @@ class DocumentDetailsContent extends ConsumerStatefulWidget {
 
 class _DocumentDetailsContentState
     extends ConsumerState<DocumentDetailsContent> {
-  static const Color background = Color(0xFFF7F8FA);
   static const Color amber = Color(0xFFE07B00);
   static const Color green = Color(0xFF1E9E5A);
-  static const Color tint = Color(0xFFEAF2FF);
 
   int _selected = 0;
   bool _expanded = false;
@@ -176,6 +174,47 @@ class _DocumentDetailsContentState
     });
   }
 
+  /// The "i" on the non-signer card: what ticking it means. There was no info
+  /// control before; the sheet reuses the existing explanation string.
+  Future<void> _showNotSignerInfo() {
+    final AppL10n l10n = context.l10n;
+    return showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      backgroundColor: Colors.white,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (BuildContext sheetContext) => SafeArea(
+        child: Padding(
+          key: const Key('document-details-not-signer-info-sheet'),
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                l10n.documentDetailsNotSignerCardTitle,
+                style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(
+                  color: _DetailsPalette.navy,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                l10n.documentDetailsNotSignerHelper,
+                style: Theme.of(
+                  sheetContext,
+                ).textTheme.bodyMedium?.copyWith(color: _DetailsPalette.muted),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   void _preview(RequestDocument document) {
     unawaited(
       Navigator.of(context, rootNavigator: true).push<void>(
@@ -190,7 +229,6 @@ class _DocumentDetailsContentState
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
-    final Color brand = theme.colorScheme.primary;
     final RequestDraft draft =
         ref.watch(requestDraftControllerProvider).value ?? const RequestDraft();
     final List<RequestDocument> documents = draft.documents;
@@ -217,7 +255,7 @@ class _DocumentDetailsContentState
         key: const Key('document-details-primary'),
         onPressed: _sending ? null : () => unawaited(_primary(documents)),
         style: FilledButton.styleFrom(
-          backgroundColor: brand,
+          backgroundColor: _DetailsPalette.brand,
           foregroundColor: AppPalette.white,
           shape: const StadiumBorder(),
           textStyle: theme.textTheme.titleMedium?.copyWith(
@@ -233,18 +271,37 @@ class _DocumentDetailsContentState
                   color: AppPalette.white,
                 ),
               )
-            : Text(
-                allSet
-                    ? l10n.documentDetailsSendRequest
-                    : l10n.documentDetailsNextDocument,
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Flexible(
+                    child: Text(
+                      allSet
+                          ? l10n.documentDetailsSendRequest
+                          : l10n.documentDetailsNextDocument,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  const Icon(Icons.chevron_right, size: 22),
+                ],
               ),
       ),
     );
 
     return ColoredBox(
-      color: background,
+      color: _DetailsPalette.background,
       child: Stack(
         children: <Widget>[
+          const Positioned.fill(
+            child: ExcludeSemantics(
+              child: CustomPaint(
+                key: Key('document-details-backdrop'),
+                painter: _DetailsBackdropPainter(),
+              ),
+            ),
+          ),
           Positioned.fill(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -257,53 +314,31 @@ class _DocumentDetailsContentState
                     children: <Widget>[
                       Align(
                         alignment: Alignment.centerLeft,
-                        child: Material(
-                          color: AppPalette.white,
-                          shape: const CircleBorder(),
-                          elevation: 1,
-                          child: InkWell(
-                            key: const Key('document-details-back'),
-                            customBorder: const CircleBorder(),
-                            onTap: widget.onBack,
-                            child: SizedBox(
-                              width: 40,
-                              height: 40,
-                              child: Icon(
-                                Icons.arrow_back,
-                                color: AppPalette.navy,
-                                semanticLabel: l10n.commonBack,
-                              ),
-                            ),
-                          ),
+                        child: _RoundTopButton(
+                          key: const Key('document-details-back'),
+                          icon: Icons.arrow_back,
+                          label: l10n.commonBack,
+                          onTap: widget.onBack,
                         ),
                       ),
-                      Text(
-                        l10n.documentDetailsTitle,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: AppPalette.navy,
-                          fontWeight: FontWeight.w600,
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          l10n.documentDetailsTitle,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontSize: 18,
+                            color: _DetailsPalette.navy,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                       Align(
                         alignment: Alignment.centerRight,
-                        child: Material(
-                          color: AppPalette.white,
-                          shape: const CircleBorder(),
-                          elevation: 1,
-                          child: InkWell(
-                            key: const Key('document-details-close'),
-                            customBorder: const CircleBorder(),
-                            onTap: widget.onClose,
-                            child: SizedBox(
-                              width: 40,
-                              height: 40,
-                              child: Icon(
-                                Icons.close,
-                                color: AppPalette.navy,
-                                semanticLabel: l10n.serviceSelectClose,
-                              ),
-                            ),
-                          ),
+                        child: _RoundTopButton(
+                          key: const Key('document-details-close'),
+                          icon: Icons.close,
+                          label: l10n.serviceSelectClose,
+                          onTap: widget.onClose,
                         ),
                       ),
                     ],
@@ -313,71 +348,123 @@ class _DocumentDetailsContentState
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(20, 28, 20, 220),
                     children: <Widget>[
-                      Text(
-                        l10n.documentDetailsSignersTitle,
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontSize: 18,
-                          color: AppPalette.navy,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        l10n.documentDetailsSignersHelper,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: AppPalette.darkGray.withValues(alpha: 0.7),
-                        ),
-                      ),
-                      const SizedBox(height: 24),
                       Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
                         children: <Widget>[
-                          _StepperButton(
-                            key: const Key('document-details-minus'),
-                            icon: Icons.remove,
-                            label: l10n.documentDetailsFewerSigners,
-                            onTap: count > 1
-                                ? () => unawaited(
-                                    _updateDocument(
-                                      selected,
-                                      (RequestDocument d) =>
-                                          d.withSigners(signerCount: count - 1),
-                                    ),
-                                  )
-                                : null,
-                          ),
-                          SizedBox(
-                            width: 88,
-                            child: Text(
-                              '$count',
-                              key: const Key('document-details-count'),
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.headlineMedium?.copyWith(
-                                color: AppPalette.navy,
-                                fontWeight: FontWeight.w700,
+                          Container(
+                            key: const Key('document-details-illustration'),
+                            width: 96,
+                            height: 96,
+                            decoration: BoxDecoration(
+                              color: _DetailsPalette.tile,
+                              borderRadius: BorderRadius.circular(20),
+                              boxShadow: <BoxShadow>[
+                                BoxShadow(
+                                  color: _DetailsPalette.navy.withValues(
+                                    alpha: 0.08,
+                                  ),
+                                  blurRadius: 16,
+                                  offset: const Offset(0, 6),
+                                ),
+                              ],
+                            ),
+                            child: const ExcludeSemantics(
+                              child: CustomPaint(
+                                painter: _SignersIllustrationPainter(),
                               ),
                             ),
                           ),
-                          _StepperButton(
-                            key: const Key('document-details-plus'),
-                            icon: Icons.add,
-                            label: l10n.documentDetailsMoreSigners,
-                            onTap: count < RequestDraft.maxSigners
-                                ? () => unawaited(
-                                    _updateDocument(
-                                      selected,
-                                      (RequestDocument d) =>
-                                          d.withSigners(signerCount: count + 1),
-                                    ),
-                                  )
-                                : null,
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  l10n.documentDetailsSignersTitle,
+                                  style: theme.textTheme.titleLarge?.copyWith(
+                                    fontSize: 20,
+                                    color: _DetailsPalette.navy,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  l10n.documentDetailsSignersHelper,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: _DetailsPalette.muted,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ],
                       ),
+                      const SizedBox(height: 32),
+                      Center(
+                        child: Container(
+                          key: const Key('document-details-stepper'),
+                          constraints: const BoxConstraints(minWidth: 230),
+                          height: 64,
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          decoration: BoxDecoration(
+                            color: _DetailsPalette.pill,
+                            borderRadius: BorderRadius.circular(32),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: <Widget>[
+                              _StepperButton(
+                                key: const Key('document-details-minus'),
+                                icon: Icons.remove,
+                                label: l10n.documentDetailsFewerSigners,
+                                onTap: count > 1
+                                    ? () => unawaited(
+                                        _updateDocument(
+                                          selected,
+                                          (RequestDocument d) => d.withSigners(
+                                            signerCount: count - 1,
+                                          ),
+                                        ),
+                                      )
+                                    : null,
+                              ),
+                              SizedBox(
+                                width: 88,
+                                child: Text(
+                                  '$count',
+                                  key: const Key('document-details-count'),
+                                  textAlign: TextAlign.center,
+                                  style: theme.textTheme.headlineMedium
+                                      ?.copyWith(
+                                        fontSize: 28,
+                                        color: _DetailsPalette.navy,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                ),
+                              ),
+                              _StepperButton(
+                                key: const Key('document-details-plus'),
+                                icon: Icons.add,
+                                label: l10n.documentDetailsMoreSigners,
+                                onTap: count < RequestDraft.maxSigners
+                                    ? () => unawaited(
+                                        _updateDocument(
+                                          selected,
+                                          (RequestDocument d) => d.withSigners(
+                                            signerCount: count + 1,
+                                          ),
+                                        ),
+                                      )
+                                    : null,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                       if (count >= 2) ...<Widget>[
-                        const SizedBox(height: 28),
+                        const SizedBox(height: 32),
                         Material(
-                          color: tint,
+                          color: _DetailsPalette.card,
                           borderRadius: BorderRadius.circular(16),
                           child: InkWell(
                             key: const Key('document-details-not-signer'),
@@ -391,22 +478,28 @@ class _DocumentDetailsContentState
                               ),
                             ),
                             child: Container(
-                              padding: const EdgeInsets.all(14),
+                              padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(16),
                                 border: Border.all(
-                                  color: brand.withValues(alpha: 0.25),
+                                  color: _DetailsPalette.cardBorder,
                                 ),
                               ),
                               child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: <Widget>[
                                   SizedBox(
                                     width: 24,
                                     height: 24,
                                     child: Checkbox(
                                       value: current.requesterNotSigner,
-                                      activeColor: brand,
+                                      activeColor: _DetailsPalette.brand,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      side: const BorderSide(
+                                        color: _DetailsPalette.brand,
+                                        width: 1.6,
+                                      ),
                                       onChanged: (bool? v) => unawaited(
                                         _updateDocument(
                                           selected,
@@ -424,23 +517,44 @@ class _DocumentDetailsContentState
                                           CrossAxisAlignment.start,
                                       children: <Widget>[
                                         Text(
-                                          l10n.documentDetailsNotSignerTitle,
+                                          l10n.documentDetailsNotSignerCardTitle,
                                           style: theme.textTheme.titleSmall
                                               ?.copyWith(
-                                                color: AppPalette.navy,
+                                                color: _DetailsPalette.navy,
                                                 fontWeight: FontWeight.w700,
                                               ),
                                         ),
                                         const SizedBox(height: 4),
                                         Text(
-                                          l10n.documentDetailsNotSignerHelper,
+                                          l10n.documentDetailsNotSignerCardHelper,
                                           style: theme.textTheme.bodySmall
                                               ?.copyWith(
-                                                color: AppPalette.darkGray
-                                                    .withValues(alpha: 0.75),
+                                                color: _DetailsPalette.muted,
                                               ),
                                         ),
                                       ],
+                                    ),
+                                  ),
+                                  IconButton(
+                                    key: const Key(
+                                      'document-details-not-signer-info',
+                                    ),
+                                    tooltip: l10n
+                                        .documentDetailsNotSignerInfoTooltip,
+                                    onPressed: () =>
+                                        unawaited(_showNotSignerInfo()),
+                                    icon: Container(
+                                      width: 32,
+                                      height: 32,
+                                      decoration: const BoxDecoration(
+                                        color: _DetailsPalette.infoCircle,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: const Icon(
+                                        Icons.info_outline,
+                                        size: 18,
+                                        color: _DetailsPalette.brand,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -606,21 +720,32 @@ class _StepperButton extends StatelessWidget {
       button: true,
       enabled: onTap != null,
       label: label,
-      child: Material(
-        color: AppPalette.white,
-        borderRadius: BorderRadius.circular(12),
-        elevation: 1,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: onTap,
-          child: SizedBox(
-            width: 48,
-            height: 48,
-            child: Icon(
-              icon,
-              color: onTap == null
-                  ? AppPalette.navy.withValues(alpha: 0.3)
-                  : AppPalette.navy,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          boxShadow: <BoxShadow>[
+            BoxShadow(
+              color: _DetailsPalette.navy.withValues(alpha: 0.10),
+              blurRadius: 10,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Material(
+          color: AppPalette.white,
+          shape: const CircleBorder(),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: SizedBox(
+              width: 56,
+              height: 56,
+              child: Icon(
+                icon,
+                color: onTap == null
+                    ? _DetailsPalette.navy.withValues(alpha: 0.3)
+                    : _DetailsPalette.navy,
+              ),
             ),
           ),
         ),
@@ -841,6 +966,248 @@ class _DocumentRow extends StatelessWidget {
                 onPressed: onDelete,
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The redesign's palette for Document details.
+abstract final class _DetailsPalette {
+  static const Color background = Color(0xFFF5F8FD);
+  static const Color navy = Color(0xFF0F2557);
+  static const Color brand = Color(0xFF1E5BD8);
+  static const Color tile = Color(0xFFE3EDFC);
+  static const Color pill = Color(0xFFE8F0FC);
+  static const Color card = Color(0xFFF8FAFE);
+  static const Color cardBorder = Color(0xFFE1E9F6);
+  static const Color infoCircle = Color(0xFFE3EDFC);
+  static const Color muted = Color(0xFF6B7690);
+  static const Color wave = Color(0xFFE6EEFB);
+  static const Color waveLine = Color(0xFFD6E3F8);
+}
+
+/// Faint large curved light-blue waves in the top-left and bottom-right corners.
+class _DetailsBackdropPainter extends CustomPainter {
+  const _DetailsBackdropPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double w = size.width;
+    final double h = size.height;
+    final Paint fill = Paint()
+      ..color = _DetailsPalette.wave.withValues(alpha: 0.75);
+    final Paint line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5
+      ..color = _DetailsPalette.waveLine.withValues(alpha: 0.8);
+
+    // Top-left: a soft blob running off the corner, with curved lines over it.
+    final Path topLeft = Path()
+      ..moveTo(0, 0)
+      ..lineTo(w * 0.62, 0)
+      ..cubicTo(w * 0.50, h * 0.06, w * 0.34, h * 0.05, w * 0.24, h * 0.12)
+      ..cubicTo(w * 0.12, h * 0.20, w * 0.08, h * 0.26, 0, h * 0.30)
+      ..close();
+    canvas.drawPath(topLeft, fill);
+    for (int i = 0; i < 3; i++) {
+      final double d = i * 18.0;
+      final Path p = Path()
+        ..moveTo(w * 0.70 + d * 0.4, -4)
+        ..cubicTo(
+          w * 0.52 + d,
+          h * 0.08 + d * 0.3,
+          w * 0.26 + d,
+          h * 0.06 + d * 0.4,
+          -4,
+          h * 0.34 + d,
+        );
+      canvas.drawPath(p, line);
+    }
+
+    // Bottom-right: the mirrored blob and lines.
+    final Path bottomRight = Path()
+      ..moveTo(w, h)
+      ..lineTo(w * 0.38, h)
+      ..cubicTo(w * 0.50, h * 0.94, w * 0.66, h * 0.95, w * 0.76, h * 0.88)
+      ..cubicTo(w * 0.88, h * 0.80, w * 0.92, h * 0.74, w, h * 0.70)
+      ..close();
+    canvas.drawPath(bottomRight, fill);
+    for (int i = 0; i < 3; i++) {
+      final double d = i * 18.0;
+      final Path p = Path()
+        ..moveTo(w * 0.30 - d * 0.4, h + 4)
+        ..cubicTo(
+          w * 0.48 - d,
+          h * 0.92 - d * 0.3,
+          w * 0.74 - d,
+          h * 0.94 - d * 0.4,
+          w + 4,
+          h * 0.66 - d,
+        );
+      canvas.drawPath(p, line);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DetailsBackdropPainter oldDelegate) => false;
+}
+
+/// The header illustration on a 96 px grid: a white page tilted slightly left with a
+/// folded top-right corner, three grey text lines, a blue signature squiggle, a blue
+/// circular "i" badge over the page's bottom-right, and three blue accent rays just
+/// outside the tile's top-right corner.
+class _SignersIllustrationPainter extends CustomPainter {
+  const _SignersIllustrationPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double s = size.width / 96;
+    canvas.save();
+    canvas.scale(s);
+
+    // Accent rays outside the top-right corner.
+    final Paint ray = Paint()
+      ..color = _DetailsPalette.brand
+      ..strokeWidth = 2.4
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(const Offset(80, 12), const Offset(84, 5), ray);
+    canvas.drawLine(const Offset(86, 18), const Offset(93, 15), ray);
+    canvas.drawLine(const Offset(84, 25), const Offset(91, 26), ray);
+
+    // The page, tilted slightly left.
+    canvas.save();
+    canvas.translate(46, 50);
+    canvas.rotate(-0.10);
+    final RRect shadow = RRect.fromRectAndRadius(
+      const Rect.fromLTWH(-23, -31, 48, 64),
+      const Radius.circular(5),
+    );
+    canvas.drawRRect(
+      shadow.shift(const Offset(0, 3)),
+      Paint()
+        ..color = _DetailsPalette.navy.withValues(alpha: 0.10)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+    );
+    final Path page = Path()
+      ..moveTo(-24, -32)
+      ..lineTo(12, -32)
+      ..lineTo(24, -20)
+      ..lineTo(24, 32)
+      ..lineTo(-24, 32)
+      ..close();
+    canvas.drawPath(page, Paint()..color = Colors.white);
+    canvas.drawPath(
+      page,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..color = const Color(0xFFD5E0F2),
+    );
+    // Folded corner.
+    final Path fold = Path()
+      ..moveTo(12, -32)
+      ..lineTo(12, -20)
+      ..lineTo(24, -20)
+      ..close();
+    canvas.drawPath(fold, Paint()..color = const Color(0xFFD6E3F8));
+
+    final Paint textLine = Paint()
+      ..color = const Color(0xFFC3CCDC)
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(const Offset(-15, -12), const Offset(14, -12), textLine);
+    canvas.drawLine(const Offset(-15, -3), const Offset(14, -3), textLine);
+    canvas.drawLine(const Offset(-15, 6), const Offset(6, 6), textLine);
+
+    final Paint signature = Paint()
+      ..color = _DetailsPalette.brand
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round;
+    final Path squiggle = Path()
+      ..moveTo(-15, 22)
+      ..cubicTo(-11, 14, -8, 28, -4, 20)
+      ..cubicTo(-1, 14, 2, 26, 6, 19)
+      ..cubicTo(9, 14, 12, 22, 16, 18);
+    canvas.drawPath(squiggle, signature);
+    canvas.restore();
+
+    // Blue circular "i" badge over the page's bottom-right.
+    const Offset badge = Offset(68, 70);
+    canvas.drawCircle(
+      badge + const Offset(0, 2),
+      12,
+      Paint()
+        ..color = _DetailsPalette.navy.withValues(alpha: 0.18)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+    );
+    canvas.drawCircle(badge, 12, Paint()..color = _DetailsPalette.brand);
+    canvas.drawCircle(
+      badge + const Offset(0, -5),
+      1.8,
+      Paint()..color = Colors.white,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: badge + const Offset(0, 2.5),
+          width: 3,
+          height: 9,
+        ),
+        const Radius.circular(1.5),
+      ),
+      Paint()..color = Colors.white,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _SignersIllustrationPainter oldDelegate) =>
+      false;
+}
+
+/// A circular white elevated top-bar button, about 48 px.
+class _RoundTopButton extends StatelessWidget {
+  const _RoundTopButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: label,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          boxShadow: <BoxShadow>[
+            BoxShadow(
+              color: _DetailsPalette.navy.withValues(alpha: 0.10),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Material(
+          color: Colors.white,
+          shape: const CircleBorder(),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: SizedBox(
+              width: 48,
+              height: 48,
+              child: Icon(icon, color: _DetailsPalette.navy, size: 22),
+            ),
           ),
         ),
       ),

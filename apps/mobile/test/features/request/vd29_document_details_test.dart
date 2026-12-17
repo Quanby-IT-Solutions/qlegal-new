@@ -216,7 +216,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(countText(tester), '2');
       expect(card, findsOneWidget);
-      expect(find.text('I am not a signer'), findsOneWidget);
+      expect(find.text("I'm not a signer of this document"), findsOneWidget);
       await tester.tap(card);
       await tester.pumpAndSettle();
       expect((await draftOf()).documents.single.requesterNotSigner, isTrue);
@@ -369,7 +369,6 @@ void main() {
     expect(changed.withSigners(signerCount: 1).requesterNotSigner, isFalse);
   });
 
-
   testWidgets('VD-29: the sticky button sits at the bottom, safe-area inset '
       'only, and can be tapped there', (WidgetTester tester) async {
     await pumpShell(tester);
@@ -386,4 +385,98 @@ void main() {
     );
     expect(draft.documents.single.detailsSet, isTrue);
   });
+
+  testWidgets(
+    'redesign: header, stepper, non-signer card with info, selector row',
+    (WidgetTester tester) async {
+      await pumpShell(tester);
+      await openDetails(tester, 2);
+
+      // Top bar and header.
+      expect(find.text('Document details'), findsOneWidget);
+      expect(find.byKey(const Key('document-details-back')), findsOneWidget);
+      expect(find.byKey(const Key('document-details-close')), findsOneWidget);
+      expect(
+        find.byKey(const Key('document-details-illustration')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('document-details-backdrop')),
+        findsOneWidget,
+      );
+      expect(find.text('Number of signers'), findsOneWidget);
+
+      // Stepper + and -.
+      expect(find.byKey(const Key('document-details-stepper')), findsOneWidget);
+      expect(countText(tester), '1');
+      await tester.tap(find.byKey(const Key('document-details-plus')));
+      await tester.pumpAndSettle();
+      expect(countText(tester), '2');
+      await tester.tap(find.byKey(const Key('document-details-minus')));
+      await tester.pumpAndSettle();
+      expect(countText(tester), '1');
+      await tester.tap(find.byKey(const Key('document-details-plus')));
+      await tester.pumpAndSettle();
+
+      // Non-signer toggle and its info sheet.
+      final Finder card = find.byKey(const Key('document-details-not-signer'));
+      expect(card, findsOneWidget);
+      expect(find.text("I'm not a signer of this document"), findsOneWidget);
+      expect(
+        find.text('Select this if you are not one of the signers.'),
+        findsOneWidget,
+      );
+      expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isFalse);
+      await tester.tap(card);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
+      await tester.tap(
+        find.byKey(const Key('document-details-not-signer-info')),
+      );
+      await tester.pumpAndSettle();
+      final Finder info = find.byKey(
+        const Key('document-details-not-signer-info-sheet'),
+      );
+      expect(info, findsOneWidget);
+      // The info tap did not toggle the checkbox.
+      expect((await draftOf()).documents[0].requesterNotSigner, isTrue);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect(info, findsNothing);
+
+      // Selector row and CTA label: "Next document", then the final "Send request".
+      final Finder row = find.byKey(
+        const Key('document-details-collapsed-row'),
+      );
+      expect(
+        find.descendant(of: row, matching: find.text('Doc A.pdf')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: row, matching: find.text('Document 1 of 2')),
+        findsOneWidget,
+      );
+      expect(primaryLabel(tester), 'Next document');
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('document-details-primary')),
+          matching: find.byIcon(Icons.chevron_right),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('document-details-primary')));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: row, matching: find.text('Document 2 of 2')),
+        findsOneWidget,
+      );
+      expect(primaryLabel(tester), 'Send request');
+
+      // The chevron row opens the document list.
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('document-details-scrim')), findsOneWidget);
+      expect(find.byKey(const Key('document-details-row-1')), findsOneWidget);
+    },
+  );
 }
