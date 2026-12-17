@@ -220,7 +220,6 @@ import {
 	resolveMeetingPausedAtForDisplay,
 } from "../lib/meeting-pause-display"
 import { CancelAppointmentDialog } from "./cancel-appointment-dialog"
-import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { ClientJoinPresenceWatcher } from "./meeting/client-join-presence-watcher"
 import {
 	CompactActionSheet,
@@ -466,7 +465,7 @@ export function AppointmentMeetingContent({
 	const [recordingStartedAt, setRecordingStartedAt] = React.useState<string | null>(null)
 	const [recordingStartFailed, setRecordingStartFailed] = React.useState(false)
 	const [error, setError] = React.useState<string | null>(null)
-	const [guestGeoOk, setGuestGeoOk] = React.useState(false)
+	const [, setGuestGeoOk] = React.useState(false)
 	const [guestPrejoinReady, setGuestPrejoinReady] = React.useState(() => {
 		const cached = readJoinPayload(appointmentId)
 		return Boolean(cached?.token?.trim() && cached.livekitUrl?.trim())
@@ -1686,6 +1685,20 @@ export function AppointmentMeetingContent({
 		)
 	}, [appointmentId, guestInviteToken, isGuestInvite, router, session?.user?.id, sessionPending])
 
+	// Invited principals/witnesses without a lobby-minted join token go to the Session lobby.
+	const guestNeedsLobby =
+		isGuestInvite &&
+		!guestPrejoinReady &&
+		!(Boolean(payload?.token?.trim()) && Boolean(payload?.livekitUrl?.trim()))
+	React.useEffect(() => {
+		if (!guestNeedsLobby || sessionPending || !session?.user?.id) return
+		const token = guestInviteToken?.trim()
+		router.replace(
+			(token
+				? `/appointments/${appointmentId}/lobby?guest=${encodeURIComponent(token)}`
+				: `/appointments/${appointmentId}/lobby`) as Route
+		)
+	}, [appointmentId, guestInviteToken, guestNeedsLobby, router, session?.user?.id, sessionPending])
 	const preparedRef = React.useRef(false)
 	React.useEffect(() => {
 		preparedRef.current = false
@@ -2501,29 +2514,14 @@ export function AppointmentMeetingContent({
 		)
 	}
 
-	// Lobby may have already minted and cached a join token. Skip remounting prejoin
-	// (media/location reset → visible flash) and go straight to connecting / the room.
+	// Invited principals/witnesses use the same Session lobby as the booking client.
+	// Without a join token minted by that lobby, send them there (keeping ?guest=).
 	const hasCachedGuestJoin = Boolean(payload?.token?.trim()) && Boolean(payload?.livekitUrl?.trim())
 	if (isGuestInvite && !guestPrejoinReady && !hasCachedGuestJoin) {
 		return (
-			<GuestMeetingPrejoinChecks
-				appointmentId={appointmentId}
-				guestInviteToken={guestInviteToken}
-				geoOk={guestGeoOk}
-				errorMessage={error}
-				joining={issueGuestJoin.isPending}
-				onRetryJoin={
-					error
-						? () => {
-								setError(null)
-								guestPreparedRef.current = false
-								setGuestPrejoinReady(true)
-							}
-						: undefined
-				}
-				onGeoVerifiedChange={setGuestGeoOk}
-				onAllStepsReady={setGuestPrejoinReady}
-			/>
+			<main className="bg-muted/20 flex min-h-dvh items-center justify-center px-4 py-10">
+				<p className="text-muted-foreground text-sm">Opening session lobby…</p>
+			</main>
 		)
 	}
 
