@@ -4378,5 +4378,9 @@
   "authSignOutAction": "«Šîğñ ôûţ ng ang»",
   "documentDetailsNotSignerCardTitle": "«Î'm ñôţ á šîğñéř ôf ţĥîš ðôçûméñţ. ng ang mga sa ay at ito»",
   "documentDetailsNotSignerCardHelper": "«Šéļéçţ ţĥîš îf ÿôû ářé ñôţ ôñé ôf ţĥé šîğñéřš. ng ang mga sa ay at ito»",
-  "documentDetailsNotSignerInfoTooltip": "«Áƀôûţ ñôţ ƀéîñğ á šîğñéř ng ang mga sa ay at ito»"
+  "documentDetailsNotSignerInfoTooltip": "«Áƀôûţ ñôţ ƀéîñğ á šîğñéř ng ang mga sa ay at ito»",
+  "uploadLeaveTitle": "«Ļéáṽé ûpļôáð? ng ang mga»",
+  "uploadLeaveMessage": "«{count, plural, =1{Ÿôûř ûpļôáðéð ðôçûméñţ ŵîļļ ƀé řémôṽéð îf ÿôû ļéáṽé.} other{Ÿôûř ûpļôáðéð ðôçûméñţš ŵîļļ ƀé řémôṽéð îf ÿôû ļéáṽé.}} ng ang mga sa ay at»",
+  "uploadLeaveKeep": "«Ķéép ûpļôáðîñğ ng ang mga»",
+  "uploadLeaveRemove": "«Řémôṽé & ļéáṽé ng ang mga»"
 }

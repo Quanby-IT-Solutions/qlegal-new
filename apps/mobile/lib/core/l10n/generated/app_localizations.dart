@@ -26366,6 +26366,30 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'About not being a signer'**
   String get documentDetailsNotSignerInfoTooltip;
+
+  /// Upload flow: the Leave upload? sheet shown by X when documents are uploaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave upload?'**
+  String get uploadLeaveTitle;
+
+  /// Upload flow: message of the Leave upload? sheet shown by X when documents are uploaded.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Your uploaded document will be removed if you leave.} other{Your uploaded documents will be removed if you leave.}}'**
+  String uploadLeaveMessage(int count);
+
+  /// Upload flow: the Leave upload? sheet shown by X when documents are uploaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep uploading'**
+  String get uploadLeaveKeep;
+
+  /// Upload flow: the Leave upload? sheet shown by X when documents are uploaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove & leave'**
+  String get uploadLeaveRemove;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

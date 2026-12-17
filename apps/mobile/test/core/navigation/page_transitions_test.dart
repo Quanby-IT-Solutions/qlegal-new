@@ -251,5 +251,51 @@ void main() {
         reason: 'a screen reader must not find four screens at once (SF-06)',
       );
     });
+
+    testWidgets(
+      'More, the last tab, comes in from the right and leaves back to the right',
+      (WidgetTester tester) async {
+        const List<Widget> branches = <Widget>[
+          Text('home'),
+          Text('requests'),
+          Text('notifications'),
+          Text('help'),
+          Text('more'),
+          Text('qchat'),
+        ];
+        Future<void> at(int index) => tester.pumpWidget(
+          MaterialApp(
+            home: QBranchSlider(currentIndex: index, children: branches),
+          ),
+        );
+        double x(String tab) => tester.getTopLeft(find.text(tab)).dx;
+
+        // QChat (3rd tab) in front: More waits to the right.
+        await at(5);
+        await tester.pumpAndSettle();
+        expect(x('more'), greaterThan(100));
+        expect(x('requests'), lessThan(-100));
+        expect(x('home'), lessThan(-100));
+
+        // Home and Requests in front: More is to the right too.
+        for (final int from in <int>[0, 1]) {
+          await at(from);
+          await tester.pumpAndSettle();
+          expect(x('more'), greaterThan(100));
+          expect(x('qchat'), greaterThan(100));
+        }
+
+        // More in front: every earlier tab waits to the left.
+        await at(4);
+        await tester.pumpAndSettle();
+        expect(x('more'), moreOrLessEquals(0, epsilon: 0.5));
+        for (final String tab in <String>['home', 'requests', 'qchat']) {
+          expect(x(tab), lessThan(-100), reason: '$tab is left of More');
+        }
+        // Notifications and Help are opened from More and sit with it.
+        expect(x('notifications'), moreOrLessEquals(0, epsilon: 0.5));
+        expect(x('help'), moreOrLessEquals(0, epsilon: 0.5));
+      },
+    );
   });
 }

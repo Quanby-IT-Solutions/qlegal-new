@@ -15339,6 +15339,26 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get documentDetailsNotSignerInfoTooltip => 'About not being a signer';
+
+  @override
+  String get uploadLeaveTitle => 'Leave upload?';
+
+  @override
+  String uploadLeaveMessage(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Your uploaded documents will be removed if you leave.',
+      one: 'Your uploaded document will be removed if you leave.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get uploadLeaveKeep => 'Keep uploading';
+
+  @override
+  String get uploadLeaveRemove => 'Remove & leave';
 }
 
 /// The translations for English (`en_XA`).
@@ -31155,4 +31175,24 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get documentDetailsNotSignerInfoTooltip =>
       '«Áƀôûţ ñôţ ƀéîñğ á šîğñéř ng ang mga sa ay at ito»';
+
+  @override
+  String get uploadLeaveTitle => '«Ļéáṽé ûpļôáð? ng ang mga»';
+
+  @override
+  String uploadLeaveMessage(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Ÿôûř ûpļôáðéð ðôçûméñţš ŵîļļ ƀé řémôṽéð îf ÿôû ļéáṽé.',
+      one: 'Ÿôûř ûpļôáðéð ðôçûméñţ ŵîļļ ƀé řémôṽéð îf ÿôû ļéáṽé.',
+    );
+    return '«$_temp0 ng ang mga sa ay at»';
+  }
+
+  @override
+  String get uploadLeaveKeep => '«Ķéép ûpļôáðîñğ ng ang mga»';
+
+  @override
+  String get uploadLeaveRemove => '«Řémôṽé & ļéáṽé ng ang mga»';
 }

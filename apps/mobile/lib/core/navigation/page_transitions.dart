@@ -239,6 +239,23 @@ class QBranchSlider extends StatelessWidget {
     );
   }
 
+  /// Where a branch sits in the bottom nav, left to right.
+  ///
+  /// The branch list is Home, Requests (documents), Notifications, Help, More (others),
+  /// QChat (messages). The client bar shows Home, Requests, QChat, More, so the branch
+  /// index is not the tab position: More is branch 4 but the last tab, and QChat is
+  /// branch 5 but third. Using the branch index made More slide in from the left when
+  /// coming from QChat. Notifications and Help are opened from More, so they share
+  /// More's position. Lists that are not the six-branch shell keep their own order.
+  int _position(int index) {
+    if (children.length != 6) return index;
+    return switch (index) {
+      5 => 2,
+      2 || 3 || 4 => 3,
+      _ => index,
+    };
+  }
+
   Widget _branch(BuildContext context, int index, bool slide) {
     final bool active = index == currentIndex;
     // A kept-alive branch is still a live widget tree, so the three things that leak out of
@@ -267,7 +284,10 @@ class QBranchSlider extends StatelessWidget {
     }
 
     return AnimatedSlide(
-      offset: Offset((index - currentIndex).clamp(-1, 1).toDouble(), 0),
+      offset: Offset(
+        (_position(index) - _position(currentIndex)).clamp(-1, 1).toDouble(),
+        0,
+      ),
       duration: AppMotion.slow,
       curve: AppMotion.standardCurve,
       child: content,

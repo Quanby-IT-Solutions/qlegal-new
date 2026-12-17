@@ -269,6 +269,9 @@ void main() {
     await toStep3(tester);
     expect(find.byKey(const Key('document-details-close')), findsOneWidget);
     await tester.tap(find.byKey(const Key('document-details-close')));
+    // A document is uploaded, so the X asks first; confirm "Remove & leave".
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('upload-leave-remove')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 140));
     final double mid = tester
@@ -406,6 +409,9 @@ void main() {
     );
     await toStep3(tester);
     await tester.tap(find.byKey(const Key('document-details-close')));
+    // A document is uploaded, so the X asks first; confirm "Remove & leave".
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('upload-leave-remove')));
     // Every frame of the exit: once the sheet is gone, the nav is already back
     // where it was, so nothing jumps.
     for (int i = 0; i < 30; i++) {
