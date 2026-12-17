@@ -893,8 +893,8 @@ export function ClientTransactionsContent({
 							Review your ENP&apos;s Payment Instructions &amp; Policy in Review Quote.
 						</p>
 						<p>
-							If the ENP or lawyer cancels the transaction entirely, 1 Qredit (PHP 50) is deducted
-							from their Qredit wallet and is non-refundable. After payment, rescheduling costs PHP
+							If the ENP or lawyer cancels the transaction entirely, 1 Qredit (PHP 50) is charged to
+							their account, either deducted from their prepaid Qredit balance or added to their monthly invoice, and is non-refundable. After payment, rescheduling costs PHP
 							50 and also debits 1 Qredit from the ENP or lawyer. Clients do not hold Qredits.
 						</p>
 					</div>
