@@ -295,6 +295,12 @@ function InhouseKycDialog(props: {
 						{result.decision === "approved" && (
 							<p className="text-sm font-medium text-green-600">Your identity is verified.</p>
 						)}
+						{result.decision === "retake" && (
+							<p className="text-sm font-medium text-amber-600">
+								We could not read your ID photo. It may be blurry, out of focus or have glare.
+								Please retake the photo of your ID, holding the camera steady until it is sharp.
+							</p>
+						)}
 						{result.decision === "review" && (
 							<p className="text-sm font-medium">
 								Your verification is under review. We will update your profile once it is checked.
@@ -329,10 +335,24 @@ function InhouseKycDialog(props: {
 									Choose a different ID
 								</Button>
 							)}
+							{result.decision === "retake" && (
+								<Button
+									type="button"
+									className="flex-1"
+									onClick={() => {
+										setResult(null)
+										setIdPhoto(null)
+										setSelfie(null)
+										setStep("id")
+									}}
+								>
+									Retake ID photo
+								</Button>
+							)}
 							<Button
 								type="button"
-								variant={expiredRetry ? "outline" : "default"}
-								className={expiredRetry ? "" : "flex-1"}
+								variant={expiredRetry || result.decision === "retake" ? "outline" : "default"}
+								className={expiredRetry || result.decision === "retake" ? "" : "flex-1"}
 								onClick={close}
 							>
 								Close

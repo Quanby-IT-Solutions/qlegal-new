@@ -39,6 +39,14 @@ import {
 } from "./lib/resolve-hyperverge-identity-profile-update"
 import { OnboardingService } from "./onboarding.service"
 
+/** Reasons shown to the user: drop raw model scores such as "(score 0.24)". The full reasons stay stored on the KYC record. */
+function userFacingReason(reason: string): string {
+	return reason
+		.replace(/\s*\((?:score|similarity)[^)]*\)/gi, "")
+		.replace(/\s{2,}/g, " ")
+		.trim()
+}
+
 export type InhouseKycConfig = {
 	provider: "hyperverge" | "inhouse"
 	idTypes: { key: string; label: string }[]
@@ -46,9 +54,9 @@ export type InhouseKycConfig = {
 
 export type InhouseKycResult = {
 	transactionId: string
-	decision: "approved" | "declined" | "review"
-	/** HyperVerge-style status the web already understands. */
-	status: "approved" | "declined" | "needs_review"
+	decision: "approved" | "declined" | "review" | "retake"
+	/** HyperVerge-style status the web already understands. "retake": the ID photo was unreadable; nothing changed on the profile. */
+	status: "approved" | "declined" | "needs_review" | "retake"
 	identityStatus: "unverified" | "pending" | "verified" | "failed" | "preserved"
 	reasons: string[]
 	reasonCode: string | null
@@ -248,8 +256,12 @@ export class InhouseKycService {
 			)
 		}
 
-		const hvStatus =
-			result.decision === "approved"
+		// Unreadable capture (e.g. out of focus): qkyc could not recognise the ID type at all. Ask for a retake
+		// right away instead of parking the user in "pending review".
+		const unreadable = result.decision === "review" && !str(result.ocr?.id_type)
+		const hvStatus = unreadable
+			? ("retake" as const)
+			: result.decision === "approved"
 				? ("approved" as const)
 				: result.decision === "review"
 					? ("needs_review" as const)
@@ -340,7 +352,9 @@ export class InhouseKycService {
 				.from(clientProfiles)
 				.where(eq(clientProfiles.userId, userId))
 				.limit(1)
-			const target = await resolveDisplayedKycTarget(userId, enpRow, clientRow, tx)
+			const target = unreadable
+				? null
+				: await resolveDisplayedKycTarget(userId, enpRow, clientRow, tx)
 			if (!target) return
 			const profileRow = target.row
 			const update = resolveHypervergeIdentityProfileUpdate(hvStatus, profileRow, {
@@ -416,12 +430,12 @@ export class InhouseKycService {
 
 		return {
 			transactionId: reference,
-			decision: result.decision,
+			decision: unreadable ? "retake" : result.decision,
 			status: hvStatus,
 			identityStatus,
-			reasons: result.reasons ?? [],
+			reasons: (result.reasons ?? []).map(userFacingReason),
 			reasonCode: result.reason_code ?? null,
-			nextAction: result.next_action ?? null,
+			nextAction: unreadable ? "retake_id_photo" : (result.next_action ?? null),
 			retryAllowed: result.retry_allowed === true,
 			userMessage: result.user_message ?? null,
 			idType: idTypeLabel,
