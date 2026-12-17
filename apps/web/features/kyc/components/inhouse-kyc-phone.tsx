@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 
 import { Button } from "@/core/components/ui/button"
+import { cn } from "@/core/lib/utils"
 import {
 	openPhoneLink,
 	submitInhouseKyc,
@@ -13,6 +14,11 @@ import {
 
 import { PhotoStep } from "./inhouse-kyc-capture"
 import { InhouseKycResultView } from "./inhouse-kyc-dialog"
+import {
+	KYC_BTN,
+	KYC_BTN_OUTLINE,
+	KYC_SELECT,
+} from "@/features/kyc/lib/kyc-dialog-styles"
 
 type Step = "id" | "back" | "selfie" | "submitting" | "result"
 
@@ -96,7 +102,7 @@ export function InhouseKycPhone(props: { token: string }) {
 							<label className="flex flex-col gap-1 text-sm">
 								<span className="font-medium">ID type</span>
 								<select
-									className="bg-background rounded-md border px-2 py-2"
+									className={cn(KYC_SELECT, "px-2 py-2")}
 									value={idType}
 									onChange={e => setIdType(e.target.value)}
 								>
@@ -118,7 +124,7 @@ export function InhouseKycPhone(props: { token: string }) {
 								channel={channel}
 								preferNativeCamera
 							/>
-							<Button type="button" disabled={!idPhoto} onClick={() => setStep(offerBack ? "back" : "selfie")}>
+							<Button className={KYC_BTN} type="button" disabled={!idPhoto} onClick={() => setStep(offerBack ? "back" : "selfie")}>
 								{offerBack ? "Next: back of the ID" : "Next: take a selfie"}
 							</Button>
 						</>
@@ -136,10 +142,10 @@ export function InhouseKycPhone(props: { token: string }) {
 								preferNativeCamera
 							/>
 							<div className="flex gap-2">
-								<Button type="button" variant="outline" onClick={() => setStep("id")}>
+								<Button className={KYC_BTN_OUTLINE} type="button" variant="outline" onClick={() => setStep("id")}>
 									Back
 								</Button>
-								<Button
+								<Button className={KYC_BTN_OUTLINE}
 									type="button"
 									variant="outline"
 									onClick={() => {
@@ -149,7 +155,7 @@ export function InhouseKycPhone(props: { token: string }) {
 								>
 									Skip
 								</Button>
-								<Button type="button" className="flex-1" disabled={!idBack} onClick={() => setStep("selfie")}>
+								<Button type="button" className={cn("flex-1", KYC_BTN)} disabled={!idBack} onClick={() => setStep("selfie")}>
 									Next
 								</Button>
 							</div>
@@ -169,10 +175,10 @@ export function InhouseKycPhone(props: { token: string }) {
 							/>
 							{error && <p className="text-destructive text-sm">{error}</p>}
 							<div className="flex gap-2">
-								<Button type="button" variant="outline" onClick={() => setStep(offerBack ? "back" : "id")}>
+								<Button className={KYC_BTN_OUTLINE} type="button" variant="outline" onClick={() => setStep(offerBack ? "back" : "id")}>
 									Back
 								</Button>
-								<Button type="button" className="flex-1" disabled={!selfie} onClick={() => void submit()}>
+								<Button type="button" className={cn("flex-1", KYC_BTN)} disabled={!selfie} onClick={() => void submit()}>
 									Submit for verification
 								</Button>
 							</div>

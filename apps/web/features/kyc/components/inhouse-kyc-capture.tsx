@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { Button } from "@/core/components/ui/button"
+import { cn } from "@/core/lib/utils"
 import {
 	CLIENT_BLUR_ID,
 	CLIENT_BLUR_SELFIE,
@@ -13,6 +14,14 @@ import {
 	type PhotoKind,
 	type PrecheckResult,
 } from "@/features/kyc/lib/inhouse-kyc"
+import {
+	KYC_BTN,
+	KYC_BTN_OUTLINE,
+	KYC_BTN_GHOST,
+	KYC_LINK,
+	KYC_SELECT,
+	KYC_UPLOAD,
+} from "@/features/kyc/lib/kyc-dialog-styles"
 
 /* ImageCapture is not in TypeScript's DOM lib yet (Chrome/Edge/Android support it; Safari/Firefox do not). */
 type ImageCaptureLike = { takePhoto: (settings?: Record<string, unknown>) => Promise<Blob> }
@@ -169,7 +178,7 @@ export function CameraCapture(props: {
 				{devices.length > 1 && (
 					<select
 						aria-label="Camera"
-						className="bg-background rounded border px-1 py-0.5"
+						className={cn(KYC_SELECT, "px-1 py-0.5")}
 						value={deviceId}
 						onChange={e => setDeviceId(e.target.value)}
 					>
@@ -182,7 +191,7 @@ export function CameraCapture(props: {
 					</select>
 				)}
 			</div>
-			<Button type="button" onClick={() => void capture()} disabled={!ready || busy}>
+			<Button className={KYC_BTN} type="button" onClick={() => void capture()} disabled={!ready || busy}>
 				{!ready ? "Starting camera…" : busy ? "Taking photo…" : "Take photo"}
 			</Button>
 		</div>
@@ -286,16 +295,16 @@ export function PhotoStep(props: {
 								))}
 							</ul>
 							<div className="flex flex-wrap gap-2">
-								<Button type="button" size="sm" onClick={reset}>
+								<Button className={KYC_BTN} type="button" size="sm" onClick={reset}>
 									Retake
 								</Button>
 								{check.suggestPhone && props.onUsePhone && (
-									<Button type="button" size="sm" variant="outline" onClick={props.onUsePhone}>
+									<Button className={KYC_BTN_OUTLINE} type="button" size="sm" variant="outline" onClick={props.onUsePhone}>
 										Continue on your phone
 									</Button>
 								)}
 								{failures >= 2 && candidate && (
-									<Button
+									<Button className={KYC_BTN_GHOST}
 										type="button"
 										size="sm"
 										variant="ghost"
@@ -319,7 +328,7 @@ export function PhotoStep(props: {
 						</ul>
 					)}
 					{photo && (
-						<Button type="button" variant="outline" onClick={reset}>
+						<Button className={KYC_BTN_OUTLINE} type="button" variant="outline" onClick={reset}>
 							Retake
 						</Button>
 					)}
@@ -327,14 +336,14 @@ export function PhotoStep(props: {
 			) : (
 				<>
 					<div className="grid grid-cols-2 gap-2" role="tablist">
-						<Button
+						<Button className={mode === "camera" ? KYC_BTN : KYC_BTN_OUTLINE}
 							type="button"
 							variant={mode === "camera" ? "default" : "outline"}
 							onClick={() => setMode("camera")}
 						>
 							Use camera
 						</Button>
-						<Button
+						<Button className={mode === "upload" ? KYC_BTN : KYC_BTN_OUTLINE}
 							type="button"
 							variant={mode === "upload" ? "default" : "outline"}
 							onClick={() => setMode("upload")}
@@ -350,7 +359,7 @@ export function PhotoStep(props: {
 							onUnavailable={toUpload}
 						/>
 					) : (
-						<label className="hover:bg-muted flex cursor-pointer flex-col items-center gap-2 rounded-md border-2 border-dashed p-6 text-center text-sm">
+						<label className={KYC_UPLOAD}>
 							<span className="font-medium">
 								{props.preferNativeCamera ? "Tap to take a photo" : "Choose a photo from your device"}
 							</span>
@@ -371,7 +380,7 @@ export function PhotoStep(props: {
 					{props.onUsePhone && (
 						<button
 							type="button"
-							className="text-primary text-left text-sm font-medium underline"
+							className={cn(KYC_LINK, "text-sm")}
 							onClick={props.onUsePhone}
 						>
 							Webcam can't focus on your ID? Continue on your phone

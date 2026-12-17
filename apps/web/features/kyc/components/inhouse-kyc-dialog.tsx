@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client"
 import QRCode from "qrcode"
 
 import { Button } from "@/core/components/ui/button"
+import { cn } from "@/core/lib/utils"
 import {
 	cancelPhoneHandoff,
 	createPhoneHandoff,
@@ -16,6 +17,11 @@ import {
 } from "@/features/kyc/lib/inhouse-kyc"
 
 import { PhotoStep } from "./inhouse-kyc-capture"
+import {
+	KYC_BTN,
+	KYC_BTN_OUTLINE,
+	KYC_SELECT,
+} from "@/features/kyc/lib/kyc-dialog-styles"
 
 export type InhouseKycOutcome = {
 	/** HyperVerge-style status: approved | declined | needs_review | retake | user_cancelled | error */
@@ -69,12 +75,12 @@ export function InhouseKycResultView(props: {
 			)}
 			<div className="flex gap-2">
 				{expiredRetry && props.onChooseDifferentId && (
-					<Button type="button" className="flex-1" onClick={props.onChooseDifferentId}>
+					<Button type="button" className={cn("flex-1", KYC_BTN)} onClick={props.onChooseDifferentId}>
 						Choose a different ID
 					</Button>
 				)}
 				{result.decision === "retake" && props.onRetakeId && (
-					<Button type="button" className="flex-1" onClick={props.onRetakeId}>
+					<Button type="button" className={cn("flex-1", KYC_BTN)} onClick={props.onRetakeId}>
 						Retake ID photo
 					</Button>
 				)}
@@ -82,7 +88,7 @@ export function InhouseKycResultView(props: {
 					<Button
 						type="button"
 						variant={secondary ? "outline" : "default"}
-						className={secondary ? "" : "flex-1"}
+						className={cn(secondary ? KYC_BTN_OUTLINE : "flex-1", !secondary && KYC_BTN)}
 						onClick={props.onClose}
 					>
 						{props.closeLabel ?? "Close"}
@@ -167,7 +173,7 @@ function PhonePanel(props: { onResult: (r: InhouseKycResult) => void; onBack: ()
 			{info && (
 				<div className="flex w-full flex-col gap-1">
 					<code className="bg-muted break-all rounded px-2 py-1 text-xs">{info.url}</code>
-					<Button
+					<Button className={KYC_BTN_OUTLINE}
 						type="button"
 						size="sm"
 						variant="outline"
@@ -194,11 +200,11 @@ function PhonePanel(props: { onResult: (r: InhouseKycResult) => void; onBack: ()
 			</p>
 			{error && <p className="text-destructive text-sm">{error}</p>}
 			<div className="flex gap-2">
-				<Button type="button" variant="outline" onClick={props.onBack}>
+				<Button className={KYC_BTN_OUTLINE} type="button" variant="outline" onClick={props.onBack}>
 					Use this computer instead
 				</Button>
 				{(state === "expired" || state === "cancelled" || state === "error") && (
-					<Button type="button" onClick={() => void start()}>
+					<Button className={KYC_BTN} type="button" onClick={() => void start()}>
 						New link
 					</Button>
 				)}
@@ -268,7 +274,7 @@ function InhouseKycDialog(props: { idTypes: InhouseKycIdType[]; onDone: (outcome
 						<h2 className="text-lg font-semibold">Verify your identity</h2>
 						<p className="text-muted-foreground text-xs">Quanby eKYC (staging test)</p>
 					</div>
-					<button type="button" aria-label="Close" className="text-muted-foreground text-xl leading-none" onClick={close}>
+					<button type="button" aria-label="Close" className="text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring/50 cursor-pointer rounded-md px-1.5 text-xl leading-none transition-colors focus-visible:ring-2 focus-visible:outline-none" onClick={close}>
 						×
 					</button>
 				</div>
@@ -279,16 +285,10 @@ function InhouseKycDialog(props: { idTypes: InhouseKycIdType[]; onDone: (outcome
 					<>
 						{step === "id" && (
 							<>
-								<div className="bg-muted/60 flex items-center justify-between gap-2 rounded-md p-3 text-sm">
-									<span>Webcam blurry? Your phone's camera works best for ID photos.</span>
-									<Button type="button" size="sm" variant="outline" onClick={usePhone}>
-										Continue on your phone
-									</Button>
-								</div>
 								<label className="flex flex-col gap-1 text-sm">
 									<span className="font-medium">ID type</span>
 									<select
-										className="bg-background rounded-md border px-2 py-2"
+										className={cn(KYC_SELECT, "px-2 py-2")}
 										value={idType}
 										onChange={e => setIdType(e.target.value)}
 									>
@@ -309,7 +309,7 @@ function InhouseKycDialog(props: { idTypes: InhouseKycIdType[]; onDone: (outcome
 									onPhoto={setIdPhoto}
 									onUsePhone={usePhone}
 								/>
-								<Button
+								<Button className={KYC_BTN}
 									type="button"
 									disabled={!idPhoto}
 									onClick={() => {
@@ -336,10 +336,10 @@ function InhouseKycDialog(props: { idTypes: InhouseKycIdType[]; onDone: (outcome
 									onUsePhone={usePhone}
 								/>
 								<div className="flex gap-2">
-									<Button type="button" variant="outline" onClick={() => setStep("id")}>
+									<Button className={KYC_BTN_OUTLINE} type="button" variant="outline" onClick={() => setStep("id")}>
 										Back
 									</Button>
-									<Button
+									<Button className={KYC_BTN_OUTLINE}
 										type="button"
 										variant="outline"
 										onClick={() => {
@@ -349,7 +349,7 @@ function InhouseKycDialog(props: { idTypes: InhouseKycIdType[]; onDone: (outcome
 									>
 										Skip
 									</Button>
-									<Button type="button" className="flex-1" disabled={!idBack} onClick={() => setStep("selfie")}>
+									<Button type="button" className={cn("flex-1", KYC_BTN)} disabled={!idBack} onClick={() => setStep("selfie")}>
 										Next: take a selfie
 									</Button>
 								</div>
@@ -368,10 +368,10 @@ function InhouseKycDialog(props: { idTypes: InhouseKycIdType[]; onDone: (outcome
 								/>
 								{error && <p className="text-destructive text-sm">{error}</p>}
 								<div className="flex gap-2">
-									<Button type="button" variant="outline" onClick={() => setStep(offerBack ? "back" : "id")}>
+									<Button className={KYC_BTN_OUTLINE} type="button" variant="outline" onClick={() => setStep(offerBack ? "back" : "id")}>
 										Back
 									</Button>
-									<Button type="button" className="flex-1" disabled={!selfie} onClick={() => void submit()}>
+									<Button type="button" className={cn("flex-1", KYC_BTN)} disabled={!selfie} onClick={() => void submit()}>
 										Submit for verification
 									</Button>
 								</div>
