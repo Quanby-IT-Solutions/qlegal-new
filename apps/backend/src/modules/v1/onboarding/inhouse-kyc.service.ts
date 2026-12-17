@@ -362,6 +362,9 @@ export class InhouseKycService {
 		// Unreadable capture (e.g. out of focus): qkyc could not recognise the ID type at all. Ask for a retake
 		// right away instead of parking the user in "pending review".
 		const unreadable = result.decision === "review" && !str(result.ocr?.id_type)
+		// A recognised document that is not accepted (unlisted, or a foreign ID that is not a passport):
+		// the user is asked for a different ID; the profile is left unchanged, like a retake.
+		const notAccepted = result.decision === "declined" && result.reason_code === "id_not_accepted"
 		const hvStatus = unreadable
 			? ("retake" as const)
 			: result.decision === "approved"
@@ -462,8 +465,9 @@ export class InhouseKycService {
 				.from(clientProfiles)
 				.where(eq(clientProfiles.userId, userId))
 				.limit(1)
-			const target = unreadable
-				? null
+			const target =
+				unreadable || notAccepted
+					? null
 				: await resolveDisplayedKycTarget(userId, enpRow, clientRow, tx)
 			if (!target) return
 			const profileRow = target.row

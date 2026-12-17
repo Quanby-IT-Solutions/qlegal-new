@@ -5,6 +5,7 @@ export const QKYC_ID_TYPES = [
 	{ key: "philsys_philid", label: "Philippine Identification Card (PhilID / ePhilID)", back: true },
 	{ key: "lto_drivers_license", label: "LTO Driver's License", back: true },
 	{ key: "dfa_passport", label: "Philippine Passport (DFA)", back: false },
+	{ key: "foreign_passport", label: "Foreign passport (any country)", back: false },
 	{ key: "umid", label: "UMID", back: true },
 	{ key: "prc_id", label: "PRC ID", back: true },
 	{ key: "postal_id", label: "Philippine Postal ID", back: true },
