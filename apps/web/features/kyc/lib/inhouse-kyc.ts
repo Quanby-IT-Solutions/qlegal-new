@@ -9,8 +9,8 @@ export type InhouseKycConfig = {
 
 export type InhouseKycResult = {
 	transactionId: string
-	decision: "approved" | "declined" | "review"
-	status: "approved" | "declined" | "needs_review"
+	decision: "approved" | "declined" | "review" | "retake"
+	status: "approved" | "declined" | "needs_review" | "retake"
 	identityStatus: string
 	reasons: string[]
 	reasonCode: string | null
