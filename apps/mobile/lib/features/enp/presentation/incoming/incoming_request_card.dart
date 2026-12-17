@@ -62,6 +62,10 @@ class _IncomingRequestHostState extends ConsumerState<IncomingRequestHost> {
   OverlayEntry? _overlayEntry;
   double _bottomOffset = AppSpacing.sm;
   late final GoRouter _router;
+  ProviderSubscription<IncomingRequestState>? _controllerSub;
+
+  static String _shortId(String id) =>
+      id.length <= 6 ? id : id.substring(id.length - 6);
 
   String get _currentLocation {
     try {
@@ -77,10 +81,19 @@ class _IncomingRequestHostState extends ConsumerState<IncomingRequestHost> {
     _router = ref.read(appRouterProvider);
     _router.routerDelegate.addListener(_onEnvironmentChanged);
     activeSigningWebViewCount.addListener(_onEnvironmentChanged);
+    // Listen on ProviderContainer directly so TickerMode disabling QAppShell
+    // while a root-navigator route is on top cannot pause overlay updates.
+    _controllerSub = ProviderScope.containerOf(context, listen: false)
+        .listen<IncomingRequestState>(
+          incomingRequestControllerProvider,
+          (_, _) => _onEnvironmentChanged(),
+        );
   }
 
   @override
   void dispose() {
+    _controllerSub?.close();
+    _controllerSub = null;
     _router.routerDelegate.removeListener(_onEnvironmentChanged);
     activeSigningWebViewCount.removeListener(_onEnvironmentChanged);
     _removeOverlay();
@@ -95,8 +108,11 @@ class _IncomingRequestHostState extends ConsumerState<IncomingRequestHost> {
   }
 
   void _removeOverlay() {
-    _overlayEntry?.remove();
-    _overlayEntry = null;
+    if (_overlayEntry != null) {
+      debugPrint('[incoming] overlay remove');
+      _overlayEntry!.remove();
+      _overlayEntry = null;
+    }
   }
 
   void _syncOverlay({
@@ -114,12 +130,17 @@ class _IncomingRequestHostState extends ConsumerState<IncomingRequestHost> {
     }
 
     _bottomOffset = bottomOffset;
+    final String sid = _shortId(offer.record?.id ?? '');
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final OverlayState? overlay =
           _router.routerDelegate.navigatorKey.currentState?.overlay;
-      if (overlay == null) return;
+      if (overlay == null) {
+        debugPrint('[incoming] overlay null id=$sid');
+        return;
+      }
       if (_overlayEntry == null) {
+        debugPrint('[incoming] overlay insert id=$sid');
         _overlayEntry = OverlayEntry(
           builder: (BuildContext overlayCtx) => _buildOverlayContent(
             overlayCtx,
@@ -129,6 +150,7 @@ class _IncomingRequestHostState extends ConsumerState<IncomingRequestHost> {
         );
         overlay.insert(_overlayEntry!);
       } else {
+        debugPrint('[incoming] overlay markNeedsBuild id=$sid');
         _overlayEntry!.markNeedsBuild();
       }
     });

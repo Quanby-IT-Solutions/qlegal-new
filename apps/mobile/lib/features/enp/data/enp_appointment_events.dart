@@ -55,12 +55,21 @@ final enpAppointmentEventsProvider = StreamProvider<int>((ref) {
   void onOpen(dynamic data) {
     changed(data);
     final String? id = _reviewRequestId(data);
-    debugPrint(
-      '[incoming] event document-review:open id=${_shortId(id ?? "")}',
-    );
-    if (id != null && id.isNotEmpty && !openBus.isClosed) {
-      openBus.add(id);
+    if (id == null || id.isEmpty) {
+      debugPrint('[incoming] event document-review:open without reviewRequestId');
+      return;
     }
+    if (openBus.isClosed) {
+      debugPrint(
+        '[incoming] event document-review:open id=${_shortId(id)} not forwarded: bus closed',
+      );
+      return;
+    }
+    debugPrint(
+      '[incoming] event document-review:open id=${_shortId(id)} '
+      'forwarded hasListener=${openBus.hasListener}',
+    );
+    openBus.add(id);
   }
 
   final store = ref.watch(tokenStoreProvider);
