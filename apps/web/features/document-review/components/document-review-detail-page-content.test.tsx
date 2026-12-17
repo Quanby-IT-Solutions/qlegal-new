@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { Appointment, DocumentReviewRequest } from "@repo/contracts"
@@ -2761,5 +2761,72 @@ describe("DocumentReviewDetailPageContent — mobile waiting for a quote", () =>
 		expect(screen.getByText("Shared pool — waiting for a notary to approve")).toBeVisible()
 		expect(screen.getByLabelText("Claim link for notary")).toBeVisible()
 		expect(screen.getByText("Documents", { selector: "[data-slot='card-title']" })).toBeVisible()
+	})
+	describe("\"I'm not a signer\" uploader on an approved IEN review", () => {
+		const approvedIen = (requesterOnly: boolean): DocumentReviewRequest => ({
+			...requestFixture,
+			status: "approved",
+			sessionMode: "in_person",
+			approvedPath: "quicksign",
+			approvedAppointmentId: "apt_ien_shell",
+			activeQuicksignProjectId: "qs_1",
+			files: requestFixture.files.map(file => ({
+				...file,
+				clientSigningDetails: {
+					parties: [
+						{
+							partyIndex: 0,
+							name: "Maya Cruz",
+							...(requesterOnly ? { requesterOnly: true } : {}),
+						},
+					],
+				},
+			})) as DocumentReviewRequest["files"],
+		})
+
+		beforeEach(() => {
+			profileData = { id: "client_123", role: "user", identityStatus: "verified" }
+			appointmentData = {
+				id: "apt_ien_shell",
+				status: "confirmed",
+				sessionMode: "in_person",
+				kind: "quicksign",
+				enpId: "enp_123",
+				clientId: "client_123",
+				clientName: "Maya Cruz",
+				title: "Affidavit",
+				canRejoin: false,
+				canStart: true,
+			} as Appointment
+		})
+
+		it("offers Sign IEN to the client who signs", () => {
+			requestData = approvedIen(false)
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+			expect(
+				screen.queryAllByRole("link", { name: /Sign IEN|Open signing link/ }).length +
+					screen.queryAllByRole("button", { name: /Sign IEN/ }).length
+			).toBeGreaterThan(0)
+		})
+
+		it("hides Sign IEN and Open signing link when the uploader ticked it on every document", () => {
+			requestData = approvedIen(true)
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+			expect(screen.queryByRole("link", { name: /Sign IEN|Open signing link/ })).not.toBeInTheDocument()
+			expect(screen.queryByRole("button", { name: /Sign IEN/ })).not.toBeInTheDocument()
+		})
+
+		it("hides Sign IEN on the client mobile approved IEN layout too", () => {
+			viewport.mobile = true
+			requestData = approvedIen(false)
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+			const mobileShowsSign = screen.queryByTestId("client-ien-approved-sign") !== null
+			cleanup()
+
+			requestData = approvedIen(true)
+			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+			expect(screen.queryByTestId("client-ien-approved-sign")).not.toBeInTheDocument()
+			expect(mobileShowsSign).toBe(true)
+		})
 	})
 })

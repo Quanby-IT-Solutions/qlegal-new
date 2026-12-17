@@ -611,6 +611,12 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		!isEnp && request.approvedPath === "quicksign" && pendingEnbSignAppointmentId
 	)
 	const chatPeerId = isEnp ? request.clientId : (request.enpId ?? null)
+	// "I'm not a signer" is per document: only when every document is tagged is the uploader
+	// not a signer of this session, so only then are Join REN and the IEN
+	// signing actions hidden for them.
+	const requesterOnlyScope = uploaderRequesterOnlyScope(request.files)
+	const clientUploaderRequesterOnly = isRequestClient && requesterOnlyScope === "all"
+	const clientMixedRequesterOnly = isRequestClient && requesterOnlyScope === "some"
 	let clientStep = isEnp ? null : clientReviewNextStep({ ...request, pendingEnbSignAppointmentId })
 	if (clientStep?.action === VERIFY_PRESENCE_AND_SIGN_ACTION && !ienEnpAnchorQ.data?.anchorFresh) {
 		clientStep = {
@@ -640,12 +646,25 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			waitingOnOthers: false,
 		}
 	}
+	// A requester-only uploader doesn't sign or attest, so the next step never opens ien-sign
+	// for them as the principal.
+	if (
+		clientUploaderRequesterOnly &&
+		clientStep?.action === VERIFY_PRESENCE_AND_SIGN_ACTION
+	) {
+		clientStep = {
+			action: null,
+			instruction: REQUESTER_ONLY_CLIENT_INSTRUCTION,
+			waitingOnOthers: true,
+		}
+	}
 	const clientStepAction = (() => {
 		if (clientStep?.action === CONFIRM_NOTARIAL_BOOK_ACTION && pendingEnbSignAppointmentId) {
 			return () => router.push(`/appointments/${pendingEnbSignAppointmentId}/enb-sign` as Route)
 		}
 		if (
 			clientStep?.action === VERIFY_PRESENCE_AND_SIGN_ACTION &&
+			!clientUploaderRequesterOnly &&
 			(canAttestPreSignedDocument || activeIenSigning)
 		) {
 			const target = canAttestPreSignedDocument ? pendingIenAttestation : activeIenSigning
@@ -779,12 +798,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		!approvedMeetingStarted &&
 		!hasSplitRenChildren
 	const startWindowOpen = approvedMeetingQ.data?.canStart === true
-	// "I'm not a signer" is per document: when every document is tagged, the uploader is not a
-	// signer (they may still join the live room to observe; they never Start the session).
-	const requesterOnlyScope = uploaderRequesterOnlyScope(request.files)
-	const clientUploaderRequesterOnly = isRequestClient && requesterOnlyScope === "all"
-	const clientMixedRequesterOnly = isRequestClient && requesterOnlyScope === "some"
-	// A requester-only uploader never starts the session (ENP / a signing party does).
+	// A requester-only uploader (every document tagged "I'm not a signer") never starts the session.
 	const showStartMeeting =
 		meetingEligibleForStart && startWindowOpen && !clientUploaderRequesterOnly
 	const showPrepareLobby = meetingEligibleForStart && isAssignedEnp && !startWindowOpen
@@ -808,6 +822,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	)
 	const showIenSigningLink = Boolean(
 		clientUsesIenSigning &&
+		!clientUploaderRequesterOnly &&
 		approvedMeetingHref &&
 		(approvedMeeting?.status === "confirmed" || approvedMeeting?.status === "in_session")
 	)
@@ -828,6 +843,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const viewerIsAssignedEnp = Boolean(profile?.id && profile.id === request.enpId)
 	const showClientStartIen =
 		!isEnp &&
+		!clientUploaderRequesterOnly &&
 		request.status === "approved" &&
 		request.approvedPath === "quicksign" &&
 		!request.notarizationComplete
@@ -1407,6 +1423,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 								}
 								showChat={showChatButton}
 								onOpenChat={() => setChatOpen(true)}
+								hideSign={clientUploaderRequesterOnly}
 							/>
 						) : profile?.id === request.clientId && !signIenOwnsPresenceAction ? (
 							<NextStepBanner

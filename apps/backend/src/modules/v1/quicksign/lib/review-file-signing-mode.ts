@@ -1,7 +1,12 @@
 import { and, eq, inArray } from "drizzle-orm"
 
 import { isStaleAllUnsignedUnderPreSignedMode, type SigningMode } from "@repo/contracts"
-import { documentReviewRequestFiles, documentReviewRequests, fileObjects } from "@repo/db/schema"
+import {
+	appointments,
+	documentReviewRequestFiles,
+	documentReviewRequests,
+	fileObjects,
+} from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import { activeReviewFileSql } from "@/modules/v1/document-review-requests/lib/active-review-file"
@@ -160,6 +165,21 @@ export function toSignInvitedPartyEmailsFromSigningDetails(details: unknown): Ar
 	return out
 }
 
+/**
+ * Split REN child meetings carry `parent_appointment_id`, but the review request's
+ * `approved_appointment_id` is the parent booking. A child id therefore also matches the
+ * review approved on its parent, so per-file and requester-only lookups work in child meetings.
+ */
+async function reviewApprovedAppointmentIdsForMeeting(appointmentId: string): Promise<string[]> {
+	const [row] = await db
+		.select({ parentAppointmentId: appointments.parentAppointmentId })
+		.from(appointments)
+		.where(eq(appointments.id, appointmentId))
+		.limit(1)
+	const parent = row?.parentAppointmentId?.trim()
+	return parent && parent !== appointmentId ? [appointmentId, parent] : [appointmentId]
+}
+
 /** The active review file's signing details for one meeting file (matched by id, then sha256). */
 export async function reviewFileSigningDetailsForAppointmentFile(
 	appointmentId: string,
@@ -176,7 +196,13 @@ export async function reviewFileSigningDetailsForAppointmentFile(
 			eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
 		)
 		.where(
-			and(eq(documentReviewRequests.approvedAppointmentId, appointmentId), activeReviewFileSql())
+			and(
+				inArray(
+					documentReviewRequests.approvedAppointmentId,
+					await reviewApprovedAppointmentIdsForMeeting(appointmentId)
+				),
+				activeReviewFileSql()
+			)
 		)
 	if (files.length === 0) return null
 	const direct = files.find(f => f.fileObjectId === fileObjectId)
@@ -214,7 +240,13 @@ export async function appointmentUploaderIsRequesterOnly(appointmentId: string):
 			eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
 		)
 		.where(
-			and(eq(documentReviewRequests.approvedAppointmentId, appointmentId), activeReviewFileSql())
+			and(
+				inArray(
+					documentReviewRequests.approvedAppointmentId,
+					await reviewApprovedAppointmentIdsForMeeting(appointmentId)
+				),
+				activeReviewFileSql()
+			)
 		)
 	return allSigningDetailsRequesterOnly(files.map(file => file.clientSigningDetails))
 }

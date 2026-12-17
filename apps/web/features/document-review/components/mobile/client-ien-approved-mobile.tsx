@@ -136,6 +136,7 @@ export function ClientIenApprovedMobile({
 	cancel,
 	showChat,
 	onOpenChat,
+	hideSign = false,
 }: {
 	request: DocumentReviewRequest
 	statusLabel: string
@@ -158,6 +159,8 @@ export function ClientIenApprovedMobile({
 	cancel: React.ReactNode
 	showChat: boolean
 	onOpenChat: () => void
+	/** The client ticked "I'm not a signer" on every document: no Sign IEN for them. */
+	hideSign?: boolean
 }) {
 	const [expanded, setExpanded] = React.useState(false)
 	const [viewTarget, setViewTarget] = React.useState<{
@@ -203,9 +206,9 @@ export function ClientIenApprovedMobile({
 				) : (
 					<span aria-hidden />
 				)}
-				<SignIenFooterButton state={signState} />
+				{hideSign ? <span aria-hidden /> : <SignIenFooterButton state={signState} />}
 			</div>
-			{signState.enabled ? null : (
+			{signState.enabled || hideSign ? null : (
 				<p
 					data-testid="client-ien-approved-sign-hint"
 					className="text-muted-foreground mt-1.5 text-right text-[11.5px] leading-snug font-medium"
