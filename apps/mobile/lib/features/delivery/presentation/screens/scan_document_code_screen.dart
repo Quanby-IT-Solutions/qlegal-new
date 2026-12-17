@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/core/l10n/l10n.dart';
@@ -28,11 +29,17 @@ import 'package:permission_handler/permission_handler.dart' as ph;
 /// **The typed field is an equal path, not a lesser one** (SF-14, SF-30). Aiming a phone
 /// at a square is a visual, two-handed act; the control that leaves here for the keyboard
 /// is on screen from the start rather than offered after a failure.
+/// Picks a photo from the gallery and answers its file path, or null when none was picked.
+typedef GalleryImagePicker = Future<String?> Function();
+
+/// Reads the QR codes in the photo at a path. Null or no barcodes: none was found.
+typedef GalleryQrDecoder = Future<BarcodeCapture?> Function(String path);
+
 class ScanDocumentCodeScreen extends StatefulWidget {
   const ScanDocumentCodeScreen({
     super.key,
     required this.onCode,
-    required this.onTypeInstead,
+    this.onTypeInstead,
     required this.onBack,
     this.onCommission,
     this.onEnpClientInvite,
@@ -45,7 +52,16 @@ class ScanDocumentCodeScreen extends StatefulWidget {
     this.onOtherContent,
     this.isAppRoute,
     this.appLinkHosts,
+    this.pickGalleryImage,
+    this.decodeGalleryImage,
   });
+
+  /// Picks the photo for "Upload from gallery". Null uses image_picker's gallery.
+  final GalleryImagePicker? pickGalleryImage;
+
+  /// Reads the QR in that photo. Null uses mobile_scanner's `analyzeImage`; tests pass
+  /// their own, because the platform decoder has no channel in a widget test.
+  final GalleryQrDecoder? decodeGalleryImage;
 
   /// Called once, with the in-app location of a notario.ph link the app has a route for
   /// (client home redesign). Null keeps the scanner a document reader, as before.
@@ -110,7 +126,10 @@ class ScanDocumentCodeScreen extends StatefulWidget {
   final Future<bool> Function()? onOpenSettings;
 
   /// Leaves for the keyboard. The SF-14 equivalent, offered from the start.
-  final VoidCallback onTypeInstead;
+  ///
+  /// Null offers "Upload from gallery" instead (client home redesign, the general Scan
+  /// QR entry): the photo is read exactly as the camera's frames are.
+  final VoidCallback? onTypeInstead;
 
   final VoidCallback onBack;
 
@@ -253,6 +272,68 @@ class _ScanDocumentCodeScreenState extends State<ScanDocumentCodeScreen> {
     }
   }
 
+  bool _picking = false;
+
+  static Future<String?> _pickFromGallery() async {
+    try {
+      final XFile? file = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+      );
+      return file?.path;
+    } on Exception {
+      return null;
+    }
+  }
+
+  Future<BarcodeCapture?> _decode(String path) async {
+    final MobileScannerController? live = _controller;
+    final MobileScannerController reader =
+        live ??
+        MobileScannerController(
+          autoStart: false,
+          formats: const <BarcodeFormat>[BarcodeFormat.qrCode],
+        );
+    try {
+      return await reader.analyzeImage(
+        path,
+        formats: const <BarcodeFormat>[BarcodeFormat.qrCode],
+      );
+    } finally {
+      if (live == null) unawaited(reader.dispose());
+    }
+  }
+
+  /// "Upload from gallery": a photo of a QR goes through the same handling as a scan.
+  Future<void> _uploadFromGallery() async {
+    if (_handled || _picking) return;
+    _picking = true;
+    try {
+      final String? path =
+          await (widget.pickGalleryImage ?? _pickFromGallery)();
+      if (path == null || !mounted) return;
+      BarcodeCapture? capture;
+      try {
+        capture = await (widget.decodeGalleryImage ?? _decode)(path);
+      } on Object {
+        capture = null;
+      }
+      if (!mounted) return;
+      final bool found =
+          capture != null &&
+          capture.barcodes.any(
+            (Barcode b) => (b.rawValue ?? '').trim().isNotEmpty,
+          );
+      if (!found) {
+        _refuse(context.l10n.scanGalleryNoQr);
+        return;
+      }
+      setState(() => _problem = null);
+      _onDetect(capture);
+    } finally {
+      _picking = false;
+    }
+  }
+
   void _refuse(String message) {
     if (_problem == message) return;
     setState(() => _problem = message);
@@ -370,15 +451,74 @@ class _ScanDocumentCodeScreenState extends State<ScanDocumentCodeScreen> {
                   ],
 
                   const SizedBox(height: AppSpacing.md),
-                  QButton.secondary(
-                    label: l10n.verifyScanTypeInstead,
-                    icon: Icons.keyboard_outlined,
-                    onPressed: widget.onTypeInstead,
-                    analyticsAction: 'verify_scan_type_instead',
-                  ),
+                  if (widget.onTypeInstead case final VoidCallback typeInstead?)
+                    QButton.secondary(
+                      label: l10n.verifyScanTypeInstead,
+                      icon: Icons.keyboard_outlined,
+                      onPressed: typeInstead,
+                      analyticsAction: 'verify_scan_type_instead',
+                    )
+                  else
+                    Center(
+                      child: _GalleryPill(
+                        label: l10n.scanUploadFromGallery,
+                        onPressed: () => unawaited(_uploadFromGallery()),
+                      ),
+                    ),
                   const SizedBox(height: AppSpacing.md),
                 ],
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "Upload from gallery": a white pill with an image icon.
+class _GalleryPill extends StatelessWidget {
+  const _GalleryPill({required this.label, required this.onPressed});
+
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return Material(
+      color: theme.colorScheme.surface,
+      shape: StadiumBorder(
+        side: BorderSide(color: theme.colorScheme.outlineVariant),
+      ),
+      elevation: 1,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: const Key('scan-upload-from-gallery'),
+        onTap: onPressed,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(
+                  Icons.image_outlined,
+                  size: 20,
+                  color: theme.colorScheme.onSurface,
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    label,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: theme.colorScheme.onSurface,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),

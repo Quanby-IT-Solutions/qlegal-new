@@ -88,7 +88,8 @@ void main() {
       expect(card.top, greaterThan(bar.bottom));
       expect(card.bottom, lessThan(enps));
       expect(card.height, greaterThanOrEqualTo(96));
-      expect(card.width, closeTo(390 - 24, 1));
+      // 5px side margins (Vencent, 2026-12-16).
+      expect(card.width, closeTo(390 - 10, 1));
       expect(find.byKey(const Key('home-greeting-icon')), findsOneWidget);
     });
 
@@ -268,7 +269,7 @@ void main() {
       expect(deco.border, isNotNull);
     });
 
-    testWidgets('thin inset dividers separate the rows', (
+    testWidgets('a full-width divider under the header, inset ones between rows', (
       WidgetTester tester,
     ) async {
       await pump(tester);
@@ -279,14 +280,20 @@ void main() {
         final Finder d = find.byKey(Key('home-recent-divider-$id'));
         expect(d, findsOneWidget);
         final Divider divider = tester.widget<Divider>(d);
-        expect(divider.indent, 58);
+        // Vencent: the divider under the header spans the card; those between rows
+        // are inset to where the row text starts.
+        expect(divider.indent, id == '1' ? 0 : 58);
         expect(divider.color!.a, closeTo(0.4, 0.01));
         // The Divider box spans the card; its indent starts the line after the icon.
         final Rect r = tester.getRect(d);
-        expect(
-          r.left + divider.indent!,
-          greaterThanOrEqualTo(card.left + 14 + 34),
-        );
+        if (id == '1') {
+          expect(r.left + divider.indent!, closeTo(card.left, 1.5));
+        } else {
+          expect(
+            r.left + divider.indent!,
+            greaterThanOrEqualTo(card.left + 14 + 34),
+          );
+        }
         expect(r.right, lessThanOrEqualTo(card.right));
       }
       // Each divider sits above its row.
@@ -372,15 +379,15 @@ void main() {
     });
 
     testWidgets(
-      'the greeting card has 12px side margins at 390; others keep 20',
+      'the greeting card has 5px side margins at 390; others keep 20',
       (WidgetTester tester) async {
         await pump(tester);
         final Rect card = tester.getRect(
           find.byKey(const Key('home-greeting')),
         );
-        expect(card.left, 12);
-        expect(390 - card.right, 12);
-        expect(card.width, 366);
+        expect(card.left, 5);
+        expect(390 - card.right, 5);
+        expect(card.width, 380);
         final Rect header = tester.getRect(
           find.byKey(const Key('home-enps-header')),
         );
@@ -388,4 +395,21 @@ void main() {
       },
     );
   });
+
+  testWidgets(
+    'the greeting card has 5px side margins, wider than the sections',
+    (WidgetTester tester) async {
+      await pump(tester);
+      final Rect greeting = tester.getRect(
+        find.byKey(const Key('home-greeting')),
+      );
+      final Rect card = tester.getRect(
+        find.byKey(const Key('home-recent-card')),
+      );
+      expect(greeting.left, closeTo(5, 0.5));
+      expect(390 - greeting.right, closeTo(5, 0.5));
+      expect(greeting.width, greaterThan(card.width));
+      expect(card.left, closeTo(20, 0.5));
+    },
+  );
 }
