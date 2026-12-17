@@ -481,6 +481,12 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		Boolean(appointment.appliedSavedPaymentCredit) ||
 		appointment.status === "cancelled" ||
 		appointment.status === "ended"
+	// "I'm not a signer" is per document: only when the booking client ticked it on every
+	// document of the linked upload are Start REN / Join REN and the IEN
+	// "Join session" / "Open signing link" actions hidden for them.
+	const requesterOnlyScope = uploaderRequesterOnlyScope(linkedReviewRequest?.files)
+	const clientUploaderRequesterOnly = isClientForAppointment && requesterOnlyScope === "all"
+	const clientMixedRequesterOnly = isClientForAppointment && requesterOnlyScope === "some"
 	const clientUsesIenSigning = viewerSignsOnIenAsBookingClient(appointment, profile?.id)
 	// Pure in-person (IEN) booking client: "Join session" opens `/ien-sign` as the principal. A
 	// live session is always joinable (`canStart` is only a confirmed-booking window flag and is
@@ -495,7 +501,8 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			? appointment.status === "in_session" ||
 				(appointment.status === "confirmed" && appointment.canStart === true)
 			: appointment.status === "confirmed" || appointment.status === "in_session")
-	const showIenSigningAction = clientHasIenSigningOpen && kycVerified
+	const showIenSigningAction =
+		clientHasIenSigningOpen && kycVerified && !clientUploaderRequesterOnly
 	const meetingStarted = appointment.status === "in_session" && appointment.canRejoin
 	const childAppointmentIds = appointment.childAppointmentIds ?? []
 	const hasSplitRenChildren = childAppointmentIds.length > 0
@@ -524,11 +531,6 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		isEnpForAppointment &&
 		!isConsultation &&
 		(appointment.status === "confirmed" || appointment.status === "in_session")
-	// "I'm not a signer" is per document: only when the booking client ticked it on every
-	// document of the linked upload are Start REN / Join REN hidden for them.
-	const requesterOnlyScope = uploaderRequesterOnlyScope(linkedReviewRequest?.files)
-	const clientUploaderRequesterOnly = isClientForAppointment && requesterOnlyScope === "all"
-	const clientMixedRequesterOnly = isClientForAppointment && requesterOnlyScope === "some"
 	const showStartAction =
 		usesMeetingLobby &&
 		appointment.status === "confirmed" &&
@@ -1164,6 +1166,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					onOpenChat={() => setClientChatOpen(true)}
 					onReschedule={() => setClientRescheduleOpen(true)}
 					onCancelled={() => void appointmentQ.refetch()}
+					hideJoinSession={clientUploaderRequesterOnly}
 				/>
 				{appointment.enpId ? (
 					<DmPeerChatSheet
@@ -1217,7 +1220,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					canReschedule={appointment.status === "in_session"}
 					onReschedule={() => setClientRescheduleOpen(true)}
 					join={
-						clientHasIenSigningOpen
+						clientHasIenSigningOpen && !clientUploaderRequesterOnly
 							? {
 									href: buildIenSignHref({ appointmentId: appointment.id, role: "principal" }),
 									label: clientJoinsInPersonIen ? "Join session" : "Open signing link",

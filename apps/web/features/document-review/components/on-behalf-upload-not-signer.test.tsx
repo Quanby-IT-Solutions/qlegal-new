@@ -33,6 +33,9 @@ const documents: UploadedDocument[] = [
 ]
 
 const NOT_SIGNER_TEXT = "I'm not a signer of this document"
+// bac28b891: the card label uses a typographic apostrophe, and on-behalf uploads say "This client".
+const CLIENT_NOT_SIGNER_TEXT = "I\u2019m not a signer of this document"
+const ON_BEHALF_NOT_SIGNER_TEXT = "This client is not a signer of this document"
 
 describe("\"I'm not a signer\" on uploads for a client", () => {
 	it("is not shown when a secretary uploads for a client, and is never saved as set", () => {
@@ -62,7 +65,10 @@ describe("\"I'm not a signer\" on uploads for a client", () => {
 				lockedMode="remote"
 			/>
 		)
-		expect(screen.getByText(NOT_SIGNER_TEXT)).toBeInTheDocument()
+		expect(screen.getByText(ON_BEHALF_NOT_SIGNER_TEXT)).toBeInTheDocument()
+		expect(
+			screen.getByRole("checkbox")
+		).not.toBeChecked()
 	})
 
 	it("is still shown on the client's own upload", () => {
@@ -82,7 +88,10 @@ describe("\"I'm not a signer\" on uploads for a client", () => {
 				uploaderNameEditable
 			/>
 		)
-		expect(screen.getByText(NOT_SIGNER_TEXT)).toBeInTheDocument()
+		expect(screen.getByText(CLIENT_NOT_SIGNER_TEXT)).toBeInTheDocument()
+		expect(
+			screen.getByRole("checkbox")
+		).not.toBeChecked()
 	})
 
 	it("hides the checkbox on the card when hideUploaderNotSigner is set", () => {

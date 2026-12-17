@@ -1,5 +1,5 @@
 import * as React from "react"
-import { fireEvent, render, screen, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { format } from "date-fns"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -1344,6 +1344,26 @@ describe("AppointmentDetailPageContent", () => {
 			expect(screen.queryByTestId("client-confirmed-appointment-mobile")).not.toBeInTheDocument()
 			expect(screen.queryByTestId("client-confirmed-footer")).not.toBeInTheDocument()
 		})
+
+		it("hides Join session when the uploader ticked \"I'm not a signer\" on every document", () => {
+			appointmentData = { ...confirmedIen, canStart: true }
+			linkedReview.current = {
+				...linkedClientReview,
+				files: linkedClientReview.files.map(file => ({
+					...file,
+					clientSigningDetails: {
+						parties: [{ partyIndex: 0, name: "Maya Cruz", requesterOnly: true }],
+					},
+				})),
+			}
+
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.getByTestId("client-confirmed-appointment-mobile")).toBeInTheDocument()
+			expect(screen.queryByRole("link", { name: "Join session" })).not.toBeInTheDocument()
+			expect(screen.queryByRole("button", { name: "Join session" })).not.toBeInTheDocument()
+			expect(screen.getByRole("button", { name: "Cancel" })).toBeVisible()
+		})
 	})
 
 	it("shows the client's mobile number under their name", () => {
@@ -2436,6 +2456,48 @@ describe("AppointmentDetailPageContent", () => {
 			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
 
 			expect(screen.getAllByRole("button", { name: "Open IEN session" }).length).toBeGreaterThan(0)
+		})
+
+		describe("\"I'm not a signer\" uploader", () => {
+		const requesterOnlyReview = (requesterOnly: boolean) => ({
+			id: "review_123",
+			clientName: "Maya Cruz",
+			status: "approved",
+			approvedPath: "quicksign",
+			approvedAppointmentId: "apt_123",
+			quoteAppointmentId: "apt_123",
+			childAppointmentIds: [],
+			notarizationComplete: false,
+			enpId: "enp_123",
+			clientId: "client_123",
+			ctc: false,
+			files: [
+				{
+					fileObjectId: "file_new",
+					displayName: "Affidavit-of-Loss.pdf",
+					clientSigningDetails: {
+						parties: [{ partyIndex: 0, name: "Maya Cruz", ...(requesterOnly ? { requesterOnly: true } : {}) }],
+					},
+				},
+			],
+		})
+
+		it.each([
+			["desktop", false],
+			["mobile", true],
+		])("hides Join session from the requester-only uploader on %s", (_label, mobile) => {
+			viewport.mobile = mobile
+			profileData = { id: "client_123", identityStatus: "verified" }
+			appointmentData = inPersonIen
+			linkedReview.current = requesterOnlyReview(false)
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+			expect(screen.getByRole("link", { name: "Join session" })).toHaveAttribute("href", signHref)
+
+			cleanup()
+			linkedReview.current = requesterOnlyReview(true)
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+			expect(screen.queryByRole("link", { name: "Join session" })).not.toBeInTheDocument()
+		})
 		})
 	})
 

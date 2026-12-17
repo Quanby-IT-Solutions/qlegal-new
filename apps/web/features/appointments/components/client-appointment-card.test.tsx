@@ -1,7 +1,7 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { cleanup, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { format, parseISO } from "date-fns"
-import { describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { Appointment } from "@repo/contracts"
 
@@ -9,10 +9,12 @@ import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-sessi
 
 import { ClientAppointmentCard } from "./client-appointment-card"
 
+const requesterOnly = vi.hoisted(() => ({ bookingClientRequesterOnly: false }))
+
 vi.mock("../lib/use-appointment-requester-only", () => ({
 	useAppointmentRequesterOnly: () => ({
-		scope: "none",
-		bookingClientRequesterOnly: false,
+		scope: requesterOnly.bookingClientRequesterOnly ? "all" : "none",
+		bookingClientRequesterOnly: requesterOnly.bookingClientRequesterOnly,
 		bookingClientMixedRequesterOnly: false,
 	}),
 }))
@@ -278,5 +280,49 @@ describe("ClientAppointmentCard", () => {
 		expect(screen.queryByText("saved for your next booking")).not.toBeInTheDocument()
 		expect(screen.queryByText("How to use your credit")).not.toBeInTheDocument()
 		expect(screen.queryByRole("link", { name: "Book appointment" })).not.toBeInTheDocument()
+	})
+describe("\"I'm not a signer\" uploader on IEN bookings", () => {
+		const liveInPersonIen = {
+			status: "in_session" as const,
+			sessionMode: "in_person" as const,
+			kind: "quicksign" as const,
+			canRejoin: true,
+			canStart: false,
+		}
+
+		beforeEach(() => {
+			requesterOnly.bookingClientRequesterOnly = false
+		})
+
+		it("shows Join session to the booking client who signs", () => {
+			render(
+				<ClientAppointmentCard appointment={appointment(liveInPersonIen)} kycVerified layout="grid" />
+			)
+			expect(screen.getByRole("link", { name: "Join session" })).toBeVisible()
+		})
+
+		it("hides Join session when the uploader ticked it on every document", () => {
+			requesterOnly.bookingClientRequesterOnly = true
+			render(
+				<ClientAppointmentCard appointment={appointment(liveInPersonIen)} kycVerified layout="grid" />
+			)
+			expect(screen.queryByRole("link", { name: "Join session" })).not.toBeInTheDocument()
+		})
+
+		it("hides Open signing link on a hybrid in-person booking for that uploader", () => {
+			const hybrid = appointment({
+				status: "in_session" as const,
+				sessionMode: "hybrid" as const,
+				clientAppearanceMode: "in_person" as const,
+				canRejoin: true,
+			})
+			render(<ClientAppointmentCard appointment={hybrid} kycVerified layout="grid" />)
+			expect(screen.getByRole("link", { name: "Open signing link" })).toBeVisible()
+			cleanup()
+
+			requesterOnly.bookingClientRequesterOnly = true
+			render(<ClientAppointmentCard appointment={hybrid} kycVerified layout="grid" />)
+			expect(screen.queryAllByRole("link", { name: "Open signing link" })).toHaveLength(0)
+		})
 	})
 })

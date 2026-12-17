@@ -27,7 +27,7 @@ export const REGISTER_ACCOUNT_TYPE_COPY = {
 			{
 				label: "No subscription",
 				detail:
-					"Free registration. There are no subscription plans. Platform fees are billed on prepaid or postpaid Qredit plans.",
+					"Free registration. There are no subscription plans. New accounts are postpaid: platform fees are invoiced monthly and paid through the payment link on each invoice. Accounts already on a prepaid plan keep that plan.",
 			},
 			{
 				label: "Accelerated Onboarding",
@@ -46,9 +46,9 @@ export const REGISTER_ACCOUNT_TYPE_COPY = {
 				detail: "25 MB upload limit per request (50 MB available).",
 			},
 			{
-				label: "Prepaid or postpaid",
+				label: "Postpaid billing",
 				detail:
-					"Platform fees are paid in Qredits on a prepaid or postpaid plan. 1 Qredit is PHP 50, exclusive of VAT.",
+					"New accounts are postpaid: platform fees are invoiced monthly and paid through the payment link on each invoice. Accounts already on a prepaid plan keep that plan. 1 Qredit is PHP 50, exclusive of VAT.",
 			},
 			{
 				label: "Scheduling Policy",
@@ -60,7 +60,7 @@ export const REGISTER_ACCOUNT_TYPE_COPY = {
 		audience:
 			"Designed for individual signers and authorized Supreme Court-commissioned ENPs to instantly get started with electronic notarization.",
 		description:
-			"Free registration with no subscription. Platform fees are billed on prepaid or postpaid Qredit plans. Fast eKYC onboarding, IEN/REN access, up to 2 free document templates, and 25 MB uploads per request.",
+			"Free registration with no subscription. New accounts are postpaid: platform fees are invoiced monthly and paid through the payment link on each invoice. Accounts already on a prepaid plan keep that plan. Fast eKYC onboarding, IEN/REN access, up to 2 free document templates, and 25 MB uploads per request.",
 	},
 	enterprise: {
 		id: "enterprise" as const,

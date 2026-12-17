@@ -140,7 +140,7 @@ describe("notarization directory", () => {
 		expect(screen.queryByText("Lawyer")).not.toBeInTheDocument()
 	})
 
-	it("shows the directory-results count while searching names only", async () => {
+	it("shows the directory-results count while searching names inline", async () => {
 		const user = userEvent.setup()
 		render(<ConsultationDirectoryContent isLoggedIn={false} purpose="notarization" />)
 
@@ -148,15 +148,45 @@ describe("notarization directory", () => {
 		expect(screen.getByText("Available ENPs in the Philippines")).toBeInTheDocument()
 		expect(screen.getByText("1 active ENPs")).toBeInTheDocument()
 
-		await user.click(screen.getByRole("button", { name: "Filters" }))
 		const search = screen.getByRole("textbox", { name: "Search ENPs" })
 		await user.type(search, "Manila")
-		await user.keyboard("{Escape}")
 
 		expect(
 			screen.getByText("No ENPs match your filters or are available right now.")
 		).toBeInTheDocument()
 		expect(screen.getByText("1 active ENPs")).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Filters" })).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Filters (applied)" })).not.toBeInTheDocument()
+
+		await user.click(screen.getByRole("button", { name: "Clear search" }))
+		expect(search).toHaveValue("")
+		expect(screen.getByText("Notary")).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Clear search" })).not.toBeInTheDocument()
+	})
+
+	it("keeps search out of the filters dialog and only marks Filters applied for modal filters", async () => {
+		const user = userEvent.setup()
+		firmState.profile = {
+			activeContext: "firm",
+			availableContexts: { firm: { name: "Northwind Holdings" } },
+		}
+		firmState.extra = [
+			{ ...entry("enp-2", "Liza", "enp"), enterpriseName: "Cruz & Associates" },
+			{ ...entry("enp-3", "Dominic", "enp"), enterpriseName: "Northwind Holdings" },
+		]
+		render(<ConsultationDirectoryContent isLoggedIn purpose="notarization" />)
+
+		await user.type(screen.getByRole("textbox", { name: "Search ENPs" }), "Liza")
+		expect(screen.getByRole("button", { name: "Filters" })).toBeInTheDocument()
+
+		await user.click(screen.getByRole("button", { name: "Filters" }))
+		const dialog = screen.getByRole("dialog")
+		expect(dialog.querySelector("#consultation-search")).toBeNull()
+		expect(screen.getByText("No filters applied")).toBeInTheDocument()
+
+		await user.click(screen.getByRole("button", { name: "Cruz & Associates" }))
+		await user.keyboard("{Escape}")
+		expect(screen.getByRole("button", { name: "Filters (applied)" })).toHaveTextContent("1")
 	})
 })
 

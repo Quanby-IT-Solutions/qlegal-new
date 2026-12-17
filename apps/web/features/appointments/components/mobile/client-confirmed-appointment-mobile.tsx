@@ -33,6 +33,7 @@ import { canUploadReviewFileVersion } from "@/features/document-review/component
 import { UploadedDocumentsSheet } from "@/features/document-review/components/uploaded-documents-sheet"
 import { formatBytes } from "@/features/document-review/lib/constants"
 import { formatPhp } from "@/features/document-review/lib/enp-quote-sent-summary"
+import { REQUESTER_ONLY_CLIENT_INSTRUCTION } from "@/features/document-review/lib/uploader-requester-only"
 import { MEETING_START_LEAD_MINUTES } from "@/features/document-review/lib/ren-signer-meeting-schedules"
 import { DmPeerUnreadBadge } from "@/features/messages/components/dm-peer-unread-badge"
 
@@ -85,6 +86,7 @@ export function ClientConfirmedAppointmentMobile({
 	onOpenChat,
 	onReschedule,
 	onCancelled,
+	hideJoinSession = false,
 }: {
 	appointment: Appointment
 	displayTitle: string
@@ -93,6 +95,8 @@ export function ClientConfirmedAppointmentMobile({
 	onOpenChat: () => void
 	onReschedule: () => void
 	onCancelled: () => void
+	/** Booking client ticked "I'm not a signer" on every document: no Join session for them. */
+	hideJoinSession?: boolean
 }) {
 	const [sheetExpanded, setSheetExpanded] = React.useState(false)
 	const [cancelOpen, setCancelOpen] = React.useState(false)
@@ -246,13 +250,19 @@ export function ClientConfirmedAppointmentMobile({
 				className="border-primary/25 bg-primary/5 min-w-0 rounded-xl border px-3.5 py-3 text-sm"
 			>
 				<p className="text-muted-foreground text-[0.6875rem] font-semibold tracking-wide uppercase">
-					Next step
+					{hideJoinSession ? "Waiting" : "Next step"}
 				</p>
 				<p className="mt-0.5 leading-relaxed">
-					<span className="font-semibold">Join session</span>
-					{joinUnlocked
-						? " — Your session window is open. Join the session now."
-						: " — You're booked. Join the session here when the scheduled window opens."}
+					{hideJoinSession ? (
+						REQUESTER_ONLY_CLIENT_INSTRUCTION
+					) : (
+						<>
+							<span className="font-semibold">Join session</span>
+							{joinUnlocked
+								? " — Your session window is open. Join the session now."
+								: " — You're booked. Join the session here when the scheduled window opens."}
+						</>
+					)}
 				</p>
 			</div>
 			{canCancel ? (
@@ -345,6 +355,7 @@ export function ClientConfirmedAppointmentMobile({
 						: null}
 				</>
 			)}
+			{hideJoinSession && !canCancel ? null : (
 			<div
 				data-testid="client-confirmed-footer"
 				className={cn(
@@ -368,7 +379,9 @@ export function ClientConfirmedAppointmentMobile({
 					) : (
 						<span />
 					)}
-					{joinUnlocked ? (
+					{hideJoinSession ? (
+						<span />
+					) : joinUnlocked ? (
 						<Link
 							href={joinHref as Route}
 							className={cn(buttonVariants(), ENP_QUOTE_FOOTER_BUTTON)}
@@ -387,12 +400,13 @@ export function ClientConfirmedAppointmentMobile({
 						</Button>
 					)}
 				</div>
-				{joinHint ? (
+				{joinHint && !hideJoinSession ? (
 					<p className="text-muted-foreground mt-1 text-right text-xs leading-4 font-medium">
 						{joinHint}
 					</p>
 				) : null}
 			</div>
+			)}
 		</div>
 	)
 }

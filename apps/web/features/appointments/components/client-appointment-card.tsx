@@ -37,6 +37,7 @@ import {
 	viewerSignsOnIenAsBookingClient,
 } from "../lib/meeting-access"
 import { formatQuoteDeadline } from "../lib/quote-payment-deadline"
+import { useAppointmentRequesterOnly } from "../lib/use-appointment-requester-only"
 import { viewerSessionEntry } from "../lib/viewer-session-entry"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
 import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
@@ -99,6 +100,9 @@ export function ClientAppointmentCard({
 		: null
 	const canOpenMeetingLobby = !invitee && canAccessMeetingLobby(a, { viewerUserId: a.clientId })
 	const clientUsesIenSigning = !invitee && viewerSignsOnIenAsBookingClient(a, a.clientId)
+	// A booking client who ticked "I'm not a signer" on every document doesn't start or join
+	// the REN, and doesn't sign on the IEN signing page either.
+	const { bookingClientRequesterOnly } = useAppointmentRequesterOnly(a)
 	// Pure in-person (IEN): a live session is always joinable (`canStart` is false once in
 	// session); a confirmed booking unlocks with `canStart`. Hybrid keeps its confirmed link.
 	const clientJoinsInPersonIen = !invitee && viewerIsInPersonIenBookingClient(a, a.clientId)
@@ -106,7 +110,11 @@ export function ClientAppointmentCard({
 		? a.status === "in_session" || (a.status === "confirmed" && startWindowOpen)
 		: a.status === "confirmed" || a.status === "in_session"
 	const showIenSigning =
-		clientUsesIenSigning && !viewerSigned && kycVerified && clientIenSigningOpen
+		clientUsesIenSigning &&
+		!viewerSigned &&
+		kycVerified &&
+		clientIenSigningOpen &&
+		!bookingClientRequesterOnly
 	// Requester-only booking clients may still join the REN to observe (they are not signers).
 	const showJoinSlot =
 		canOpenMeetingLobby && (meetingStarted || meetingConfirmed) && kycVerified

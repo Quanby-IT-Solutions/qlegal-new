@@ -32,7 +32,7 @@ export const enpProfileTour: Tour = {
 			icon: tourIcon.creditCard,
 			title: "Available Qredits",
 			content:
-				"This balance is used for notarization sessions at 1 Qredit per signer (including you). Use Buy Qredits when you need to top up.",
+				"This balance is used for notarization sessions at 1 Qredit per signer (including you). On a postpaid plan, your usage is billed monthly on your account's own 30-day cycle.",
 			selector: `#${tourAnchors.profileTokens}`,
 		},
 		{

@@ -573,7 +573,7 @@ export const faqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "When a client cancels, the platform fee and Electronic Documentary Stamp Tax (EDST) are non-refundable. Any refund of the notarial act fee is between the client and the ENP. The platform does not decide or issue that refund. A client cancellation does not debit a Qredit and does not return the payment as wallet credit.",
+				text: "When a client cancels, the platform fee and Electronic Documentary Stamp Tax (EDST) are non-refundable. Any refund of the notarial act fee is between the client and the ENP. The platform does not decide or issue that refund. A client cancellation does not debit a Qredit and does not return the payment as Qredit credit.",
 			},
 			{
 				type: "h",
@@ -655,7 +655,7 @@ export const faqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "If an ENP or lawyer reschedules, 1 Qredit (PHP 50) is debited from their Qredit wallet. The client pays nothing.",
+				text: "If an ENP or lawyer reschedules, 1 Qredit (PHP 50) is charged to their account: deducted from the prepaid Qredit balance if they have one, or added to their monthly invoice if they are postpaid. The client pays nothing.",
 			},
 		],
 	},
@@ -687,7 +687,7 @@ export const faqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "There is no subscription. Qredits are billed on a prepaid or postpaid plan. There is no minimum monthly or annual Qredits commitment.",
+				text: "There is no subscription. New accounts are postpaid: facility fees are invoiced monthly and paid through the PayMongo pay link on each invoice. Accounts already on a prepaid plan keep their prepaid Qredit balance and use it as before. There is no minimum monthly or annual Qredits commitment.",
 			},
 			{
 				type: "p",
