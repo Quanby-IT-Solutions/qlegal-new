@@ -25503,6 +25503,120 @@ abstract class AppL10n {
   /// **'Later'**
   String get enpIncomingLater;
 
+  /// Pager counter in the incoming-request card stack
+  ///
+  /// In en, this message translates to:
+  /// **'{current} of {total}'**
+  String enpIncomingPagerCount(int current, int total);
+
+  /// Accessibility label for the incoming-request stack pager
+  ///
+  /// In en, this message translates to:
+  /// **'Request {current} of {total}'**
+  String enpIncomingPagerSemantics(int current, int total);
+
+  /// Semantics label for the previous card arrow in the incoming-request stack
+  ///
+  /// In en, this message translates to:
+  /// **'Previous request'**
+  String get enpIncomingPreviousRequest;
+
+  /// Semantics label for the next card arrow in the incoming-request stack
+  ///
+  /// In en, this message translates to:
+  /// **'Next request'**
+  String get enpIncomingNextRequest;
+
+  /// Link shown in the stack pager when more than 3 incoming requests are waiting
+  ///
+  /// In en, this message translates to:
+  /// **'+{count} more · View all'**
+  String enpIncomingMoreViewAll(int count);
+
+  /// Collapsible disclosure row heading on the incoming-request card
+  ///
+  /// In en, this message translates to:
+  /// **'Why am I seeing this?'**
+  String get enpIncomingWhyHeading;
+
+  /// Remaining display seconds on the incoming-request card
+  ///
+  /// In en, this message translates to:
+  /// **'{seconds} s'**
+  String enpIncomingTimerSeconds(int seconds);
+
+  /// Urgent remaining display seconds label in the final 10 seconds
+  ///
+  /// In en, this message translates to:
+  /// **'{seconds} s · closing soon'**
+  String enpIncomingTimerClosingSoon(int seconds);
+
+  /// One-time screen reader announcement when 10 seconds remain on the front card
+  ///
+  /// In en, this message translates to:
+  /// **'10 seconds left'**
+  String get enpIncomingTenSecondsLeft;
+
+  /// Snackbar message shown when an incoming-request card times out
+  ///
+  /// In en, this message translates to:
+  /// **'Still open in Available uploads'**
+  String get enpIncomingTimedOutSnackbar;
+
+  /// Action button on the timeout snackbar to open Available uploads
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get enpIncomingTimedOutView;
+
+  /// Message shown when a request leaves the stack because another notary approved it
+  ///
+  /// In en, this message translates to:
+  /// **'This upload was already approved by another notary'**
+  String get enpIncomingClaimedElsewhere;
+
+  /// Screen reader announcement when a card comes to the front of a multi-card stack
+  ///
+  /// In en, this message translates to:
+  /// **'New request {current} of {total} from {client}'**
+  String enpIncomingStackAnnouncement(int current, int total, String client);
+
+  /// Screen reader announcement when a single incoming-request card comes to the front
+  ///
+  /// In en, this message translates to:
+  /// **'New request from {client}'**
+  String enpIncomingSingleAnnouncement(String client);
+
+  /// Label for the estimated Qredits row in the incoming-request fee panel
+  ///
+  /// In en, this message translates to:
+  /// **'Uses'**
+  String get enpIncomingUsesLabel;
+
+  /// Estimated Qredits count in the incoming-request fee panel
+  ///
+  /// In en, this message translates to:
+  /// **'Est. {count} Qredits'**
+  String enpIncomingUsesQreditsValue(int count);
+
+  /// Fallback estimated Qredits text when the exact count is unavailable
+  ///
+  /// In en, this message translates to:
+  /// **'Est. Qredits'**
+  String get enpIncomingUsesQreditsUnknown;
+
+  /// Label for the client fee row in the incoming-request fee panel
+  ///
+  /// In en, this message translates to:
+  /// **'Fee to client'**
+  String get enpIncomingFeeLabel;
+
+  /// Value for the client fee row in the incoming-request fee panel
+  ///
+  /// In en, this message translates to:
+  /// **'You set it in your quote'**
+  String get enpIncomingFeeValue;
+
   /// ENP Home availability pill when Available (clean layout §2.1).
   ///
   /// In en, this message translates to:
@@ -26252,6 +26366,30 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'About not being a signer'**
   String get documentDetailsNotSignerInfoTooltip;
+
+  /// Upload flow: the Leave upload? sheet shown by X when documents are uploaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave upload?'**
+  String get uploadLeaveTitle;
+
+  /// Upload flow: message of the Leave upload? sheet shown by X when documents are uploaded.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Your uploaded document will be removed if you leave.} other{Your uploaded documents will be removed if you leave.}}'**
+  String uploadLeaveMessage(int count);
+
+  /// Upload flow: the Leave upload? sheet shown by X when documents are uploaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep uploading'**
+  String get uploadLeaveKeep;
+
+  /// Upload flow: the Leave upload? sheet shown by X when documents are uploaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove & leave'**
+  String get uploadLeaveRemove;
 
   /// Request detail: cancelling an uploaded document request.
   ///

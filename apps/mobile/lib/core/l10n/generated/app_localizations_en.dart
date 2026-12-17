@@ -14847,6 +14847,80 @@ class AppL10nEn extends AppL10n {
   String get enpIncomingLater => 'Later';
 
   @override
+  String enpIncomingPagerCount(int current, int total) {
+    return '$current of $total';
+  }
+
+  @override
+  String enpIncomingPagerSemantics(int current, int total) {
+    return 'Request $current of $total';
+  }
+
+  @override
+  String get enpIncomingPreviousRequest => 'Previous request';
+
+  @override
+  String get enpIncomingNextRequest => 'Next request';
+
+  @override
+  String enpIncomingMoreViewAll(int count) {
+    return '+$count more · View all';
+  }
+
+  @override
+  String get enpIncomingWhyHeading => 'Why am I seeing this?';
+
+  @override
+  String enpIncomingTimerSeconds(int seconds) {
+    return '$seconds s';
+  }
+
+  @override
+  String enpIncomingTimerClosingSoon(int seconds) {
+    return '$seconds s · closing soon';
+  }
+
+  @override
+  String get enpIncomingTenSecondsLeft => '10 seconds left';
+
+  @override
+  String get enpIncomingTimedOutSnackbar => 'Still open in Available uploads';
+
+  @override
+  String get enpIncomingTimedOutView => 'View';
+
+  @override
+  String get enpIncomingClaimedElsewhere =>
+      'This upload was already approved by another notary';
+
+  @override
+  String enpIncomingStackAnnouncement(int current, int total, String client) {
+    return 'New request $current of $total from $client';
+  }
+
+  @override
+  String enpIncomingSingleAnnouncement(String client) {
+    return 'New request from $client';
+  }
+
+  @override
+  String get enpIncomingUsesLabel => 'Uses';
+
+  @override
+  String enpIncomingUsesQreditsValue(int count) {
+    return 'Est. $count Qredits';
+  }
+
+  @override
+  String get enpIncomingUsesQreditsUnknown => 'Est. Qredits';
+
+  @override
+  String get enpIncomingFeeLabel => 'Fee to client';
+
+  @override
+  String get enpIncomingFeeValue => 'You set it in your quote';
+
+  @override
   String get enpHomeAvailableForRequests => 'Available for new requests';
 
   @override
@@ -15265,6 +15339,26 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get documentDetailsNotSignerInfoTooltip => 'About not being a signer';
+
+  @override
+  String get uploadLeaveTitle => 'Leave upload?';
+
+  @override
+  String uploadLeaveMessage(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Your uploaded documents will be removed if you leave.',
+      one: 'Your uploaded document will be removed if you leave.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get uploadLeaveKeep => 'Keep uploading';
+
+  @override
+  String get uploadLeaveRemove => 'Remove & leave';
 
   @override
   String get reqCancelPoolTitle => 'Cancel this request?';
@@ -30603,6 +30697,81 @@ class AppL10nEnXa extends AppL10nEn {
   String get enpIncomingLater => '«Ļáţéř ng»';
 
   @override
+  String enpIncomingPagerCount(int current, int total) {
+    return '«$current ôf $total ng»';
+  }
+
+  @override
+  String enpIncomingPagerSemantics(int current, int total) {
+    return '«Řéqûéšţ $current ôf $total ng ang»';
+  }
+
+  @override
+  String get enpIncomingPreviousRequest => '«Přévîôûš řéqûéšţ ng ang»';
+
+  @override
+  String get enpIncomingNextRequest => '«Ñéxţ řéqûéšţ ng ang»';
+
+  @override
+  String enpIncomingMoreViewAll(int count) {
+    return '«+$count môřé · Vîéŵ áļļ ng ang mga»';
+  }
+
+  @override
+  String get enpIncomingWhyHeading => '«Ŵĥÿ ám Î šééîñğ ţĥîš? ng ang mga»';
+
+  @override
+  String enpIncomingTimerSeconds(int seconds) {
+    return '«$seconds š ng»';
+  }
+
+  @override
+  String enpIncomingTimerClosingSoon(int seconds) {
+    return '«$seconds š · çļôšîñğ šôôñ ng ang mga»';
+  }
+
+  @override
+  String get enpIncomingTenSecondsLeft => '«10 šéçôñðš ļéfţ ng ang»';
+
+  @override
+  String get enpIncomingTimedOutSnackbar =>
+      '«Šţîļļ ôpéñ îñ Áváîļábļé ûpļôáðš ng ang mga sa»';
+
+  @override
+  String get enpIncomingTimedOutView => '«Vîéŵ ng»';
+
+  @override
+  String get enpIncomingClaimedElsewhere =>
+      '«Ţĥîš ûpļôáð ŵáš áļřéáðÿ áppřôvéð bÿ áñôţĥéř ñôţářÿ ng ang mga sa ay»';
+
+  @override
+  String enpIncomingStackAnnouncement(int current, int total, String client) {
+    return '«Ñéŵ řéqûéšţ $current ôf $total fřôm $client ng ang mga sa»';
+  }
+
+  @override
+  String enpIncomingSingleAnnouncement(String client) {
+    return '«Ñéŵ řéqûéšţ fřôm $client ng ang»';
+  }
+
+  @override
+  String get enpIncomingUsesLabel => '«Ûšéš ng»';
+
+  @override
+  String enpIncomingUsesQreditsValue(int count) {
+    return '«Éšţ. $count Qřéðîţš ng ang»';
+  }
+
+  @override
+  String get enpIncomingUsesQreditsUnknown => '«Éšţ. Qřéðîţš ng»';
+
+  @override
+  String get enpIncomingFeeLabel => '«Féé ţô çļîéñţ ng ang»';
+
+  @override
+  String get enpIncomingFeeValue => '«Ÿôû šéţ îţ îñ ÿôûř qûôţé ng ang mga»';
+
+  @override
   String get enpHomeAvailableForRequests =>
       '«Áváîļábļé fôř ñéŵ řéqûéšţš ng ang mga»';
 
@@ -31029,6 +31198,26 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get documentDetailsNotSignerInfoTooltip =>
       '«Áƀôûţ ñôţ ƀéîñğ á šîğñéř ng ang mga sa ay at ito»';
+
+  @override
+  String get uploadLeaveTitle => '«Ļéáṽé ûpļôáð? ng ang mga»';
+
+  @override
+  String uploadLeaveMessage(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Ÿôûř ûpļôáðéð ðôçûméñţš ŵîļļ ƀé řémôṽéð îf ÿôû ļéáṽé.',
+      one: 'Ÿôûř ûpļôáðéð ðôçûméñţ ŵîļļ ƀé řémôṽéð îf ÿôû ļéáṽé.',
+    );
+    return '«$_temp0 ng ang mga sa ay at»';
+  }
+
+  @override
+  String get uploadLeaveKeep => '«Ķéép ûpļôáðîñğ ng ang mga»';
+
+  @override
+  String get uploadLeaveRemove => '«Řémôṽé & ļéáṽé ng ang mga»';
 
   @override
   String get reqCancelPoolTitle => '«Çáñçéļ ţĥîš řéqûéšţ? ng ang mga»';

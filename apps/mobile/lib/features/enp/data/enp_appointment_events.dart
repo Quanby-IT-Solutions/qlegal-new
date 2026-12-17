@@ -29,6 +29,18 @@ final enpOpenReviewBusProvider = Provider<StreamController<String>>((ref) {
   return controller;
 });
 
+/// Broadcast bus for review change events (`document-review:updated`,
+/// `document-review:pending`). Emits the affected review id when present in the
+/// payload, or `null` when the payload omits an id.
+final enpReviewChangeBusProvider = Provider<StreamController<String?>>((ref) {
+  final StreamController<String?> controller =
+      StreamController<String?>.broadcast();
+  ref.onDispose(() {
+    unawaited(controller.close());
+  });
+  return controller;
+});
+
 /// Open-pool upload ids as they arrive over the socket.
 final enpOpenReviewEventsProvider = StreamProvider<String>((ref) {
   final StreamController<String> bus = ref.watch(enpOpenReviewBusProvider);
@@ -40,6 +52,8 @@ final enpOpenReviewEventsProvider = StreamProvider<String>((ref) {
 final enpAppointmentEventsProvider = StreamProvider<int>((ref) {
   final updates = StreamController<int>();
   final StreamController<String> openBus = ref.read(enpOpenReviewBusProvider);
+  final StreamController<String?> changeBus =
+      ref.read(enpReviewChangeBusProvider);
   io.Socket? socket;
   var disposed = false;
   var revision = 0;
@@ -50,6 +64,13 @@ final enpAppointmentEventsProvider = StreamProvider<int>((ref) {
   });
   void changed(dynamic _) {
     if (!disposed) updates.add(++revision);
+  }
+
+  void onReviewChanged(dynamic data) {
+    changed(data);
+    if (changeBus.isClosed) return;
+    final String? id = _reviewRequestId(data);
+    changeBus.add(id);
   }
 
   void onOpen(dynamic data) {
@@ -107,6 +128,9 @@ final enpAppointmentEventsProvider = StreamProvider<int>((ref) {
       for (final event in enpAppointmentEventNames) {
         if (event == 'document-review:open') {
           connection.on(event, onOpen);
+        } else if (event == 'document-review:updated' ||
+            event == 'document-review:pending') {
+          connection.on(event, onReviewChanged);
         } else {
           connection.on(event, changed);
         }
