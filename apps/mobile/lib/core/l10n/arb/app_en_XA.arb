@@ -4356,5 +4356,8 @@
   "authSignOutTitle": "«Šîğñ ôûţ ôf Ñôţářîô? ng ang mga»",
   "authSignOutMessage": "«Ÿôû'ļļ ñééð ţô ļôğ îñ áğáîñ ţô šéé ÿôûř řéqûéšţš. ng ang mga sa ay at»",
   "authStaySignedIn": "«Šţáÿ šîğñéð îñ ng ang»",
-  "authSignOutAction": "«Šîğñ ôûţ ng ang»"
+  "authSignOutAction": "«Šîğñ ôûţ ng ang»",
+  "documentDetailsNotSignerCardTitle": "«Î'm ñôţ á šîğñéř ôf ţĥîš ðôçûméñţ. ng ang mga sa ay at ito»",
+  "documentDetailsNotSignerCardHelper": "«Šéļéçţ ţĥîš îf ÿôû ářé ñôţ ôñé ôf ţĥé šîğñéřš. ng ang mga sa ay at ito»",
+  "documentDetailsNotSignerInfoTooltip": "«Áƀôûţ ñôţ ƀéîñğ á šîğñéř ng ang mga sa ay at ito»"
 }

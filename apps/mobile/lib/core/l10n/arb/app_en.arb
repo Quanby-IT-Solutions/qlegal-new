@@ -19159,5 +19159,11 @@
   "authSignOutTitle": "Sign out of Notario?",
   "authSignOutMessage": "You'll need to log in again to see your requests.",
   "authStaySignedIn": "Stay signed in",
-  "authSignOutAction": "Sign out"
+  "authSignOutAction": "Sign out",
+  "documentDetailsNotSignerCardTitle": "I'm not a signer of this document",
+  "@documentDetailsNotSignerCardTitle": {"description": "VD-29 step 4 — Document details redesign."},
+  "documentDetailsNotSignerCardHelper": "Select this if you are not one of the signers.",
+  "@documentDetailsNotSignerCardHelper": {"description": "VD-29 step 4 — Document details redesign."},
+  "documentDetailsNotSignerInfoTooltip": "About not being a signer",
+  "@documentDetailsNotSignerInfoTooltip": {"description": "VD-29 step 4 — Document details redesign."}
 }

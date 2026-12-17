@@ -26234,6 +26234,24 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Sign out'**
   String get authSignOutAction;
+
+  /// VD-29 step 4 — Document details redesign.
+  ///
+  /// In en, this message translates to:
+  /// **'I\'m not a signer of this document'**
+  String get documentDetailsNotSignerCardTitle;
+
+  /// VD-29 step 4 — Document details redesign.
+  ///
+  /// In en, this message translates to:
+  /// **'Select this if you are not one of the signers.'**
+  String get documentDetailsNotSignerCardHelper;
+
+  /// VD-29 step 4 — Document details redesign.
+  ///
+  /// In en, this message translates to:
+  /// **'About not being a signer'**
+  String get documentDetailsNotSignerInfoTooltip;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

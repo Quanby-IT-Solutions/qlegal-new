@@ -15254,6 +15254,17 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get authSignOutAction => 'Sign out';
+
+  @override
+  String get documentDetailsNotSignerCardTitle =>
+      'I\'m not a signer of this document';
+
+  @override
+  String get documentDetailsNotSignerCardHelper =>
+      'Select this if you are not one of the signers.';
+
+  @override
+  String get documentDetailsNotSignerInfoTooltip => 'About not being a signer';
 }
 
 /// The translations for English (`en_XA`).
@@ -30983,4 +30994,16 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get authSignOutAction => '«Šîğñ ôûţ ng ang»';
+
+  @override
+  String get documentDetailsNotSignerCardTitle =>
+      '«Î\'m ñôţ á šîğñéř ôf ţĥîš ðôçûméñţ. ng ang mga sa ay at ito»';
+
+  @override
+  String get documentDetailsNotSignerCardHelper =>
+      '«Šéļéçţ ţĥîš îf ÿôû ářé ñôţ ôñé ôf ţĥé šîğñéřš. ng ang mga sa ay at ito»';
+
+  @override
+  String get documentDetailsNotSignerInfoTooltip =>
+      '«Áƀôûţ ñôţ ƀéîñğ á šîğñéř ng ang mga sa ay at ito»';
 }
