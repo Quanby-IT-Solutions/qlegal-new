@@ -167,23 +167,13 @@ class _EnpRecordingsScreenState extends ConsumerState<EnpRecordingsScreen> {
 
   Future<void> _delete(EnpRecording r) async {
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-    final bool? yes = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext d) => AlertDialog(
-        title: Text(EnpToolsStrings.recDeleteTitle(l10n)),
-        content: Text(EnpToolsStrings.recDeleteBody(l10n)),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(d).pop(false),
-            child: Text(EnpToolsStrings.cancel(l10n)),
-          ),
-          TextButton(
-            key: const Key('enp-rec-delete-confirm'),
-            onPressed: () => Navigator.of(d).pop(true),
-            child: Text(EnpToolsStrings.recDelete(l10n)),
-          ),
-        ],
-      ),
+    final bool yes = await showQConfirmActionSheet(
+      context,
+      title: EnpToolsStrings.recDeleteTitle(l10n),
+      message: EnpToolsStrings.recDeleteBody(l10n),
+      keepLabel: EnpToolsStrings.cancel(l10n),
+      confirmLabel: EnpToolsStrings.recDelete(l10n),
+      confirmKey: const Key('enp-rec-delete-confirm'),
     );
     if (yes != true) return;
     try {

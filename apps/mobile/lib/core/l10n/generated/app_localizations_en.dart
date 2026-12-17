@@ -15361,6 +15361,29 @@ class AppL10nEn extends AppL10n {
   String get uploadLeaveRemove => 'Remove & leave';
 
   @override
+  String get reqCancelPoolTitle => 'Cancel this request?';
+
+  @override
+  String get reqCancelPoolMessage =>
+      'You can cancel it for the current notary and let other notaries review it, or cancel it completely.';
+
+  @override
+  String get reqCancelKeepRequest => 'Keep request';
+
+  @override
+  String get reqCancelForCurrentEnp => 'Cancel for current ENP';
+
+  @override
+  String get reqCancelCompletely => 'Cancel completely';
+
+  @override
+  String get reqCancelRequest => 'Cancel request';
+
+  @override
+  String get reqCancelReturnedToPool =>
+      'Cancelled for the current notary. Your request is waiting for another notary.';
+
+  @override
   String get requestsHistory => 'History';
 
   @override
@@ -31207,6 +31230,29 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get uploadLeaveRemove => '«Řémôṽé & ļéáṽé ng ang mga»';
+
+  @override
+  String get reqCancelPoolTitle => '«Çáñçéļ ţĥîš řéqûéšţ? ng ang mga»';
+
+  @override
+  String get reqCancelPoolMessage =>
+      '«Ÿôû çáñ çáñçéļ îţ fôř ţĥé çûřřéñţ ñôţářÿ áñð ļéţ ôţĥéř ñôţářîéš řéṽîéŵ îţ, ôř çáñçéļ îţ çômþļéţéļÿ. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get reqCancelKeepRequest => '«Ķéép řéqûéšţ ng ang»';
+
+  @override
+  String get reqCancelForCurrentEnp => '«Çáñçéļ fôř çûřřéñţ ËÑÞ ng ang mga»';
+
+  @override
+  String get reqCancelCompletely => '«Çáñçéļ çômþļéţéļÿ ng ang mga»';
+
+  @override
+  String get reqCancelRequest => '«Çáñçéļ řéqûéšţ ng ang mga»';
+
+  @override
+  String get reqCancelReturnedToPool =>
+      '«Çáñçéļļéð fôř ţĥé çûřřéñţ ñôţářÿ. Ÿôûř řéqûéšţ îš ŵáîţîñğ fôř áñôţĥéř ñôţářÿ. ng ang mga sa ay at ito para»';
 
   @override
   String get requestsHistory => '«Ĥîšţôřÿ ng»';

@@ -136,32 +136,15 @@ Future<bool> confirmDialog(
 }) async {
   final AppL10n l10n = context.l10n;
   final String cancel = cancelLabel ?? TemplatesStrings.cancel(l10n);
-  final bool? ok = await showDialog<bool>(
-    context: context,
-    useRootNavigator: true,
-    builder: (BuildContext c) => AlertDialog(
-      title: Text(title),
-      content: Text(body),
-      actions: <Widget>[
-        TextButton(
-          onPressed: () => Navigator.of(c).pop(false),
-          child: Text(cancel),
-        ),
-        FilledButton(
-          key: const Key('tpl-confirm'),
-          style: destructive
-              ? FilledButton.styleFrom(
-                  backgroundColor: AppSurfaces.formError,
-                  foregroundColor: Colors.white,
-                )
-              : null,
-          onPressed: () => Navigator.of(c).pop(true),
-          child: Text(confirmLabel),
-        ),
-      ],
-    ),
+  return showQConfirmActionSheet(
+    context,
+    title: title,
+    message: body,
+    keepLabel: cancel,
+    confirmLabel: confirmLabel,
+    isDestructive: destructive,
+    confirmKey: const Key('tpl-confirm'),
   );
-  return ok ?? false;
 }
 
 /// Round 48 dp grey header button (spec §1 "Round button").

@@ -134,12 +134,12 @@ class _NotarialBookEntryScreenState
 
   Future<void> _upgrade(EnbAct act) async {
     if (widget.readOnly) return;
-    final bool ok = await QConfirmationDialog.show(
+    final bool ok = await showQConfirmActionSheet(
       context,
       title: NbStrings.detailUpgradeTitle(l10n),
-      consequence: NbStrings.detailUpgradeBody(l10n),
+      message: NbStrings.detailUpgradeBody(l10n),
       confirmLabel: NbStrings.detailUpgradeConfirm(l10n),
-      cancelLabel: NbStrings.cancel(l10n),
+      keepLabel: NbStrings.cancel(l10n),
       isDestructive: false,
     );
     if (!ok || !mounted) return;

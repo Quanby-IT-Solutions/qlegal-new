@@ -425,14 +425,14 @@ class SessionRecordingsSection extends StatelessWidget {
                     onPressed: run == null
                         ? null
                         : () async {
-                            final bool yes = await QConfirmationDialog.show(
+                            final bool yes = await showQConfirmActionSheet(
                               context,
                               title: 'Delete this recording?',
-                              consequence:
+                              message:
                                   'This removes this recording for everyone. '
                                   'This can\'t be undone.',
                               confirmLabel: 'Delete recording',
-                              cancelLabel: 'Keep it',
+                              keepLabel: 'Keep it',
                             );
                             if (!yes) return;
                             await run(
@@ -497,24 +497,14 @@ class SessionBookSection extends StatelessWidget {
                 : () => run(() async {
                     final String? text = await statement();
                     if (text == null || !context.mounted) return;
-                    final bool? yes = await showDialog<bool>(
-                      context: context,
-                      builder: (BuildContext dialog) => AlertDialog(
-                        scrollable: true,
-                        title: const Text('Complete notarization?'),
-                        content: Text(text),
-                        actions: <Widget>[
-                          TextButton(
-                            onPressed: () => Navigator.of(dialog).pop(false),
-                            child: const Text('Not yet'),
-                          ),
-                          FilledButton(
-                            key: const Key('session-attest-confirm'),
-                            onPressed: () => Navigator.of(dialog).pop(true),
-                            child: const Text('I confirm'),
-                          ),
-                        ],
-                      ),
+                    final bool yes = await showQConfirmActionSheet(
+                      context,
+                      title: 'Complete notarization?',
+                      message: text,
+                      keepLabel: 'Not yet',
+                      confirmLabel: 'I confirm',
+                      isDestructive: false,
+                      confirmKey: const Key('session-attest-confirm'),
                     );
                     if (yes == true) await start();
                   }),

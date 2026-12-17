@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/cupertino.dart' show CupertinoActionSheet;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,7 +11,6 @@ import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/documents/domain/document_preview.dart';
 import 'package:mobile/features/documents/presentation/screens/document_preview_screen.dart';
-import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../support/harness.dart';
 import '../../support/snapshot_harness.dart';
@@ -318,11 +318,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.byType(QConfirmationDialog),
+        find.byType(CupertinoActionSheet),
         findsOneWidget,
         reason:
-            "the technical note says so, and it is what enforces SF-24's four clauses "
-            'rather than leaving them to this screen',
+            'the delete confirmation is the shared iOS-style confirm action sheet',
       );
     });
 

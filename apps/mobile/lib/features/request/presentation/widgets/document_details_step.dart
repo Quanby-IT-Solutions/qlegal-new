@@ -11,6 +11,7 @@ import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/screens/document_preview_page.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
+import 'package:mobile/shared/widgets/q_confirm_action_sheet.dart';
 
 /// VD-29 step 4 — "Document details": per-document signer count and "I am not a signer",
 /// with the documents bottom sheet, drawn over the client tabs inside the + flow.
@@ -133,25 +134,15 @@ class _DocumentDetailsContentState
 
   Future<void> _delete(int index) async {
     final AppL10n l10n = context.l10n;
-    final bool? confirmed = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext context) => AlertDialog(
-        key: const Key('document-details-delete-dialog'),
-        title: Text(l10n.documentDetailsDeleteTitle),
-        content: Text(l10n.documentDetailsDeleteBody),
-        actions: <Widget>[
-          TextButton(
-            key: const Key('document-details-delete-cancel'),
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(l10n.commonCancel),
-          ),
-          TextButton(
-            key: const Key('document-details-delete-confirm'),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(l10n.documentDetailsDelete),
-          ),
-        ],
-      ),
+    final bool confirmed = await showQConfirmActionSheet(
+      context,
+      title: l10n.documentDetailsDeleteTitle,
+      message: l10n.documentDetailsDeleteBody,
+      keepLabel: l10n.commonCancel,
+      confirmLabel: l10n.documentDetailsDelete,
+      sheetKey: const Key('document-details-delete-dialog'),
+      keepKey: const Key('document-details-delete-cancel'),
+      confirmKey: const Key('document-details-delete-confirm'),
     );
     if (confirmed != true) return;
     final RequestDraft draft = await ref.read(

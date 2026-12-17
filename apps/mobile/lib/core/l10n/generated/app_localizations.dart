@@ -26391,6 +26391,48 @@ abstract class AppL10n {
   /// **'Remove & leave'**
   String get uploadLeaveRemove;
 
+  /// Request detail: cancelling an uploaded document request.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel this request?'**
+  String get reqCancelPoolTitle;
+
+  /// Request detail: cancelling an uploaded document request.
+  ///
+  /// In en, this message translates to:
+  /// **'You can cancel it for the current notary and let other notaries review it, or cancel it completely.'**
+  String get reqCancelPoolMessage;
+
+  /// Request detail: cancelling an uploaded document request.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep request'**
+  String get reqCancelKeepRequest;
+
+  /// Request detail: cancelling an uploaded document request.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel for current ENP'**
+  String get reqCancelForCurrentEnp;
+
+  /// Request detail: cancelling an uploaded document request.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel completely'**
+  String get reqCancelCompletely;
+
+  /// Request detail: cancelling an uploaded document request.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel request'**
+  String get reqCancelRequest;
+
+  /// Request detail: cancelling an uploaded document request.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled for the current notary. Your request is waiting for another notary.'**
+  String get reqCancelReturnedToPool;
+
   /// Requests History: the title of the History page and the spoken label of the History button beside the search field.
   ///
   /// In en, this message translates to:

@@ -925,7 +925,10 @@ abstract interface class RequestClient {
   /// do is take it back. `cancel` is the endpoint built for exactly that — it refuses
   /// anyone but the request's own client, and refuses a request that has moved past
   /// `open`, `pending` or `quote_sent`.
-  Future<void> cancelReviewRequest(String requestId);
+  /// [poolAction] is 'return_to_pool' or 'cancel_completely' for an open-pool upload
+  /// (sent as the body's poolAction). Null keeps the older behaviour: no body, and a
+  /// second cancel when the server releases the request to the pool (MQA-4).
+  Future<void> cancelReviewRequest(String requestId, {String? poolAction});
 
   /// Opens a checkout for a priced quote (`WN-186`).
   ///
@@ -1246,7 +1249,18 @@ class HttpRequestClient implements RequestClient {
   }
 
   @override
-  Future<void> cancelReviewRequest(String requestId) async {
+  Future<void> cancelReviewRequest(
+    String requestId, {
+    String? poolAction,
+  }) async {
+    if (poolAction != null) {
+      // The server acts on the chosen pool action, so there is no second cancel.
+      await _dio.post<Object?>(
+        cancelReviewRequestEndpoint(requestId),
+        data: <String, Object?>{'poolAction': poolAction},
+      );
+      return;
+    }
     // The id travels in the path, and the contract's input is the id alone — so there is
     // no body to send.
     final Response<Object?> first = await _dio.post<Object?>(
@@ -1863,8 +1877,10 @@ class UnavailableRequestClient implements RequestClient {
       throw FailureMapper.of(FailureKind.unknown);
 
   @override
-  Future<void> cancelReviewRequest(String requestId) async =>
-      throw FailureMapper.of(FailureKind.unknown);
+  Future<void> cancelReviewRequest(
+    String requestId, {
+    String? poolAction,
+  }) async => throw FailureMapper.of(FailureKind.unknown);
 
   @override
   Future<List<String>> instrumentTypes() async =>

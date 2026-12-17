@@ -518,18 +518,18 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   );
 
   Future<void> _promptNoShow(String id, {required bool clientMissing}) async {
-    final bool cancel = await QConfirmationDialog.show(
+    final bool cancel = await showQConfirmActionSheet(
       context,
       title: clientMissing
           ? 'The client has not joined'
           : 'The notary has not joined',
-      consequence: clientMissing
+      message: clientMissing
           ? 'Cancelling records a client no-show and ends this appointment. '
                 'This cannot be undone.'
           : 'Cancelling records a notary no-show and ends this appointment. '
                 'This cannot be undone.',
       confirmLabel: 'Cancel appointment',
-      cancelLabel: 'Keep waiting',
+      keepLabel: 'Keep waiting',
     );
     if (!cancel || !mounted) return;
     try {
@@ -898,12 +898,12 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     final String? id = widget.appointmentId;
     if (id == null || !mounted) return;
     final AppL10n l10n = context.l10n;
-    final bool add = await QConfirmationDialog.show(
+    final bool add = await showQConfirmActionSheet(
       context,
       title: l10n.vidExtPromptTitle,
-      consequence: l10n.vidExtPromptBody(MeetingExtension.blockFeePhp),
+      message: l10n.vidExtPromptBody(MeetingExtension.blockFeePhp),
       confirmLabel: l10n.vidExtPromptAdd,
-      cancelLabel: l10n.vidExtPromptNotNow,
+      keepLabel: l10n.vidExtPromptNotNow,
       isDestructive: false,
     );
     if (!add || !mounted) return;

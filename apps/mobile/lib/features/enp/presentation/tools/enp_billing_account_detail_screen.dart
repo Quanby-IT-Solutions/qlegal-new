@@ -103,23 +103,13 @@ class _EnpBillingAccountDetailScreenState
 
   Future<void> _end() async {
     if (_readOnly) return;
-    final bool? yes = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext d) => AlertDialog(
-        title: Text(EnpToolsStrings.billEndTitle(l10n)),
-        content: Text(EnpToolsStrings.billEndBody(l10n)),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(d).pop(false),
-            child: Text(EnpToolsStrings.cancel(l10n)),
-          ),
-          TextButton(
-            key: const Key('enp-bill-end-confirm'),
-            onPressed: () => Navigator.of(d).pop(true),
-            child: Text(EnpToolsStrings.billEndRetainer(l10n)),
-          ),
-        ],
-      ),
+    final bool yes = await showQConfirmActionSheet(
+      context,
+      title: EnpToolsStrings.billEndTitle(l10n),
+      message: EnpToolsStrings.billEndBody(l10n),
+      keepLabel: EnpToolsStrings.cancel(l10n),
+      confirmLabel: EnpToolsStrings.billEndRetainer(l10n),
+      confirmKey: const Key('enp-bill-end-confirm'),
     );
     if (yes != true) return;
     try {

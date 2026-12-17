@@ -24,12 +24,12 @@ Future<DeletionReceipt?> confirmAndRequestDeletion(
   WidgetRef ref,
 ) async {
   final AppL10n l10n = context.l10n;
-  final bool confirmed = await QConfirmationDialog.show(
+  final bool confirmed = await showQConfirmActionSheet(
     context,
     title: l10n.setDeleteConfirmTitle,
-    consequence: l10n.setRightDeleteConsequence,
+    message: l10n.setRightDeleteConsequence,
     confirmLabel: l10n.setRightDelete,
-    cancelLabel: l10n.commonCancel,
+    keepLabel: l10n.commonCancel,
   );
   if (!confirmed) return null;
 
