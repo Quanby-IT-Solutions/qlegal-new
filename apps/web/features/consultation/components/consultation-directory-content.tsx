@@ -4,6 +4,7 @@ import * as React from "react"
 import type { Route } from "next"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
+	Cancel01Icon,
 	FilterHorizontalFreeIcons,
 	HelpCircleFreeIcons,
 	Search01Icon,
@@ -289,16 +290,24 @@ export function ConsultationDirectoryContent({
 
 	const [filtersOpen, setFiltersOpen] = React.useState(false)
 	const [howItWorksOpen, setHowItWorksOpen] = React.useState(false)
-	const hasFilters =
-		search.trim() !== "" || specializations.length > 0 || region !== ANY || enterpriseChip !== null
+	const activeModalFilterCount =
+		(specializations.length > 0 ? 1 : 0) +
+		(region !== ANY ? 1 : 0) +
+		(enterpriseChip !== null ? 1 : 0)
+	const hasModalFilters = activeModalFilterCount > 0
+	const hasFilters = hasModalFilters || search.trim() !== ""
 	const isPending = allQuery.isPending
 	const isError = allQuery.isError
 
-	function clearFilters() {
-		setSearch("")
+	function clearModalFilters() {
 		setSpecializations([])
 		setRegion(ANY)
 		setEnterpriseChip(null)
+	}
+
+	function clearFilters() {
+		setSearch("")
+		clearModalFilters()
 	}
 
 	function handleSelectSlot(lawyer: NotaryDirectoryEntry, slot: ConsultationSlotSelection) {
@@ -353,31 +362,16 @@ export function ConsultationDirectoryContent({
 							Find the right {isNotarization ? "ENP" : "legal professional"}
 						</DialogTitle>
 						<DialogDescription>
-							{hasFilters ? "Results update as you change filters." : "No filters applied"}
+							{hasModalFilters ? "Results update as you change filters." : "No filters applied"}
 						</DialogDescription>
 					</DialogHeader>
 					<div className="min-w-0 space-y-4">
 						<div className="grid gap-3 sm:grid-cols-2">
-							<FilterField id="consultation-search" label="Search">
-								<div className="relative">
-									<HugeiconsIcon
-										icon={Search01Icon}
-										strokeWidth={1.75}
-										className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
-										aria-hidden
-									/>
-									<Input
-										id="consultation-search"
-										value={search}
-										onChange={event => setSearch(event.target.value)}
-										placeholder={isNotarization ? "Search ENP by name…" : "Search by name…"}
-										aria-label={isNotarization ? "Search ENPs" : "Search lawyers and ENPs"}
-										className="bg-background h-11 w-full rounded-lg pl-9"
-									/>
-								</div>
-							</FilterField>
-
-							<FilterField id="consultation-specialization" label="Specialization">
+							<FilterField
+								id="consultation-specialization"
+								label="Specialization"
+								className="sm:col-span-2"
+							>
 								<Popover>
 									<PopoverTrigger
 										className={cn(
@@ -497,9 +491,9 @@ export function ConsultationDirectoryContent({
 							</div>
 						) : null}
 
-						{hasFilters ? (
+						{hasModalFilters ? (
 							<div className="flex justify-end">
-								<Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
+								<Button type="button" variant="ghost" size="sm" onClick={clearModalFilters}>
 									Clear filters
 								</Button>
 							</div>
@@ -539,27 +533,50 @@ export function ConsultationDirectoryContent({
 				/>
 			) : (
 				<>
-					<div className="border-border/70 flex flex-col gap-3 border-b pb-4 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
+					<div className="border-border/70 flex flex-col gap-3 border-b pb-4 lg:flex-row lg:items-end lg:justify-between lg:gap-4">
 						<div className="min-w-0">
 							<p className="text-muted-foreground text-xs font-medium tracking-[0.14em] uppercase">
 								Directory results
 							</p>
-							<h2 className="text-foreground mt-1 text-lg font-semibold sm:text-xl">
-								Available {isNotarization ? "ENPs in the Philippines" : "legal professionals"}
-							</h2>
-						</div>
-						<div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end [&>button]:min-h-10">
-							<div className="bg-primary/10 text-primary flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium">
-								<HugeiconsIcon
-									icon={Search01Icon}
-									className="size-4"
-									strokeWidth={1.8}
-									aria-hidden
-								/>
-								<span>
+							<div className="mt-1 flex flex-wrap items-center gap-2.5">
+								<h2 className="text-foreground text-lg font-semibold sm:text-xl">
+									Available {isNotarization ? "ENPs in the Philippines" : "legal professionals"}
+								</h2>
+								<span className="bg-primary/10 text-primary inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium">
 									{activeDirectoryCount.toLocaleString("en-PH")}{" "}
 									{isNotarization ? "active ENPs" : "active lawyers"}
 								</span>
+							</div>
+						</div>
+						<div className="flex flex-wrap items-center gap-2 lg:shrink-0 lg:justify-end [&>button]:min-h-10">
+							<div className="relative min-w-0 flex-1 sm:min-w-64 lg:w-72 lg:flex-none">
+								<HugeiconsIcon
+									icon={Search01Icon}
+									strokeWidth={1.75}
+									className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+									aria-hidden
+								/>
+								<Input
+									id="consultation-search"
+									value={search}
+									onChange={event => setSearch(event.target.value)}
+									placeholder={isNotarization ? "Search ENP by name…" : "Search by name…"}
+									aria-label={isNotarization ? "Search ENPs" : "Search lawyers and ENPs"}
+									className={cn(
+										"bg-background h-10 w-full rounded-lg pl-9",
+										search ? "pr-9" : "pr-3"
+									)}
+								/>
+								{search ? (
+									<button
+										type="button"
+										onClick={() => setSearch("")}
+										aria-label="Clear search"
+										className="text-muted-foreground hover:text-foreground focus-visible:ring-ring absolute top-1/2 right-1.5 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-none"
+									>
+										<HugeiconsIcon icon={Cancel01Icon} className="size-3.5" aria-hidden />
+									</button>
+								) : null}
 							</div>
 							{embedded && !isNotarization ? (
 								<Button
@@ -574,13 +591,18 @@ export function ConsultationDirectoryContent({
 							) : null}
 							<Button
 								type="button"
-								variant={hasFilters ? "default" : "outline"}
+								variant={hasModalFilters ? "default" : "outline"}
 								size="sm"
 								onClick={() => setFiltersOpen(true)}
-								aria-label={hasFilters ? "Filters (applied)" : "Filters"}
+								aria-label={hasModalFilters ? "Filters (applied)" : "Filters"}
 							>
 								<HugeiconsIcon icon={FilterHorizontalFreeIcons} className="size-4" aria-hidden />
 								Filters
+								{activeModalFilterCount > 0 ? (
+									<span className="bg-primary-foreground/20 text-primary-foreground inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold">
+										{activeModalFilterCount}
+									</span>
+								) : null}
 							</Button>
 						</div>
 					</div>
