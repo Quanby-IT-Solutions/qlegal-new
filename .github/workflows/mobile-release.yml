@@ -236,7 +236,8 @@ jobs:
     needs: preflight
     if: inputs.platforms != 'android'
     timeout-minutes: 60
-    runs-on: macos-26
+    # macos-15 with Xcode 26 selected below: the macos-26 hosted runners were not being acquired.
+    runs-on: macos-15
     env:
       # The App Store distribution profile's name (Developer portal), set as a repository variable
       # if it ever differs. The project stays Automatic for developers; CI signs manually.
@@ -245,6 +246,13 @@ jobs:
     steps:
       - name: Check out code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Select Xcode 26
+        run: |
+          XCODE="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -n 1)"
+          test -n "$XCODE" || { echo "::error::No Xcode 26 on this runner"; exit 1; }
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          xcodebuild -version
 
       - name: Setup Node.js environment
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
