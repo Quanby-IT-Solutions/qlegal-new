@@ -1006,9 +1006,8 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
         final bool proofIn =
             charge.value?.externalPayment?.proofStatus ==
             ExternalProofStatus.submitted;
-        final AsyncValue<String?> booking = settled ||
-                proofIn ||
-                directConfirmed
+        final AsyncValue<String?> booking =
+            settled || proofIn || directConfirmed
             ? ref.watch(
                 bookedAppointmentStatusProvider(
                   BookingQuoteRoute.cancelTargetOf(value, widget.appointmentId),
@@ -1463,12 +1462,12 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
   /// the document is not lost.
   Future<void> _cancel() async {
     final AppL10n l10n = context.l10n;
-    final bool confirmed = await QConfirmationDialog.show(
+    final bool confirmed = await showQConfirmActionSheet(
       context,
       title: l10n.reqQuoteDeclineTitle,
       // **What the server will do, not what it used to** (MQA-4, 2026-10-27): a request the
       // client started goes back to the open pool; only one a notary started closes.
-      consequence:
+      message:
           (ref
                   .read(reviewQuoteProvider(widget.appointmentId))
                   .value
@@ -1477,7 +1476,7 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
           ? l10n.reqQuoteDeclineConsequenceToPool
           : l10n.reqQuoteDeclineConsequence,
       confirmLabel: l10n.reqQuoteDeclineConfirm,
-      cancelLabel: l10n.commonCancel,
+      keepLabel: l10n.commonCancel,
     );
     if (!confirmed || !mounted) return;
 

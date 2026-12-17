@@ -223,6 +223,9 @@ void main() {
     await tester.pumpWidget(host(_FakeDeletion()));
     await openConfirmation(tester);
     expect(tester.takeException(), isNull);
+    // The action sheet scrolls its actions at 200% text on a short phone.
+    await tester.ensureVisible(find.text(l10n.setRightDelete).last);
+    await tester.pumpAndSettle();
     await tester.tap(find.text(l10n.setRightDelete).last);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('deletion-receipt')), findsOneWidget);

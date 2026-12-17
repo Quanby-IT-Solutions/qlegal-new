@@ -164,12 +164,12 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
     final AppL10n l10n = context.l10n;
     // FND-1's component, never a hand-rolled dialog — the technical note says so, and it
     // is what enforces SF-24's four clauses rather than leaving them to this screen.
-    final bool confirmed = await QConfirmationDialog.show(
+    final bool confirmed = await showQConfirmActionSheet(
       context,
       title: l10n.docDeleteTitle,
-      consequence: l10n.docDeleteConsequence(widget.document.title),
+      message: l10n.docDeleteConsequence(widget.document.title),
       confirmLabel: l10n.docDeleteConfirm,
-      cancelLabel: l10n.docDeleteKeep,
+      keepLabel: l10n.docDeleteKeep,
     );
     if (!confirmed || !mounted) return;
 

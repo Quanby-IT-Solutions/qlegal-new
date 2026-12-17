@@ -19165,5 +19165,19 @@
   "documentDetailsNotSignerCardHelper": "Select this if you are not one of the signers.",
   "@documentDetailsNotSignerCardHelper": {"description": "VD-29 step 4 — Document details redesign."},
   "documentDetailsNotSignerInfoTooltip": "About not being a signer",
-  "@documentDetailsNotSignerInfoTooltip": {"description": "VD-29 step 4 — Document details redesign."}
+  "@documentDetailsNotSignerInfoTooltip": {"description": "VD-29 step 4 — Document details redesign."},
+  "reqCancelPoolTitle": "Cancel this request?",
+  "@reqCancelPoolTitle": {"description": "Request detail: cancelling an uploaded document request."},
+  "reqCancelPoolMessage": "You can cancel it for the current notary and let other notaries review it, or cancel it completely.",
+  "@reqCancelPoolMessage": {"description": "Request detail: cancelling an uploaded document request."},
+  "reqCancelKeepRequest": "Keep request",
+  "@reqCancelKeepRequest": {"description": "Request detail: cancelling an uploaded document request."},
+  "reqCancelForCurrentEnp": "Cancel for current ENP",
+  "@reqCancelForCurrentEnp": {"description": "Request detail: cancelling an uploaded document request."},
+  "reqCancelCompletely": "Cancel completely",
+  "@reqCancelCompletely": {"description": "Request detail: cancelling an uploaded document request."},
+  "reqCancelRequest": "Cancel request",
+  "@reqCancelRequest": {"description": "Request detail: cancelling an uploaded document request."},
+  "reqCancelReturnedToPool": "Cancelled for the current notary. Your request is waiting for another notary.",
+  "@reqCancelReturnedToPool": {"description": "Request detail: cancelling an uploaded document request."}
 }

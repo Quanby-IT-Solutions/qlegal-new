@@ -1,4 +1,3 @@
-
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
@@ -126,6 +125,8 @@ class RequestDetail {
     this.quoteSentAt,
     this.quoteAppointmentId,
     this.approvedAppointmentId,
+    this.initiatedBy = 'client',
+    this.directEnpUserId,
   });
 
   factory RequestDetail.fromJson(Map<String, Object?> json) {
@@ -158,6 +159,8 @@ class RequestDetail {
       quoteSentAt: time(json['quoteSentAt']),
       quoteAppointmentId: _nonEmpty(json['quoteAppointmentId']),
       approvedAppointmentId: _nonEmpty(json['approvedAppointmentId']),
+      initiatedBy: (json['initiatedBy'] as String?) ?? 'client',
+      directEnpUserId: _nonEmpty(json['directEnpUserId']),
     );
   }
 
@@ -186,6 +189,19 @@ class RequestDetail {
   final String? quoteAppointmentId;
   final String? approvedAppointmentId;
 
+  /// 'enp' when the notary uploaded the document for the client; otherwise 'client'.
+  final String initiatedBy;
+
+  /// The notary the client booked directly; null for open-pool uploads.
+  final String? directEnpUserId;
+
+  /// An open-pool upload a notary has claimed (pending or quote sent): cancelling can
+  /// either return it to the pool or cancel it completely.
+  bool get isClaimedOpenPool =>
+      initiatedBy != 'enp' &&
+      directEnpUserId == null &&
+      (status == 'pending' || status == 'quote_sent');
+
   /// Statuses this build knows (DocumentReviewRequestStatusEnum).
   static const Set<String> knownStatuses = <String>{
     'open',
@@ -208,8 +224,7 @@ class RequestDetail {
   bool get quoteSent => status == 'quote_sent';
 
   /// A quote exists on the payload even if the status word is not quote_sent.
-  bool get quoteOnPayload =>
-      quoteSentAt != null || quoteAppointmentId != null;
+  bool get quoteOnPayload => quoteSentAt != null || quoteAppointmentId != null;
 
   /// Set by the page when the quote's payment appointment is still open
   /// (GET .../booking-quote/payment answers only while it is quote_sent or
@@ -221,7 +236,6 @@ class RequestDetail {
       quoteSent ||
       (quoteOnPayload && !closed && status != 'approved') ||
       (closed && quoteAppointmentOpen);
-
 
   /// Nobody has taken the request yet.
   bool get waitingForNotary => status == 'open';
@@ -653,17 +667,43 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen>
     final String title = widget.fallbackTitle?.trim().isNotEmpty ?? false
         ? widget.fallbackTitle!
         : (detail.files.isEmpty ? '' : detail.files.first.name);
-    final bool confirmed = await QConfirmationDialog.show(
-      context,
-      title: l10n.docDeleteTitle,
-      consequence: l10n.docDeleteConsequence(title),
-      confirmLabel: l10n.docDeleteConfirm,
-      cancelLabel: l10n.docDeleteKeep,
-    );
-    if (!confirmed || !mounted) return;
+    final String poolAction;
+    bool returnedToPool = false;
+    if (detail.isClaimedOpenPool) {
+      final QActionSheetChoice choice = await showQActionSheet(
+        context,
+        title: l10n.reqCancelPoolTitle,
+        message: l10n.reqCancelPoolMessage,
+        keepLabel: l10n.reqCancelKeepRequest,
+        alternativeLabel: l10n.reqCancelForCurrentEnp,
+        confirmLabel: l10n.reqCancelCompletely,
+        sheetKey: const Key('request-cancel-pool-sheet'),
+        keepKey: const Key('request-cancel-keep'),
+        alternativeKey: const Key('request-cancel-return-to-pool'),
+        confirmKey: const Key('request-cancel-completely'),
+      );
+      if (choice == QActionSheetChoice.keep || !mounted) return;
+      returnedToPool = choice == QActionSheetChoice.alternative;
+      poolAction = returnedToPool ? 'return_to_pool' : 'cancel_completely';
+    } else {
+      final bool confirmed = await showQConfirmActionSheet(
+        context,
+        title: l10n.docDeleteTitle,
+        message: l10n.docDeleteConsequence(title),
+        keepLabel: l10n.reqCancelKeepRequest,
+        confirmLabel: l10n.reqCancelRequest,
+        sheetKey: const Key('request-cancel-sheet'),
+        keepKey: const Key('request-cancel-keep'),
+        confirmKey: const Key('request-cancel-confirm'),
+      );
+      if (!confirmed || !mounted) return;
+      poolAction = 'cancel_completely';
+    }
     setState(() => _cancelling = true);
     try {
-      await ref.read(requestClientProvider).cancelReviewRequest(detail.id);
+      await ref
+          .read(requestClientProvider)
+          .cancelReviewRequest(detail.id, poolAction: poolAction);
     } on Object {
       if (!mounted) return;
       setState(() => _cancelling = false);
@@ -673,6 +713,16 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen>
       return;
     }
     await ref.read(documentListControllerProvider.notifier).refresh();
+    if (returnedToPool) {
+      // The upload stays the client's and waits for another notary: reload this page.
+      if (!mounted) return;
+      setState(() => _cancelling = false);
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text(l10n.reqCancelReturnedToPool)));
+      await _load();
+      return;
+    }
     if (mounted) _back();
   }
 
@@ -903,8 +953,7 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              if (!detail.hasQuote &&
-                  !_paidApproved(detail)) ...<Widget>[
+              if (!detail.hasQuote && !_paidApproved(detail)) ...<Widget>[
                 Text(
                   l10n.requestDetailQuoteLocked,
                   key: const Key('request-detail-quote-helper'),
@@ -1585,7 +1634,10 @@ class _RequestFilePageState extends ConsumerState<RequestFilePage> {
                     child: FutureBuilder<Uint8List>(
                       future: _prepared,
                       builder:
-                          (BuildContext context, AsyncSnapshot<Uint8List> snap) {
+                          (
+                            BuildContext context,
+                            AsyncSnapshot<Uint8List> snap,
+                          ) {
                             if (snap.hasError) {
                               return Center(
                                 child: Text(l10n.documentPreviewUnavailable),
@@ -1603,10 +1655,7 @@ class _RequestFilePageState extends ConsumerState<RequestFilePage> {
                                 key: const Key('request-file-pdf'),
                                 params: PdfViewerParams(
                                   onViewerReady:
-                                      (
-                                        PdfDocument doc,
-                                        PdfViewerController c,
-                                      ) {
+                                      (PdfDocument doc, PdfViewerController c) {
                                         if (mounted) {
                                           setState(
                                             () => _count = doc.pages.length,

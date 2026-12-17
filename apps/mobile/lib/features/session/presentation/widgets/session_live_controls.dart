@@ -141,14 +141,14 @@ Future<void> confirmLeaveSession(
   required VoidCallback onLeave,
 }) async {
   final AppL10n l10n = context.l10n;
-  final bool confirmed = await QConfirmationDialog.show(
+  final bool confirmed = await showQConfirmActionSheet(
     context,
     title: l10n.vidLeaveTitle,
-    consequence: isConsultation
+    message: isConsultation
         ? l10n.vidLeaveConsequenceConsultation
         : l10n.vidLeaveConsequence,
     confirmLabel: l10n.vidLeaveConfirm,
-    cancelLabel: l10n.vidLeaveStay,
+    keepLabel: l10n.vidLeaveStay,
   );
   if (confirmed) onLeave();
 }

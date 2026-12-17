@@ -592,27 +592,16 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     if (mounted) await _load();
   });
   Future<void> _confirmSession(EnpRecord row) async {
-    final accepted = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(ctx.l10n.enpApptsConfirmTitle),
-        content: Text(
-          ctx.l10n.enpApptsConfirmBody(
-            row.clientName,
-            _date(row.date('scheduledAt')),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(ctx.l10n.commonBack),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(ctx.l10n.enpApptsConfirm),
-          ),
-        ],
+    final bool accepted = await showQConfirmActionSheet(
+      context,
+      title: context.l10n.enpApptsConfirmTitle,
+      message: context.l10n.enpApptsConfirmBody(
+        row.clientName,
+        _date(row.date('scheduledAt')),
       ),
+      keepLabel: context.l10n.commonBack,
+      confirmLabel: context.l10n.enpApptsConfirm,
+      isDestructive: false,
     );
     if (accepted != true || !mounted) return;
     await _act(row.id, () async {

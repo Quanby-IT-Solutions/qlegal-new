@@ -4359,5 +4359,12 @@
   "authSignOutAction": "«Šîğñ ôûţ ng ang»",
   "documentDetailsNotSignerCardTitle": "«Î'm ñôţ á šîğñéř ôf ţĥîš ðôçûméñţ. ng ang mga sa ay at ito»",
   "documentDetailsNotSignerCardHelper": "«Šéļéçţ ţĥîš îf ÿôû ářé ñôţ ôñé ôf ţĥé šîğñéřš. ng ang mga sa ay at ito»",
-  "documentDetailsNotSignerInfoTooltip": "«Áƀôûţ ñôţ ƀéîñğ á šîğñéř ng ang mga sa ay at ito»"
+  "documentDetailsNotSignerInfoTooltip": "«Áƀôûţ ñôţ ƀéîñğ á šîğñéř ng ang mga sa ay at ito»",
+  "reqCancelPoolTitle": "«Çáñçéļ ţĥîš řéqûéšţ? ng ang mga»",
+  "reqCancelPoolMessage": "«Ÿôû çáñ çáñçéļ îţ fôř ţĥé çûřřéñţ ñôţářÿ áñð ļéţ ôţĥéř ñôţářîéš řéṽîéŵ îţ, ôř çáñçéļ îţ çômþļéţéļÿ. ng ang mga sa ay at ito para ng ang mga sa ay at ito»",
+  "reqCancelKeepRequest": "«Ķéép řéqûéšţ ng ang»",
+  "reqCancelForCurrentEnp": "«Çáñçéļ fôř çûřřéñţ ËÑÞ ng ang mga»",
+  "reqCancelCompletely": "«Çáñçéļ çômþļéţéļÿ ng ang mga»",
+  "reqCancelRequest": "«Çáñçéļ řéqûéšţ ng ang mga»",
+  "reqCancelReturnedToPool": "«Çáñçéļļéð fôř ţĥé çûřřéñţ ñôţářÿ. Ÿôûř řéqûéšţ îš ŵáîţîñğ fôř áñôţĥéř ñôţářÿ. ng ang mga sa ay at ito para»"
 }

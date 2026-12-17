@@ -332,22 +332,12 @@ class _EnpUploadForClientScreenState
       return;
     }
     if (_dirty) {
-      final bool? discard = await showDialog<bool>(
-        context: context,
-        builder: (BuildContext ctx) => AlertDialog(
-          title: Text(UploadForClientStrings.leaveTitle(l10n)),
-          content: Text(UploadForClientStrings.leaveBody(l10n)),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: Text(UploadForClientStrings.leaveKeep(l10n)),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: Text(UploadForClientStrings.leaveDiscard(l10n)),
-            ),
-          ],
-        ),
+      final bool discard = await showQConfirmActionSheet(
+        context,
+        title: UploadForClientStrings.leaveTitle(l10n),
+        message: UploadForClientStrings.leaveBody(l10n),
+        keepLabel: UploadForClientStrings.leaveKeep(l10n),
+        confirmLabel: UploadForClientStrings.leaveDiscard(l10n),
       );
       if (discard != true || !mounted) return;
     }
