@@ -36,3 +36,7 @@ CREATE INDEX IF NOT EXISTS "hyperbot_kyc_forward_outbox_due_idx"
 
 CREATE INDEX IF NOT EXISTS "hyperbot_kyc_forward_outbox_sent_at_idx"
 	ON "hyperbot_kyc_forward_outbox" ("sent_at");
+
+-- Backend-only table (the API connects as the table owner, which bypasses RLS). No policies, so the
+-- Supabase Data API roles (anon, authenticated) cannot read or write it.
+ALTER TABLE "hyperbot_kyc_forward_outbox" ENABLE ROW LEVEL SECURITY;
