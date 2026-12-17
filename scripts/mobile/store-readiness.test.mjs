@@ -81,7 +81,10 @@ describe("the repository's own iOS store files", () => {
 	it("builds the iOS release job on Xcode 26", () => {
 		const workflow = readFileSync(join(REPO_ROOT, ".github", "workflows", "mobile-release.yml"), "utf8")
 		const ios = workflow.slice(workflow.indexOf("\n  ios:"))
-		assert.match(ios, /runs-on: macos-26/)
+		assert.match(ios, /runs-on: macos-15/)
 		assert.doesNotMatch(ios, /macos-latest/)
+		// macos-15 images carry several Xcodes; the job selects the newest Xcode 26 before any build.
+		assert.match(ios, /name: Select Xcode 26[\s\S]*Xcode_26\*\.app[\s\S]*xcode-select -s/)
+		assert.ok(ios.indexOf("Select Xcode 26") < ios.indexOf("Install the pinned Flutter SDK"))
 	})
 })
