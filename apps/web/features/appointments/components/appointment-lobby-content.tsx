@@ -68,7 +68,6 @@ import { findAttestationTemplate } from "@/features/appointments/lib/attestation
 import { useAppointmentRequesterOnly } from "@/features/appointments/lib/use-appointment-requester-only"
 import { REQUESTER_ONLY_CLIENT_INSTRUCTION } from "@/features/document-review/lib/uploader-requester-only"
 import {
-	buildGuestMeetingPath,
 	buildGuestSignupPath,
 } from "@/features/appointments/lib/guest-session-url"
 import {
@@ -500,7 +499,7 @@ export function AppointmentLobbyContent({
 	}, [aptHint, currentUserIdHint, isGuestInvite, lobbyCheck])
 
 	const lobbyAttestationNeeded = Boolean(
-		aptHint && !isGuestInvite && renSessionAttestationRequired(aptHint)
+		aptHint && renSessionAttestationRequired(aptHint)
 	)
 	const documentSigningMode = React.useMemo(() => {
 		const rows = (attachmentsQ.data as { signingMode?: string }[] | undefined) ?? []
@@ -652,37 +651,12 @@ export function AppointmentLobbyContent({
 		)
 	}, [appointmentId, apt, currentUserId, ienLobbyDocumentFileId, router, shouldRedirectIenLobby])
 
-	const enterGuestMeeting = React.useCallback(async () => {
-		if (!isGuestInvite) return
-		try {
-			setMeetErr(null)
-			const join = (await issueGuestJoin.mutateAsync({
-				appointmentId,
-				...(guestInviteToken?.trim() ? { guestInviteToken: guestInviteToken.trim() } : {}),
-			})) as JoinTokenPayload
-			storeJoinPayload(appointmentId, join)
-			router.push(`/appointments/${appointmentId}/meeting` as Route)
-		} catch (e) {
-			setMeetErr(
-				guestJoinErrorMessage(
-					e,
-					"Could not open the meeting. Check identity, liveness, and location, then try again."
-				)
-			)
-			// Keep media/location/ack UI; errorMessage blocks onAllStepsReady until Retry.
-			setGuestPrejoinReady(false)
-		}
-	}, [appointmentId, guestInviteToken, isGuestInvite, issueGuestJoin, router])
-
 	/** Clears the join error so prejoin can report ready again without wiping passed checks. */
 	const retryGuestJoin = React.useCallback(() => {
 		setMeetErr(null)
 	}, [])
 
-	React.useEffect(() => {
-		if (!isGuestInvite || !guestPrejoinReady) return
-		void enterGuestMeeting()
-	}, [enterGuestMeeting, guestPrejoinReady, isGuestInvite])
+	// Guests enter with the same Enter button as the booking client (no auto-join).
 
 	React.useEffect(() => {
 		if (isGuestInvite) return
@@ -701,7 +675,7 @@ export function AppointmentLobbyContent({
 		authRedirectedRef.current = true
 		const returnPath =
 			isGuestInvite && guestInviteToken?.trim()
-				? buildGuestMeetingPath(appointmentId, guestInviteToken.trim())
+				? (`/appointments/${appointmentId}/lobby?guest=${encodeURIComponent(guestInviteToken.trim())}` as const)
 				: (`/appointments/${appointmentId}/lobby` as const)
 		savePostLoginRedirect(returnPath)
 		const loginUrl = (
@@ -789,10 +763,21 @@ export function AppointmentLobbyContent({
 		)
 	}
 
-	if (isGuestInvite) {
-		// Stay on the prejoin shell while minting the join token / navigating so guests never
-		// flash the full Session lobby (title/participants/Enter REN) between ready and join.
-		// Invite failures are handled inside GuestMeetingPrejoinChecks via its own lobby check.
+	// Invited principals/witnesses use the same Session lobby as the booking client. The guest
+	// pre-join shell is kept only for invite problems (wrong account, party opened a guest link,
+	// blocked/ended invite, identity verification still required).
+	const guestLobbyKind = lobbyCheck?.kind
+	const guestPartyOpenedInvite =
+		lobbyCheck?.kind === "ok" &&
+		(lobbyCheck.participantRole === "enp" || lobbyCheck.participantRole === "client")
+	const guestNeedsPrejoinShell =
+		isGuestInvite &&
+		(Boolean(lobbyCheckErr) ||
+			guestPartyOpenedInvite ||
+			(guestLobbyKind !== undefined &&
+				guestLobbyKind !== "ok" &&
+				guestLobbyKind !== "signer_slot_not_open"))
+	if (guestNeedsPrejoinShell) {
 		return (
 			<GuestMeetingPrejoinChecks
 				appointmentId={appointmentId}
@@ -807,10 +792,10 @@ export function AppointmentLobbyContent({
 		)
 	}
 
-	if (!isGuestInvite && q.isLoading) {
+	if (q.isLoading) {
 		return <AppointmentLobbySkeleton />
 	}
-	if (!isGuestInvite && (q.isError || !apt)) {
+	if (q.isError || !apt) {
 		return (
 			<div className="space-y-4">
 				<p className="text-destructive text-sm">We could not load this appointment.</p>
@@ -978,7 +963,8 @@ export function AppointmentLobbyContent({
 			(meetingApt?.status === "confirmed" ||
 				(meetingApt?.status === "in_session" && meetingApt.canRejoin)))
 	const isConsultation = (meetingApt?.appointmentPurpose ?? "notarization") === "consultation"
-	const livenessOk = isConsultation || identityOk
+	// Guests are not asked for daily liveness (the server does not require it for invitees).
+	const livenessOk = isConsultation || isGuestInvite || identityOk
 	const locationOk = isConsultation || geoOk
 	const commissionBlocked = isEnpCommissionBlocked(profile) && !isConsultation
 	const queuedSignerScheduledAt =
@@ -1045,8 +1031,6 @@ export function AppointmentLobbyContent({
 									? isConsultation
 										? "This consultation's scheduled window has ended. Reschedule to continue."
 										: "This meeting is not open yet. Start activates shortly before the scheduled signing time."
-									: isGuestInvite && !guestPrejoinReady
-										? "Complete the guest pre-join checks before entering this session."
 										: isEnpForAppointment && commissionBlocked && !isCommissionHearing
 											? "Your notarial commission must be active to start this session."
 											: !canEnterMeeting && meetingNotStartedYet
@@ -1195,10 +1179,16 @@ export function AppointmentLobbyContent({
 			storeJoinPayload(appointmentId, join)
 			router.push(`/appointments/${appointmentId}/meeting` as Route)
 		} catch (e) {
-			const message = getOrpcMutationErrorMessage(
-				e,
-				"Could not open the meeting. Check API LiveKit settings, identity requirements, and try again."
-			)
+			// Invited guests keep the clearer network-failure copy ("... tap Retry") from the old pre-join shell.
+			const message = isGuestInvite
+				? guestJoinErrorMessage(
+						e,
+						"Could not open the meeting. Check identity, liveness, and location, then try again."
+					)
+				: getOrpcMutationErrorMessage(
+						e,
+						"Could not open the meeting. Check API LiveKit settings, identity requirements, and try again."
+					)
 			if (isQueuedScheduleGateMessage(message)) {
 				setQueueWaiting(true)
 				setMeetErr(null)
@@ -1431,13 +1421,17 @@ export function AppointmentLobbyContent({
 						/>
 					) : null}
 
-					{!isGuestInvite && !isConsultation ? (
+					{!isConsultation ? (
 						<LobbyLocationBlocker
-							className={profile?.dailyLivenessRequired === true ? "lg:col-span-6" : "lg:col-span-12"}
+							className={
+								!isGuestInvite && profile?.dailyLivenessRequired === true
+									? "lg:col-span-6"
+									: "lg:col-span-12"
+							}
 							appointmentId={appointmentId}
-							role={profile?.role ?? "client"}
+							role={isGuestInvite ? "guest_signer" : (profile?.role ?? "client")}
 							livenessVerified={livenessOk}
-							requiresPriorLiveness={profile?.dailyLivenessRequired === true}
+							requiresPriorLiveness={!isGuestInvite && profile?.dailyLivenessRequired === true}
 							skipVpnCheck={isConsultation}
 							onVerifiedChange={setGeoOk}
 							variant={compactLobby ? "row" : "card"}

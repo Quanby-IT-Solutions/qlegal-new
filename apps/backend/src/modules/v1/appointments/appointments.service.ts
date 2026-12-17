@@ -1594,10 +1594,14 @@ export class AppointmentsService implements OnModuleInit, OnModuleDestroy {
 							eq(appointments.clientUserId, ctx.userId),
 							guestInviteScope
 						)!
-		if (ctx.activeContext === "firm" && ctx.activeSubOrgId) {
-			return and(roleScope, this.firmAppointmentWorkspaceScope(ctx.userId, ctx.activeSubOrgId))!
-		}
-		return and(roleScope, this.personalAppointmentWorkspaceScope())!
+		// Invited guest principals/witnesses are not members of the booking's workspace, so the
+		// workspace filter must not hide a transaction they were invited to (they already get the
+		// QChat invite and can open its lobby). Own bookings keep the workspace scoping.
+		const workspaceWhere =
+			ctx.activeContext === "firm" && ctx.activeSubOrgId
+				? this.firmAppointmentWorkspaceScope(ctx.userId, ctx.activeSubOrgId)
+				: this.personalAppointmentWorkspaceScope()
+		return or(and(roleScope, workspaceWhere), guestInviteScope)!
 	}
 
 	/**

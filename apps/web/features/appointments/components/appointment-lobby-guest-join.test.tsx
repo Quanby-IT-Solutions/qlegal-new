@@ -1,6 +1,6 @@
 import * as React from "react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { AppointmentLobbyContent } from "./appointment-lobby-content"
@@ -119,9 +119,15 @@ vi.mock("@/features/edst/api/edst.hooks", () => ({
 vi.mock("@/features/kyc/lib/profile-kyc-gate", () => ({
 	isProfileKycVerified: () => true,
 }))
-vi.mock("@/features/dashboard/lib/enp-commission-gate", () => ({
-	isEnpCommissionBlocked: () => false,
-}))
+vi.mock("@/features/dashboard/lib/enp-commission-gate", async importOriginal => {
+	const actual =
+		await importOriginal<typeof import("@/features/dashboard/lib/enp-commission-gate")>()
+	return {
+		...actual,
+		isEnpCommissionBlocked: () => false,
+		isEnpAccreditationBlock: () => false,
+	}
+})
 vi.mock("../lib/livekit-join-storage", () => ({
 	storeJoinPayload: vi.fn(),
 }))
@@ -163,6 +169,49 @@ vi.mock("./guest-meeting-prejoin-checks", () => ({
 	},
 }))
 
+vi.mock("@/features/sessions/components/lobby-media-check", () => ({
+	LobbyMediaCheck: ({ onReadyChange }: { onReadyChange?: (ready: boolean) => void }) => {
+		React.useEffect(() => {
+			onReadyChange?.(true)
+		}, [onReadyChange])
+		return <div>Camera and microphone</div>
+	},
+}))
+vi.mock("@/features/sessions/components/lobby-location-blocker", () => ({
+	LobbyLocationBlocker: ({
+		onVerifiedChange,
+	}: {
+		onVerifiedChange: (verified: boolean) => void
+	}) => {
+		React.useEffect(() => {
+			onVerifiedChange(true)
+		}, [onVerifiedChange])
+		return <div>Location Verified</div>
+	},
+}))
+vi.mock("./ren-session-attestation-panel", async importOriginal => {
+	const actual = await importOriginal<typeof import("./ren-session-attestation-panel")>()
+	return {
+		...actual,
+		RenSessionAttestationPanel: ({
+			acknowledged,
+			onAcknowledgedChange,
+		}: {
+			acknowledged: boolean
+			onAcknowledgedChange: (acknowledged: boolean) => void
+		}) => (
+			<label>
+				<input
+					type="checkbox"
+					checked={acknowledged}
+					onChange={e => onAcknowledgedChange(e.target.checked)}
+				/>
+				I have read and acknowledge the foregoing statement.
+			</label>
+		),
+	}
+})
+
 function renderLobby() {
 	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 	return render(
@@ -172,9 +221,19 @@ function renderLobby() {
 	)
 }
 
-describe("AppointmentLobbyContent invited-signer join transition", () => {
+async function completeChecksAndFindEnter() {
+	const ack = await screen.findByRole("checkbox", {
+		name: "I have read and acknowledge the foregoing statement.",
+	})
+	if (!(ack as HTMLInputElement).checked) fireEvent.click(ack)
+	const buttons = await screen.findAllByRole("button", { name: /Enter REN|Start REN|Join REN/i })
+	return buttons[0]!
+}
+
+describe("AppointmentLobbyContent invited-signer Session lobby", () => {
 	beforeEach(() => {
 		h.prejoinReady = false
+		sessionStorage.clear()
 		h.routerPush.mockReset()
 		h.issueGuestJoin.mutateAsync = vi.fn(() =>
 			Promise.resolve({ token: "t", livekitUrl: "wss://lk.test" })
@@ -182,40 +241,50 @@ describe("AppointmentLobbyContent invited-signer join transition", () => {
 		h.issueGuestJoin.isPending = false
 	})
 
-	it("keeps the prejoin shell instead of flashing Session lobby when join becomes ready", async () => {
+	it("shows the Session lobby with the Enter button and does not join automatically", async () => {
 		renderLobby()
 
-		await waitFor(() => {
-			expect(screen.getByText("Joining meeting…")).toBeVisible()
-		})
-		expect(screen.getByRole("heading", { name: "Join live session" })).toBeVisible()
-		expect(screen.queryByRole("heading", { name: "Session lobby" })).toBeNull()
-		expect(screen.queryByRole("button", { name: /Enter REN|Start REN|Join REN/i })).toBeNull()
+		expect(await screen.findByRole("heading", { name: "Session lobby" })).toBeVisible()
+		expect(screen.queryByRole("heading", { name: "Join live session" })).toBeNull()
+		const enter = await completeChecksAndFindEnter()
+		expect(enter).toBeVisible()
 
+		// Checks passed, but guests now enter with the button like the booking client.
+		await new Promise(resolve => setTimeout(resolve, 50))
+		expect(h.issueGuestJoin.mutateAsync).not.toHaveBeenCalled()
+		expect(h.routerPush).not.toHaveBeenCalled()
+
+		fireEvent.click(enter)
+		await waitFor(() => {
+			expect(h.issueGuestJoin.mutateAsync).toHaveBeenCalledWith({
+				appointmentId: "apt-1",
+				guestInviteToken: "invite-token",
+			})
+		})
 		await waitFor(() => {
 			expect(h.routerPush).toHaveBeenCalledWith("/appointments/apt-1/meeting")
 		})
 	})
 
-	it("maps a Sentry-enhanced fetch failure to a clear Retry message without leaving prejoin", async () => {
+	it("maps a Sentry-enhanced fetch failure to a clear Retry message and stays in the Session lobby", async () => {
 		h.issueGuestJoin.mutateAsync = vi
 			.fn()
 			.mockRejectedValue(new TypeError("Failed to fetch (stg-notario-qsign.quanbyit.com)"))
 
 		renderLobby()
 
+		const enter = await completeChecksAndFindEnter()
+		fireEvent.click(enter)
+
 		await waitFor(() => {
 			expect(h.issueGuestJoin.mutateAsync).toHaveBeenCalled()
 		})
 		await waitFor(() => {
 			expect(
-				screen.getByText(
-					"Could not open the meeting — check your connection and tap Retry."
-				)
+				screen.getByText("Could not open the meeting — check your connection and tap Retry.")
 			).toBeVisible()
 		})
-		expect(screen.getByRole("button", { name: "Retry" })).toBeVisible()
-		expect(screen.getByRole("heading", { name: "Join live session" })).toBeVisible()
+		expect(screen.getByRole("heading", { name: "Session lobby" })).toBeVisible()
 		expect(h.routerPush).not.toHaveBeenCalled()
 	})
 })
