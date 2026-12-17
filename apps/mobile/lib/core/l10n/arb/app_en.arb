@@ -19301,5 +19301,19 @@
   "uploadLeaveKeep": "Keep uploading",
   "@uploadLeaveKeep": {"description": "Upload flow: the Leave upload? sheet shown by X when documents are uploaded."},
   "uploadLeaveRemove": "Remove & leave",
-  "@uploadLeaveRemove": {"description": "Upload flow: the Leave upload? sheet shown by X when documents are uploaded."}
+  "@uploadLeaveRemove": {"description": "Upload flow: the Leave upload? sheet shown by X when documents are uploaded."},
+  "reqCancelPoolTitle": "Cancel this request?",
+  "@reqCancelPoolTitle": {"description": "Request detail: cancelling an uploaded document request."},
+  "reqCancelPoolMessage": "You can cancel it for the current notary and let other notaries review it, or cancel it completely.",
+  "@reqCancelPoolMessage": {"description": "Request detail: cancelling an uploaded document request."},
+  "reqCancelKeepRequest": "Keep request",
+  "@reqCancelKeepRequest": {"description": "Request detail: cancelling an uploaded document request."},
+  "reqCancelForCurrentEnp": "Cancel for current ENP",
+  "@reqCancelForCurrentEnp": {"description": "Request detail: cancelling an uploaded document request."},
+  "reqCancelCompletely": "Cancel completely",
+  "@reqCancelCompletely": {"description": "Request detail: cancelling an uploaded document request."},
+  "reqCancelRequest": "Cancel request",
+  "@reqCancelRequest": {"description": "Request detail: cancelling an uploaded document request."},
+  "reqCancelReturnedToPool": "Cancelled for the current notary. Your request is waiting for another notary.",
+  "@reqCancelReturnedToPool": {"description": "Request detail: cancelling an uploaded document request."}
 }

@@ -155,6 +155,10 @@ void main() {
     await _settle(tester);
     expect(find.text('I acknowledge the signing.'), findsOneWidget);
     expect(opened, 0);
+    // The action sheet slides up from the bottom; let it arrive.
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.ensureVisible(find.byKey(const Key('session-attest-confirm')));
+    await _settle(tester);
     await tester.tap(find.byKey(const Key('session-attest-confirm')));
     await _settle(tester);
     expect(opened, 1);

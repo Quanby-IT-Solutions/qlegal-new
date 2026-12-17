@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoActionSheet;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -285,7 +286,7 @@ void main() {
       await tester.tap(find.text('Leave'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(QConfirmationDialog), findsOneWidget);
+      expect(find.byType(CupertinoActionSheet), findsOneWidget);
       expect(find.text('Leave this session?'), findsOneWidget);
       expect(
         find.textContaining("The notarization isn't finished"),

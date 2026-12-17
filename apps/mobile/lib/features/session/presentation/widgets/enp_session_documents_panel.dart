@@ -229,14 +229,14 @@ class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
   Future<void> _delete(Map<String, dynamic> doc) async {
     final String name =
         doc['documentName'] as String? ?? context.l10n.enpSessionDocsDocument;
-    final bool yes = await QConfirmationDialog.show(
+    final bool yes = await showQConfirmActionSheet(
       context,
       title: 'Delete document?',
-      consequence:
+      message:
           'Remove "$name" from this session. This cannot be undone. You can '
           'only delete documents that do not have signers assigned yet.',
       confirmLabel: 'Delete document',
-      cancelLabel: 'Keep it',
+      keepLabel: 'Keep it',
     );
     if (!yes) return;
     await _run(() async {

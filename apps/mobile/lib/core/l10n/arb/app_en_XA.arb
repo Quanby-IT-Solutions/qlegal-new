@@ -4382,5 +4382,12 @@
   "uploadLeaveTitle": "«Ļéáṽé ûpļôáð? ng ang mga»",
   "uploadLeaveMessage": "«{count, plural, =1{Ÿôûř ûpļôáðéð ðôçûméñţ ŵîļļ ƀé řémôṽéð îf ÿôû ļéáṽé.} other{Ÿôûř ûpļôáðéð ðôçûméñţš ŵîļļ ƀé řémôṽéð îf ÿôû ļéáṽé.}} ng ang mga sa ay at»",
   "uploadLeaveKeep": "«Ķéép ûpļôáðîñğ ng ang mga»",
-  "uploadLeaveRemove": "«Řémôṽé & ļéáṽé ng ang mga»"
+  "uploadLeaveRemove": "«Řémôṽé & ļéáṽé ng ang mga»",
+  "reqCancelPoolTitle": "«Çáñçéļ ţĥîš řéqûéšţ? ng ang mga»",
+  "reqCancelPoolMessage": "«Ÿôû çáñ çáñçéļ îţ fôř ţĥé çûřřéñţ ñôţářÿ áñð ļéţ ôţĥéř ñôţářîéš řéṽîéŵ îţ, ôř çáñçéļ îţ çômþļéţéļÿ. ng ang mga sa ay at ito para ng ang mga sa ay at ito»",
+  "reqCancelKeepRequest": "«Ķéép řéqûéšţ ng ang»",
+  "reqCancelForCurrentEnp": "«Çáñçéļ fôř çûřřéñţ ËÑÞ ng ang mga»",
+  "reqCancelCompletely": "«Çáñçéļ çômþļéţéļÿ ng ang mga»",
+  "reqCancelRequest": "«Çáñçéļ řéqûéšţ ng ang mga»",
+  "reqCancelReturnedToPool": "«Çáñçéļļéð fôř ţĥé çûřřéñţ ñôţářÿ. Ÿôûř řéqûéšţ îš ŵáîţîñğ fôř áñôţĥéř ñôţářÿ. ng ang mga sa ay at ito para»"
 }
