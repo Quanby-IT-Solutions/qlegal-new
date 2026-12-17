@@ -14,14 +14,27 @@ import { HypervergeManualReviewSyncService } from "./hyperverge-manual-review-sy
 import { HypervergeStatusRefreshService } from "./hyperverge-status-refresh.service"
 import { HypervergeWebhookController } from "./hyperverge-webhook.controller"
 import { HypervergeWebhookService } from "./hyperverge-webhook.service"
-import { InhouseKycController } from "./inhouse-kyc.controller"
+import { InhouseKycController, InhouseKycPhoneController } from "./inhouse-kyc.controller"
+import { InhouseKycHandoffService } from "./inhouse-kyc-handoff.service"
+import {
+	AdminInhouseKycReviewController,
+	InhouseKycReviewApiController,
+} from "./inhouse-kyc-review.controller"
+import { InhouseKycReviewService } from "./inhouse-kyc-review.service"
 import { InhouseKycService } from "./inhouse-kyc.service"
 import { OnboardingController } from "./onboarding.controller"
 import { OnboardingService } from "./onboarding.service"
 
 @Module({
 	imports: [IntegrationModule, FilesModule, EventsModule],
-	controllers: [OnboardingController, HypervergeWebhookController, InhouseKycController],
+	controllers: [
+		OnboardingController,
+		HypervergeWebhookController,
+		InhouseKycController,
+		InhouseKycPhoneController,
+		AdminInhouseKycReviewController,
+		InhouseKycReviewApiController,
+	],
 	providers: [
 		OnboardingService,
 		HypervergeClient,
@@ -34,6 +47,8 @@ import { OnboardingService } from "./onboarding.service"
 		HypervergeStatusRefreshService,
 		HypervergeManualReviewSyncService,
 		InhouseKycService,
+		InhouseKycHandoffService,
+		InhouseKycReviewService,
 	],
 	exports: [OnboardingService, HypervergeClient, HypervergeManualReviewSyncService],
 })

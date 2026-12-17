@@ -271,6 +271,12 @@ export const adminNavItems: NavItem[] = [
 		roles: ["admin", "super_admin"],
 	},
 	{
+		label: "eKYC review",
+		shortLabel: "eKYC",
+		href: "/admin/inhouse-kyc-review" as Route,
+		roles: ["admin", "super_admin"],
+	},
+	{
 		label: "Audit Trails",
 		shortLabel: "Audit Trails",
 		href: "/admin/audit-trails" as Route,

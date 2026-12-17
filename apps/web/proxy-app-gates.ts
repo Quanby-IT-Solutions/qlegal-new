@@ -34,6 +34,8 @@ const MFA_BYPASS_PATHS = [
 	"/oauth/callback",
 	"/mfa",
 	"/verify-email",
+	// In-house eKYC "Continue on your phone" link (single-use token; no login on the phone).
+	"/kyc-phone",
 	// CRL distribution point for the Quanby Signing CA; fetched anonymously.
 	"/crl",
 ]
