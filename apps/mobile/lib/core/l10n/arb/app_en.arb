@@ -18776,6 +18776,134 @@
   "@enpIncomingLater": {
     "description": "Incoming approved — dismiss without quoting now"
   },
+  "enpIncomingPagerCount": "{current} of {total}",
+  "@enpIncomingPagerCount": {
+    "description": "Pager counter in the incoming-request card stack",
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "enpIncomingPagerSemantics": "Request {current} of {total}",
+  "@enpIncomingPagerSemantics": {
+    "description": "Accessibility label for the incoming-request stack pager",
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "enpIncomingPreviousRequest": "Previous request",
+  "@enpIncomingPreviousRequest": {
+    "description": "Semantics label for the previous card arrow in the incoming-request stack"
+  },
+  "enpIncomingNextRequest": "Next request",
+  "@enpIncomingNextRequest": {
+    "description": "Semantics label for the next card arrow in the incoming-request stack"
+  },
+  "enpIncomingMoreViewAll": "+{count} more · View all",
+  "@enpIncomingMoreViewAll": {
+    "description": "Link shown in the stack pager when more than 3 incoming requests are waiting",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "enpIncomingWhyHeading": "Why am I seeing this?",
+  "@enpIncomingWhyHeading": {
+    "description": "Collapsible disclosure row heading on the incoming-request card"
+  },
+  "enpIncomingTimerSeconds": "{seconds} s",
+  "@enpIncomingTimerSeconds": {
+    "description": "Remaining display seconds on the incoming-request card",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "enpIncomingTimerClosingSoon": "{seconds} s · closing soon",
+  "@enpIncomingTimerClosingSoon": {
+    "description": "Urgent remaining display seconds label in the final 10 seconds",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "enpIncomingTenSecondsLeft": "10 seconds left",
+  "@enpIncomingTenSecondsLeft": {
+    "description": "One-time screen reader announcement when 10 seconds remain on the front card"
+  },
+  "enpIncomingTimedOutSnackbar": "Still open in Available uploads",
+  "@enpIncomingTimedOutSnackbar": {
+    "description": "Snackbar message shown when an incoming-request card times out"
+  },
+  "enpIncomingTimedOutView": "View",
+  "@enpIncomingTimedOutView": {
+    "description": "Action button on the timeout snackbar to open Available uploads"
+  },
+  "enpIncomingClaimedElsewhere": "This upload was already approved by another notary",
+  "@enpIncomingClaimedElsewhere": {
+    "description": "Message shown when a request leaves the stack because another notary approved it"
+  },
+  "enpIncomingStackAnnouncement": "New request {current} of {total} from {client}",
+  "@enpIncomingStackAnnouncement": {
+    "description": "Screen reader announcement when a card comes to the front of a multi-card stack",
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "client": {
+        "type": "String"
+      }
+    }
+  },
+  "enpIncomingSingleAnnouncement": "New request from {client}",
+  "@enpIncomingSingleAnnouncement": {
+    "description": "Screen reader announcement when a single incoming-request card comes to the front",
+    "placeholders": {
+      "client": {
+        "type": "String"
+      }
+    }
+  },
+  "enpIncomingUsesLabel": "Uses",
+  "@enpIncomingUsesLabel": {
+    "description": "Label for the estimated Qredits row in the incoming-request fee panel"
+  },
+  "enpIncomingUsesQreditsValue": "Est. {count} Qredits",
+  "@enpIncomingUsesQreditsValue": {
+    "description": "Estimated Qredits count in the incoming-request fee panel",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "enpIncomingUsesQreditsUnknown": "Est. Qredits",
+  "@enpIncomingUsesQreditsUnknown": {
+    "description": "Fallback estimated Qredits text when the exact count is unavailable"
+  },
+  "enpIncomingFeeLabel": "Fee to client",
+  "@enpIncomingFeeLabel": {
+    "description": "Label for the client fee row in the incoming-request fee panel"
+  },
+  "enpIncomingFeeValue": "You set it in your quote",
+  "@enpIncomingFeeValue": {
+    "description": "Value for the client fee row in the incoming-request fee panel"
+  },
   "enpHomeAvailableForRequests": "Available for new requests",
   "@enpHomeAvailableForRequests": {
     "description": "ENP Home availability pill when Available (clean layout §2.1)."
