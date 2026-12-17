@@ -34,6 +34,7 @@ import 'package:mobile/features/documents/data/http_document_source.dart';
 import 'package:mobile/features/documents/data/resumable_uploader.dart';
 import 'package:mobile/features/documents/domain/document_summary.dart';
 import 'package:mobile/features/documents/presentation/screens/client_requests_screen.dart';
+import 'package:mobile/features/documents/presentation/screens/requests_history_screen.dart';
 import 'package:mobile/features/home/data/client_directory.dart';
 import 'package:mobile/features/notifications/domain/app_notification.dart';
 import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
@@ -411,9 +412,19 @@ class DocumentListRoute extends ConsumerWidget {
         },
         onOpen: (DocumentSummary document) => openRow(context, ref, document),
         onGetHelp: (DocumentSummary _) => onGetHelp(),
+        onOpenHistory: () => Navigator.of(context).push<void>(
+          QPage.imperative<void>(
+            builder: (_) => _RequestsHistoryRoute(
+              onOpen: (DocumentSummary document) =>
+                  openRow(context, ref, document),
+              onGetHelp: () => onGetHelp(),
+            ),
+          ),
+        ),
       ),
     );
   }
+
 
   /// Opens what a request row is about: its quote, its offers, its live session or
   /// the document itself.
@@ -1157,4 +1168,40 @@ class _FetchedDocument {
   final File file;
   final String? password;
   final bool sealed;
+}
+
+/// The History page, pushed from the Requests History button. It watches the same
+/// document list the Requests page shows, so a refresh reaches it too.
+class _RequestsHistoryRoute extends ConsumerWidget {
+  const _RequestsHistoryRoute({required this.onOpen, required this.onGetHelp});
+
+  final Future<void> Function(DocumentSummary document) onOpen;
+  final VoidCallback onGetHelp;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AsyncValue<DocumentList> list = ref.watch(
+      documentListControllerProvider,
+    );
+    return RequestsHistoryScreen(
+      list:
+          list.value ??
+          (list.hasError
+              ? const DocumentList(
+                  documents: <DocumentSummary>[],
+                  isStale: true,
+                )
+              : const DocumentList.empty()),
+      loading: list.isLoading && !list.hasValue,
+      onRefresh: () async {
+        await ref.read(documentListControllerProvider.notifier).refresh();
+      },
+      onBack: () {
+        final NavigatorState nav = Navigator.of(context);
+        if (nav.canPop()) nav.pop();
+      },
+      onOpen: onOpen,
+      onGetHelp: (_) => onGetHelp(),
+    );
+  }
 }

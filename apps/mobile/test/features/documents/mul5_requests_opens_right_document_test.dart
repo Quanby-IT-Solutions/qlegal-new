@@ -125,6 +125,14 @@ void main() {
       };
       await pumpList(tester, two);
 
+      if (find
+          .byKey(const Key('requests-history-button'))
+          .evaluate()
+          .isNotEmpty) {
+        // Requests History: finished requests are listed on the History page.
+        await tester.tap(find.byKey(const Key('requests-history-button')));
+        await tester.pumpAndSettle();
+      }
       await tester.tap(find.text('Deed of Sale').first);
       await tester.pumpAndSettle();
       expect(find.text(l10n.docAppointmentDocumentsTitle(2)), findsOneWidget);
@@ -151,6 +159,14 @@ void main() {
     signing.sealed = <String>{'doc-1'};
     await pumpList(tester, two);
 
+    if (find
+        .byKey(const Key('requests-history-button'))
+        .evaluate()
+        .isNotEmpty) {
+      // Requests History: finished requests are listed on the History page.
+      await tester.tap(find.byKey(const Key('requests-history-button')));
+      await tester.pumpAndSettle();
+    }
     await tester.tap(find.text('Deed of Sale').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Affidavit of Loss'));
@@ -172,6 +188,14 @@ void main() {
       SigningDocument(fileObjectId: 'doc-1', name: 'Deed of Sale'),
     ]);
 
+    if (find
+        .byKey(const Key('requests-history-button'))
+        .evaluate()
+        .isNotEmpty) {
+      // Requests History: finished requests are listed on the History page.
+      await tester.tap(find.byKey(const Key('requests-history-button')));
+      await tester.pumpAndSettle();
+    }
     await tester.tap(find.text('Deed of Sale').first);
     await tester.pumpAndSettle();
     expect(find.text(l10n.docAppointmentDocumentsTitle(1)), findsNothing);
@@ -188,6 +212,14 @@ void main() {
     await pumpList(tester, const <SigningDocument>[
       SigningDocument(fileObjectId: 'doc-1', name: 'Deed of Sale'),
     ]);
+    if (find
+        .byKey(const Key('requests-history-button'))
+        .evaluate()
+        .isNotEmpty) {
+      // Requests History: finished requests are listed on the History page.
+      await tester.tap(find.byKey(const Key('requests-history-button')));
+      await tester.pumpAndSettle();
+    }
     await tester.tap(find.text('Deed of Sale').first);
     await tester.pumpAndSettle();
 

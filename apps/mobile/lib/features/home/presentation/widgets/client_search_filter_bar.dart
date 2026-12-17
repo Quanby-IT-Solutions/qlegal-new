@@ -22,7 +22,11 @@ class ClientSearchFilterBar extends StatelessWidget {
     this.searchKey = const Key('client-search-field'),
     this.badgeKey = const Key('client-search-filter-badge'),
     this.filterTrailing = false,
+    this.trailing,
   });
+
+  /// An extra round button after the filter button (the Requests History button).
+  final Widget? trailing;
 
   final String hint;
   final ValueChanged<String> onChanged;
@@ -79,7 +83,7 @@ class ClientSearchFilterBar extends StatelessWidget {
         ),
       ),
     );
-    return Row(
+    final Widget row = Row(
       children: filter == null
           ? <Widget>[search]
           : filterTrailing
@@ -93,6 +97,15 @@ class ClientSearchFilterBar extends StatelessWidget {
               const SizedBox(width: 10),
               search,
             ],
+    );
+    final Widget? extra = trailing;
+    if (extra == null) return row;
+    return Row(
+      children: <Widget>[
+        Expanded(child: row),
+        const SizedBox(width: 10),
+        extra,
+      ],
     );
   }
 

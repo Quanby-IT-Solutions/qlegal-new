@@ -19301,5 +19301,13 @@
   "uploadLeaveKeep": "Keep uploading",
   "@uploadLeaveKeep": {"description": "Upload flow: the Leave upload? sheet shown by X when documents are uploaded."},
   "uploadLeaveRemove": "Remove & leave",
-  "@uploadLeaveRemove": {"description": "Upload flow: the Leave upload? sheet shown by X when documents are uploaded."}
+  "@uploadLeaveRemove": {"description": "Upload flow: the Leave upload? sheet shown by X when documents are uploaded."},
+  "requestsHistory": "History",
+  "@requestsHistory": {"description": "Requests History: the title of the History page and the spoken label of the History button beside the search field."},
+  "requestsHistorySearchHint": "Search history",
+  "@requestsHistorySearchHint": {"description": "Requests History: placeholder of the History search field."},
+  "requestsHistoryAll": "All",
+  "@requestsHistoryAll": {"description": "Requests History: the chip showing every finished request."},
+  "requestsHistoryEmpty": "No finished requests yet.",
+  "@requestsHistoryEmpty": {"description": "Requests History: empty state when there is no finished request."}
 }
