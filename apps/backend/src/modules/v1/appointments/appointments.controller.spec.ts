@@ -178,6 +178,16 @@ describe("AppointmentsController source contract", () => {
 		expect(scopeFn).toContain("eq(appointments.enpFirmSubOrgId, activeSubOrgId)")
 	})
 
+	it("lists appointments the viewer was invited to as a guest principal/witness in every workspace", () => {
+		const scopeFn = serviceSource.slice(
+			serviceSource.indexOf("private appointmentsScopeWhere("),
+			serviceSource.indexOf("private appointmentWorkspaceScope(")
+		)
+		// Guest invites are ORed outside the workspace filter, so a firm-stamped booking still
+		// shows in the invitee's personal Transactions list (and in another firm workspace).
+		expect(scopeFn).toContain("or(and(roleScope, workspaceWhere), guestInviteScope)")
+	})
+
 	it("scopes pending principal IEN quicksign by appointment workspace", () => {
 		const method = serviceSource.slice(
 			serviceSource.indexOf("async listPendingPrincipalIenQuicksign("),
