@@ -19,7 +19,7 @@ export default async function AdminSubOrgTokensPage() {
 		<div className="space-y-6">
 			<PageHeader
 				title="Sub-org Qredits"
-				description="Pay firm postpaid Qredit bills, review ENP usage, and optionally restock prepaid inventory for grants."
+				description="Pay firm postpaid Qredit bills and review ENP usage."
 			/>
 			<Suspense fallback={<p className="text-muted-foreground text-sm">Loading…</p>}>
 				<AdminSubOrgTokensContent />
