@@ -31,6 +31,7 @@ class NotificationCentreScreen extends StatefulWidget {
     this.initials,
     this.onOpenPreferences,
     this.isLawyer = false,
+    this.onBack,
   }) : assert(
          prePromptMoment == null ||
              (onAllowNotifications != null && onDeclineNotifications != null),
@@ -76,6 +77,10 @@ class NotificationCentreScreen extends StatefulWidget {
   /// A lawyer (ENP) account: the permission card and the empty state speak about
   /// requests and bookings rather than a notary and a document.
   final bool isLawyer;
+
+  /// When set, draws [QBackControl] + the page title instead of brand/avatar
+  /// (ENP-002 / ENP-010 / R-02 / R-18).
+  final VoidCallback? onBack;
 
   @override
   State<NotificationCentreScreen> createState() =>
@@ -177,7 +182,13 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: AppLayout.behindBottomBar(
                 context,
-                AppLayout.pagePadding,
+                EdgeInsets.symmetric(
+                  // R-14: 16 dp only when ENP sets onBack; client keeps pageGutter.
+                  horizontal: widget.onBack != null
+                      ? AppLayout.compactPageGutter
+                      : AppLayout.pageGutter,
+                  vertical: AppSpacing.xl,
+                ),
               ),
               // See `QRefreshable.unboundedCacheExtent` — without it a control below the
               // fold can drop out of the semantics tree (SF-03).
@@ -190,16 +201,29 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      // **The mark comes from one place or the other, never both.**
-                      // `QScreenHeader` draws the lockup itself; keeping the centred one as
-                      // well put two NotarioPH marks on the screen.
-                      //
-                      // The avatar, drawn only where the route supplied somewhere for it to
-                      // go. The bell is omitted deliberately: this *is* the bell's
-                      // destination, and a control that leads back to the screen you are
-                      // already on is noise.
-                      if (widget.onOpenProfile != null ||
+                      if (widget.onBack != null)
+                        QPageHeader.pushed(
+                          title: l10n.notCentreTitle,
+                          onBack: widget.onBack!,
+                          trailing: widget.inbox.markableUnreadCount > 0
+                              ? QTapTarget(
+                                  child: TextButton(
+                                    onPressed: widget.onMarkAllRead,
+                                    child: Text(l10n.enpPagesMarkAllRead),
+                                  ),
+                                )
+                              : null,
+                        )
+                      else if (widget.onOpenProfile != null ||
                           widget.onOpenPreferences != null) ...<Widget>[
+                        // **The mark comes from one place or the other, never both.**
+                        // `QScreenHeader` draws the lockup itself; keeping the centred one as
+                        // well put two NotarioPH marks on the screen.
+                        //
+                        // The avatar, drawn only where the route supplied somewhere for it to
+                        // go. The bell is omitted deliberately: this *is* the bell's
+                        // destination, and a control that leads back to the screen you are
+                        // already on is noise.
                         QScreenHeader(
                           onOpenProfile: widget.onOpenProfile,
                           initials: widget.initials,
@@ -216,53 +240,57 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
                             ),
                           ),
                         ),
-                      // Sentence case: the letter-spaced eyebrow belongs to Welcome alone (`NPH-UI-5`).
-                      Text(
-                        l10n.notCentreEyebrow,
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          color: theme.colorScheme.primary,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.xxs),
-                      // **The heading and "Mark all as read" share a line**, as the
-                      // reference sets them — and wrap onto two once the text is large
-                      // enough that they would otherwise squeeze each other (SF-03).
-                      Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: AppSizing.minNeighbourSpacing,
-                        runSpacing: AppSpacing.xxs,
-                        children: <Widget>[
-                          // Shrinks only when the word is wider than the page: at 310%
-                          // the step-down below still left "Notifications" too wide, and
-                          // it broke mid-word (NTF-19 row 22).
-                          Semantics(
-                            header: true,
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: AlignmentDirectional.centerStart,
-                              child: Text(
-                                l10n.notCentreTitle,
-                                maxLines: 1,
-                                style: enlargedText
-                                    ? theme.textTheme.titleLarge
-                                    : theme.textTheme.displaySmall,
-                              ),
-                            ),
+                      if (widget.onBack == null) ...<Widget>[
+                        // Sentence case: the letter-spaced eyebrow belongs to Welcome alone (`NPH-UI-5`).
+                        Text(
+                          l10n.notCentreEyebrow,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: theme.colorScheme.primary,
                           ),
-                          // "Mark all as read" appears only when something is unread. Annex A-2
-                          // draws it always, but a control that provably does nothing is worse
-                          // than an absent one: a user taps it, nothing changes, and the app
-                          // looks broken. Divergence recorded in WN-052.
-                          if (widget.inbox.markableUnreadCount > 0)
-                            QTapTarget(
-                              child: TextButton(
-                                onPressed: widget.onMarkAllRead,
-                                child: Text(l10n.notMarkAllRead),
+                        ),
+                        const SizedBox(height: AppSpacing.xxs),
+                      ],
+                      if (widget.onBack == null) ...<Widget>[
+                        // **The heading and "Mark all as read" share a line**, as the
+                        // reference sets them — and wrap onto two once the text is large
+                        // enough that they would otherwise squeeze each other (SF-03).
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: AppSizing.minNeighbourSpacing,
+                          runSpacing: AppSpacing.xxs,
+                          children: <Widget>[
+                            // Shrinks only when the word is wider than the page: at 310%
+                            // the step-down below still left "Notifications" too wide, and
+                            // it broke mid-word (NTF-19 row 22).
+                            Semantics(
+                              header: true,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: AlignmentDirectional.centerStart,
+                                child: Text(
+                                  l10n.notCentreTitle,
+                                  maxLines: 1,
+                                  style: enlargedText
+                                      ? theme.textTheme.titleLarge
+                                      : theme.textTheme.displaySmall,
+                                ),
                               ),
                             ),
-                        ],
-                      ),
+                            // "Mark all as read" appears only when something is unread. Annex A-2
+                            // draws it always, but a control that provably does nothing is worse
+                            // than an absent one: a user taps it, nothing changes, and the app
+                            // looks broken. Divergence recorded in WN-052.
+                            if (widget.inbox.markableUnreadCount > 0)
+                              QTapTarget(
+                                child: TextButton(
+                                  onPressed: widget.onMarkAllRead,
+                                  child: Text(l10n.notMarkAllRead),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
                       const SizedBox(height: AppSpacing.xxs),
                       Text(
                         l10n.notCentreSubtitle,

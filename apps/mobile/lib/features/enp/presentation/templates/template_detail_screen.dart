@@ -128,49 +128,27 @@ class TemplateDetailScreen extends ConsumerWidget {
               padding: const EdgeInsets.fromLTRB(
                 AppSpacing.xs,
                 AppSpacing.xs,
-                AppSpacing.sm,
+                AppSpacing.md,
                 0,
               ),
-              child: Row(
-                children: <Widget>[
-                  IconButton(
-                    key: const Key('tpl-detail-back'),
-                    tooltip: MaterialLocalizations.of(
-                      context,
-                    ).backButtonTooltip,
-                    icon: const Icon(Icons.arrow_back),
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                  Expanded(
-                    child: Semantics(
-                      header: true,
-                      child: Text(
-                        info.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          color: AppPalette.navy,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (spec != null && draft != null)
-                    PopupMenuButton<String>(
-                      key: const Key('tpl-detail-menu'),
-                      tooltip: TemplatesStrings.moreTooltip(l10n),
-                      icon: const Icon(Icons.more_vert),
-                      onSelected: (String v) =>
-                          unawaited(_startOver(context, ref)),
-                      itemBuilder: (BuildContext c) =>
-                          <PopupMenuEntry<String>>[
-                            PopupMenuItem<String>(
-                              value: 'over',
-                              child: Text(TemplatesStrings.startOver(c.l10n)),
-                            ),
-                          ],
-                    ),
-                ],
+              child: QPageHeader.pushed(
+                title: info.title,
+                onBack: () => Navigator.of(context).pop(),
+                trailing: spec != null && draft != null
+                    ? QHeaderOverflowButton(
+                        key: const Key('tpl-detail-menu'),
+                        tooltip: TemplatesStrings.moreTooltip(l10n),
+                        onSelected: (String v) =>
+                            unawaited(_startOver(context, ref)),
+                        itemBuilder: (BuildContext c) =>
+                            <PopupMenuEntry<String>>[
+                              PopupMenuItem<String>(
+                                value: 'over',
+                                child: Text(TemplatesStrings.startOver(c.l10n)),
+                              ),
+                            ],
+                      )
+                    : null,
               ),
             ),
             Expanded(

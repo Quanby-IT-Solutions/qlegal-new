@@ -147,11 +147,17 @@ class _EnpAppointmentsCalendarViewState
             children: <Widget>[
               Row(
                 children: <Widget>[
-                  IconButton(
-                    key: const Key('enp-calendar-prev'),
-                    tooltip: l10n.enpCalPrevMonth,
-                    icon: const Icon(Icons.chevron_left),
-                    onPressed: () => _shift(-1),
+                  QTapTarget(
+                    child: IconButton(
+                      key: const Key('enp-calendar-prev'),
+                      tooltip: l10n.enpCalPrevMonth,
+                      constraints: const BoxConstraints(
+                        minWidth: AppSizing.minTouchTarget,
+                        minHeight: AppSizing.minTouchTarget,
+                      ),
+                      icon: const Icon(Icons.chevron_left),
+                      onPressed: () => _shift(-1),
+                    ),
                   ),
                   Expanded(
                     child: Semantics(
@@ -168,11 +174,17 @@ class _EnpAppointmentsCalendarViewState
                       ),
                     ),
                   ),
-                  IconButton(
-                    key: const Key('enp-calendar-next'),
-                    tooltip: l10n.enpCalNextMonth,
-                    icon: const Icon(Icons.chevron_right),
-                    onPressed: () => _shift(1),
+                  QTapTarget(
+                    child: IconButton(
+                      key: const Key('enp-calendar-next'),
+                      tooltip: l10n.enpCalNextMonth,
+                      constraints: const BoxConstraints(
+                        minWidth: AppSizing.minTouchTarget,
+                        minHeight: AppSizing.minTouchTarget,
+                      ),
+                      icon: const Icon(Icons.chevron_right),
+                      onPressed: () => _shift(1),
+                    ),
                   ),
                 ],
               ),
@@ -204,36 +216,49 @@ class _EnpAppointmentsCalendarViewState
         ),
         const SizedBox(height: AppSpacing.xs),
         if (agenda.isEmpty)
-          Text(
-            l10n.enpCalEmptyDay,
+          Padding(
             key: const Key('enp-calendar-empty'),
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: AppSemanticColors.textSecondary,
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+            child: Text(
+              l10n.enpCalEmptyDay,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: AppSemanticColors.textSecondary,
+              ),
             ),
           )
         else
-          for (final EnpRecord r in agenda) ...<Widget>[
-            QEntityRow(
-              key: Key('enp-calendar-row-${r.id}'),
-              title: r.title,
-              detail: <String>[
-                if (r.clientName.isNotEmpty) r.clientName,
-              ].join(' · '),
-              statusLabel: r.text('statusLabel').isNotEmpty
-                  ? r.text('statusLabel')
-                  : r.status.replaceAll('_', ' '),
-              statusTone: QStatusBadge.enpTone(r.status),
-              stamp: DateFormat.jm().format(
-                DateTime.parse(r.text('scheduledAt')).toLocal(),
-              ),
-              leadingIcon: Icons.event_outlined,
-              semanticLabel: '${r.title}, ${r.status}',
-              onTap: () => widget.onOpen != null
-                  ? widget.onOpen!(r)
-                  : openAppointmentFromCalendar(context, ref, r),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-          ],
+          QSoftGroup(
+            children: <Widget>[
+              for (final EnpRecord r in agenda)
+                QEntityRow(
+                  key: Key('enp-calendar-row-${r.id}'),
+                  embedded: true,
+                  title: r.displayTitle(
+                    documentFallback: l10n.enpApptsDocument,
+                  ),
+                  titleMaxLines: 1,
+                  detail: <String>[
+                    if (r.clientName.isNotEmpty) r.clientName,
+                  ].join(' · '),
+                  pills: <Widget>[
+                    QStatusBadge.enp(
+                      // N-15: display-capitalise only (statusLabel / Ended).
+                      label: r.displayStatusLabel(),
+                      status: r.isEffectivelyEnded() ? 'ended' : r.status,
+                    ),
+                  ],
+                  stamp: DateFormat.jm().format(
+                    DateTime.parse(r.text('scheduledAt')).toLocal(),
+                  ),
+                  leadingIcon: Icons.event_outlined,
+                  semanticLabel:
+                      '${r.displayTitle(documentFallback: l10n.enpApptsDocument)}, ${r.displayStatusLabel()}',
+                  onTap: () => widget.onOpen != null
+                      ? widget.onOpen!(r)
+                      : openAppointmentFromCalendar(context, ref, r),
+                ),
+            ],
+          ),
       ],
     );
   }

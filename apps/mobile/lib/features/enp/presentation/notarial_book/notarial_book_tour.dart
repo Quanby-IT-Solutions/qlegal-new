@@ -13,16 +13,31 @@ import 'package:mobile/shared/widgets/widgets.dart';
 const String kNotarialBookTourId = 'notarial-book';
 const String _tourPrefKey = 'qlegal-guided-tour:$kNotarialBookTourId';
 
-/// One step of the Notarial Book guided tour (copy from web `notarial-book-tour.tsx`,
-/// anchored to the mobile screen's real controls).
+/// One coach-mark screen. A screen may carry several web tour steps' title+body so
+/// all 11 texts stay reachable while Part 1 shows 5 screens and Part 2 shows 3
+/// (clean-layout §2.11).
 class NbTourStep {
-  const NbTourStep({required this.title, required this.content, this.anchor});
+  const NbTourStep({
+    required this.blocks,
+    this.anchor,
+    this.part = 1,
+    this.openOverflow = false,
+  });
 
-  final String title;
-  final String content;
+  /// One or more (title, body) pairs — merged related steps share a screen.
+  final List<({String title, String content})> blocks;
 
   /// Optional [GlobalKey] for the control this step highlights.
   final GlobalKey? anchor;
+
+  /// 1 = list walkthrough, 2 = ⋯ "More actions".
+  final int part;
+
+  /// When true the host should open the header ⋯ menu before painting this step.
+  final bool openOverflow;
+
+  String get title => blocks.first.title;
+  String get content => blocks.map((b) => b.content).join('\n\n');
 }
 
 /// Whether this phone has already finished the Notarial Book tour (web-compatible key).
@@ -36,7 +51,7 @@ Future<void> markNotarialBookTourCompleted() async {
   await prefs.setString(_tourPrefKey, '1');
 }
 
-/// Steps matching the web tour's titles/copy, mapped to mobile anchors that exist.
+/// All 11 web tour texts, regrouped into Part 1 (5 screens) + Part 2 (3 screens).
 List<NbTourStep> notarialBookTourSteps(
   AppL10n l10n, {
   GlobalKey? kpiTotal,
@@ -47,58 +62,96 @@ List<NbTourStep> notarialBookTourSteps(
   GlobalKey? filter,
   GlobalKey? entryRow,
   GlobalKey? sync,
+  GlobalKey? overflow,
 }) => <NbTourStep>[
+  // Part 1 screen 1: Total acts + Pending SC sync (merged onto KPI).
   NbTourStep(
-    title: l10n.enpNbTourTotalActsTitle,
-    content: l10n.enpNbTourTotalActsBody,
-    anchor: kpiTotal,
+    part: 1,
+    anchor: kpiTotal ?? kpiPending,
+    blocks: <({String title, String content})>[
+      (
+        title: l10n.enpNbTourTotalActsTitle,
+        content: l10n.enpNbTourTotalActsBody,
+      ),
+      (
+        title: l10n.enpNbTourPendingScTitle,
+        content: l10n.enpNbTourPendingScBody,
+      ),
+    ],
   ),
+  // Part 1 screen 2: Month navigator + Sync (merged).
   NbTourStep(
-    title: l10n.enpNbTourPendingScTitle,
-    content: l10n.enpNbTourPendingScBody,
-    anchor: kpiPending,
+    part: 1,
+    anchor: monthNav ?? sync,
+    blocks: <({String title, String content})>[
+      (
+        title: l10n.enpNbTourMonthNavTitle,
+        content: l10n.enpNbTourMonthNavBody,
+      ),
+      (title: l10n.enpNbTourSyncTitle, content: l10n.enpNbTourSyncBody),
+    ],
   ),
+  // Part 1 screen 3: Submit book.
   NbTourStep(
-    title: l10n.enpNbTourMonthNavTitle,
-    content: l10n.enpNbTourMonthNavBody,
-    anchor: monthNav,
-  ),
-  NbTourStep(
-    title: l10n.enpNbTourSubmitTitle,
-    content: l10n.enpNbTourSubmitBody,
+    part: 1,
     anchor: submit,
+    blocks: <({String title, String content})>[
+      (title: l10n.enpNbTourSubmitTitle, content: l10n.enpNbTourSubmitBody),
+    ],
   ),
+  // Part 1 screen 4: Search + Filter (merged).
   NbTourStep(
-    title: l10n.enpNbTourSearchTitle,
-    content: l10n.enpNbTourSearchBody,
-    anchor: search,
+    part: 1,
+    anchor: search ?? filter,
+    blocks: <({String title, String content})>[
+      (title: l10n.enpNbTourSearchTitle, content: l10n.enpNbTourSearchBody),
+      (title: l10n.enpNbTourFilterTitle, content: l10n.enpNbTourFilterBody),
+    ],
   ),
+  // Part 1 screen 5: Act details.
   NbTourStep(
-    title: l10n.enpNbTourFilterTitle,
-    content: l10n.enpNbTourFilterBody,
-    anchor: filter,
-  ),
-  NbTourStep(
-    title: l10n.enpNbTourIncompleteTitle,
-    content: l10n.enpNbTourIncompleteBody,
-  ),
-  NbTourStep(
-    title: l10n.enpNbTourExportCsvTitle,
-    content: l10n.enpNbTourExportCsvBody,
-  ),
-  NbTourStep(
-    title: l10n.enpNbTourExportPdfTitle,
-    content: l10n.enpNbTourExportPdfBody,
-  ),
-  NbTourStep(
-    title: l10n.enpNbTourActDetailsTitle,
-    content: l10n.enpNbTourActDetailsBody,
+    part: 1,
     anchor: entryRow,
+    blocks: <({String title, String content})>[
+      (
+        title: l10n.enpNbTourActDetailsTitle,
+        content: l10n.enpNbTourActDetailsBody,
+      ),
+    ],
+  ),
+  // Part 2: ⋯ menu steps (incomplete, CSV, PDF) — keep all three texts.
+  NbTourStep(
+    part: 2,
+    openOverflow: true,
+    anchor: overflow,
+    blocks: <({String title, String content})>[
+      (
+        title: l10n.enpNbTourIncompleteTitle,
+        content: l10n.enpNbTourIncompleteBody,
+      ),
+    ],
   ),
   NbTourStep(
-    title: l10n.enpNbTourSyncTitle,
-    content: l10n.enpNbTourSyncBody,
-    anchor: sync,
+    part: 2,
+    openOverflow: true,
+    anchor: overflow,
+    blocks: <({String title, String content})>[
+      (
+        title: l10n.enpNbTourExportCsvTitle,
+        content: l10n.enpNbTourExportCsvBody,
+      ),
+    ],
+  ),
+  NbTourStep(
+    part: 2,
+    openOverflow: true,
+    anchor: overflow,
+    blocks: <({String title, String content})>[
+      (
+        title: l10n.enpNbTourExportPdfTitle,
+        content: l10n.enpNbTourExportPdfBody,
+      ),
+    ],
   ),
 ];
 
@@ -163,6 +216,25 @@ class _NbTourOverlayState extends State<_NbTourOverlay> {
     return origin & box.size;
   }
 
+  int get _part => _step.part;
+
+  int get _indexInPart {
+    var n = 0;
+    for (var i = 0; i <= _index; i++) {
+      if (widget.steps[i].part == _part) n++;
+    }
+    return n;
+  }
+
+  int get _totalInPart =>
+      widget.steps.where((NbTourStep s) => s.part == _part).length;
+
+  bool get _atEndOfPart1 {
+    if (_part != 1) return false;
+    final int next = _index + 1;
+    return next < widget.steps.length && widget.steps[next].part == 2;
+  }
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
@@ -170,6 +242,11 @@ class _NbTourOverlayState extends State<_NbTourOverlay> {
     final Rect? hole = _anchorRect();
     final bool last = _index >= widget.steps.length - 1;
     final bool first = _index == 0;
+    final String nextLabel = last
+        ? NbStrings.tourDone(l10n)
+        : _atEndOfPart1
+        ? l10n.enpBookTourNextMoreActions
+        : NbStrings.tourNext(l10n);
 
     return Material(
       color: Colors.transparent,
@@ -191,10 +268,7 @@ class _NbTourOverlayState extends State<_NbTourOverlay> {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(AppRadius.control),
-                    border: Border.all(
-                      color: AppPalette.royalBlue,
-                      width: 2,
-                    ),
+                    border: Border.all(color: AppPalette.royalBlue, width: 2),
                   ),
                 ),
               ),
@@ -213,28 +287,41 @@ class _NbTourOverlayState extends State<_NbTourOverlay> {
                         children: <Widget>[
                           Expanded(
                             child: Text(
-                              _step.title,
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                color: AppPalette.navy,
+                              l10n.enpBookTourPartLabel(
+                                _part,
+                                _indexInPart,
+                                _totalInPart,
+                              ),
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: AppSemanticColors.textSecondary,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
                           ),
-                          Text(
-                            '${_index + 1}/${widget.steps.length}',
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: AppSemanticColors.textSecondary,
-                            ),
-                          ),
                         ],
                       ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Text(
-                        _step.content,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: AppSemanticColors.textSecondary,
+                      const SizedBox(height: AppSpacing.xs),
+                      for (final (
+                            int bi,
+                            ({String title, String content}) block,
+                          )
+                          in _step.blocks.indexed) ...<Widget>[
+                        if (bi > 0) const SizedBox(height: AppSpacing.sm),
+                        Text(
+                          block.title,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: AppPalette.navy,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                      ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          block.content,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: AppSemanticColors.textSecondary,
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: AppSpacing.md),
                       Row(
                         children: <Widget>[
@@ -254,9 +341,7 @@ class _NbTourOverlayState extends State<_NbTourOverlay> {
                           if (!first) const SizedBox(width: AppSpacing.xs),
                           QButton.primary(
                             key: const Key('nb-tour-next'),
-                            label: last
-                                ? NbStrings.tourDone(l10n)
-                                : NbStrings.tourNext(l10n),
+                            label: nextLabel,
                             fullWidth: false,
                             onPressed: () async {
                               if (last) {
@@ -268,7 +353,9 @@ class _NbTourOverlayState extends State<_NbTourOverlay> {
                           ),
                         ],
                       ),
-                      SizedBox(height: mq.viewPadding.bottom > 0 ? 0 : AppSpacing.xs),
+                      SizedBox(
+                        height: mq.viewPadding.bottom > 0 ? 0 : AppSpacing.xs,
+                      ),
                     ],
                   ),
                 ),
@@ -288,8 +375,7 @@ class _ScrimPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final Path path = Path()
-      ..addRect(Offset.zero & size);
+    final Path path = Path()..addRect(Offset.zero & size);
     if (hole != null) {
       path.addRRect(
         RRect.fromRectAndRadius(

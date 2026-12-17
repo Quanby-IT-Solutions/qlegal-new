@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mobile/core/navigation/app_router.dart';
 
 import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
@@ -170,46 +172,80 @@ class _EnpBillingAccountDetailScreenState
     final String title =
         detail.asData?.value.account.companyName ??
             l10n.enpToolsBillAccountFallback;
-    return EnpToolsScaffold(
-      title: title,
-      footer: !readOnly && _editing
-          ? QStickyFooter(
-              children: <Widget>[
-                QButton.secondary(
-                  key: const Key('enp-bill-coverage-discard'),
-                  label: EnpToolsStrings.cancel(l10n),
-                  onPressed: () async => setState(() {
-                    _coverage.text = _loadedCoverage ?? '';
-                    _coverageError = null;
-                  }),
+    final ThemeData theme = Theme.of(context);
+    final Widget? footer = !readOnly && _editing
+        ? QStickyFooter(
+            children: <Widget>[
+              QButton.secondary(
+                key: const Key('enp-bill-coverage-discard'),
+                label: EnpToolsStrings.cancel(l10n),
+                onPressed: () => setState(() {
+                  _coverage.text = _loadedCoverage ?? '';
+                  _coverageError = null;
+                }),
+              ),
+              QButton.primary(
+                key: const Key('enp-bill-coverage-save'),
+                label: EnpToolsStrings.billSaveCoverage(l10n),
+                isLoading: _busy,
+                loadingLabel: EnpToolsStrings.billSaveCoverage(l10n),
+                onPressed: _saveCoverage,
+              ),
+            ],
+          )
+        : null;
+    return Scaffold(
+      backgroundColor: theme.colorScheme.surface,
+      bottomNavigationBar: footer,
+      body: SafeArea(
+        bottom: footer == null,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.xs,
+                AppSpacing.xs,
+                AppSpacing.md,
+                AppSpacing.xs,
+              ),
+              child: QPageHeader.pushed(
+                title: title,
+                onBack: () => context.canPop()
+                    ? context.pop()
+                    : context.go(AppRoutes.others),
+              ),
+            ),
+            Expanded(
+              child: QRefreshable(
+                onRefresh: _refresh,
+                child: detail.when(
+                  loading: () => ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: enpToolsPagePadding,
+                    children: <Widget>[
+                      QPageLoadingState(label: title),
+                    ],
+                  ),
+                  error: (Object e, _) => ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: <Widget>[
+                      QPageErrorState(
+                        message: enpError(e),
+                        onRetry: () async => ref.invalidate(
+                          enpBillingAccountProvider(widget.accountId),
+                        ),
+                      ),
+                    ],
+                  ),
+                  data: (EnpBillingAccountDetail d) {
+                    _syncCoverage(d.account.activeRetainer);
+                    return _body(context, d, readOnly: _readOnly);
+                  },
                 ),
-                QButton.primary(
-                  key: const Key('enp-bill-coverage-save'),
-                  label: EnpToolsStrings.billSaveCoverage(l10n),
-                  isLoading: _busy,
-                  loadingLabel: EnpToolsStrings.billSaveCoverage(l10n),
-                  onPressed: _saveCoverage,
-                ),
-              ],
-            )
-          : null,
-      body: QRefreshable(
-        onRefresh: _refresh,
-        child: detail.when(
-          loading: () => ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: enpToolsPagePadding,
-            children: const <Widget>[QSkeletonRows(count: 3)],
-          ),
-          error: (Object e, _) => EnpToolsError(
-            error: e,
-            onRetry: () async =>
-                ref.invalidate(enpBillingAccountProvider(widget.accountId)),
-          ),
-          data: (EnpBillingAccountDetail d) {
-            _syncCoverage(d.account.activeRetainer);
-            return _body(context, d, readOnly: _readOnly);
-          },
+              ),
+            ),
+          ],
         ),
       ),
     );

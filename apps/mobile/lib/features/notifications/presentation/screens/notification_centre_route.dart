@@ -787,51 +787,72 @@ class NotificationCentreRoute extends ConsumerWidget {
           alternativeLabel: context.l10n.navHome,
           onAlternative: () => context.go(AppRoutes.home),
         ),
-        data: (NotificationInbox value) => NotificationCentreScreen(
-          // The refetch the tabs used to get by accident (`WN-183`).
-          onRefresh: () => _refresh(context, ref),
-          inbox: value,
-          now: DateTime.now(),
-          // FR-NOT-02 / SEC-10 — the user opened this screen looking for notifications, so
-          // it is a moment at which asking is not an interruption. First launch is not a
-          // `PermissionMoment` at all, so no code path can ask there.
-          prePromptMoment:
-              policy.value?.mayPrompt(
-                    PermissionMoment.notificationCentreOpened,
-                  ) ==
-                  true
-              ? PermissionMoment.notificationCentreOpened
-              : null,
-          onAllowNotifications: () =>
-              ref.read(notificationPrePromptStateProvider.notifier).allow(),
-          onDeclineNotifications: () =>
-              ref.read(notificationPrePromptStateProvider.notifier).decline(),
-          isPushUnavailable:
-              policy.value?.authorization == NotificationAuthorization.unknown,
-          onOpenNotificationSettings:
-              policy.value?.authorization == NotificationAuthorization.denied
-              ? () => openNotificationSettings(ref)
-              : null,
-          onMarkAllRead: () =>
-              ref.read(notificationCentreProvider.notifier).markAllRead(),
-          // The header avatar reaches Settings the same way the documents list does — Annex
-          // A-2's four-destination bar has no Profile tab (`WN-059`).
-          onOpenProfile: () => context.push(AppRoutes.settings),
-          isLawyer: ref.watch(currentProfileProvider).value?.isEnp == true,
-          // NTF-14: pushed, not gone to, so Back returns to the tab.
-          onOpenPreferences: () =>
-              context.push(AppRoutes.settingsNotifications),
-          initials: QScreenHeader.initialsFrom(
-            ref.watch(currentProfileProvider).value?.name,
-          ),
-          onOpen: (AppNotification notification) {
-            ref
-                .read(notificationCentreProvider.notifier)
-                .markRead(notification.id);
-            final String? path = destinationOf(notification);
-            if (path != null) onFollowDeepLink(path);
-          },
-        ),
+        data: (NotificationInbox value) {
+          final bool isEnp =
+              ref.watch(currentProfileProvider).value?.isEnp == true;
+          // ENP-002 / R-02: ENP-only — client Notifications keep brand header.
+          // N-14: Navigator.pop covers root-pushed Notifications from ENP More.
+          final VoidCallback? onBack = isEnp
+              ? () {
+                  final NavigatorState nav = Navigator.of(context);
+                  if (nav.canPop()) {
+                    nav.pop();
+                    return;
+                  }
+                  context.go(AppRoutes.others);
+                }
+              : null;
+          return NotificationCentreScreen(
+            // The refetch the tabs used to get by accident (`WN-183`).
+            onRefresh: () => _refresh(context, ref),
+            inbox: value,
+            now: DateTime.now(),
+            // FR-NOT-02 / SEC-10 — the user opened this screen looking for notifications, so
+            // it is a moment at which asking is not an interruption. First launch is not a
+            // `PermissionMoment` at all, so no code path can ask there.
+            prePromptMoment:
+                policy.value?.mayPrompt(
+                      PermissionMoment.notificationCentreOpened,
+                    ) ==
+                    true
+                ? PermissionMoment.notificationCentreOpened
+                : null,
+            onAllowNotifications: () =>
+                ref.read(notificationPrePromptStateProvider.notifier).allow(),
+            onDeclineNotifications: () =>
+                ref.read(notificationPrePromptStateProvider.notifier).decline(),
+            isPushUnavailable: policy.value?.authorization ==
+                NotificationAuthorization.unknown,
+            onOpenNotificationSettings:
+                policy.value?.authorization == NotificationAuthorization.denied
+                ? () => openNotificationSettings(ref)
+                : null,
+            onMarkAllRead: () =>
+                ref.read(notificationCentreProvider.notifier).markAllRead(),
+            onBack: onBack,
+            // The header avatar reaches Settings the same way the documents list does — Annex
+            // A-2's four-destination bar has no Profile tab (`WN-059`).
+            onOpenProfile: onBack == null
+                ? () => context.push(AppRoutes.settings)
+                : null,
+            isLawyer: isEnp,
+            // NTF-14: pushed, not gone to, so Back returns to the tab.
+            onOpenPreferences: () =>
+                context.push(AppRoutes.settingsNotifications),
+            initials: onBack == null
+                ? QScreenHeader.initialsFrom(
+                    ref.watch(currentProfileProvider).value?.name,
+                  )
+                : null,
+            onOpen: (AppNotification notification) {
+              ref
+                  .read(notificationCentreProvider.notifier)
+                  .markRead(notification.id);
+              final String? path = destinationOf(notification);
+              if (path != null) onFollowDeepLink(path);
+            },
+          );
+        },
       ),
     );
   }

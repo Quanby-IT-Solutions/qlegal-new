@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -12,27 +13,26 @@ import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/navigation/page_transitions.dart';
 import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
-import 'package:mobile/core/theme/app_typography.dart';
 import 'package:mobile/features/delivery/presentation/screens/notarized_pdf_viewer_screen.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/features/enp/presentation/daily/available_documents_data.dart';
 import 'package:mobile/features/enp/presentation/daily/daily_strings.dart';
-import 'package:mobile/features/enp/presentation/daily/daily_widgets.dart';
 import 'package:mobile/features/enp/presentation/deck_turn_countdown.dart';
+import 'package:mobile/features/home/presentation/widgets/client_filter_sheet.dart';
+import 'package:mobile/features/home/presentation/widgets/client_search_filter_bar.dart';
 import 'package:mobile/features/enp/presentation/enp_quote_sheet.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart'
     show qChatProvider;
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart'
     show currentProfileProvider;
-import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
-/// The Documents tab: uploads open for quotes (spec §4.3, mockup 04).
+/// The Documents tab: available uploads only (spec §2.8 / §4.3, mockups 04 / 15).
 ///
-/// Everything it does already existed on the Reviews "Available" rows: it reads
-/// `GET /document-review-requests`, and Approve / Pass / Review / QChat call the same
-/// endpoints (`claim`, `pass-deck-offer`, `/files/{id}`, `/tokens/review-request-estimate`).
+/// Reads `GET /document-review-requests`. Approve / Review / QChat call the same
+/// endpoints as Reviews (`claim`, `/files/{id}`, `/tokens/review-request-estimate`).
+/// Requests and notarized docs stay in More → My documents.
 class EnpAvailableDocumentsScreen extends ConsumerWidget {
   const EnpAvailableDocumentsScreen({super.key});
 
@@ -82,6 +82,11 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
   Timer? _poll;
 
   EnpAppointmentsClient get _api => ref.read(enpAppointmentsClientProvider);
+
+  static const ButtonStyle _cardActionStyle = ButtonStyle(
+    minimumSize: WidgetStatePropertyAll<Size>(Size(0, 52)),
+    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+  );
 
   @override
   void initState() {
@@ -164,19 +169,22 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
       _say((l10n) => l10n.enpApptsYouNeedMoreQredits);
       return;
     }
-    final claimed = await _api.claim(row.id);
-    if (!mounted) return;
-    await _reload();
-    if (mounted) {
-      _say((l10n) => l10n.enpApptsUploadApprovedSendYour);
-      await _quote(claimed);
+    try {
+      final claimed = await _api.claim(row.id);
+      if (!mounted) return;
+      await _reload();
+      if (mounted) {
+        _say((l10n) => l10n.enpApptsUploadApprovedSendYour);
+        await _quote(claimed);
+      }
+    } on DioException catch (e) {
+      await _reload();
+      if (e.response?.statusCode == 409) {
+        _say((l10n) => l10n.enpIncomingTakenTitle);
+        return;
+      }
+      rethrow;
     }
-  });
-
-  Future<void> _pass(EnpRecord row) => _act(row.id, () async {
-    await _api.passDeckOffer(row.id);
-    await _reload();
-    _say((l10n) => l10n.enpApptsPassedToNext);
   });
 
   Future<void> _message(EnpRecord row) => _act(row.id, () async {
@@ -255,70 +263,54 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
       (_period != UploadPeriod.all ? 1 : 0) + (_type.isNotEmpty ? 1 : 0);
 
   Future<void> _showFilters(List<String> types) async {
-    var period = _period;
-    var type = _type;
-    final applied = await showQFilterSheet(
-      context: context,
-      title: DailyStrings.filtersTitle(l10n),
-      onApply: () {},
-      builder: (sheet) => StatefulBuilder(
-        builder: (sheet, update) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              DailyStrings.dateSection(l10n),
-              style: Theme.of(sheet).textTheme.titleSmall?.copyWith(
-                color: AppPalette.navy,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Wrap(
-              spacing: AppSpacing.xs,
-              runSpacing: AppSpacing.xs,
-              children: [
-                for (final p in UploadPeriod.values)
-                  ChoiceChip(
-                    label: Text(_periodLabel(p)),
-                    selected: period == p,
-                    onSelected: (_) => update(() => period = p),
-                  ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            Text(
-              DailyStrings.documentType(l10n),
-              style: Theme.of(sheet).textTheme.titleSmall?.copyWith(
-                color: AppPalette.navy,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Wrap(
-              spacing: AppSpacing.xs,
-              runSpacing: AppSpacing.xs,
-              children: [
-                ChoiceChip(
-                  label: Text(DailyStrings.allTypes(l10n)),
-                  selected: type.isEmpty,
-                  onSelected: (_) => update(() => type = ''),
+    final ClientFilterSelection initial = <String, Set<Object>>{
+      if (_period != UploadPeriod.all) 'period': <Object>{_period},
+      if (_type.isNotEmpty) 'type': <Object>{_type},
+    };
+    final ClientFilterSelection? applied = await showClientFilterSheet(
+      context,
+      key: const Key('enp-available-filter-sheet'),
+      initial: initial,
+      sections: <ClientFilterSection>[
+        ClientFilterSection(
+          id: 'period',
+          title: DailyStrings.dateSection(l10n),
+          exclusive: true,
+          options: <ClientFilterOption>[
+            for (final UploadPeriod p in UploadPeriod.values)
+              if (p != UploadPeriod.all)
+                ClientFilterOption(
+                  key: Key('enp-available-filter-period-${p.name}'),
+                  value: p,
+                  label: _periodLabel(p),
                 ),
-                for (final t in types)
-                  ChoiceChip(
-                    label: Text(t),
-                    selected: type == t,
-                    onSelected: (_) => update(() => type = t),
-                  ),
-              ],
-            ),
           ],
         ),
-      ),
+        ClientFilterSection(
+          id: 'type',
+          title: DailyStrings.documentType(l10n),
+          exclusive: true,
+          options: <ClientFilterOption>[
+            for (final String t in types)
+              ClientFilterOption(
+                key: Key('enp-available-filter-type-$t'),
+                value: t,
+                label: t,
+              ),
+          ],
+        ),
+      ],
     );
-    if (!mounted || applied != true) return;
+    if (!mounted || applied == null) return;
+    final Set<Object>? periodPicked = applied['period'];
+    final Set<Object>? typePicked = applied['type'];
     setState(() {
-      _period = period;
-      _type = type;
+      _period = periodPicked == null || periodPicked.isEmpty
+          ? UploadPeriod.all
+          : periodPicked.first as UploadPeriod;
+      _type = typePicked == null || typePicked.isEmpty
+          ? ''
+          : typePicked.first as String;
       _shown = _chunk;
     });
   }
@@ -366,6 +358,7 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
     return hay.contains(_query);
   }
 
+  /// White Qredit callout (mockup 04) — warning tone when short.
   Widget _banner(List<EnpRecord> rows) {
     final balance = ref.watch(enpQreditBalanceProvider).value;
     final available = balance?['availableTokens'] as num?;
@@ -375,36 +368,74 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
     final total = estimate?['totalTokens'] as num?;
     final short = available != null && total != null && total > available;
     final theme = Theme.of(context);
-    return DailyNotice(
+    final String balanceLabel = available == null
+        ? '—'
+        : NumberFormat.decimalPattern().format(available);
+    final String line = total == null
+        ? l10n.enpDocsTabQreditBalanceOnly(balanceLabel)
+        : l10n.enpDocsTabQreditLine(
+            balanceLabel,
+            NumberFormat.decimalPattern().format(total),
+          );
+    return Material(
       key: const Key('enp-available-qredit-banner'),
-      icon: short ? Icons.warning_amber_rounded : Icons.toll_outlined,
-      iconColor: short ? AppSemanticColors.warning : AppPalette.royalBlue,
-      background: short
+      color: short
           ? AppSemanticColors.warningContainer
-          : theme.colorScheme.primaryContainer,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            DailyStrings.balanceBanner(l10n, available == null ? '—' : '$available') +
-                (total == null ? '' : DailyStrings.estimateSuffix(l10n, '$total')),
-            style: theme.textTheme.bodyMedium,
-          ),
-          if (short) ...[
-            Text(DailyStrings.balanceShort(l10n), style: theme.textTheme.bodySmall),
-            TextButton(
-              onPressed: () => context.push(AppRoutes.enpQredits),
-              child: Text(DailyStrings.increaseQredits(l10n)),
+          : theme.colorScheme.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: AppRadius.controlAll,
+        side: BorderSide(
+          color: short
+              ? AppSemanticColors.warning.withValues(alpha: 0.35)
+              : theme.colorScheme.outlineVariant,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.sm),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  short ? Icons.warning_amber_rounded : Icons.toll_outlined,
+                  size: AppSizing.iconSm,
+                  color: short ? AppSemanticColors.warning : AppPalette.royalBlue,
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                Expanded(
+                  child: Text(
+                    line,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: AppPalette.navy,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
             ),
+            if (short) ...[
+              const SizedBox(height: AppSpacing.xxs),
+              Text(
+                DailyStrings.balanceShort(l10n),
+                style: theme.textTheme.bodySmall,
+              ),
+              TextButton(
+                onPressed: () => context.push(AppRoutes.enpQredits),
+                child: Text(DailyStrings.increaseQredits(l10n)),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
 
   /// Why Approve is disabled, said under the card (spec §4.3).
   String? _disabledReason(EnpRecord r) {
-    if (r.flag('alreadyApprovedByViewer')) return DailyStrings.alreadyApproved(l10n);
+    if (r.flag('alreadyApprovedByViewer')) {
+      return DailyStrings.alreadyApproved(l10n);
+    }
     if (r.flag('viewerBusyWithExclusiveUpload')) {
       return DailyStrings.finishActive(l10n);
     }
@@ -423,184 +454,167 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
         : DateFormat('MMM d').format(d);
   }
 
+  String _modeLabel(EnpRecord r) => switch (r.text('sessionMode')) {
+    'in_person' => l10n.enpDocsTabModeInPerson,
+    _ => l10n.enpDocsTabModeVideo,
+  };
+
+  /// One grey card per upload (spec §1.5 / mockup 04) — not a grouped row.
   Widget _card(EnpRecord r) {
     final theme = Theme.of(context);
     final busy = _busy.contains(r.id);
     final files = _filesOf(r);
     final reason = _disabledReason(r);
-    final turn = r.deckTurnActive() && r.deckOfferExpiresAt != null;
+    final DateTime? poolUntil = r.poolOpenUntil;
+    final bool showPool = poolUntil != null && r.poolOpenVisible();
     final pages = availableDocumentPages(r);
     final type = availableDocumentType(r);
     final created = r.date('createdAt');
     final canApprove = !busy && r.canClaim && !_blocked(r);
+    final String meta = [
+      if (type.isNotEmpty) type,
+      if (pages > 0) DailyStrings.pages(l10n, pages),
+      'REN',
+      _modeLabel(r),
+    ].join(' · ');
+    final String who = [
+      if (r.clientShortName.isNotEmpty) r.clientShortName,
+      if (created != null) l10n.enpDocsTabUploaded(_when(created)),
+    ].join(' · ');
     return Padding(
       key: Key('enp-available-${r.id}'),
       padding: const EdgeInsets.only(bottom: AppSpacing.sm),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Material(
-            color: theme.colorScheme.surfaceContainer,
-            borderRadius: AppRadius.cardAll,
-            clipBehavior: Clip.antiAlias,
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.surfaceContainerLowest,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Icon(
-                          Icons.description_outlined,
-                          color: AppPalette.royalBlue,
-                        ),
+          QSoftCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surface,
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              availableDocumentName(r),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                color: AppPalette.navy,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            if (type.isNotEmpty || pages > 0)
-                              Text(
-                                [
-                                  if (type.isNotEmpty) type,
-                                  if (pages > 0) DailyStrings.pages(l10n, pages),
-                                ].join(' · '),
-                                style: theme.textTheme.bodySmall,
-                              ),
-                            Text(
-                              [
-                                if (r.clientName.isNotEmpty) r.clientName,
-                                if (created != null) _when(created),
-                              ].join(' · '),
-                              style: theme.textTheme.bodySmall,
-                            ),
-                          ],
-                        ),
+                      child: const Icon(
+                        Icons.description_outlined,
+                        color: AppPalette.royalBlue,
                       ),
-                      PopupMenuButton<String>(
-                        key: Key('enp-available-more-${r.id}'),
-                        tooltip: DailyStrings.moreActions(l10n),
-                        onSelected: (v) {
-                          if (v == 'qchat') {
-                            unawaited(_message(r));
-                          } else {
-                            final f = files.firstWhere(
-                              (f) => f['fileObjectId'] == v.substring(5),
-                            );
-                            unawaited(_review(f));
-                          }
-                        },
-                        itemBuilder: (_) => [
-                          if (r.text('clientId').isNotEmpty)
-                            PopupMenuItem<String>(
-                              value: 'qchat',
-                              height: AppSizing.minTouchTarget,
-                              child: Text(DailyStrings.messageClient(l10n)),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            availableDocumentName(r),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              color: AppPalette.navy,
+                              fontWeight: FontWeight.w700,
                             ),
-                          if (files.length > 1)
-                            for (final f in files)
-                              PopupMenuItem<String>(
-                                value: 'file:${f['fileObjectId']}',
-                                height: AppSizing.minTouchTarget,
-                                child: Text(
-                                  DailyStrings.reviewFile(l10n, 
-                                    '${f['displayName'] ?? f['documentName'] ?? ''}',
-                                  ),
-                                ),
-                              ),
+                          ),
+                          if (meta.isNotEmpty)
+                            Text(meta, style: theme.textTheme.bodySmall),
+                          if (who.isNotEmpty)
+                            Text(who, style: theme.textTheme.bodySmall),
                         ],
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      if (turn)
-                        DecoratedBox(
-                          decoration: const BoxDecoration(
-                            color: AppSemanticColors.warningContainer,
-                            borderRadius: AppRadius.pillAll,
+                    ),
+                    PopupMenuButton<String>(
+                      key: Key('enp-available-more-${r.id}'),
+                      tooltip: DailyStrings.moreActions(l10n),
+                      onSelected: (v) {
+                        if (v == 'qchat') {
+                          unawaited(_message(r));
+                        } else {
+                          final f = files.firstWhere(
+                            (f) => f['fileObjectId'] == v.substring(5),
+                          );
+                          unawaited(_review(f));
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        if (r.text('clientId').isNotEmpty)
+                          PopupMenuItem<String>(
+                            value: 'qchat',
+                            height: AppSizing.minTouchTarget,
+                            child: Text(DailyStrings.messageClient(l10n)),
                           ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.sm,
-                              vertical: AppSpacing.xxs,
+                        if (files.length > 1)
+                          for (final f in files)
+                            PopupMenuItem<String>(
+                              value: 'file:${f['fileObjectId']}',
+                              height: AppSizing.minTouchTarget,
+                              child: Text(
+                                DailyStrings.reviewFile(
+                                  l10n,
+                                  '${f['displayName'] ?? f['documentName'] ?? ''}',
+                                ),
+                              ),
                             ),
-                            child: DeckTurnCountdown(
-                              key: Key('enp-deck-countdown-${r.id}'),
-                              expiresAt: r.deckOfferExpiresAt!,
-                              // At 0:00 the card leaves: the read drops it.
-                              onExpired: _reload,
-                            ),
-                          ),
-                        ),
-                      if (r.flag('alreadyApprovedByViewer'))
-                        QStatusBadge(
-                          label: DailyStrings.approvedOnce(l10n),
-                          tone: QStatusTone.neutral,
-                          wordSafe: true,
-                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (r.flag('alreadyApprovedByViewer'))
                       QStatusBadge(
-                        label: DailyStrings.openForQuotes(l10n),
-                        tone: QStatusTone.inProgress,
+                        label: DailyStrings.approvedOnce(l10n),
+                        tone: QStatusTone.neutral,
                         wordSafe: true,
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: busy || files.isEmpty
-                              ? null
-                              : () => _review(files.first),
-                          child: Text(DailyStrings.review(l10n)),
+                    QStatusBadge(
+                      label: DailyStrings.openForQuotes(l10n),
+                      tone: QStatusTone.inProgress,
+                      wordSafe: true,
+                    ),
+                    if (showPool)
+                      DeckTurnCountdown(
+                        key: Key('enp-pool-open-${r.id}'),
+                        expiresAt: poolUntil,
+                        onExpired: _reload,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        style: _cardActionStyle,
+                        onPressed: busy || files.isEmpty
+                            ? null
+                            : () => _review(files.first),
+                        child: Text(DailyStrings.review(l10n)),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Expanded(
+                      child: FilledButton(
+                        style: _cardActionStyle,
+                        onPressed: canApprove ? () => _claim(r) : null,
+                        child: Text(
+                          busy
+                              ? DailyStrings.approving(l10n)
+                              : DailyStrings.approve(l10n),
                         ),
                       ),
-                      if (r.deckTurnActive()) ...[
-                        const SizedBox(width: AppSpacing.xs),
-                        OutlinedButton(
-                          onPressed: busy ? null : () => _pass(r),
-                          child: Text(DailyStrings.pass(l10n)),
-                        ),
-                      ],
-                      const SizedBox(width: AppSpacing.xs),
-                      Expanded(
-                        child: FilledButton(
-                          onPressed: canApprove ? () => _claim(r) : null,
-                          child: Text(
-                            busy
-                                ? DailyStrings.approving(l10n)
-                                : DailyStrings.approve(l10n),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
           if (reason != null)
@@ -640,39 +654,29 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
                 onRefresh: _reload,
                 child: ListView(
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: EdgeInsets.fromLTRB(
-                    AppLayout.pageGutter,
-                    AppLayout.pagePadding.top,
-                    AppLayout.pageGutter,
-                    AppSpacing.xxl,
+                  padding: AppLayout.behindBottomBar(
+                    context,
+                    EdgeInsets.fromLTRB(
+                      AppLayout.compactPageGutter,
+                      AppLayout.pagePadding.top,
+                      AppLayout.compactPageGutter,
+                      AppSpacing.xxl,
+                    ),
                   ),
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Semantics(
-                            header: true,
-                            child: QWordSafeText(
-                              context.l10n.enpAvailableDocumentsTitle,
-                              style: theme.textTheme.headlineMedium?.copyWith(
-                                fontSize: AppTypeScale.headingLarge.fontSize,
-                                fontWeight: FontWeight.w700,
-                                color: AppPalette.navy,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.xs),
-                        DailyRoundButton(
+                    QPageHeader.tab(
+                      title: l10n.enpDocsTabTitle,
+                      actions: <Widget>[
+                        QHeaderIconButton(
                           icon: Icons.help_outline,
-                          label: DailyStrings.guide(l10n),
+                          tooltip: DailyStrings.guide(l10n),
                           onPressed: _guide,
                         ),
                       ],
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     Text(
-                      DailyStrings.availableSubtitle(l10n),
+                      l10n.enpDocsTabSubtitle,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: AppSemanticColors.textSecondary,
                       ),
@@ -687,7 +691,7 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
                         ),
                       ),
                     const SizedBox(height: AppSpacing.md),
-                    QSearchFilterBar(
+                    ClientSearchFilterBar(
                       hint: DailyStrings.availableSearchHint(l10n),
                       controller: _search,
                       onChanged: (v) => setState(() {
@@ -696,6 +700,9 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
                       }),
                       onFilter: () => _showFilters(types),
                       activeFilters: _activeFilters,
+                      filterKey: const Key('enp-available-filter-button'),
+                      searchKey: const Key('q-search-field'),
+                      filterTrailing: true,
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     Wrap(
@@ -719,52 +726,47 @@ class _PageState extends ConsumerState<AvailableDocumentsPage> {
                       ],
                     ),
                     const SizedBox(height: AppSpacing.md),
-                    _banner(rows),
-                    const SizedBox(height: AppSpacing.md),
+                    if (docs.value != null || !docs.isLoading) _banner(rows),
+                    if (docs.value != null || !docs.isLoading)
+                      const SizedBox(height: AppSpacing.md),
                     if (docs.value == null && docs.isLoading)
-                      const QSkeletonRows()
+                      const QPageListSkeleton(
+                        showStatStrip: false,
+                        groups: 2,
+                        rowsPerGroup: 2,
+                      )
                     else if (docs.hasError && docs.value == null)
-                      DailyNotice(
-                        icon: Icons.error_outline,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(enpError(docs.error!)),
-                            TextButton(
-                              onPressed: _reload,
-                              child: Text(DailyStrings.retry(l10n)),
-                            ),
-                          ],
-                        ),
+                      QPageErrorState(
+                        message: enpError(docs.error!),
+                        onRetry: _reload,
                       )
                     else if (rows.isEmpty)
-                      DailyNotice(
+                      QPageEmptyState(
                         key: const Key('enp-available-empty'),
-                        icon: Icons.inbox_outlined,
-                        child: Text(DailyStrings.noAvailable(l10n)),
+                        icon: Icons.folder_open_outlined,
+                        title: DailyStrings.noAvailable(l10n),
+                        hint: l10n.enpDocsTabEmptyHint,
+                        actionLabel: DailyStrings.refresh(l10n),
+                        actionIcon: Icons.refresh,
+                        onAction: _reload,
                       )
                     else if (visible.isEmpty)
-                      DailyNotice(
+                      QPageEmptyState(
                         icon: Icons.search_off_outlined,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(DailyStrings.noMatch(l10n)),
-                            TextButton(
-                              onPressed: () {
-                                _search.clear();
-                                setState(() {
-                                  _query = '';
-                                  _period = UploadPeriod.all;
-                                  _type = '';
-                                });
-                              },
-                              child: Text(DailyStrings.clearFilters(l10n)),
-                            ),
-                          ],
-                        ),
+                        title: DailyStrings.noMatch(l10n),
+                        hint: DailyStrings.clearFilters(l10n),
+                        actionLabel: DailyStrings.clearFilters(l10n),
+                        onAction: () {
+                          _search.clear();
+                          setState(() {
+                            _query = '';
+                            _period = UploadPeriod.all;
+                            _type = '';
+                          });
+                        },
                       )
                     else ...[
+                      // Cards (not QEntityRow): each upload has Review + Approve.
                       for (final r in visible.take(_shown)) _card(r),
                       if (visible.length > _shown)
                         Center(

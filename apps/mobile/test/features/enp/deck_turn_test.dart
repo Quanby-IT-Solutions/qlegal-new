@@ -8,7 +8,7 @@ Map<String, dynamic> review([Map<String, dynamic> extra = const {}]) => {
   'id': 'review-1',
   'title': 'Affidavit',
   'clientId': 'client-1',
-  'clientName': 'Maria',
+  'clientName': 'Maria Santos',
   'status': 'open',
   'sessionMode': 'remote',
   'createdAt': '2026-10-01T08:00:00Z',
@@ -17,50 +17,68 @@ Map<String, dynamic> review([Map<String, dynamic> extra = const {}]) => {
 };
 
 void main() {
-  test('deck fields parse from the contract shape', () {
-    final offered = EnpRecord(
-      review({
-        'deckOfferedToViewer': true,
-        'deckOfferExpiresAt': '2026-10-24T08:02:00Z',
-      }),
+  test('poolOpenUntil prefers offersOpenUntil then createdAt + 24h', () {
+    final withUntil = EnpRecord(
+      review({'offersOpenUntil': '2026-10-24T08:02:00Z'}),
     );
-    expect(offered.deckOfferedToViewer, isTrue);
-    expect(offered.deckOfferExpiresAt, isNotNull);
+    expect(withUntil.poolOpenUntil, isNotNull);
+    expect(
+      withUntil.poolOpenUntil!.toUtc().toIso8601String(),
+      '2026-10-24T08:02:00.000Z',
+    );
 
-    // Absent fields (old backend, directed uploads) read as not-offered —
-    // the screen must not invent a reservation.
-    final plain = EnpRecord(review());
-    expect(plain.deckOfferedToViewer, isFalse);
-    expect(plain.deckOfferExpiresAt, isNull);
+    final fromCreated = EnpRecord(review());
+    expect(
+      fromCreated.poolOpenUntil,
+      DateTime.parse('2026-10-01T08:00:00Z').toLocal().add(
+        const Duration(hours: 24),
+      ),
+    );
   });
 
-  test('deckTurnActive is false once the window has lapsed', () {
-    final offered = EnpRecord(
+  test('poolOpenVisible is true only while ≤24h remains', () {
+    final open = EnpRecord(
       review({
-        'deckOfferedToViewer': true,
-        'deckOfferExpiresAt': '2026-10-24T08:02:00Z',
+        'offersOpenUntil': '2026-10-24T08:02:00Z',
       }),
     );
-    final before = DateTime.parse('2026-10-24T08:01:59Z');
+    final before = DateTime.parse('2026-10-23T08:02:01Z');
+    final justInside = DateTime.parse('2026-10-23T08:02:00Z');
     final after = DateTime.parse('2026-10-24T08:02:01Z');
-    expect(offered.deckTurnActive(before), isTrue);
-    // The server still says "offered" until the sweep advances, but the UI must
-    // drop the badge, countdown, and Pass at 0:00 — not on the next refresh.
-    expect(offered.deckTurnActive(after), isFalse);
-    expect(EnpRecord(review()).deckTurnActive(before), isFalse);
+    expect(open.poolOpenVisible(justInside), isTrue);
+    expect(open.poolOpenVisible(before), isFalse);
+    expect(open.poolOpenVisible(after), isFalse);
+    expect(EnpRecord(review({'offersOpenUntil': null})).poolOpenVisible(before), isFalse);
   });
 
-  test('a reservation for the viewer never blocks claiming', () {
-    final offered = EnpRecord(
-      review({
-        'deckOfferedToViewer': true,
-        'deckOfferExpiresAt': '2026-10-24T08:02:00Z',
-      }),
+  test('clientShortName is first name + last initial', () {
+    expect(EnpRecord(review()).clientShortName, 'Maria S.');
+    expect(
+      EnpRecord(review({'clientName': 'Only'})).clientShortName,
+      'Only',
     );
-    expect(offered.canClaim, isTrue);
   });
 
-  testWidgets('countdown renders m:ss and clamps an expired window to 0:00', (
+  test('open uploads stay claimable without deck fields', () {
+    expect(EnpRecord(review()).canClaim, isTrue);
+  });
+
+  test('formatRemaining uses hour/minute labels', () {
+    expect(
+      DeckTurnCountdown.formatRemaining(const Duration(hours: 23, minutes: 40)),
+      '23 h 40 m',
+    );
+    expect(
+      DeckTurnCountdown.formatRemaining(const Duration(minutes: 40)),
+      '40 m',
+    );
+    expect(
+      DeckTurnCountdown.formatRemaining(const Duration(hours: 2)),
+      '2 h',
+    );
+  });
+
+  testWidgets('pool countdown shows Open for and hides when expired', (
     tester,
   ) async {
     Widget host(DateTime expiresAt) => MaterialApp(
@@ -70,18 +88,18 @@ void main() {
     );
 
     await tester.pumpWidget(
-      host(DateTime.now().add(const Duration(seconds: 95))),
+      host(DateTime.now().add(const Duration(hours: 1, minutes: 5))),
     );
     await tester.pump();
-    expect(find.textContaining('1:3'), findsOneWidget);
+    expect(find.textContaining('Open for'), findsOneWidget);
+    expect(find.textContaining('h'), findsOneWidget);
 
     await tester.pumpWidget(
       host(DateTime.now().subtract(const Duration(seconds: 5))),
     );
     await tester.pump();
-    expect(find.textContaining('0:00'), findsOneWidget);
+    expect(find.textContaining('Open for'), findsNothing);
 
-    // Let the ticker dispose cleanly.
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

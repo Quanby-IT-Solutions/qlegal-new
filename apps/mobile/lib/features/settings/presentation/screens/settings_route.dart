@@ -31,6 +31,7 @@ import 'package:mobile/features/settings/presentation/screens/legal_screen.dart'
 import 'package:mobile/features/settings/presentation/screens/notification_preferences_screen.dart';
 import 'package:mobile/features/settings/presentation/identity_review.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_screen.dart';
+import 'package:mobile/features/enp/presentation/home/enp_availability.dart';
 import 'package:mobile/features/liveness/presentation/widgets/daily_liveness_tile.dart';
 import 'package:mobile/features/settings/presentation/widgets/mfa_preference_tile.dart';
 
@@ -213,6 +214,7 @@ class SettingsRoute extends ConsumerWidget {
     final bool isVerified = profile.value?.identityStatus.isVerified ?? false;
     final bool isUnderReview =
         profile.value?.identityStatus.isUnderReview ?? false;
+    final bool isEnp = profile.value?.isEnp == true;
 
     // **A bare Scaffold, so Settings' messages are drawn on Settings** (MQA-12, PAL-187).
     // Settings is pushed over the tabs, and a pushed page sits on `QPage._opaque`, which is
@@ -229,6 +231,10 @@ class SettingsRoute extends ConsumerWidget {
           releaseVersion: release.version,
           releaseBuild: release.build,
           isVerified: isVerified,
+          enpChrome: isEnp,
+          onAlertsForNewRequests: isEnp
+              ? () => showEnpAvailabilitySheet(context, ref)
+              : null,
           // PAL-92: a person is reviewing the check, so "Check again" replaces "Verify my
           // identity", which the server would refuse with a 409.
           isUnderReview: isUnderReview,

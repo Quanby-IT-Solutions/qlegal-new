@@ -446,6 +446,20 @@ class RouteRegistry {
       isFullScreen: true,
     ),
     AppRoute(
+      name: 'enp_activity_stats',
+      path: AppRoutes.enpActivityStats,
+      gate: RouteGate.session,
+      helpTopic: 'home',
+      isFullScreen: true,
+    ),
+    AppRoute(
+      name: 'enp_whats_new',
+      path: AppRoutes.enpWhatsNew,
+      gate: RouteGate.session,
+      helpTopic: 'home',
+      isFullScreen: true,
+    ),
+    AppRoute(
       name: 'home',
       path: AppRoutes.home,
       // **Session, not verified.** FR-NAV-04: intent (d) lands here with verification

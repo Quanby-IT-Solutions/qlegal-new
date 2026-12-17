@@ -48,6 +48,8 @@ import 'package:mobile/features/enp/presentation/tools/enp_invite_qr_screen.dart
 import 'package:mobile/features/enp/presentation/tools/enp_qredits_screen.dart';
 import 'package:mobile/features/enp/presentation/tools/enp_recordings_screen.dart';
 import 'package:mobile/features/enp/presentation/more/enp_more_screen.dart';
+import 'package:mobile/features/enp/presentation/stats/enp_activity_stats_screen.dart';
+import 'package:mobile/features/enp/presentation/whats_new/enp_whats_new_screen.dart';
 import 'package:mobile/features/session/presentation/ien_sign/ien_sign_route.dart';
 import 'package:mobile/features/auth/presentation/screens/recovery_route.dart';
 import 'package:mobile/features/invitation/presentation/screens/invitation_route.dart';
@@ -391,6 +393,12 @@ class AppRoutes {
 
   /// The notary's client invite QR.
   static const enpInviteQr = '/enp-invite-qr';
+
+  /// Practice charts and former Home activity tiles (More → Practice).
+  static const enpActivityStats = '/enp-activity-stats';
+
+  /// What's new changelog (same static entries as web WhatsNewMenu).
+  static const enpWhatsNew = '/enp-whats-new';
 }
 
 /// Settings and Profile's "Verify my identity" (PAL-111): the address is confirmed first.
@@ -1369,6 +1377,24 @@ GoRouter appRouter(Ref ref) {
           child: const EnpInviteQrScreen(),
         ),
       ),
+      GoRoute(
+        path: AppRoutes.enpActivityStats,
+        name: AppRoutes.enpActivityStats,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: const EnpActivityStatsScreen(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.enpWhatsNew,
+        name: AppRoutes.enpWhatsNew,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: const EnpWhatsNewScreen(),
+        ),
+      ),
       // NAV-1 — the tabbed app. The bar and FND-4's support affordance are inherited by
       // construction (FR-NAV-03): a screen added inside this branch cannot forget them,
       // which is the difference between a rule and a convention.
@@ -1386,7 +1412,15 @@ GoRouter appRouter(Ref ref) {
               BuildContext context,
               GoRouterState state,
               StatefulNavigationShell shell,
-            ) => QAppShell(location: state.matchedLocation, child: shell),
+            ) => QAppShell(
+              // N-14: uri.path + branch index — matchedLocation alone can lag on
+              // push between shell branches, so the nav stayed visible on Help etc.
+              location: state.uri.path.isNotEmpty
+                  ? state.uri.path
+                  : state.matchedLocation,
+              branchIndex: shell.currentIndex,
+              child: shell,
+            ),
         // The transition lives here rather than on the routes, because switching tabs is no
         // longer a route change — it is a change of which kept-alive branch is in front.
         navigatorContainerBuilder:
@@ -1435,10 +1469,13 @@ GoRouter appRouter(Ref ref) {
                                 : EnpAppointmentsScreen(
                                     profile: p,
                                     initialTab:
-                                        state.uri.queryParameters['tab'] ==
-                                            'in-person'
-                                        ? 2
-                                        : 1,
+                                        switch (state
+                                            .uri
+                                            .queryParameters['tab']) {
+                                          'in-person' => 2,
+                                          'sessions' => 0,
+                                          _ => 1,
+                                        },
                                   ),
                             loading: () => const Center(
                               child: CircularProgressIndicator(),

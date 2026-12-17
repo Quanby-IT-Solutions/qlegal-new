@@ -45,8 +45,6 @@ class NotarialBookEntryScreen extends ConsumerStatefulWidget {
       _NotarialBookEntryScreenState();
 }
 
-enum _EntryMenu { markVoid, copyCode }
-
 class _NotarialBookEntryScreenState
     extends ConsumerState<NotarialBookEntryScreen> {
   AppL10n get l10n => context.l10n;
@@ -192,7 +190,7 @@ class _NotarialBookEntryScreenState
             builder: (BuildContext ctx) => Scaffold(
               body: NotarizedPdfViewerScreen(
                 path: file.path,
-                title: act.title,
+                title: act.displayTitle,
                 password: act.documentPassword,
                 onBack: () => Navigator.pop(ctx),
               ),
@@ -281,20 +279,25 @@ class _NotarialBookEntryScreenState
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              _DetailHeader(title: NbStrings.detailTitle(l10n)),
-              Expanded(
-                child: Center(
-                  child: acts.isLoading
-                      ? const CircularProgressIndicator()
-                      : Padding(
-                          padding: const EdgeInsets.all(AppSpacing.lg),
-                          child: Text(
-                            NbStrings.detailLoadFailed(l10n),
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.bodyMedium,
-                          ),
-                        ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.xs,
+                  AppSpacing.xs,
+                  AppSpacing.md,
+                  AppSpacing.xs,
                 ),
+                child: QPageHeader.pushed(
+                  title: NbStrings.detailTitle(l10n),
+                  onBack: () => Navigator.of(context).maybePop(),
+                ),
+              ),
+              Expanded(
+                child: acts.isLoading
+                    ? QPageLoadingState(label: NbStrings.detailTitle(l10n))
+                    : QPageErrorState(
+                        message: NbStrings.detailLoadFailed(l10n),
+                        onRetry: _refresh,
+                      ),
               ),
             ],
           ),
@@ -303,8 +306,7 @@ class _NotarialBookEntryScreenState
     }
 
     final bool readOnly = widget.readOnly;
-    final bool showSync =
-        !readOnly && (act.needsSync || act.sync == EnbSync.failed);
+    final bool showSync = !readOnly && act.needsSyncOrRetry;
     final bool showVoid = !readOnly && act.canMarkVoid;
     final bool showMenu = showVoid || _codeOf(act) != null;
     return Scaffold(
@@ -314,46 +316,43 @@ class _NotarialBookEntryScreenState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            _DetailHeader(
-              title: '${NbStrings.detailTitle(l10n)} ${act.docNo.padLeft(4, '0')}',
-              menu: showMenu
-                  ? PopupMenuButton<_EntryMenu>(
-                      key: const Key('nb-entry-menu'),
-                      tooltip: NbStrings.detailMore(l10n),
-                      color: theme.colorScheme.surface,
-                      onSelected: (_EntryMenu m) => unawaited(
-                        m == _EntryMenu.markVoid ? _void(act) : _copyCode(act),
-                      ),
-                      icon: Container(
-                        width: AppSizing.minTouchTarget,
-                        height: AppSizing.minTouchTarget,
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.surfaceContainer,
-                          shape: BoxShape.circle,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.xs,
+                AppSpacing.xs,
+                AppSpacing.md,
+                AppSpacing.xs,
+              ),
+              child: QPageHeader.pushed(
+                title:
+                    '${NbStrings.detailTitle(l10n)} ${act.docNo.padLeft(4, '0')}',
+                onBack: () => Navigator.of(context).maybePop(),
+                trailing: showMenu
+                    ? QHeaderOverflowButton(
+                        key: const Key('nb-entry-menu'),
+                        tooltip: NbStrings.detailMore(l10n),
+                        onSelected: (String value) => unawaited(
+                          value == 'void' ? _void(act) : _copyCode(act),
                         ),
-                        child: const Icon(
-                          Icons.more_horiz,
-                          color: AppPalette.navy,
-                        ),
-                      ),
-                      itemBuilder: (BuildContext _) =>
-                          <PopupMenuEntry<_EntryMenu>>[
-                            if (showVoid)
-                              PopupMenuItem<_EntryMenu>(
-                                value: _EntryMenu.markVoid,
-                                child: Text(
-                                  act.hasPendingVoidRequest
-                                      ? NbStrings.detailReviewVoid(l10n)
-                                      : NbStrings.detailMarkVoid(l10n),
+                        itemBuilder: (BuildContext _) =>
+                            <PopupMenuEntry<String>>[
+                              if (showVoid)
+                                PopupMenuItem<String>(
+                                  value: 'void',
+                                  child: Text(
+                                    act.hasPendingVoidRequest
+                                        ? NbStrings.detailReviewVoid(l10n)
+                                        : NbStrings.detailMarkVoid(l10n),
+                                  ),
                                 ),
+                              PopupMenuItem<String>(
+                                value: 'copy',
+                                child: Text(NbStrings.detailCopyCode(l10n)),
                               ),
-                            PopupMenuItem<_EntryMenu>(
-                              value: _EntryMenu.copyCode,
-                              child: Text(NbStrings.detailCopyCode(l10n)),
-                            ),
-                          ],
-                    )
-                  : null,
+                            ],
+                      )
+                    : null,
+              ),
             ),
             Expanded(
               child: QRefreshable(
@@ -467,7 +466,7 @@ class _NotarialBookEntryScreenState
       Semantics(
         header: true,
         child: Text(
-          act.title,
+          act.displayTitle,
           style: theme.textTheme.titleLarge?.copyWith(
             color: AppPalette.navy,
             fontWeight: FontWeight.w700,
@@ -867,48 +866,6 @@ class _NotarialBookEntryScreenState
   );
 }
 
-class _DetailHeader extends StatelessWidget {
-  const _DetailHeader({required this.title, this.menu});
-
-  final String title;
-  final Widget? menu;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppL10n l10n = context.l10n;
-    return Padding(
-    padding: const EdgeInsets.fromLTRB(
-      AppSpacing.xs,
-      AppSpacing.xs,
-      AppSpacing.md,
-      AppSpacing.xs,
-    ),
-    child: Row(
-      children: <Widget>[
-        IconButton(
-          key: const Key('nb-entry-back'),
-          tooltip: NbStrings.back(l10n),
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.of(context).maybePop(),
-        ),
-        Expanded(
-          child: Semantics(
-            header: true,
-            child: Text(
-              title,
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                color: AppPalette.navy,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ),
-        ?menu,
-      ],
-    ),
-  );
-  }
-}
 
 class _Row {
   const _Row(this.label, this.value);

@@ -29,6 +29,7 @@ class HelpScreen extends StatelessWidget {
     this.initials,
     this.lawyerQuestions = const <PublishedFaq>[],
     this.onOpenPublishedFaq,
+    this.onBack,
   });
 
   /// FND-4's contact details. **Read, not restated** — a second hotline constant is a
@@ -61,10 +62,15 @@ class HelpScreen extends StatelessWidget {
   final VoidCallback onOpenSupportSite;
 
   /// Opens Settings from the header avatar, as on every other tab (`NPH-UI-5`).
+  /// Ignored when [onBack] is set (ENP-002 / R-02): Back + title replace branding.
   final VoidCallback? onOpenProfile;
 
   /// The account's initials for that avatar.
   final String? initials;
+
+  /// When set (ENP-only from [HelpRoute]), draws [QPageHeader.pushed] instead of
+  /// the brand header (ENP-002 / ENP-010 / R-02 / R-18). Client never passes this.
+  final VoidCallback? onBack;
 
   /// Common questions for a lawyer (ENP) account, from the website's ENP category. Empty
   /// for everyone else, who sees the app's own five.
@@ -94,22 +100,38 @@ class HelpScreen extends StatelessWidget {
         child: SafeArea(
           bottom: false,
           child: SingleChildScrollView(
-            padding: AppLayout.behindBottomBar(context, AppLayout.pagePadding),
+            padding: AppLayout.behindBottomBar(
+              context,
+              EdgeInsets.symmetric(
+                // R-14: 16 dp only when ENP sets onBack; client keeps pageGutter.
+                horizontal: onBack != null
+                    ? AppLayout.compactPageGutter
+                    : AppLayout.pageGutter,
+                vertical: AppSpacing.xl,
+              ),
+            ),
             child: QReadableWidth(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  QScreenHeader(
-                    onOpenProfile: onOpenProfile,
-                    initials: initials,
-                  ),
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      l10n.helpTitle,
-                      style: theme.textTheme.headlineLarge,
+                  if (onBack != null) ...<Widget>[
+                    QPageHeader.pushed(
+                      title: l10n.helpTitle,
+                      onBack: onBack!,
                     ),
-                  ),
+                  ] else ...<Widget>[
+                    QScreenHeader(
+                      onOpenProfile: onOpenProfile,
+                      initials: initials,
+                    ),
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        l10n.helpTitle,
+                        style: theme.textTheme.headlineLarge,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: AppSpacing.xxs),
                   Text(l10n.helpLead, style: theme.textTheme.titleMedium),
                   const SizedBox(height: AppSpacing.xxs),

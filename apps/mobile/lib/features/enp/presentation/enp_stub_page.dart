@@ -3,8 +3,8 @@ import 'package:go_router/go_router.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
-import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
 
 /// The page shell of an ENP screen that a later phase builds out. It has a back control
 /// and the page title; the route, parameters and title are already final.
@@ -38,31 +38,11 @@ class EnpStubPage extends StatelessWidget {
                 AppSpacing.md,
                 AppSpacing.xs,
               ),
-              child: Row(
-                children: <Widget>[
-                  IconButton(
-                    key: const Key('enp-stub-back'),
-                    tooltip: MaterialLocalizations.of(
-                      context,
-                    ).backButtonTooltip,
-                    icon: const Icon(Icons.arrow_back),
-                    onPressed: () => context.canPop()
-                        ? context.pop()
-                        : context.go(AppRoutes.others),
-                  ),
-                  Expanded(
-                    child: Semantics(
-                      header: true,
-                      child: Text(
-                        title,
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          color: AppPalette.navy,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+              child: QPageHeader.pushed(
+                title: title,
+                onBack: () => context.canPop()
+                    ? context.pop()
+                    : context.go(AppRoutes.others),
               ),
             ),
             Expanded(

@@ -6,13 +6,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import 'package:go_router/go_router.dart';
+
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/features/enp/presentation/tools/enp_tools_client.dart';
 import 'package:mobile/features/enp/presentation/tools/enp_tools_strings.dart';
 import 'package:mobile/features/enp/presentation/tools/enp_tools_widgets.dart';
+import 'package:mobile/features/home/presentation/widgets/client_filter_sheet.dart';
+import 'package:mobile/features/home/presentation/widgets/client_search_filter_bar.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// Session recordings (spec §4.5): search and access filter, recordings grouped by
@@ -66,34 +71,35 @@ class _EnpRecordingsScreenState extends ConsumerState<EnpRecordingsScreen> {
   };
 
   Future<void> _openFilter() async {
-    EnpRecordingAccess? draft = _access;
-    final bool? applied = await showQFilterSheet(
-      context: context,
-      title: context.l10n.qFilterTitle,
-      onReset: () => draft = null,
-      builder: (BuildContext sheet) => StatefulBuilder(
-        builder: (BuildContext context, StateSetter set) => Wrap(
-          spacing: AppSpacing.xs,
-          children: <Widget>[
-            ChoiceChip(
-              key: const Key('enp-rec-filter-all'),
-              label: Text(EnpToolsStrings.all(l10n)),
-              selected: draft == null,
-              onSelected: (_) => set(() => draft = null),
-            ),
+    final ClientFilterSelection? applied = await showClientFilterSheet(
+      context,
+      key: const Key('enp-rec-filter-sheet'),
+      initial: <String, Set<Object>>{
+        if (_access != null) 'access': <Object>{_access!},
+      },
+      sections: <ClientFilterSection>[
+        ClientFilterSection(
+          id: 'access',
+          title: context.l10n.qFilterTitle,
+          exclusive: true,
+          options: <ClientFilterOption>[
             for (final EnpRecordingAccess a in EnpRecordingAccess.values)
-              ChoiceChip(
+              ClientFilterOption(
                 key: Key('enp-rec-filter-${a.name}'),
-                label: Text(_accessLabel(a)),
-                selected: draft == a,
-                onSelected: (_) => set(() => draft = a),
+                value: a,
+                label: _accessLabel(a),
               ),
           ],
         ),
-      ),
-      onApply: () {},
+      ],
     );
-    if (applied == true && mounted) setState(() => _access = draft);
+    if (applied == null || !mounted) return;
+    final Set<Object>? picked = applied['access'];
+    setState(() {
+      _access = picked == null || picked.isEmpty
+          ? null
+          : picked.first as EnpRecordingAccess;
+    });
   }
 
   Future<void> _openPlayer(EnpRecordingGroup group) =>
@@ -199,51 +205,75 @@ class _EnpRecordingsScreenState extends ConsumerState<EnpRecordingsScreen> {
     final AsyncValue<List<EnpRecording>> recordings = ref.watch(
       enpRecordingsProvider,
     );
-    return EnpToolsScaffold(
-      title: context.l10n.enpMoreRecordings,
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppLayout.compactPageGutter,
+    final ThemeData theme = Theme.of(context);
+    return Scaffold(
+      backgroundColor: theme.colorScheme.surface,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.xs,
+                AppSpacing.xs,
+                AppSpacing.md,
+                AppSpacing.xs,
+              ),
+              child: QPageHeader.pushed(
+                title: l10n.enpMoreRecordings,
+                onBack: () => context.canPop()
+                    ? context.pop()
+                    : context.go(AppRoutes.others),
+              ),
             ),
-            child: SegmentedButton<bool>(
-              key: const Key('enp-rec-tabs'),
-              showSelectedIcon: false,
-              segments: <ButtonSegment<bool>>[
-                ButtonSegment<bool>(
-                  value: false,
-                  label: Text(context.l10n.enpMoreRecordings),
-                ),
-                ButtonSegment<bool>(
-                  value: true,
-                  label: Text(EnpToolsStrings.recExtensionsTitle(l10n)),
-                ),
-              ],
-              selected: <bool>{_extensionsTab},
-              onSelectionChanged: (Set<bool> s) =>
-                  setState(() => _extensionsTab = s.first),
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppLayout.compactPageGutter,
+              ),
+              child: SegmentedButton<bool>(
+                key: const Key('enp-rec-tabs'),
+                showSelectedIcon: false,
+                segments: <ButtonSegment<bool>>[
+                  ButtonSegment<bool>(
+                    value: false,
+                    label: Text(l10n.enpMoreRecordings),
+                  ),
+                  ButtonSegment<bool>(
+                    value: true,
+                    label: Text(EnpToolsStrings.recExtensionsTitle(l10n)),
+                  ),
+                ],
+                selected: <bool>{_extensionsTab},
+                onSelectionChanged: (Set<bool> s) =>
+                    setState(() => _extensionsTab = s.first),
+              ),
             ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Expanded(
-            child: QRefreshable(
-              onRefresh: _refresh,
-              child: _extensionsTab
-                  ? _ExtensionsList(onChanged: _refresh)
-                  : recordings.when(
-                      loading: () => const _Skeleton(),
-                      error: (Object e, _) => EnpToolsError(
-                        error: e,
-                        onRetry: () async =>
-                            ref.invalidate(enpRecordingsProvider),
+            const SizedBox(height: AppSpacing.xs),
+            Expanded(
+              child: QRefreshable(
+                onRefresh: _refresh,
+                child: _extensionsTab
+                    ? _ExtensionsList(onChanged: _refresh)
+                    : recordings.when(
+                        loading: () => const _Skeleton(),
+                        error: (Object e, _) => ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          children: <Widget>[
+                            QPageErrorState(
+                              message: enpError(e),
+                              onRetry: () async =>
+                                  ref.invalidate(enpRecordingsProvider),
+                            ),
+                          ],
+                        ),
+                        data: (List<EnpRecording> all) =>
+                            _list(context, all),
                       ),
-                      data: (List<EnpRecording> all) => _list(context, all),
-                    ),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -256,11 +286,14 @@ class _EnpRecordingsScreenState extends ConsumerState<EnpRecordingsScreen> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: enpToolsPagePadding,
       children: <Widget>[
-        QSearchFilterBar(
+        ClientSearchFilterBar(
           hint: EnpToolsStrings.recSearchHint(l10n),
           onChanged: (String v) => setState(() => _query = v),
           onFilter: _openFilter,
           activeFilters: _access == null ? 0 : 1,
+          filterKey: const Key('q-filter-button'),
+          searchKey: const Key('q-search-field'),
+          filterTrailing: true,
         ),
         if (_access != null) ...<Widget>[
           const SizedBox(height: AppSpacing.xs),
@@ -274,38 +307,40 @@ class _EnpRecordingsScreenState extends ConsumerState<EnpRecordingsScreen> {
         const _InfoCard(),
         const SizedBox(height: AppSpacing.sm),
         if (all.isEmpty)
-          SizedBox(
-            height: 280,
-            child: EnpToolsEmpty(
-              key: Key('enp-rec-empty'),
-              icon: Icons.videocam_outlined,
-              title: EnpToolsStrings.recEmpty(l10n),
-              hint: EnpToolsStrings.recEmptyHint(l10n),
-            ),
+          QPageEmptyState(
+            key: const Key('enp-rec-empty'),
+            icon: Icons.videocam_outlined,
+            title: EnpToolsStrings.recEmpty(l10n),
+            hint: l10n.enpRecEmptyHint,
           )
         else if (groups.isEmpty)
-          SizedBox(
-            height: 240,
-            child: EnpToolsEmpty(
-              key: const Key('enp-rec-no-match'),
-              icon: Icons.search_off,
-              title: EnpToolsStrings.noMatch(l10n),
-              actionLabel: filtering ? EnpToolsStrings.clearFilters(l10n) : null,
-              onAction: () async => setState(() {
-                _access = null;
-                _query = '';
-              }),
-            ),
+          QPageEmptyState(
+            key: const Key('enp-rec-no-match'),
+            icon: Icons.search_off,
+            title: EnpToolsStrings.noMatch(l10n),
+            hint: EnpToolsStrings.recEmptyHint(l10n),
+            actionLabel: filtering ? EnpToolsStrings.clearFilters(l10n) : null,
+            onAction: filtering
+                ? () => setState(() {
+                    _access = null;
+                    _query = '';
+                  })
+                : null,
           )
         else
           for (final EnpRecordingGroup g in groups) ...<Widget>[
-            _GroupRow(
-              group: g,
-              now: _now,
-              onPlay: () => _openPlayer(g),
-              onDownload: () => _download(g.latest),
-              onExtend: () => _extend(g.latest),
-              onDelete: () => _delete(g.latest),
+            QSoftGroup(
+              dividerInset: AppSpacing.md,
+              children: <Widget>[
+                _GroupRow(
+                  group: g,
+                  now: _now,
+                  onPlay: () => _openPlayer(g),
+                  onDownload: () => _download(g.latest),
+                  onExtend: () => _extend(g.latest),
+                  onDelete: () => _delete(g.latest),
+                ),
+              ],
             ),
             const SizedBox(height: AppSpacing.xs),
           ],
@@ -326,7 +361,9 @@ class _Skeleton extends StatelessWidget {
   Widget build(BuildContext context) => ListView(
     physics: const AlwaysScrollableScrollPhysics(),
     padding: enpToolsPagePadding,
-    children: <Widget>[QSkeletonRows(count: 4)],
+    children: const <Widget>[
+      QPageListSkeleton(groups: 1, rowsPerGroup: 4),
+    ],
   );
 }
 
@@ -395,6 +432,7 @@ class _GroupRow extends StatelessWidget {
         '${EnpToolsStrings.recParts(l10n, group.parts.length)} · ${enpShortDate(latest.linkedAt)}';
     return QEntityRow(
       key: Key('enp-rec-row-${group.appointmentId}'),
+      embedded: true,
       title: group.title,
       detail: detail,
       statusLabel: status.$1,
@@ -456,21 +494,26 @@ class _ExtensionsList extends ConsumerWidget {
     );
     return ext.when(
       loading: () => const _Skeleton(),
-      error: (Object e, _) => EnpToolsError(
-        error: e,
-        onRetry: () async => ref.invalidate(enpRecordingExtensionsProvider),
+      error: (Object e, _) => ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: <Widget>[
+          QPageErrorState(
+            message: enpError(e),
+            onRetry: () async =>
+                ref.invalidate(enpRecordingExtensionsProvider),
+          ),
+        ],
       ),
       data: (List<EnpRecordingExtension> items) => items.isEmpty
           ? ListView(
               physics: const AlwaysScrollableScrollPhysics(),
+              padding: enpToolsPagePadding,
               children: <Widget>[
-                SizedBox(
-                  height: 320,
-                  child: EnpToolsEmpty(
-                    key: Key('enp-rec-ext-empty'),
-                    icon: Icons.event_repeat,
-                    title: EnpToolsStrings.recExtensionsEmpty(l10n),
-                  ),
+                QPageEmptyState(
+                  key: const Key('enp-rec-ext-empty'),
+                  icon: Icons.event_repeat,
+                  title: EnpToolsStrings.recExtensionsEmpty(l10n),
+                  hint: l10n.enpRecEmptyHint,
                 ),
               ],
             )
@@ -478,10 +521,14 @@ class _ExtensionsList extends ConsumerWidget {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: enpToolsPagePadding,
               children: <Widget>[
-                for (final EnpRecordingExtension e in items) ...<Widget>[
-                  QEntityRow(
-                    key: Key('enp-rec-ext-${e.paymentIntentId}'),
-                    title: e.appointmentTitle,
+                QSoftGroup(
+                  dividerInset: AppSpacing.md,
+                  children: <Widget>[
+                    for (final EnpRecordingExtension e in items)
+                      QEntityRow(
+                        key: Key('enp-rec-ext-${e.paymentIntentId}'),
+                        embedded: true,
+                        title: e.appointmentTitle,
                     detail: <String>[
                       enpPeso(e.amountPhp),
                       if (e.referenceNo != null)
@@ -513,9 +560,9 @@ class _ExtensionsList extends ConsumerWidget {
                             child: Text(EnpToolsStrings.recCancelRequest(l10n)),
                           )
                         : const SizedBox.shrink(),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                ],
+                      ),
+                  ],
+                ),
               ],
             ),
     );

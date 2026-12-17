@@ -16,7 +16,6 @@ import 'package:mobile/features/request/presentation/widgets/document_details_st
 import 'package:mobile/features/documents/presentation/screens/request_detail_screen.dart';
 import 'package:mobile/features/request/presentation/widgets/preferred_appointment_sheet.dart';
 import 'package:mobile/features/request/presentation/widgets/client_service_speed_dial.dart';
-import 'package:mobile/features/request/presentation/widgets/service_fan_overlay.dart';
 import 'package:mobile/features/request/presentation/widgets/session_mode_sheet.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 
@@ -227,9 +226,12 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
     super.dispose();
   }
 
-  /// Slides the sheet back up off the top, then lands on [to]: by default the client
-  /// Home tab, or Documents for a lawyer, who opened it from there.
-  Future<void> _dismiss({String? to}) async {
+  /// Slides the sheet back up off the top, then lands on [to]: by default the
+  /// tab the + was opened from (ENP-007 / R-05), or client Home.
+  ///
+  /// [stayOnTab] closes the dial/sheet without navigating (system back / scrim
+  /// on step 1 — ENP-003 / N-01).
+  Future<void> _dismiss({String? to, bool stayOnTab = false}) async {
     if (_closing) return;
     _closing = true;
     await _controller.reverse();
@@ -238,13 +240,20 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
     ref.read(serviceSheetDetailsPhaseProvider.notifier).hide();
     ref.read(serviceSheetExitRequestProvider.notifier).clear();
     ref.read(serviceSelectSheetVisibilityProvider.notifier).close();
-    final bool isEnp = ref.read(currentProfileProvider).value?.isEnp == true;
-    context.go(to ?? (isEnp ? AppRoutes.documents : AppRoutes.home));
+    if (stayOnTab) return;
+    final String stay = to ?? GoRouterState.of(context).uri.path;
+    context.go(stay.isEmpty ? AppRoutes.home : stay);
   }
 
-  /// ENP fan, "Upload for client": closes the sheet and opens the page.
-  void _uploadForClient() {
-    if (_closing) return;
+  /// ENP dial, "Upload for client": closes with the dial animation, then opens the page.
+  Future<void> _uploadForClient() async {
+    if (_closing || _pickingMode) return;
+    if (_dialShown) {
+      _pickingMode = true;
+      await _controller.reverse();
+      _pickingMode = false;
+      if (!mounted) return;
+    }
     ref.read(serviceSelectSheetVisibilityProvider.notifier).close();
     unawaited(context.push<void>(AppRoutes.enpUploadForClient));
   }
@@ -374,14 +383,18 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
     }
   }
 
-  /// VD-29: system Back goes to the previous step. On step 1 it stays put;
-  /// only the X leaves the + flow.
+  /// VD-29 / ENP-003 / R-03: system Back steps back through the + flow. On the
+  /// dial (step 1) it dismisses and stays on the current tab, matching the
+  /// scrim tap.
   void _systemBack() {
     if (_closing) return;
     if (ref.read(serviceSheetDetailsPhaseProvider)) {
       _detailsBack();
     } else if (ref.read(serviceSheetDocumentsPhaseProvider)) {
       ref.read(serviceSheetDocumentsPhaseProvider.notifier).hide();
+    } else {
+      // Close dial only — do not navigate (N-01: back used to pop the tab to Home).
+      unawaited(_dismiss(stayOnTab: true));
     }
   }
 
@@ -415,103 +428,101 @@ class _ServiceSelectSheetState extends ConsumerState<ServiceSelectSheet>
     final bool stepOne =
         !ref.watch(serviceSheetDetailsPhaseProvider) &&
         !ref.watch(serviceSheetDocumentsPhaseProvider);
-    final bool clientDial =
-        stepOne && ref.watch(currentProfileProvider).value?.isEnp != true;
-    _syncDial(clientDial);
+    // Client and ENP both use Vencent's speed dial over the nav (same widget and
+    // animation). ENP options differ: Upload for client / Upload for yourself.
+    final bool dialOpen = stepOne;
+    _syncDial(dialOpen);
 
+    // BackButtonListener: dial lives in the root overlay, so route PopScope alone
+    // does not always win over shell-tab back (ENP-003 / N-01).
+    return BackButtonListener(
+      onBackButtonPressed: () async {
+        _systemBack();
+        return true;
+      },
+      child: PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (bool didPop, Object? _) {
+          if (!didPop) _systemBack();
+        },
+        child: Stack(
+          children: <Widget>[
+            if (dialOpen)
+              Positioned.fill(
+                child: OverlayPortal(
+                  controller: _dial,
+                  overlayLocation: OverlayChildLocation.rootOverlay,
+                  overlayChildBuilder: (BuildContext context) =>
+                      Positioned.fill(child: _dialContent()),
+                  child: const SizedBox.expand(),
+                ),
+              )
+            else ...<Widget>[
+              // Regression from 009b0bc4f: the old step-1 page background
+              // (service-select-outside) also backed the documents step below its
+              // top sheet. Without it the page behind shows through.
+              const Positioned.fill(
+                child: ColoredBox(
+                  key: Key('service-flow-background'),
+                  color: AppPalette.white,
+                ),
+              ),
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: SlideTransition(
+                  key: const Key('service-select-slide'),
+                  position: _slide,
+                  child: ref.watch(serviceSheetDetailsPhaseProvider)
+                      ? DocumentDetailsContent(
+                          topInset: topInset,
+                          onBack: _detailsBack,
+                          onClose: () => unawaited(_dismiss()),
+                          onNoDocuments: _detailsNoDocuments,
+                          onSent: _detailsSent,
+                        )
+                      : TweenAnimationBuilder<double>(
+                          tween: Tween<double>(begin: 0, end: 1),
+                          duration: const Duration(milliseconds: 280),
+                          curve: Curves.easeOutCubic,
+                          builder: (BuildContext context, double t, Widget? _) =>
+                              AddDocumentsSheetContent(
+                                topInset: topInset,
+                                onClose: () => unawaited(_dismiss()),
+                                onContinue: _documentsContinue,
+                                // Same as system back: back to step 1.
+                                onBack: _documentsBack,
+                                morphFrom: sheetHeight,
+                                morphProgress: t,
+                              ),
+                        ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _dialContent() {
+    final bool isEnp = ref.watch(currentProfileProvider).value?.isEnp == true;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (bool didPop, Object? _) {
         if (!didPop) _systemBack();
       },
-      child: Stack(
-        children: <Widget>[
-          // VD-29 mockup v3: step 1 is the fan of service cards over the blurred page.
-          // Vencent: the client gets the speed dial instead, drawn over the nav.
-          if (clientDial)
-            Positioned.fill(
-              child: OverlayPortal(
-                controller: _dial,
-                overlayLocation: OverlayChildLocation.rootOverlay,
-                overlayChildBuilder: (BuildContext context) =>
-                    Positioned.fill(child: _dialContent()),
-                child: const SizedBox.expand(),
-              ),
-            )
-          else if (stepOne)
-            Positioned.fill(
-              child: ServiceFanOverlay(
-                progress: _controller,
-                // Mockup v3: the scrim closes the cards and stays on the tab.
-                onDismiss: () =>
-                    unawaited(_dismiss(to: GoRouterState.of(context).uri.path)),
-                onNotarize: () =>
-                    unawaited(_choose(AppointmentPurpose.notarization)),
-                onConsultation: () =>
-                    unawaited(_choose(AppointmentPurpose.consultation)),
-                // ENP fan: Upload for client leaves the sheet for its own page; Upload
-                // for yourself is the existing flow (the Notarization path).
-                onUploadForClient:
-                    ref.watch(currentProfileProvider).value?.isEnp == true
-                    ? _uploadForClient
-                    : null,
-              ),
-            )
-          else ...<Widget>[
-            // Regression from 009b0bc4f: the old step-1 page background
-            // (service-select-outside) also backed the documents step below its
-            // top sheet. Without it the page behind shows through.
-            const Positioned.fill(
-              child: ColoredBox(
-                key: Key('service-flow-background'),
-                color: AppPalette.white,
-              ),
-            ),
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: SlideTransition(
-                key: const Key('service-select-slide'),
-                position: _slide,
-                child: ref.watch(serviceSheetDetailsPhaseProvider)
-                    ? DocumentDetailsContent(
-                        topInset: topInset,
-                        onBack: _detailsBack,
-                        onClose: () => unawaited(_dismiss()),
-                        onNoDocuments: _detailsNoDocuments,
-                        onSent: _detailsSent,
-                      )
-                    : TweenAnimationBuilder<double>(
-                        tween: Tween<double>(begin: 0, end: 1),
-                        duration: const Duration(milliseconds: 280),
-                        curve: Curves.easeOutCubic,
-                        builder: (BuildContext context, double t, Widget? _) =>
-                            AddDocumentsSheetContent(
-                              topInset: topInset,
-                              onClose: () => unawaited(_dismiss()),
-                              onContinue: _documentsContinue,
-                              // Same as system back: back to step 1.
-                              onBack: _documentsBack,
-                              morphFrom: sheetHeight,
-                              morphProgress: t,
-                            ),
-                      ),
-              ),
-            ),
-          ],
-        ],
+      child: ClientServiceSpeedDial(
+        progress: _controller,
+        // Mockup v3: the scrim closes step 1 and stays on the tab.
+        onDismiss: () => unawaited(_dismiss(stayOnTab: true)),
+        onNotarize: () => unawaited(_choose(AppointmentPurpose.notarization)),
+        onConsultation: () =>
+            unawaited(_choose(AppointmentPurpose.consultation)),
+        onUploadForClient: isEnp ? () => unawaited(_uploadForClient()) : null,
       ),
     );
   }
-
-  Widget _dialContent() => ClientServiceSpeedDial(
-    progress: _controller,
-    // Mockup v3: the scrim closes step 1 and stays on the tab.
-    onDismiss: () =>
-        unawaited(_dismiss(to: GoRouterState.of(context).uri.path)),
-    onNotarize: () => unawaited(_choose(AppointmentPurpose.notarization)),
-    onConsultation: () => unawaited(_choose(AppointmentPurpose.consultation)),
-  );
 }
