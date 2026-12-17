@@ -194,7 +194,6 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
     if (_foreground) {
-      ref.invalidate(enpAppointmentEventsProvider);
       _refreshQuietly();
     }
   }
