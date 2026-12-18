@@ -56,7 +56,7 @@ export function QsignVerifierDocumentView({
 	}, [])
 
 	return (
-		<div className="flex flex-col gap-3">
+		<div className="sc-verifier-document flex flex-col gap-3 print:hidden">
 			{/* SC Document Viewer Identification Bar */}
 			<div className="flex flex-wrap items-start justify-between gap-3 text-[13px]">
 				<span
@@ -147,7 +147,7 @@ export function QsignVerifierDocumentView({
 				</div>
 			)}
 
-			<div className="mt-2 flex justify-center">
+			<div className="sc-print-chrome mt-2 flex justify-center print:hidden">
 				<button
 					type="button"
 					onClick={onClose}
