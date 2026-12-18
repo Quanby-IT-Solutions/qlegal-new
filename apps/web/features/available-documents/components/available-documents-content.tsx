@@ -128,7 +128,7 @@ function AvailableDocumentClaimMenuItem({
 			: row.viewerBusyWithExclusiveUpload
 				? "You already have 3 active approvals. Finish or release one before approving another"
 				: qreditBlocked && qreditGateQ.shortfall > 0
-					? `You need ${formatQreditsLabel(qreditGateQ.shortfall)} more before you can proceed. Buy Qredits on Profile.`
+					? `You need ${formatQreditsLabel(qreditGateQ.shortfall)} more before you can proceed. Check your Qredits on Profile.`
 					: undefined
 	const disabled =
 		pending ||

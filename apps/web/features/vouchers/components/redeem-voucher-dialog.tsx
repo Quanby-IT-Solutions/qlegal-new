@@ -71,7 +71,7 @@ export function RedeemVoucherDialog({ open, onOpenChange }: RedeemVoucherDialogP
 					<DialogHeader>
 						<DialogTitle>Redeem voucher</DialogTitle>
 						<DialogDescription>
-							Enter your 6-character voucher code. The Qredits go to your personal wallet.
+							Enter your 6-character voucher code. The Qredits go to your personal Qredit balance.
 						</DialogDescription>
 					</DialogHeader>
 

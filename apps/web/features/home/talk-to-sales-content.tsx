@@ -242,7 +242,7 @@ export function TalkToSalesContent() {
 							>
 								Looking for a tailored solution for your organization? Tell us about your
 								requirements and our team will help you explore {brand.name} demos, integrations,
-								and a customized rollout. There are prepaid and postpaid Qredit plans.
+								and a customized rollout. New accounts are on postpaid monthly billing.
 							</motion.p>
 
 							{submitted ? (

@@ -74,6 +74,17 @@ const securityHeaders = [
  *  mis-infer `apps/web/app` as the project directory. */
 const monorepoRoot = path.resolve(import.meta.dirname, "../..")
 
+/**
+ * Next build worker count. Defaults to 1 (the low-memory setting from acf0ec9c6, after
+ * `next build --webpack` was OOM-killed at ~12.8 GB RSS). Hosts with more RAM (the
+ * 32 GB staging box) opt in with NEXT_BUILD_CPUS=2 or 3; production sets nothing, so it stays at 1.
+ */
+function buildCpus(): number {
+	const parsed = Number.parseInt(process.env.NEXT_BUILD_CPUS ?? "", 10)
+	if (!Number.isFinite(parsed) || parsed < 1) return 1
+	return Math.min(parsed, 4)
+}
+
 /** @type {import("next").NextConfig} */
 const config: NextConfig = {
 	typedRoutes: true,
@@ -157,7 +168,7 @@ const config: NextConfig = {
 		 * static-generation/compile worker per core, each with its own copy of the module graph.
 		 */
 		webpackMemoryOptimizations: true,
-		cpus: 1,
+		cpus: buildCpus(),
 		/** Server source maps are not used in production here and inflate build memory. */
 		serverSourceMaps: false,
 	},

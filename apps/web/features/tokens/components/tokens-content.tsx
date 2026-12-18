@@ -912,7 +912,7 @@ export function TokensContent({
 					<DialogHeader>
 						<DialogTitle>Increase Your Qredits</DialogTitle>
 						<DialogDescription>
-							Choose a Qredit package to support your legal consultations and electronic
+							Choose an amount to increase your Qredits for your legal consultations and electronic
 							notarization needs.
 						</DialogDescription>
 					</DialogHeader>
@@ -930,7 +930,7 @@ export function TokensContent({
 							<>
 								<p>
 									Your selected Qredits will be added to your account under your postpaid plan.
-									Billeroo will send your invoice to your registered email for monthly settlement.
+									These Qredits are billed on your monthly postpaid invoice.
 									Increase in Qredits Limit is subject to {brand.name} approval.
 								</p>
 								<p>Enjoy uninterrupted access. Pay later.</p>

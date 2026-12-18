@@ -43,7 +43,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 				'Applicability. These General Terms apply to all Users. A "User" is any individual or entity who accesses the Platform in any capacity. By clicking the "I Agree" button or consent tickbox linked to these General Terms or by otherwise using or accessing the Platform in any capacity, User accepts and agrees to be bound by these General Terms. For purposes of a given Transaction, a User may fall into one or more of the following categories:',
 			],
 			bullets: [
-				'(a) An "Account Holder" is any individual or entity who purchases Qredits on the Site or App to pay platform fees for Transactions, as set out in Part X (Fees and Payment).',
+				'(a) An "Account Holder" is any individual or entity who holds Qredits or is billed for Qredits on the Site or App to pay platform fees for Transactions, as set out in Part X (Fees and Payment).',
 				`(b) A "Principal" is any individual who uses the Platform to perform one of its core functions, such as signing a document, verifying their identity, receiving a notarization, or creating a Digital Identity.`,
 				'(c) A "Witness" is any individual who, at the request of an Account Holder, a Principal, or other party to the Transaction, participates in the Transaction in any capacity other than as a Principal or as an ENP, including as a witness to a Principal\'s signature or identity, or as an attorney, title agent, realtor or other person interested in the Transaction.',
 				'(d) An "Electronic Notary Public (ENP)" is any individual who accesses or uses the Platform as an In-House Notary, On-Demand Notary, or Notary Business User.',
@@ -270,7 +270,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 			subsections: [
 				{
 					paragraphs: [
-						"There are no subscription plans. Platform fees are billed on prepaid or postpaid Qredit plans.",
+						"There are no subscription plans. New accounts are postpaid: platform fees are invoiced monthly and paid through the payment link on each invoice. Accounts already on a prepaid plan keep that plan, and their prepaid Qredits stay as they are.",
 					],
 				},
 				{
@@ -285,7 +285,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 						"Qredit prices are exclusive of value-added tax (VAT). Applicable VAT will be added to the price of Qredits.",
 						"Qredits consumed in a transaction are non-refundable, except where a refund is required by Philippine law.",
 						"Before payment, a client may cancel with no charge. After payment, whether or not the session has started, the platform fee and Electronic Documentary Stamp Tax (EDST) are non-refundable. That includes the client leaving after an outage in the middle of a session. Any reschedule, refund, or no refund of the notarial act fee or consultation fee is between the client and the Electronic Notary Public or lawyer. The Platform does not decide or issue that refund.",
-						"When an Electronic Notary Public or lawyer cancels the transaction entirely, 1 Qredit (PHP 50) is deducted from their Qredit wallet and is non-refundable. Their reschedule also debits 1 Qredit (PHP 50), and the client pays nothing. After payment, a client reschedule costs 1 Qredit (PHP 50). The Electronic Notary Public or lawyer is not charged for a client reschedule. Clients do not hold Qredits.",
+						"When an Electronic Notary Public or lawyer cancels the transaction entirely, 1 Qredit (PHP 50) is charged to their account, either deducted from their prepaid Qredit balance or added to their monthly invoice, and is non-refundable. Their reschedule also debits 1 Qredit (PHP 50), and the client pays nothing. After payment, a client reschedule costs 1 Qredit (PHP 50). The Electronic Notary Public or lawyer is not charged for a client reschedule. Clients do not hold Qredits.",
 						"Qredits do not expire.",
 						`If an Electronic Notary Public's accreditation or notarial commission expires, their Qredits do not expire and may be transferred to other lawyers or Electronic Notaries Public onboarded on ${brand.name}.`,
 					],

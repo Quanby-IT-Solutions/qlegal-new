@@ -575,7 +575,7 @@ export function DocumentReviewCard({
 	})
 	const qreditGateTitle =
 		qreditGateQ.insufficientQredits && qreditGateQ.shortfall > 0
-			? `You need ${formatQreditsLabel(qreditGateQ.shortfall)} more before you can proceed. Buy Qredits on Profile.`
+			? `You need ${formatQreditsLabel(qreditGateQ.shortfall)} more before you can proceed. Check your Qredits on Profile.`
 			: undefined
 	// Gate on quoteSentAt: a pending consultation already carries its duration-based estimate
 	// in quoteTotalPhp, and "₱50 quoted" before the ENP quoted anything reads as a sent quote.
