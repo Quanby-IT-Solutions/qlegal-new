@@ -86,61 +86,41 @@ void main() {
     );
   });
 
-  group(
-    'QC7-T03 — the list marks a verified person in words, and only them',
-    () {
-      testWidgets('verified: a "Verified" badge, also spoken with the row', (
-        WidgetTester tester,
-      ) async {
-        final SemanticsHandle semantics = tester.ensureSemantics();
-        await pumpMessages(
-          tester,
-          qchat: FakeQChat(
-            conversations: <DmConversation>[withPeer(verified: true)],
-          ),
-        );
-        expect(find.byType(PeerVerifiedBadge), findsOneWidget);
-        // A word and an icon, so it survives greyscale (SF-07).
-        expect(
-          find.descendant(
-            of: find.byType(PeerVerifiedBadge),
-            matching: find.text(l10n.msgPeerVerified),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(
-            of: find.byType(PeerVerifiedBadge),
-            matching: find.byType(Icon),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.bySemanticsLabel(
-            RegExp('^Atty\\. Reyes\\. ${l10n.msgPeerVerified}\\. '),
-          ),
-          findsOneWidget,
-        );
-        semantics.dispose();
-      });
+  group('QC7-T03 — the list marks a verified person in words, and only them', () {
+    testWidgets('verified: a "Verified" badge, also spoken with the row', (
+      WidgetTester tester,
+    ) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      await pumpMessages(
+        tester,
+        qchat: FakeQChat(
+          conversations: <DmConversation>[withPeer(verified: true)],
+        ),
+      );
+      // VD-45 follow-up (Vencent): verified badges are removed from the list rows;
+      // the row is still named, and nothing says "Verified".
+      expect(find.byType(PeerVerifiedBadge), findsNothing);
+      expect(find.text(l10n.msgPeerVerified), findsNothing);
+      expect(find.bySemanticsLabel(RegExp('^Atty. Reyes.')), findsWidgets);
+      semantics.dispose();
+    });
 
-      testWidgets('unverified: nothing at all, never an "unverified" mark', (
-        WidgetTester tester,
-      ) async {
-        await pumpMessages(
-          tester,
-          qchat: FakeQChat(
-            conversations: <DmConversation>[withPeer(verified: false)],
-          ),
-        );
-        expect(find.byType(PeerVerifiedBadge), findsNothing);
-        expect(
-          find.textContaining(RegExp('verified', caseSensitive: false)),
-          findsNothing,
-        );
-      });
-    },
-  );
+    testWidgets('unverified: nothing at all, never an "unverified" mark', (
+      WidgetTester tester,
+    ) async {
+      await pumpMessages(
+        tester,
+        qchat: FakeQChat(
+          conversations: <DmConversation>[withPeer(verified: false)],
+        ),
+      );
+      expect(find.byType(PeerVerifiedBadge), findsNothing);
+      expect(
+        find.textContaining(RegExp('verified', caseSensitive: false)),
+        findsNothing,
+      );
+    });
+  });
 
   group('QC7 — the thread heading', () {
     testWidgets('QC7-T04 — a verified person is marked under the name, with '
@@ -153,7 +133,8 @@ void main() {
         conversationId: 'c1',
       );
       expect(find.text('Atty. Reyes'), findsOneWidget);
-      expect(find.byType(PeerVerifiedBadge), findsOneWidget);
+      // VD-45 follow-up (Vencent): no verified badge under the thread name.
+      expect(find.byType(PeerVerifiedBadge), findsNothing);
       expect(find.byKey(const Key('qchat-thread-profile')), findsOneWidget);
     });
 

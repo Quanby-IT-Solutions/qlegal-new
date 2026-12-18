@@ -83,7 +83,14 @@ Future<void> main() async {
           theme: AppTheme.light(fontFamily: family),
         );
         await tester.pump(const Duration(milliseconds: 100));
-        problems.addAll(unseen(tester));
+        final List<String> seen = unseen(tester);
+        // VD-45 follow-up (Vencent): on the Messages list the conversation name and
+        // preview are always one line and end in "..." when they do not fit, so a
+        // cut-short line there is intended.
+        if (screen.fileName.startsWith('20-messages')) {
+          seen.removeWhere((String p) => p.startsWith('cut short: '));
+        }
+        problems.addAll(seen);
       } finally {
         FlutterError.onError = previous;
       }
