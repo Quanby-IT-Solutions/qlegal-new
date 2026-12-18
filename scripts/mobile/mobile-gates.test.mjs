@@ -34,7 +34,9 @@ import {
 	checkArtifactCarriesConfig,
 	checkConfigFilesCarryNoSecrets,
 	checkProductionConfig,
+	checkTagEnvironment,
 	checkEnvironmentsPresent,
+	environmentForRef,
 	checkNoBundledSecrets,
 	checkNoTrackedSecretMaterial,
 	parseBundledAssets,
@@ -1045,10 +1047,87 @@ describe("SHIP-3 — a release build is a production build, and carries its conf
 		assert.equal(apiHostOf({ API_BASE_URL: "" }), null)
 	})
 
-	it("a tag push builds production; a manual run builds what it was asked for", () => {
+	it("a tag push builds its tag family's environment; a manual run builds what it was asked for", () => {
 		const release = readFileSync(join(REPO_ROOT, ".github/workflows/mobile-release.yml"), "utf8")
-		assert.match(release, /BUILD_ENVIRONMENT: \$\{\{ inputs\.environment \|\| 'production' \}\}/)
+		assert.match(release, /- "mobile-v\*"\n/)
+		assert.match(release, /- "mobile-stg-v\*"\n/)
 		assert.match(release, /release-gate\.mjs --environment "\$BUILD_ENVIRONMENT"\n/)
 		assert.equal((release.match(/--environment "\$BUILD_ENVIRONMENT"/g) ?? []).length, 4)
+	})
+})
+
+describe("SHIP-3 — tag families: mobile-v* builds production, mobile-stg-v* builds staging", () => {
+	const release = readFileSync(join(REPO_ROOT, ".github/workflows/mobile-release.yml"), "utf8")
+
+	/**
+	 * Evaluates the workflow's own `${{ }}` expression for [key] as GitHub would on a run with
+	 * [inputs] and [ref]. Only the operators the expression uses (||, &&, startsWith, string
+	 * literals) are supported; their truthiness matches GitHub's for strings and booleans.
+	 */
+	function evaluateEnv(key, { inputs = {}, ref }) {
+		const line = release.match(new RegExp(`^  ${key}: \\$\\{\\{ (.+) \\}\\}$`, "m"))
+		assert.ok(line, `mobile-release.yml has no top-level ${key} expression`)
+		const startsWith = (a, b) => String(a ?? "").startsWith(String(b))
+		return new Function("inputs", "github", "startsWith", `return (${line[1]})`)(inputs, { ref }, startsWith)
+	}
+
+	it("mobile-stg-v1.2.3 builds staging and distributes", () => {
+		const ref = "refs/tags/mobile-stg-v1.2.3"
+		assert.equal(evaluateEnv("BUILD_ENVIRONMENT", { ref }), "staging")
+		assert.equal(evaluateEnv("DISTRIBUTE", { ref }), true)
+		const report = new GateReport()
+		checkTagEnvironment(report, ref, "staging")
+		assert.deepEqual(report.failures, [])
+	})
+
+	it("mobile-v1.2.3 builds production and distributes", () => {
+		const ref = "refs/tags/mobile-v1.2.3"
+		assert.equal(evaluateEnv("BUILD_ENVIRONMENT", { ref }), "production")
+		assert.equal(evaluateEnv("DISTRIBUTE", { ref }), true)
+		const report = new GateReport()
+		checkTagEnvironment(report, ref, "production")
+		assert.deepEqual(report.failures, [])
+	})
+
+	it("a manual run builds what it was asked for and distributes only on request", () => {
+		const ref = "refs/heads/mt/notario-mobile-qsign"
+		assert.equal(evaluateEnv("BUILD_ENVIRONMENT", { ref, inputs: { environment: "staging", distribute: false } }), "staging")
+		assert.equal(evaluateEnv("DISTRIBUTE", { ref, inputs: { environment: "staging", distribute: false } }), false)
+		assert.equal(evaluateEnv("DISTRIBUTE", { ref, inputs: { environment: "production", distribute: true } }), true)
+	})
+
+	it("a mobile-v* tag with the staging config still fails", () => {
+		const report = new GateReport()
+		checkTagEnvironment(report, "refs/tags/mobile-v1.2.3", "staging")
+		assert.equal(report.failures.length, 1)
+		assert.match(report.failures[0].message, /mobile-v1\.2\.3 built against "staging", but this tag builds production/)
+	})
+
+	it("a mobile-stg-v* tag with the production config fails too", () => {
+		const report = new GateReport()
+		checkTagEnvironment(report, "refs/tags/mobile-stg-v1.2.3", "production")
+		assert.equal(report.failures.length, 1)
+	})
+
+	it("maps refs to environments; anything that is not a release tag is unconstrained", () => {
+		assert.equal(environmentForRef("refs/tags/mobile-stg-v2.0.0"), "staging")
+		assert.equal(environmentForRef("refs/tags/mobile-v2.0.0"), "production")
+		assert.equal(environmentForRef("refs/heads/dev"), null)
+		assert.equal(environmentForRef(undefined), null)
+		const report = new GateReport()
+		checkTagEnvironment(report, "refs/heads/dev", "staging")
+		checkTagEnvironment(report, undefined, "production")
+		assert.deepEqual(report.failures, [])
+	})
+
+	it("staging.json points at stg-notario-qsign, and production.json still stays off it", () => {
+		const read = name => JSON.parse(readFileSync(join(MOBILE_DIR, "config", name), "utf8"))
+		const staging = read("staging.json")
+		assert.equal(staging.APP_ENV, "staging")
+		assert.equal(staging.API_BASE_URL, "https://stg-notario-qsign.quanbyit.com/api")
+		assert.equal(staging.WEB_PORTAL_URL, "https://stg-notario-qsign.quanbyit.com")
+		const report = new GateReport()
+		checkProductionConfig(report, read("production.json"), { "staging.json": staging, "dev.json": read("dev.json") })
+		assert.deepEqual(report.failures, [])
 	})
 })

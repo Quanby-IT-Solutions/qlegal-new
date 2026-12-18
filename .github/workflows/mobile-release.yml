@@ -32,6 +32,8 @@ on:
   push:
     tags:
       - "mobile-v*"
+      # Internal TestFlight / Play-internal builds against staging. Never submitted for review.
+      - "mobile-stg-v*"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -43,11 +45,13 @@ permissions:
 env:
   FLUTTER_VERSION: "3.50.3"
   PUB_CACHE: ${{ github.workspace }}/.pub-cache
-  # SHIP-3: `inputs` is empty on a push, and the only push trigger is a `mobile-v*` tag, which is a
-  # release candidate that distributes. So a tag builds production; staging stays one manual run away.
-  BUILD_ENVIRONMENT: ${{ inputs.environment || 'production' }}
-  # A tag push is a release candidate, so it distributes; a manual run distributes only on request.
-  DISTRIBUTE: ${{ inputs.distribute || startsWith(github.ref, 'refs/tags/mobile-v') }}
+  # SHIP-3: `inputs` is empty on a push, so the tag family picks the config. A `mobile-v*` tag is a
+  # release candidate and builds production; a `mobile-stg-v*` tag builds staging for internal
+  # testers. release-gate.mjs re-checks this pairing against GITHUB_REF.
+  BUILD_ENVIRONMENT: ${{ inputs.environment || (startsWith(github.ref, 'refs/tags/mobile-stg-v') && 'staging') || 'production' }}
+  # Either tag family distributes — TestFlight and Google Play internal testing only, never a
+  # production track or App Review. A manual run distributes only on request.
+  DISTRIBUTE: ${{ inputs.distribute || startsWith(github.ref, 'refs/tags/mobile-v') || startsWith(github.ref, 'refs/tags/mobile-stg-v') }}
 
 jobs:
   preflight:
@@ -92,6 +96,8 @@ jobs:
 
           {
             echo "## Mobile release — ${BUILD_ENVIRONMENT}"
+            echo ""
+            echo "Ref: \`${GITHUB_REF}\` · builds \`config/${BUILD_ENVIRONMENT}.json\` · distributes: ${DISTRIBUTE}"
             echo ""
             echo "| Lane | Signing material | Distribution |"
             echo "|---|---|---|"

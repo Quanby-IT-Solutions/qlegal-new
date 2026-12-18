@@ -69,6 +69,22 @@ Automatic signing for developers; CI rewrites the Runner target in its own throw
 The profile is installed under its UUID so Xcode finds it. Nothing here is committed: all of it comes
 from repository secrets.
 
+### Release tags
+
+The lane runs on two tag families. Both sign and distribute; neither ever reaches a production
+track or App Review.
+
+| Tag | Builds | Distributes to |
+|---|---|---|
+| `mobile-v*` (e.g. `mobile-v1.2.3`) | `config/production.json` | TestFlight and Google Play internal testing |
+| `mobile-stg-v*` (e.g. `mobile-stg-v1.2.3`) | `config/staging.json` (`stg-notario-qsign.quanbyit.com`) | TestFlight and Google Play internal testing |
+
+**Staging tags are for internal TestFlight testers only. A build from a `mobile-stg-v*` tag must
+never be submitted for App Store review or promoted out of Play internal testing** — it talks to
+the staging server. Submit only builds from `mobile-v*` tags. `scripts/mobile/release-gate.mjs`
+fails the run when a tag builds the other family's environment (a `mobile-v*` tag that built
+staging, or a `mobile-stg-v*` tag that built production).
+
 | Secret | What it is |
 |---|---|
 | `IOS_CERTIFICATE_BASE64` | The Apple Distribution certificate and private key, as a `.p12`, base64-encoded |
