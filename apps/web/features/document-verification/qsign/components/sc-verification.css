@@ -1,0 +1,30 @@
+/* SC "Uniform Verification" (QR Verification V3) shared focus, motion, and A4 print rules. */
+
+.sc-focus-ring:focus-visible {
+	outline: 3px solid #2f6bff !important;
+	outline-offset: 3px !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.sc-verify-root *,
+	.sc-verify-root *::before,
+	.sc-verify-root *::after {
+		animation-duration: 0.001ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.001ms !important;
+	}
+}
+
+@media print {
+	@page {
+		size: A4 portrait;
+		margin: 15mm;
+	}
+
+	body {
+		background: #ffffff !important;
+		color: #111827 !important;
+		-webkit-print-color-adjust: exact;
+		print-color-adjust: exact;
+	}
+}
