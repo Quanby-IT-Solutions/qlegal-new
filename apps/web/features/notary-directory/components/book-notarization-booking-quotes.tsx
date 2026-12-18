@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
+import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { format, parseISO } from "date-fns"
 import { toast } from "sonner"
@@ -22,14 +24,19 @@ import { SESSION_MODE_LABELS } from "@/features/appointments/lib/labels"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useDocumentReviewRequestsQuery } from "@/features/document-review/api/document-review.hooks"
 
-/** Direct booking appointments awaiting client quote review (excludes document-review staging). */
+/**
+ * Quotes awaiting this viewer's review as a client: direct booking appointments, plus uploads
+ * they sent to another notary (e.g. an ENP's own notarization sent to a different ENP).
+ */
 export function BookNotarizationBookingQuotes() {
 	const queryClient = useQueryClient()
+	const router = useRouter()
 	const profileQ = useAuthProfileMeQuery()
 	const viewerId = profileQ.data?.id
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 	const api = orpc as any
-	const listQuery = useAppointmentsQuery({ status: "quote_sent", limit: 50 })
+	// asPrincipal: an ENP's own bookings to other notaries are listed as the client side.
+	const listQuery = useAppointmentsQuery({ status: "quote_sent", limit: 50, asPrincipal: true })
 	const reviewsQ = useDocumentReviewRequestsQuery()
 	const listResponse = selectAppointmentList(listQuery.data)
 	const appointments = listResponse?.items ?? []
@@ -63,6 +70,15 @@ export function BookNotarizationBookingQuotes() {
 		[appointments, stagingAppointmentIds, uploadQuoteStagingKeys, viewerId]
 	)
 
+	/** Upload quotes this viewer is the client of (the notary sent a quote on their upload). */
+	const uploadQuotes = React.useMemo(
+		() =>
+			(reviewsQ.data ?? []).filter(
+				r => Boolean(viewerId) && r.clientId === viewerId && r.status === "quote_sent"
+			),
+		[reviewsQ.data, viewerId]
+	)
+
 	const [quoteTarget, setQuoteTarget] = React.useState<Appointment | null>(null)
 	const [openPaymentInitially, setOpenPaymentInitially] = React.useState(false)
 
@@ -84,46 +100,72 @@ export function BookNotarizationBookingQuotes() {
 		}
 	})
 
-	if (listQuery.isLoading || directBookingQuotes.length === 0) {
+	if (listQuery.isLoading || (directBookingQuotes.length === 0 && uploadQuotes.length === 0)) {
 		return null
 	}
 
 	return (
 		<>
-			<div className="space-y-2">
-				<p className="text-sm font-medium">Booking quotes to review</p>
-				{directBookingQuotes.map(a => (
-					<Card key={a.id}>
-						<CardContent className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between">
-							<div className="min-w-0">
-								<p className="text-sm font-semibold">{a.enpName}</p>
-								<p className="text-muted-foreground text-xs">
-									{a.title} ·{" "}
-									{a.sessionMode === "in_person"
-										? SESSION_MODE_LABELS.in_person
-										: SESSION_MODE_LABELS[a.sessionMode]}
-								</p>
-								{HIDE_SCHEDULE_TIMES ? null : (
+			{uploadQuotes.length > 0 ? (
+				<div className="space-y-2">
+					<p className="text-sm font-medium">Upload quotes to review</p>
+					{uploadQuotes.map(review => (
+						<Card key={review.id}>
+							<CardContent className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between">
+								<div className="min-w-0">
+									<p className="text-sm font-semibold">{review.enpName ?? "Notary"}</p>
+									<p className="text-muted-foreground text-xs">{review.title}</p>
+								</div>
+								<Button
+									size="sm"
+									type="button"
+									onClick={() =>
+										router.push(`/upload-document/${review.id}?from=transactions` as Route)
+									}
+								>
+									Review quote
+								</Button>
+							</CardContent>
+						</Card>
+					))}
+				</div>
+			) : null}
+			{directBookingQuotes.length > 0 ? (
+				<div className="space-y-2">
+					<p className="text-sm font-medium">Booking quotes to review</p>
+					{directBookingQuotes.map(a => (
+						<Card key={a.id}>
+							<CardContent className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between">
+								<div className="min-w-0">
+									<p className="text-sm font-semibold">{a.enpName}</p>
 									<p className="text-muted-foreground text-xs">
-										{format(parseISO(a.scheduledAt), "MMM d, yyyy · h:mm a")}
+										{a.title} ·{" "}
+										{a.sessionMode === "in_person"
+											? SESSION_MODE_LABELS.in_person
+											: SESSION_MODE_LABELS[a.sessionMode]}
 									</p>
-								)}
-								<QuoteExpiryCountdown expiresAt={a.quoteExpiresAt} />
-							</div>
-							<Button
-								size="sm"
-								type="button"
-								onClick={() => {
-									setOpenPaymentInitially(false)
-									setQuoteTarget(a)
-								}}
-							>
-								Review quote
-							</Button>
-						</CardContent>
-					</Card>
-				))}
-			</div>
+									{HIDE_SCHEDULE_TIMES ? null : (
+										<p className="text-muted-foreground text-xs">
+											{format(parseISO(a.scheduledAt), "MMM d, yyyy · h:mm a")}
+										</p>
+									)}
+									<QuoteExpiryCountdown expiresAt={a.quoteExpiresAt} />
+								</div>
+								<Button
+									size="sm"
+									type="button"
+									onClick={() => {
+										setOpenPaymentInitially(false)
+										setQuoteTarget(a)
+									}}
+								>
+									Review quote
+								</Button>
+							</CardContent>
+						</Card>
+					))}
+				</div>
+			) : null}
 
 			<BookingQuoteReviewDialog
 				appointment={quoteTarget}

@@ -352,9 +352,8 @@ export function BookNotarizationContent({
 			<div className="hidden">
 				<BookNotarizationPageActions showButton={false} />
 			</div>
-			{directory === null && view === "uploads" && service !== "consultation" ? (
-				<BookNotarizationBookingQuotes />
-			) : null}
+			{/* Shown on every view: quotes the viewer must review as a client appear here, not only under Uploads. */}
+			{directory === null && service !== "consultation" ? <BookNotarizationBookingQuotes /> : null}
 			{showGuides ? <PrincipalBookNotarizationGuidesMenu /> : null}
 
 			{/* Upload hosts without triggers: the mobile sheet and the desktop Upload menu run them. */}
