@@ -8,10 +8,10 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
+import 'package:mobile/features/home/presentation/widgets/directory_cards.dart'
+    show BlankProfilePainter;
 import 'package:mobile/features/messages/data/qchat.dart';
 import 'package:mobile/features/messages/presentation/qchat_strings.dart';
-import 'package:mobile/shared/widgets/q_word_safe_text.dart';
-import 'package:mobile/features/messages/presentation/widgets/peer_profile_sheet.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// Mobile's Messages surface (`WN-260`) — web's `/messages`, on a phone.
@@ -156,18 +156,30 @@ class _MessagesScreenState extends State<MessagesScreen> {
                     Expanded(child: _searchField(context)),
                     if (onNewMessage != null) ...<Widget>[
                       const SizedBox(width: AppSpacing.xxs),
-                      IconButton(
-                        key: const Key('qchat-new-message'),
-                        tooltip: l10n.msgNewMessage,
-                        onPressed: onNewMessage,
-                        iconSize: 26,
-                        constraints: const BoxConstraints(
-                          minWidth: AppSizing.minTouchTarget,
-                          minHeight: AppSizing.minTouchTarget,
-                        ),
-                        icon: Icon(
-                          Icons.edit_square,
-                          color: theme.colorScheme.onSurface,
+                      Semantics(
+                        button: true,
+                        label: l10n.msgNewMessage,
+                        excludeSemantics: true,
+                        onTap: onNewMessage,
+                        child: Tooltip(
+                          message: l10n.msgNewMessage,
+                          child: Material(
+                            key: const Key('qchat-new-message'),
+                            color: messagesFieldFill,
+                            shape: const CircleBorder(),
+                            child: InkWell(
+                              customBorder: const CircleBorder(),
+                              onTap: onNewMessage,
+                              child: SizedBox.square(
+                                dimension: AppSizing.minTouchTarget,
+                                child: Icon(
+                                  Icons.edit_square,
+                                  size: 24,
+                                  color: theme.colorScheme.onSurface,
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -286,7 +298,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
 
   Widget _searchField(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final BorderRadius radius = BorderRadius.circular(12);
+    final BorderRadius radius = BorderRadius.circular(AppRadius.pill);
     return SizedBox(
       height: AppSizing.minTouchTarget,
       child: ValueListenableBuilder<TextEditingValue>(
@@ -354,7 +366,7 @@ class _ContactsStrip extends StatelessWidget {
       key: const Key('qchat-contacts-strip'),
       height:
           72 +
-          MediaQuery.textScalerOf(context).scale(12) * 1.15 * 3 +
+          MediaQuery.textScalerOf(context).scale(12) * 1.15 +
           AppSpacing.xs * 2,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
@@ -372,17 +384,14 @@ class _ContactsStrip extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                _InitialsAvatar(
-                  key: Key('qchat-strip-avatar-${c.key}'),
-                  name: c.label,
-                  size: 56,
-                ),
+                MessagesPlaceholderAvatar(size: 56),
                 const SizedBox(height: AppSpacing.xxs),
                 Text(
                   c.label,
                   key: Key('qchat-strip-${c.key}'),
                   textAlign: TextAlign.center,
-                  maxLines: 3,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(
                     fontSize: 12,
                     height: 1.15,
@@ -417,42 +426,25 @@ class _ContactsStrip extends StatelessWidget {
 }
 
 /// A circular avatar with the person's initials on a soft brand tint.
-class _InitialsAvatar extends StatelessWidget {
-  const _InitialsAvatar({super.key, required this.name, required this.size});
+/// The avatar for a QChat contact (VD-45 follow-up, Vencent): QChat sends no profile
+/// pictures, so this is always the ENP no-photo placeholder from the directory (the
+/// #DCE6FA background with the #F7F9FD person figure), clipped to a circle. No text
+/// initials.
+class MessagesPlaceholderAvatar extends StatelessWidget {
+  const MessagesPlaceholderAvatar({super.key, required this.size});
 
-  final String name;
   final double size;
 
   @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final String initials = messagesInitials(name);
-    return ExcludeSemantics(
-      child: Container(
-        width: size,
-        height: size,
-        alignment: Alignment.center,
-        decoration: const BoxDecoration(
-          color: AppPalette.lightBlue,
-          shape: BoxShape.circle,
-        ),
-        child: initials.isEmpty
-            ? Icon(
-                Icons.person,
-                size: size * 0.55,
-                color: theme.colorScheme.primary,
-              )
-            : Text(
-                initials,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: theme.colorScheme.primary,
-                  fontWeight: FontWeight.w600,
-                  fontSize: size * 0.36,
-                ),
-              ),
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: ClipOval(
+      child: CustomPaint(
+        key: const Key('qchat-avatar-placeholder'),
+        painter: const BlankProfilePainter(),
+        child: SizedBox.square(dimension: size),
       ),
-    );
-  }
+    ),
+  );
 }
 
 /// One person in the horizontal contacts strip under the Messages search (VD-45).
@@ -473,6 +465,35 @@ class MessagesStripContact {
   final VoidCallback? onTap;
 }
 
+/// The one-line label under a person's avatar in the contacts strip: their first given
+/// name, skipping honourifics ("Atty. Maria Santos" is "Maria").
+String messagesStripFirstName(String name) {
+  const Set<String> honorifics = <String>{
+    'atty',
+    'atty.',
+    'attorney',
+    'dr',
+    'dr.',
+    'mr',
+    'mr.',
+    'ms',
+    'ms.',
+    'mrs',
+    'mrs.',
+    'engr',
+    'engr.',
+  };
+  final List<String> words = name
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((String w) => w.isNotEmpty)
+      .toList();
+  for (final String w in words) {
+    if (!honorifics.contains(w.toLowerCase())) return w;
+  }
+  return name.trim();
+}
+
 /// The support desks the strip leads with, in the order asked for (VD-45).
 ///
 /// Matched on the names the server gives support contacts (`support-peer-display.ts`):
@@ -480,9 +501,9 @@ class MessagesStripContact {
 /// admin, "Electronic Notarial Admin".
 const List<(String, String, List<String>)> messagesStripDesks =
     <(String, String, List<String>)>[
-      ('tech', 'QLegal Tech Team', <String>['qlegal tech team']),
-      ('accounting', 'QLegal Accounting', <String>['qlegal accounting']),
-      ('sales', 'QLegal Sales', <String>['qlegal sales']),
+      ('tech', 'Tech Team', <String>['qlegal tech team']),
+      ('accounting', 'Accounting', <String>['qlegal accounting']),
+      ('sales', 'Sales', <String>['qlegal sales']),
       (
         'ena',
         'ENA',
@@ -502,26 +523,6 @@ String? messagesStripDeskFor(String? name) {
     if (names.contains(n)) return key;
   }
   return null;
-}
-
-/// Initials for a circular avatar: first letters of the first and last words.
-String messagesInitials(String name) {
-  final RegExp letter = RegExp(r'[\p{L}\p{N}]', unicode: true);
-  final List<String> words = name
-      .trim()
-      .split(RegExp(r'\s+'))
-      .where(letter.hasMatch)
-      .toList();
-  if (words.isEmpty) return '';
-  String head(String w, int n) => String.fromCharCodes(
-    w.runes.where((int r) => letter.hasMatch(String.fromCharCode(r))).take(n),
-  ).toUpperCase();
-  if (words.length == 1) {
-    final String w = words.first;
-    final bool acronym = w.toUpperCase() == w && w.length <= 4;
-    return head(w, acronym ? 3 : 1);
-  }
-  return head(words.first, 1) + head(words.last, 1);
 }
 
 /// The list stamp, as short as the reference draws it: the time today, the weekday within
@@ -594,7 +595,6 @@ class _ConversationRow extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
     final bool unread = conversation.hasUnread;
-    final bool verified = conversation.peerVerifiedFor(selfId);
     final String peer =
         conversation.peerNameFor(selfId) ?? l10n.notMessageFromUnknown;
     // Masked (MQA-7 F1): a notarized document's message carries its PDF password.
@@ -612,7 +612,6 @@ class _ConversationRow extends StatelessWidget {
     // One node per row, the unread state **in words** (SF-07, SF-30).
     final String announcement = QSemantics.spoken(<String>[
       peer,
-      if (verified) l10n.msgPeerVerified,
       if (unread) l10n.msgUnreadBadge(conversation.unreadCount),
       preview,
       ?stamp,
@@ -641,7 +640,7 @@ class _ConversationRow extends StatelessWidget {
           padding: EdgeInsets.symmetric(horizontal: gutter, vertical: 12),
           child: Row(
             children: <Widget>[
-              _InitialsAvatar(name: peer, size: 48),
+              MessagesPlaceholderAvatar(size: 48),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Column(
@@ -649,17 +648,15 @@ class _ConversationRow extends StatelessWidget {
                   children: <Widget>[
                     Row(
                       children: <Widget>[
+                        // Vencent: the name is always one row, cut with an ellipsis.
                         Flexible(
-                          child: QWordSafeText(
+                          child: Text(
                             peer,
-                            minScale: 0.85,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: nameStyle,
                           ),
                         ),
-                        if (verified) ...<Widget>[
-                          const SizedBox(width: AppSpacing.xxs),
-                          const PeerVerifiedBadge(),
-                        ],
                       ],
                     ),
                     const SizedBox(height: 2),
@@ -674,11 +671,11 @@ class _ConversationRow extends StatelessWidget {
                           const SizedBox(width: 2),
                         ],
                         Expanded(
-                          // MQA-13 Q: wrapped at reading size rather than shrunk.
-                          child: QWordSafeText(
+                          // Vencent: the preview is always one row, cut with an ellipsis.
+                          child: Text(
                             preview,
-                            maxLines: 2,
-                            minScale: 0.85,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: previewStyle,
                           ),
                         ),
@@ -732,3 +729,6 @@ class _ConversationRow extends StatelessWidget {
     );
   }
 }
+
+/// Vencent's outgoing bubble and Send blue for the conversation (#1E5BD8).
+const Color messagesOutgoingBlue = Color(0xFF1E5BD8);

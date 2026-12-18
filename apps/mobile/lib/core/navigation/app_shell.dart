@@ -151,7 +151,12 @@ class QAppShell extends ConsumerWidget {
     }.contains(branchIndex);
     final bool enpPushedShellPage =
         enpPortal && (enpPushedByPath || enpPushedByBranch);
-    final bool navHidden = (sheetOpen && !fanOpen) || enpPushedShellPage;
+    // Vencent: an open QChat conversation hides the bottom nav; only the composer
+    // sits at the bottom. Back to the list brings the nav back.
+    final bool qchatThreadOpen =
+        branchIndex == 5 && ref.watch(qchatThreadOpenProvider);
+    final bool navHidden =
+        (sheetOpen && !fanOpen) || enpPushedShellPage || qchatThreadOpen;
     // The unread QChat count: the client's QChat tab, and the ENP More tab (ENP spec §2).
     final int unreadChats = ref.watch(unreadConversationsProvider).value ?? 0;
     clientDestinations[2] = QNavDestination(
@@ -257,7 +262,7 @@ class QAppShell extends ConsumerWidget {
           // below it, so the bar reports its own height upwards instead.
           // N-14: omit the bar on ENP pushed shell pages so content is full-bleed (no
           // reserved nav height). The + flow still keeps size via Visibility below.
-          bottomNavigationBar: enpPushedShellPage
+          bottomNavigationBar: enpPushedShellPage || qchatThreadOpen
               ? null
               : QBottomObstructionReporter(
             // VD-29 job C: the bottom nav is hidden on every step of the + flow. It

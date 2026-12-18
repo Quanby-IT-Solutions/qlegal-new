@@ -9,12 +9,16 @@ import 'package:intl/intl.dart';
 
 import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/features/help/presentation/screens/messages_screen.dart'
-    show messagesFieldFill, messagesHairline, messagesInitials, messagesMuted;
+    show
+        MessagesPlaceholderAvatar,
+        messagesFieldFill,
+        messagesHairline,
+        messagesMuted,
+        messagesOutgoingBlue;
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/messages/data/dm_outbox.dart';
 import 'package:mobile/features/messages/data/qchat.dart';
-import 'package:mobile/features/messages/presentation/widgets/peer_profile_sheet.dart';
 import 'package:mobile/features/session/presentation/open_appointment_signing.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -314,7 +318,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
         child: Material(
           key: const Key('qchat-send'),
           color: canSend || widget.isSending
-              ? theme.colorScheme.primary
+              ? messagesOutgoingBlue
               : AppSemanticColors.disabledSurface,
           shape: const CircleBorder(),
           child: InkWell(
@@ -447,7 +451,10 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
-                          _ChatAvatar(name: peerTitle, size: 38),
+                          MessagesPlaceholderAvatar(
+                            key: const Key('qchat-thread-avatar'),
+                            size: 38,
+                          ),
                           const SizedBox(height: AppSpacing.xxs),
                           Semantics(
                             header: true,
@@ -455,17 +462,14 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                               peerTitle,
                               key: const Key('qchat-thread-title'),
                               textAlign: TextAlign.center,
-                              maxLines: 2,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.titleSmall?.copyWith(
                                 fontWeight: FontWeight.w600,
                                 color: theme.colorScheme.onSurface,
                               ),
                             ),
                           ),
-                          if (widget.peerVerified) ...<Widget>[
-                            const SizedBox(height: AppSpacing.xxs),
-                            const PeerVerifiedBadge(),
-                          ],
                         ],
                       ),
                     ),
@@ -1079,7 +1083,7 @@ class _BubbleSurface extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final Color background = isSystem
         ? AppPalette.white
-        : (isMine ? theme.colorScheme.primary : messagesFieldFill);
+        : (isMine ? messagesOutgoingBlue : messagesFieldFill);
     final Color foreground = isMine && !isSystem
         ? AppPalette.white
         : theme.colorScheme.onSurface;
@@ -1155,40 +1159,3 @@ class _DayHeader extends StatelessWidget {
 }
 
 /// The circular initials avatar in the chat header.
-class _ChatAvatar extends StatelessWidget {
-  const _ChatAvatar({required this.name, required this.size});
-
-  final String name;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final String initials = messagesInitials(name);
-    return ExcludeSemantics(
-      child: Container(
-        key: const Key('qchat-thread-avatar'),
-        width: size,
-        height: size,
-        alignment: Alignment.center,
-        decoration: const BoxDecoration(
-          color: AppPalette.lightBlue,
-          shape: BoxShape.circle,
-        ),
-        child: initials.isEmpty
-            ? Icon(
-                Icons.person,
-                size: size * 0.55,
-                color: theme.colorScheme.primary,
-              )
-            : Text(
-                initials,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  color: theme.colorScheme.primary,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-      ),
-    );
-  }
-}

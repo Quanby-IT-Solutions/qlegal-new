@@ -109,6 +109,20 @@ final FutureProvider<int> unreadConversationsProvider = FutureProvider<int>((
 /// notification may arrive for a conversation the list has not been fetched for yet, and
 /// making the user wait for a list they did not ask for to read a message they did is the
 /// delay this route exists to remove.
+/// Vencent: true while a QChat conversation is open inside the Messages tab, so the
+/// app shell hides its bottom nav bar and only the composer sits at the bottom.
+final NotifierProvider<QChatThreadOpen, bool> qchatThreadOpenProvider =
+    NotifierProvider<QChatThreadOpen, bool>(QChatThreadOpen.new);
+
+class QChatThreadOpen extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void set(bool open) {
+    if (state != open) state = open;
+  }
+}
+
 class MessagesRoute extends ConsumerStatefulWidget {
   const MessagesRoute({
     super.key,
@@ -221,8 +235,40 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     }
   }
 
+  /// Publishes whether a conversation is open, after the frame so the shell is not
+  /// rebuilt during this build.
+  void _publishThreadOpen(bool open) {
+    WidgetsBinding.instance.addPostFrameCallback((Duration _) {
+      if (!mounted && open) return;
+      try {
+        ref.read(qchatThreadOpenProvider.notifier).set(mounted && open);
+      } on Object {
+        // The provider scope is gone with the screen.
+      }
+    });
+  }
+
+  /// The provider scope, kept from [didChangeDependencies]: `context` must not be
+  /// looked up in dispose.
+  ProviderContainer? _scope;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _scope = ProviderScope.containerOf(context, listen: false);
+  }
+
   @override
   void dispose() {
+    // Leaving Messages with a conversation open brings the shell nav back.
+    final ProviderContainer? container = _scope;
+    scheduleMicrotask(() {
+      try {
+        container?.read(qchatThreadOpenProvider.notifier).set(false);
+      } on Object {
+        // The scope is gone too.
+      }
+    });
     unawaited(_live?.cancel());
     unawaited(_updates?.cancel());
     unawaited(_reads?.cancel());
@@ -562,7 +608,8 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
       out.add(
         MessagesStripContact(
           key: peerId ?? c.id,
-          label: name,
+          // Vencent: only the first given name under the avatar.
+          label: messagesStripFirstName(name),
           onTap: () => unawaited(_openThread(c)),
         ),
       );
@@ -954,14 +1001,17 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
   /// **Android's Back steps out of the thread first** (MQA-7, 10/29). The thread is drawn
   /// in place of the list, so the system Back would otherwise pop the whole route.
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !_holdsBack,
-    onPopInvokedWithResult: (bool didPop, Object? _) {
-      if (didPop || !_holdsBack) return;
-      _closeThread();
-    },
-    child: _scaffold(context),
-  );
+  Widget build(BuildContext context) {
+    _publishThreadOpen(_open != null);
+    return PopScope(
+      canPop: !_holdsBack,
+      onPopInvokedWithResult: (bool didPop, Object? _) {
+        if (didPop || !_holdsBack) return;
+        _closeThread();
+      },
+      child: _scaffold(context),
+    );
+  }
 
   Widget _scaffold(BuildContext context) => Scaffold(
     // **A `Scaffold`, so this route has somewhere to put a message** (`WN-274`). The

@@ -260,6 +260,19 @@ class SnapshotHarness {
         }
       }
       if (carouselName) continue;
+      // VD-45 follow-up (Vencent): the QChat thread name is always one line and ends
+      // in "..." when it does not fit.
+      bool threadTitle = false;
+      if (creator is DebugCreator) {
+        creator.element.visitAncestorElements((Element e) {
+          if (e.widget.key == const Key('qchat-thread-title')) {
+            threadTitle = true;
+            return false;
+          }
+          return true;
+        });
+      }
+      if (threadTitle) continue;
       expect(
         paragraph.didExceedMaxLines,
         isFalse,

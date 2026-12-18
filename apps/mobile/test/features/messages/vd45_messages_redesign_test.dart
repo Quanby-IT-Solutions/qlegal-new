@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/features/help/presentation/screens/messages_screen.dart';
 import 'package:mobile/features/help/presentation/screens/support_chat_screen.dart';
 import 'package:mobile/features/messages/data/qchat.dart';
 import 'package:mobile/features/messages/presentation/screens/new_message_screen.dart';
@@ -134,12 +135,19 @@ void main() {
     });
 
     testWidgets(
-      'rows show avatar initials, name, preview, time and unread count',
+      'rows show the no-photo avatar, name, preview, time and unread count',
       (WidgetTester tester) async {
         await pumpMessages(tester, qchat: fake());
         expect(find.text('Atty. Reyes'), findsWidgets);
         expect(find.text('Please sign the deed'), findsOneWidget);
-        expect(find.text('AR'), findsWidgets);
+        expect(find.text('AR'), findsNothing);
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey<String>('qchat-row-c-1')),
+            matching: find.byType(MessagesPlaceholderAvatar),
+          ),
+          findsOneWidget,
+        );
         expect(find.byKey(const Key('qchat-unread-dot')), findsOneWidget);
         expect(find.text('2'), findsOneWidget);
         expect(find.byType(QSoftCard), findsNothing);
@@ -153,13 +161,13 @@ void main() {
         expect(find.byKey(const Key('qchat-contacts-strip')), findsOneWidget);
         final List<String> order = stripOrder(tester);
         expect(order.take(4).toList(), <String>[
-          'QLegal Tech Team',
-          'QLegal Accounting',
-          'QLegal Sales',
+          'Tech Team',
+          'Accounting',
+          'Sales',
           'ENA',
         ]);
-        expect(order.where((String s) => s == 'QLegal Tech Team').length, 1);
-        expect(order, contains('Atty. Reyes'));
+        expect(order.where((String s) => s == 'Tech Team').length, 1);
+        expect(order, contains('Reyes'));
         expect(order, isNot(contains('Maria Client')));
         // The hairline sits below the strip.
         expect(
@@ -233,8 +241,7 @@ void main() {
         );
         expect(field.decoration?.hintText, l10n.vidChatHint);
 
-        final BuildContext ctx = tester.element(find.byType(SupportChatScreen));
-        final Color primary = Theme.of(ctx).colorScheme.primary;
+        const Color primary = messagesOutgoingBlue;
         Color fill(String key) =>
             (tester.widget<Container>(find.byKey(Key(key))).decoration!
                     as BoxDecoration)
