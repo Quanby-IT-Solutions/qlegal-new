@@ -34,6 +34,7 @@ class SupportChatScreen extends StatefulWidget {
     this.hasFailed = false,
     this.peerName,
     this.peerVerified = false,
+    this.peerPhotoUrl,
     this.onOpenProfile,
     this.pending = const <OutgoingMessage>[],
     this.onRetryPending,
@@ -72,6 +73,10 @@ class SupportChatScreen extends StatefulWidget {
   /// The other person's identity is verified (QC-7): a badge under the heading. False
   /// draws nothing, never an "unverified" mark.
   final bool peerVerified;
+
+  /// The other person's profile photo, when QChat has one. Null draws the no-photo
+  /// placeholder. DmConversation carries no photo URL today, so this is null for now.
+  final String? peerPhotoUrl;
 
   /// Opens the other person's profile (QC-7). Null hides the control, as on a thread
   /// whose participants are not known yet.
@@ -335,7 +340,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                       ),
                     )
                   : Icon(
-                      Icons.arrow_upward_rounded,
+                      Icons.send_rounded,
                       color: canSend ? AppPalette.white : muted,
                     ),
             ),
@@ -362,10 +367,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                 // Not while one is already on its way: the second would race the first
                 // into the thread.
                 onPressed: widget.isUploading ? null : widget.onAttach,
-                icon: Icon(
-                  Icons.add_circle_outline,
-                  color: theme.colorScheme.primary,
-                ),
+                icon: Icon(Icons.attach_file, color: theme.colorScheme.primary),
               ),
               const SizedBox(width: AppSpacing.xs),
             ],
@@ -401,246 +403,253 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
         ? widget.peerName!.trim()
         : l10n.supChatTitle;
 
-    return QAnalyticsStep(
-      flow: 'help',
-      step: 'support_chat',
-      index: 1,
-      count: 1,
-      child: Material(
-        color: AppPalette.white,
-        // **The thread fills the screen and the composer sits at the bottom of it.**
-        //
-        // It used to be one scroll view holding the whole conversation with the composer
-        // as its last item, which put a two-message thread and its "Send" button in the
-        // top half of the phone with nothing below them — the screen read as half-drawn,
-        // and the reply box moved every time a message arrived.
-        //
-        // `QFormLayout` is the house answer to exactly this and already carries the
-        // reasons the earlier shape was chosen over a plain `Expanded`: the content area
-        // is full-height and always scrollable, the composer is pinned over it with its
-        // height reserved as scroll padding, it rides above the keyboard inset (SF-13),
-        // and it is capped at `maxPinnedFraction` with a scroll of its own — which is what
-        // keeps the 310% guard rail standing, where the composer alone is taller than the
-        // viewport (NFR-LOC-01). DES-22's readable-width cap comes with it (`WN-242`).
-        child: SafeArea(
-          bottom: false,
-          child: Column(
-            children: <Widget>[
-              // VD-45: a compact centred header, as the reference draws it: back on the
-              // left, the other person's avatar over their name in the middle, and on the
-              // right only the profile control QChat has (QC-7). No call button: QChat has
-              // no calls.
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppLayout.pageGutter,
-                  AppSpacing.xs,
-                  AppLayout.pageGutter,
-                  AppSpacing.xs,
-                ),
-                child: Row(
-                  children: <Widget>[
-                    SizedBox(
-                      width: AppSizing.minTouchTarget,
-                      child: QBackControl(
-                        label: l10n.commonBack,
-                        onPressed: widget.onBack,
-                        showLabel: false,
+    // Vencent (follow-up 2): the thread is pure white, header, canvas and composer.
+    // QFormLayout paints its pinned composer band with the theme surface (#FAFBFC),
+    // so the thread's theme makes that surface white too.
+    final ThemeData white = theme.copyWith(
+      colorScheme: theme.colorScheme.copyWith(surface: AppPalette.white),
+    );
+    return Theme(
+      data: white,
+      child: QAnalyticsStep(
+        flow: 'help',
+        step: 'support_chat',
+        index: 1,
+        count: 1,
+        child: Material(
+          color: AppPalette.white,
+          // **The thread fills the screen and the composer sits at the bottom of it.**
+          //
+          // It used to be one scroll view holding the whole conversation with the composer
+          // as its last item, which put a two-message thread and its "Send" button in the
+          // top half of the phone with nothing below them — the screen read as half-drawn,
+          // and the reply box moved every time a message arrived.
+          //
+          // `QFormLayout` is the house answer to exactly this and already carries the
+          // reasons the earlier shape was chosen over a plain `Expanded`: the content area
+          // is full-height and always scrollable, the composer is pinned over it with its
+          // height reserved as scroll padding, it rides above the keyboard inset (SF-13),
+          // and it is capped at `maxPinnedFraction` with a scroll of its own — which is what
+          // keeps the 310% guard rail standing, where the composer alone is taller than the
+          // viewport (NFR-LOC-01). DES-22's readable-width cap comes with it (`WN-242`).
+          child: SafeArea(
+            bottom: false,
+            child: Column(
+              children: <Widget>[
+                // VD-45: a compact centred header, as the reference draws it: back on the
+                // left, the other person's avatar over their name in the middle, and on the
+                // right only the profile control QChat has (QC-7). No call button: QChat has
+                // no calls.
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppLayout.pageGutter,
+                    AppSpacing.xs,
+                    AppLayout.pageGutter,
+                    AppSpacing.xs,
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      SizedBox(
+                        width: AppSizing.minTouchTarget,
+                        child: QBackControl(
+                          label: l10n.commonBack,
+                          onPressed: widget.onBack,
+                          showLabel: false,
+                        ),
                       ),
-                    ),
-                    Expanded(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          MessagesPlaceholderAvatar(
-                            key: const Key('qchat-thread-avatar'),
-                            size: 38,
-                          ),
-                          const SizedBox(height: AppSpacing.xxs),
-                          Semantics(
-                            header: true,
-                            child: Text(
-                              peerTitle,
-                              key: const Key('qchat-thread-title'),
-                              textAlign: TextAlign.center,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w600,
-                                color: theme.colorScheme.onSurface,
+                      Expanded(
+                        child: _ProfileHeaderButton(
+                          onTap: widget.onOpenProfile,
+                          label: l10n.msgProfileOpen,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              MessagesPlaceholderAvatar(
+                                key: const Key('qchat-thread-avatar'),
+                                size: 46,
+                                photoUrl: widget.peerPhotoUrl,
                               ),
+                              const SizedBox(height: AppSpacing.xxs),
+                              Semantics(
+                                header: true,
+                                child: Text(
+                                  peerTitle,
+                                  key: const Key('qchat-thread-title'),
+                                  textAlign: TextAlign.center,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: theme.colorScheme.onSurface,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      // Balances the back control so the avatar and name stay centred.
+                      const SizedBox(width: AppSizing.minTouchTarget),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1, thickness: 1, color: messagesHairline),
+                Expanded(
+                  child: NotificationListener<ScrollMetricsNotification>(
+                    onNotification: (ScrollMetricsNotification _) {
+                      _follow();
+                      return false;
+                    },
+                    child: NotificationListener<ScrollNotification>(
+                      onNotification: _noteReaderScrolled,
+                      child: QFormLayout(
+                        contentController: _scroll,
+                        // **Opaque, unlike a form's action band.** `QFormLayout` fades its pinned region
+                        // into the surface over the first third of its height, which is enough when the
+                        // thing behind it is the tail of a paragraph. Here the thread scrolls under a
+                        // region as tall as a label and a growing field — a fade that long prints
+                        // whole messages through the composer. The band keeps its soft top edge
+                        // and goes solid from the label down.
+                        primaryAction: DecoratedBox(
+                          decoration: const BoxDecoration(
+                            color: AppPalette.white,
+                            border: Border(
+                              top: BorderSide(color: messagesHairline),
                             ),
                           ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              if (widget.hasFailed) ...<Widget>[
+                                Semantics(
+                                  liveRegion: true,
+                                  child: QCard(
+                                    tone: QCardTone.tinted,
+                                    child: Text(
+                                      l10n.supChatFailed,
+                                      style: theme.textTheme.bodyMedium,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: AppSpacing.sm),
+                              ],
+                              if (widget.notice
+                                  case final String notice) ...<Widget>[
+                                Semantics(
+                                  liveRegion: true,
+                                  child: QCard(
+                                    tone: QCardTone.tinted,
+                                    child: Text(
+                                      notice,
+                                      style: theme.textTheme.bodyMedium,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: AppSpacing.sm),
+                              ],
+                              if (widget.isUploading) ...<Widget>[
+                                Semantics(
+                                  liveRegion: true,
+                                  child: Row(
+                                    children: <Widget>[
+                                      const SizedBox.square(
+                                        dimension: AppSizing.iconMd,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      ),
+                                      const SizedBox(width: AppSpacing.sm),
+                                      Expanded(
+                                        child: Text(
+                                          l10n.msgAttachSending,
+                                          style: theme.textTheme.bodyMedium,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: AppSpacing.sm),
+                              ],
+                              _composer(context),
+                            ],
+                          ),
+                        ),
+                        // The heading scrolls with the thread; the row above it does not.
+                        padding: AppLayout.pagePadding.copyWith(
+                          top: AppSpacing.xs,
+                        ),
+                        children: <Widget>[
+                          if (widget.isLoadingOlder)
+                            Semantics(
+                              liveRegion: true,
+                              label: l10n.msgOlderLoading,
+                              child: const Padding(
+                                padding: EdgeInsets.only(bottom: AppSpacing.md),
+                                child: Center(
+                                  child: CircularProgressIndicator(),
+                                ),
+                              ),
+                            )
+                          else if (widget.olderFailed &&
+                              widget.onRetryOlder != null)
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                bottom: AppSpacing.md,
+                              ),
+                              child: QGuidanceSlot(
+                                message: l10n.msgOlderFailed,
+                                action: QButton.secondary(
+                                  label: l10n.shellRetryAction,
+                                  onPressed: widget.onRetryOlder,
+                                ),
+                              ),
+                            ),
+
+                          if (widget.messages.isEmpty && widget.pending.isEmpty)
+                            // Never an unexplained blank (FR-GEN-09): an empty thread invites the
+                            // first message rather than looking broken.
+                            Text(
+                              l10n.supChatEmpty,
+                              style: theme.textTheme.bodyLarge,
+                            )
+                          else
+                            for (final (int i, DirectMessage message)
+                                in widget.messages.indexed) ...<Widget>[
+                              // VD-45: one centred, muted day/time header per group of
+                              // messages, instead of a time over every bubble.
+                              if (i == 0 ||
+                                  chatGroupBreak(
+                                    widget.messages[i - 1].sentAt,
+                                    message.sentAt,
+                                  ))
+                                _DayHeader(at: message.sentAt),
+                              _Bubble(
+                                seen: message.id == seenId,
+                                message: message,
+                                loadAttachment: widget.loadAttachment,
+                                onOpenAttachment: widget.onOpenAttachment,
+                                onOpenLink: widget.onOpenLink,
+                                now: DateTime.now(),
+                                isMine:
+                                    widget.selfId.isNotEmpty &&
+                                    message.senderId == widget.selfId,
+                              ),
+                            ],
+                          for (final OutgoingMessage held in widget.pending)
+                            _PendingBubble(
+                              message: held,
+                              onRetry: widget.onRetryPending == null
+                                  ? null
+                                  : () => widget.onRetryPending!(held.localId),
+                            ),
                         ],
                       ),
                     ),
-                    SizedBox(
-                      width: AppSizing.minTouchTarget,
-                      child: widget.onOpenProfile == null
-                          ? null
-                          : IconButton(
-                              key: const Key('qchat-thread-profile'),
-                              tooltip: l10n.msgProfileOpen,
-                              onPressed: widget.onOpenProfile,
-                              icon: const Icon(Icons.info_outline),
-                            ),
-                    ),
-                  ],
-                ),
-              ),
-              const Divider(height: 1, thickness: 1, color: messagesHairline),
-              Expanded(
-                child: NotificationListener<ScrollMetricsNotification>(
-                  onNotification: (ScrollMetricsNotification _) {
-                    _follow();
-                    return false;
-                  },
-                  child: NotificationListener<ScrollNotification>(
-                    onNotification: _noteReaderScrolled,
-                    child: QFormLayout(
-                      contentController: _scroll,
-                      // **Opaque, unlike a form's action band.** `QFormLayout` fades its pinned region
-                      // into the surface over the first third of its height, which is enough when the
-                      // thing behind it is the tail of a paragraph. Here the thread scrolls under a
-                      // region as tall as a label and a growing field — a fade that long prints
-                      // whole messages through the composer. The band keeps its soft top edge
-                      // and goes solid from the label down.
-                      primaryAction: DecoratedBox(
-                        decoration: const BoxDecoration(
-                          color: AppPalette.white,
-                          border: Border(
-                            top: BorderSide(color: messagesHairline),
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            if (widget.hasFailed) ...<Widget>[
-                              Semantics(
-                                liveRegion: true,
-                                child: QCard(
-                                  tone: QCardTone.tinted,
-                                  child: Text(
-                                    l10n.supChatFailed,
-                                    style: theme.textTheme.bodyMedium,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: AppSpacing.sm),
-                            ],
-                            if (widget.notice
-                                case final String notice) ...<Widget>[
-                              Semantics(
-                                liveRegion: true,
-                                child: QCard(
-                                  tone: QCardTone.tinted,
-                                  child: Text(
-                                    notice,
-                                    style: theme.textTheme.bodyMedium,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: AppSpacing.sm),
-                            ],
-                            if (widget.isUploading) ...<Widget>[
-                              Semantics(
-                                liveRegion: true,
-                                child: Row(
-                                  children: <Widget>[
-                                    const SizedBox.square(
-                                      dimension: AppSizing.iconMd,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    ),
-                                    const SizedBox(width: AppSpacing.sm),
-                                    Expanded(
-                                      child: Text(
-                                        l10n.msgAttachSending,
-                                        style: theme.textTheme.bodyMedium,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: AppSpacing.sm),
-                            ],
-                            _composer(context),
-                          ],
-                        ),
-                      ),
-                      // The heading scrolls with the thread; the row above it does not.
-                      padding: AppLayout.pagePadding.copyWith(
-                        top: AppSpacing.xs,
-                      ),
-                      children: <Widget>[
-                        if (widget.isLoadingOlder)
-                          Semantics(
-                            liveRegion: true,
-                            label: l10n.msgOlderLoading,
-                            child: const Padding(
-                              padding: EdgeInsets.only(bottom: AppSpacing.md),
-                              child: Center(child: CircularProgressIndicator()),
-                            ),
-                          )
-                        else if (widget.olderFailed &&
-                            widget.onRetryOlder != null)
-                          Padding(
-                            padding: const EdgeInsets.only(
-                              bottom: AppSpacing.md,
-                            ),
-                            child: QGuidanceSlot(
-                              message: l10n.msgOlderFailed,
-                              action: QButton.secondary(
-                                label: l10n.shellRetryAction,
-                                onPressed: widget.onRetryOlder,
-                              ),
-                            ),
-                          ),
-
-                        if (widget.messages.isEmpty && widget.pending.isEmpty)
-                          // Never an unexplained blank (FR-GEN-09): an empty thread invites the
-                          // first message rather than looking broken.
-                          Text(
-                            l10n.supChatEmpty,
-                            style: theme.textTheme.bodyLarge,
-                          )
-                        else
-                          for (final (int i, DirectMessage message)
-                              in widget.messages.indexed) ...<Widget>[
-                            // VD-45: one centred, muted day/time header per group of
-                            // messages, instead of a time over every bubble.
-                            if (i == 0 ||
-                                chatGroupBreak(
-                                  widget.messages[i - 1].sentAt,
-                                  message.sentAt,
-                                ))
-                              _DayHeader(at: message.sentAt),
-                            _Bubble(
-                              seen: message.id == seenId,
-                              message: message,
-                              loadAttachment: widget.loadAttachment,
-                              onOpenAttachment: widget.onOpenAttachment,
-                              onOpenLink: widget.onOpenLink,
-                              now: DateTime.now(),
-                              isMine:
-                                  widget.selfId.isNotEmpty &&
-                                  message.senderId == widget.selfId,
-                            ),
-                          ],
-                        for (final OutgoingMessage held in widget.pending)
-                          _PendingBubble(
-                            message: held,
-                            onRetry: widget.onRetryPending == null
-                                ? null
-                                : () => widget.onRetryPending!(held.localId),
-                          ),
-                      ],
-                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -1093,10 +1102,19 @@ class _BubbleSurface extends StatelessWidget {
             ? 'qchat-bubble-system'
             : (isMine ? 'qchat-bubble-out' : 'qchat-bubble-in'),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
       decoration: BoxDecoration(
         color: background,
-        borderRadius: BorderRadius.circular(isSystem ? 16 : 20),
+        // Vencent (follow-up 2): 20px corners, with the corner nearest the sender's
+        // side at 4px, as the mockup draws it.
+        borderRadius: isSystem
+            ? BorderRadius.circular(16)
+            : BorderRadius.only(
+                topLeft: const Radius.circular(20),
+                topRight: const Radius.circular(20),
+                bottomLeft: Radius.circular(isMine ? 20 : 4),
+                bottomRight: Radius.circular(isMine ? 4 : 20),
+              ),
         border: isSystem ? Border.all(color: messagesHairline) : null,
       ),
       child: DefaultTextStyle.merge(
@@ -1159,3 +1177,37 @@ class _DayHeader extends StatelessWidget {
 }
 
 /// The circular initials avatar in the chat header.
+
+/// Vencent (follow-up 2): the centred avatar and name open the other person's profile
+/// when it can be opened (QC-7), replacing the info icon on the right. The key stays
+/// qchat-thread-profile, and it is drawn only when the profile is openable.
+class _ProfileHeaderButton extends StatelessWidget {
+  const _ProfileHeaderButton({
+    required this.onTap,
+    required this.label,
+    required this.child,
+  });
+
+  final VoidCallback? onTap;
+  final String label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (onTap == null) return child;
+    return Semantics(
+      button: true,
+      label: label,
+      onTap: onTap,
+      child: Tooltip(
+        message: label,
+        child: InkWell(
+          key: const Key('qchat-thread-profile'),
+          borderRadius: AppRadius.mdAll,
+          onTap: onTap,
+          child: child,
+        ),
+      ),
+    );
+  }
+}

@@ -273,6 +273,19 @@ class SnapshotHarness {
         });
       }
       if (threadTitle) continue;
+      // VD-45 (Vencent): the Messages list preview is always one line and ends in
+      // "..." when it does not fit.
+      bool rowPreview = false;
+      if (creator is DebugCreator) {
+        creator.element.visitAncestorElements((Element e) {
+          if (e.widget.key == const Key('qchat-row-preview')) {
+            rowPreview = true;
+            return false;
+          }
+          return true;
+        });
+      }
+      if (rowPreview) continue;
       expect(
         paragraph.didExceedMaxLines,
         isFalse,

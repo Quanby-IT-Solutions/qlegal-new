@@ -225,7 +225,8 @@ void main() {
                 );
           expect(avatars, findsWidgets);
           for (final Element e in avatars.evaluate()) {
-            final Finder a = find.byWidget(e.widget);
+            // Scoped to this one element: equal avatar widgets would match each other.
+            final Finder a = find.byElementPredicate((Element x) => x == e);
             expect(
               find.descendant(of: a, matching: find.byType(Text)),
               findsNothing,
@@ -321,6 +322,149 @@ void main() {
       expect(find.byType(SupportChatScreen), findsNothing);
       expect(find.byType(MessagesScreen), findsOneWidget);
       expect(find.byType(QClientNavBar), findsOneWidget);
+    });
+  });
+
+  group('VD-45 follow-up 2', () {
+    Finder dots() => find.byWidgetPredicate(
+      (Widget w) =>
+          w.key is ValueKey<String> &&
+          (w.key! as ValueKey<String>).value.startsWith('qchat-strip-online-'),
+    );
+
+    testWidgets('no 3-dot menu on the Messages list or in a conversation', (
+      WidgetTester tester,
+    ) async {
+      await pumpMessages(tester, qchat: fake());
+      expect(find.byType(PopupMenuButton<String>), findsNothing);
+      expect(find.byKey(const Key('qchat-header-more')), findsNothing);
+      expect(find.byIcon(Icons.more_vert), findsNothing);
+      expect(find.byIcon(Icons.more_horiz), findsNothing);
+      await tester.tap(row('c-1'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SupportChatScreen), findsOneWidget);
+      expect(find.byType(PopupMenuButton<String>), findsNothing);
+      expect(find.byIcon(Icons.more_vert), findsNothing);
+      expect(find.byIcon(Icons.more_horiz), findsNothing);
+    });
+
+    testWidgets('every strip avatar has a green dot at its bottom-right', (
+      WidgetTester tester,
+    ) async {
+      await pumpMessages(tester, qchat: fake());
+      final int avatars = find
+          .descendant(
+            of: find.byKey(const Key('qchat-contacts-strip')),
+            matching: find.byType(MessagesPlaceholderAvatar),
+          )
+          .evaluate()
+          .length;
+      expect(avatars, greaterThan(0));
+      expect(dots(), findsNWidgets(avatars));
+      for (final Element e in dots().evaluate()) {
+        final Container dot = e.widget as Container;
+        final BoxDecoration d = dot.decoration! as BoxDecoration;
+        expect(d.color, const Color(0xFF22C55E));
+        expect(d.shape, BoxShape.circle);
+        expect(d.border!.top.color, const Color(0xFFFFFFFF));
+        expect(d.border!.top.width, 2);
+        final Size size = tester.getSize(find.byWidget(dot));
+        expect(size.width, inInclusiveRange(12, 14));
+        final Rect dotRect = tester.getRect(find.byWidget(dot));
+        final Rect avatarRect = tester.getRect(
+          find
+              .ancestor(of: find.byWidget(dot), matching: find.byType(Stack))
+              .first,
+        );
+        expect((dotRect.right - avatarRect.right).abs(), lessThan(0.5));
+        expect((dotRect.bottom - avatarRect.bottom).abs(), lessThan(0.5));
+      }
+      // The rows and the thread header get no dot.
+      expect(find.descendant(of: row('c-1'), matching: dots()), findsNothing);
+    });
+
+    testWidgets(
+      'thread: white surface, 46px avatar, tappable header, no info icon',
+      (WidgetTester tester) async {
+        await pumpMessages(tester, qchat: fake(), conversationId: 'c-1');
+        final Material surface = tester.widget<Material>(
+          find
+              .descendant(
+                of: find.byType(SupportChatScreen),
+                matching: find.byType(Material),
+              )
+              .first,
+        );
+        expect(surface.color, const Color(0xFFFFFFFF));
+        final BuildContext ctx = tester.element(
+          find.byKey(const Key('qchat-composer-field')),
+        );
+        expect(Theme.of(ctx).colorScheme.surface, const Color(0xFFFFFFFF));
+        expect(
+          tester.getSize(find.byKey(const Key('qchat-thread-avatar'))),
+          const Size(46, 46),
+        );
+        expect(find.byIcon(Icons.info_outline), findsNothing);
+        final Text title = tester.widget<Text>(
+          find.byKey(const Key('qchat-thread-title')),
+        );
+        expect(title.maxLines, 1);
+        expect(title.style?.fontWeight, FontWeight.w700);
+        final double w = tester.getSize(find.byType(SupportChatScreen)).width;
+        expect(
+          (tester.getCenter(find.byKey(const Key('qchat-thread-title'))).dx -
+                  w / 2)
+              .abs(),
+          lessThan(1),
+        );
+        // Paperclip attach and paper-plane send.
+        expect(find.byIcon(Icons.attach_file), findsOneWidget);
+        expect(find.byIcon(Icons.send_rounded), findsOneWidget);
+        expect(find.byIcon(Icons.add_circle_outline), findsNothing);
+      },
+    );
+
+    testWidgets('bubbles: mockup corners and padding', (
+      WidgetTester tester,
+    ) async {
+      final FakeQChat q = FakeQChat(
+        threads: <String, List<DirectMessage>>{
+          'c-1': <DirectMessage>[
+            dm('m1', content: 'Good day'),
+            dm('m2', senderId: 'me', content: 'Hello po'),
+          ],
+        },
+      )..conversationList = fake().conversationList;
+      await pumpMessages(tester, qchat: q, conversationId: 'c-1');
+      final Container out = tester.widget<Container>(
+        find.byKey(const Key('qchat-bubble-out')),
+      );
+      final Container inc = tester.widget<Container>(
+        find.byKey(const Key('qchat-bubble-in')),
+      );
+      expect(
+        (out.decoration! as BoxDecoration).borderRadius,
+        const BorderRadius.only(
+          topLeft: Radius.circular(20),
+          topRight: Radius.circular(20),
+          bottomLeft: Radius.circular(20),
+          bottomRight: Radius.circular(4),
+        ),
+      );
+      expect(
+        (inc.decoration! as BoxDecoration).borderRadius,
+        const BorderRadius.only(
+          topLeft: Radius.circular(20),
+          topRight: Radius.circular(20),
+          bottomRight: Radius.circular(20),
+          bottomLeft: Radius.circular(4),
+        ),
+      );
+      expect(
+        out.padding,
+        const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
+      );
+      expect((out.decoration! as BoxDecoration).color, const Color(0xFF1E5BD8));
     });
   });
 }
