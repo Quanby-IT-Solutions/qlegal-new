@@ -18,13 +18,52 @@
 @media print {
 	@page {
 		size: A4 portrait;
-		margin: 15mm;
+		margin: 12mm;
 	}
 
+	html,
 	body {
 		background: #ffffff !important;
 		color: #111827 !important;
+		height: auto !important;
+		min-height: 0 !important;
 		-webkit-print-color-adjust: exact;
 		print-color-adjust: exact;
+	}
+
+	/*
+	 * `min-h-screen` is 100vh. On a short phone viewport that minimum is taller
+	 * than the printable A4 box and leaves a blank trailing page. The verify
+	 * column is also only as wide as the screen, so a 390px window wraps every
+	 * row and pushes the sheet footer onto a second page. Lay the column out at
+	 * the A4 text width instead.
+	 */
+	.landing-brand,
+	.landing-brand > main,
+	.landing-brand > main > div {
+		height: auto !important;
+		min-height: 0 !important;
+		max-width: none !important;
+		margin: 0 !important;
+		padding: 0 !important;
+	}
+
+	.sc-print-sheet {
+		box-sizing: border-box;
+		width: 180mm;
+		max-width: 180mm;
+	}
+
+	.sc-print-chrome {
+		display: none !important;
+	}
+
+	/*
+	 * Printing from the open viewer must still be the one-page A4 record.
+	 * The viewer is a 72vh scroller: its Close control, page/zoom chrome, and
+	 * off-screen PDF pages otherwise paginate a nearly empty trailing sheet.
+	 */
+	.sc-verifier-document {
+		display: none !important;
 	}
 }

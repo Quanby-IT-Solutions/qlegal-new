@@ -177,7 +177,7 @@ export function PasswordUnlockedPdfPreview({
 			)}
 		>
 			{toolbarVariant === "sc" && !error ? (
-				<div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D6DCE8] bg-[#EEF1F6] px-2.5 py-1.5 text-sm font-semibold text-[#0B2A68]">
+				<div className="sc-print-chrome flex flex-wrap items-center justify-between gap-2 border-b border-[#D6DCE8] bg-[#EEF1F6] px-2.5 py-1.5 text-sm font-semibold text-[#0B2A68] print:hidden">
 					<div className="flex items-center gap-1.5">
 						<button
 							type="button"
