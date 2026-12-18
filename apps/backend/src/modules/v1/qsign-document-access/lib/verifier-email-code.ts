@@ -2,8 +2,8 @@ import { createHash, createHmac, hkdfSync, randomInt, timingSafeEqual } from "no
 
 import { env } from "@/config/env.config"
 
-/** A Tier 2 email code stays valid this long after it was (re)sent. */
-export const VERIFIER_CODE_TTL_MS = 72 * 60 * 60 * 1000
+/** A Tier 2 email code stays valid this long (5 minutes) after it was (re)sent. */
+export const VERIFIER_CODE_TTL_MS = 5 * 60 * 1000
 /** Wrong guesses allowed against one code before a resend is needed. */
 export const VERIFIER_CODE_MAX_ATTEMPTS = 5
 /** Minimum gap between two sends for the same request (or the same email and document). */

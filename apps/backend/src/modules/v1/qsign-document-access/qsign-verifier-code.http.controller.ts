@@ -32,7 +32,7 @@ function channelOf(req: Request): QsignVerificationChannel {
 /**
  * Tier 2 email one-time code behind "View document" on `/verify/document/{code}` (SC QR
  * Verification V3). Anonymous on purpose: verifiers are not users. Rate-limited by IP,
- * email and document; the code is 6 digits, valid 72 h, 5 tries, emailed only.
+ * email and document; the code is 6 digits, valid 5 minutes, 5 tries, emailed only.
  */
 @Controller({ path: "document-verification", version: "1" })
 @AllowAnonymous()

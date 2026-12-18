@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import { Alert02Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 
 import {
 	VERIFIER_IDENTITY_ATTESTATION,
@@ -10,10 +12,10 @@ import {
 } from "@repo/contracts"
 
 import { brand } from "@/core/brand/brand"
-import { Button } from "@/core/components/ui/button"
 import { Checkbox } from "@/core/components/ui/checkbox"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
 
 /** "I am accessing this document as a:" (SC QR Verification V3, Tier 2). */
@@ -62,6 +64,27 @@ export type IdentityDraft = {
 	attest: boolean
 }
 
+export type IdentityFieldKey =
+	| "verifierType"
+	| "organizationName"
+	| "givenName"
+	| "middleName"
+	| "surname"
+	| "email"
+	| "attest"
+
+export type IdentityErrors = Partial<Record<IdentityFieldKey, string>>
+
+export const IDENTITY_FIELD_LABELS: Record<IdentityFieldKey, string> = {
+	verifierType: "Access type",
+	organizationName: "Agency or organization",
+	givenName: "Given name",
+	middleName: "Middle name",
+	surname: "Surname",
+	email: "Email address",
+	attest: "Confirmation",
+}
+
 export const EMPTY_IDENTITY: IdentityDraft = {
 	verifierType: null,
 	organizationName: "",
@@ -75,22 +98,56 @@ export const EMPTY_IDENTITY: IdentityDraft = {
 const NAME = /^[\p{L}\p{M} .'’-]*$/u
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
+/** Validates ALL fields at once and returns a map of field key -> inline error message. */
+export function identityErrors(draft: IdentityDraft): IdentityErrors {
+	const errors: IdentityErrors = {}
+	if (!draft.verifierType) {
+		errors.verifierType = "Choose how you are accessing this document."
+	} else {
+		const organization = verifierIdentityIssues({
+			verifierType: draft.verifierType,
+			organizationName: draft.organizationName,
+		})
+		if (organization) {
+			errors.organizationName =
+				draft.verifierType === "government_agency"
+					? "Enter the agency and office."
+					: organization
+		}
+	}
+
+	if (!draft.givenName.trim()) {
+		errors.givenName = "Enter your given name."
+	} else if (!NAME.test(draft.givenName)) {
+		errors.givenName = "Names can use letters, spaces, periods, hyphens and apostrophes only."
+	}
+
+	if (draft.middleName && !NAME.test(draft.middleName)) {
+		errors.middleName = "Names can use letters, spaces, periods, hyphens and apostrophes only."
+	}
+
+	if (!draft.surname.trim()) {
+		errors.surname = "Enter your surname."
+	} else if (!NAME.test(draft.surname)) {
+		errors.surname = "Names can use letters, spaces, periods, hyphens and apostrophes only."
+	}
+
+	if (!EMAIL.test(draft.email.trim())) {
+		errors.email = "Enter a valid email address, like name@agency.gov.ph."
+	}
+
+	if (!draft.attest) {
+		errors.attest = "Confirm that the information is accurate."
+	}
+
+	return errors
+}
+
 /** First thing still missing or wrong, or null when the form can be sent. */
 export function identityProblem(draft: IdentityDraft): string | null {
-	if (!draft.verifierType) return "Choose how you are accessing this document."
-	const organization = verifierIdentityIssues({
-		verifierType: draft.verifierType,
-		organizationName: draft.organizationName,
-	})
-	if (organization) return organization
-	if (!draft.givenName.trim()) return "Enter your given name."
-	if (!draft.surname.trim()) return "Enter your surname."
-	if (![draft.givenName, draft.middleName, draft.surname].every(part => NAME.test(part))) {
-		return "Names can use letters, spaces, periods, hyphens and apostrophes only."
-	}
-	if (!EMAIL.test(draft.email.trim())) return "Enter a valid email address."
-	if (!draft.attest) return "Confirm that the information is accurate."
-	return null
+	const all = identityErrors(draft)
+	const first = Object.values(all)[0]
+	return first ?? null
 }
 
 /** The draft as the API takes it; call only when {@link identityProblem} is null. */
@@ -137,6 +194,83 @@ export function useSignedInIdentityPrefill(
 	return Boolean(name || email)
 }
 
+function FieldError({ id, message }: { id: string; message?: string }) {
+	if (!message) return null
+	return (
+		<p
+			id={id}
+			role="alert"
+			className="mt-1.5 flex items-center gap-1.5 text-[13px] font-semibold text-[#B3141A]"
+		>
+			<HugeiconsIcon icon={Alert02Icon} strokeWidth={2} className="size-4 shrink-0" aria-hidden />
+			<span>{message}</span>
+		</p>
+	)
+}
+
+/**
+ * Focusable error summary rendered at the top of the form on submit, linking to each invalid field.
+ */
+export function IdentityErrorSummary({
+	errors,
+	fieldIds,
+	extraItems = [],
+	summaryRef,
+}: {
+	errors: IdentityErrors
+	fieldIds: Partial<Record<IdentityFieldKey, string>>
+	extraItems?: Array<{ id: string; label: string }>
+	summaryRef?: React.RefObject<HTMLDivElement | null>
+}) {
+	const entries = (Object.keys(errors) as IdentityFieldKey[])
+		.filter(key => Boolean(errors[key]))
+		.map(key => ({
+			id: fieldIds[key] ?? key,
+			label: IDENTITY_FIELD_LABELS[key],
+		}))
+	const items = [...entries, ...extraItems]
+	if (items.length === 0) return null
+
+	return (
+		<div
+			ref={summaryRef}
+			role="alert"
+			tabIndex={-1}
+			className="sc-focus-ring flex items-start gap-3 rounded-xl border border-[#F2B2B4] bg-[#FDECEC] px-4 py-3.5 text-sm text-[#7A0D11]"
+		>
+			<HugeiconsIcon
+				icon={Alert02Icon}
+				strokeWidth={2}
+				className="mt-0.5 size-4 shrink-0 text-[#B3141A]"
+				aria-hidden
+			/>
+			<div className="min-w-0">
+				<p className="font-bold text-[#B3141A]">
+					Fix {items.length} {items.length === 1 ? "field" : "fields"} to continue
+				</p>
+				<div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+					{items.map((item, index) => (
+						<React.Fragment key={item.id}>
+							{index > 0 ? <span aria-hidden>·</span> : null}
+							<a
+								href={`#${item.id}`}
+								onClick={event => {
+									event.preventDefault()
+									const el = document.getElementById(item.id)
+									el?.focus()
+								}}
+								className="sc-focus-ring font-semibold text-[#B3141A] underline underline-offset-2"
+							>
+								{item.label}
+							</a>
+						</React.Fragment>
+					))}
+				</div>
+			</div>
+		</div>
+	)
+}
+
 interface QsignIdentityFieldsProps {
 	value: IdentityDraft
 	onChange: (next: IdentityDraft) => void
@@ -147,12 +281,22 @@ interface QsignIdentityFieldsProps {
 	beforeEmail?: React.ReactNode
 	/** Account prefill note for signed-in parties. */
 	prefilled?: boolean
+	/** Inline validation errors keyed by field (shown when submitted or field blurred). */
+	errors?: IdentityErrors
+	/** Tracks which fields have been blurred (for post-submit / on-blur validation). */
+	touched?: Partial<Record<IdentityFieldKey, boolean>>
+	/** Whether the user has already attempted to submit the form. */
+	submitted?: boolean
+	/** Called when a field loses focus so parent can mark it touched. */
+	onFieldBlur?: (field: IdentityFieldKey) => void
+	/** Optional stable DOM IDs for error-summary anchor linking. */
+	fieldIds?: Partial<Record<IdentityFieldKey, string>>
 }
 
 /**
- * "Access Authorization - Verify Your Identity" (SC QR Verification V3, Tier 2): access
- * type, organization or agency, given / middle / surname, email and the accuracy
- * confirmation. Shared by the email-code and the document-password routes.
+ * "Access Authorization - Verify Your Identity" (SC QR Verification V3, Tier 2):
+ * 48px full-row radios, organization/agency combobox (19 suggestions, free text allowed),
+ * 3 name fields, email, attestation checkbox, and inline multi-field error states.
  */
 export function QsignIdentityFields({
 	value,
@@ -161,47 +305,110 @@ export function QsignIdentityFields({
 	emailHint,
 	beforeEmail,
 	prefilled,
+	errors = {},
+	touched = {},
+	submitted = false,
+	onFieldBlur,
+	fieldIds,
 }: QsignIdentityFieldsProps) {
+	const autoPrefix = React.useId()
 	const ids = {
-		organization: React.useId(),
-		agencies: React.useId(),
-		given: React.useId(),
-		middle: React.useId(),
-		surname: React.useId(),
-		email: React.useId(),
-		attest: React.useId(),
+		verifierType: fieldIds?.verifierType ?? `${autoPrefix}-type`,
+		organization: fieldIds?.organizationName ?? `${autoPrefix}-org`,
+		agencies: `${autoPrefix}-agencies`,
+		given: fieldIds?.givenName ?? `${autoPrefix}-given`,
+		middle: fieldIds?.middleName ?? `${autoPrefix}-middle`,
+		surname: fieldIds?.surname ?? `${autoPrefix}-surname`,
+		email: fieldIds?.email ?? `${autoPrefix}-email`,
+		attest: fieldIds?.attest ?? `${autoPrefix}-attest`,
 	}
+
+	const visibleError = (field: IdentityFieldKey) =>
+		submitted || touched[field] ? errors[field] : undefined
+
 	const set = <K extends keyof IdentityDraft>(key: K, next: IdentityDraft[K]) =>
 		onChange({ ...value, [key]: next })
+
 	const organizationLabel =
 		value.verifierType === "government_agency"
-			? "Government agency"
+			? "Agency and office"
 			: "Company or organization name"
 
+	const typeErr = visibleError("verifierType")
+	const orgErr = visibleError("organizationName")
+	const givenErr = visibleError("givenName")
+	const middleErr = visibleError("middleName")
+	const surnameErr = visibleError("surname")
+	const emailErr = visibleError("email")
+	const attestErr = visibleError("attest")
+
+	const inputClass = (hasErr?: string) =>
+		cn(
+			"sc-focus-ring min-h-12 rounded-xl border bg-white px-3.5 text-[15px] text-[#3A3F4B] placeholder:text-[#6B7280]",
+			hasErr ? "border-2 border-[#B3141A]" : "border-[#64748B]"
+		)
+
 	return (
-		<div className="flex flex-col gap-4">
-			<fieldset className="flex flex-col gap-2" disabled={disabled}>
-				<legend className="mb-2 text-sm font-medium">I am accessing this document as a</legend>
-				<div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Access type">
-					{ACCESS_TYPES.map(option => (
-						<Button
-							key={option.value}
-							type="button"
-							size="sm"
-							role="radio"
-							aria-checked={value.verifierType === option.value}
-							variant={value.verifierType === option.value ? "default" : "outline"}
-							onClick={() => set("verifierType", option.value)}
-						>
-							{option.label}
-						</Button>
-					))}
+		<div className="flex flex-col gap-5">
+			{/* Access Type — 48px full-row radios inside real fieldset/legend */}
+			<fieldset
+				className="flex flex-col gap-2 border-0 p-0"
+				disabled={disabled}
+				aria-describedby={typeErr ? `${ids.verifierType}-err` : undefined}
+			>
+				<legend className="mb-2 text-sm font-bold text-[#0B2A68]">
+					I am accessing this document as a: <span className="text-[#B3141A]">*</span>
+				</legend>
+				<div className="grid gap-2">
+					{ACCESS_TYPES.map((option, index) => {
+						const checked = value.verifierType === option.value
+						return (
+							<label
+								key={option.value}
+								className={cn(
+									"sc-focus-ring flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-3.5 font-semibold text-[#3A3F4B] transition-colors has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-offset-[3px] has-[:focus-visible]:outline-[#2F6BFF]",
+									checked
+										? "border-[#0B2A68] bg-[#F3F6FB] text-[#0B2A68]"
+										: typeErr
+											? "border-[#B3141A] bg-white"
+											: "border-[#D6DCE8] bg-white hover:border-[#0B2A68]/50",
+									disabled && "cursor-not-allowed opacity-60"
+								)}
+							>
+								<input
+									id={index === 0 ? ids.verifierType : undefined}
+									type="radio"
+									name={`${autoPrefix}-access-type`}
+									value={option.value}
+									checked={checked}
+									disabled={disabled}
+									onChange={() => set("verifierType", option.value)}
+									onBlur={() => onFieldBlur?.("verifierType")}
+									className="sr-only"
+								/>
+								<span
+									aria-hidden
+									className={cn(
+										"inline-flex size-[22px] shrink-0 items-center justify-center rounded-full border-2",
+										checked ? "border-[#0B2A68]" : "border-[#64748B]"
+									)}
+								>
+									{checked ? <span className="size-2.5 rounded-full bg-[#0B2A68]" /> : null}
+								</span>
+								<span>{option.label}</span>
+							</label>
+						)
+					})}
 				</div>
+				<FieldError id={`${ids.verifierType}-err`} message={typeErr} />
 			</fieldset>
 
+			{/* Organization / Government Agency */}
 			{value.verifierType && value.verifierType !== "private_individual" ? (
-				<div className="flex flex-col gap-2">
-					<Label htmlFor={ids.organization}>{organizationLabel}</Label>
+				<div className="flex flex-col">
+					<Label htmlFor={ids.organization} className="mb-1.5 text-sm font-bold text-[#0B2A68]">
+						{organizationLabel} <span className="text-[#B3141A]">*</span>
+					</Label>
 					<Input
 						id={ids.organization}
 						autoComplete="organization"
@@ -210,11 +417,22 @@ export function QsignIdentityFields({
 						list={value.verifierType === "government_agency" ? ids.agencies : undefined}
 						placeholder={
 							value.verifierType === "government_agency"
-								? "e.g. Land Transportation Office"
+								? "e.g. Land Transportation Office (LTO) – Quezon City"
 								: "e.g. ABC Lending Corporation"
 						}
 						value={value.organizationName}
 						onChange={event => set("organizationName", event.target.value)}
+						onBlur={() => onFieldBlur?.("organizationName")}
+						aria-invalid={orgErr ? true : undefined}
+						aria-describedby={
+							[
+								value.verifierType === "government_agency" ? `${ids.organization}-hint` : null,
+								orgErr ? `${ids.organization}-err` : null,
+							]
+								.filter(Boolean)
+								.join(" ") || undefined
+						}
+						className={inputClass(orgErr)}
 					/>
 					{value.verifierType === "government_agency" ? (
 						<>
@@ -223,20 +441,24 @@ export function QsignIdentityFields({
 									<option key={agency} value={agency} />
 								))}
 							</datalist>
-							<p className="text-muted-foreground text-xs">
+							<p id={`${ids.organization}-hint`} className="mt-1.5 text-[13px] text-[#5B6170]">
 								Pick from the list or type the agency and office.
 							</p>
 						</>
 					) : null}
+					<FieldError id={`${ids.organization}-err`} message={orgErr} />
 				</div>
 			) : null}
 
-			<fieldset className="flex flex-col gap-2" disabled={disabled}>
-				<legend className="mb-2 text-sm font-medium">Please enter your full name</legend>
+			{/* Full Name (3 fields) */}
+			<fieldset className="flex flex-col border-0 p-0" disabled={disabled}>
+				<legend className="mb-2 text-sm font-bold text-[#0B2A68]">
+					Please enter your full name <span className="text-[#B3141A]">*</span>
+				</legend>
 				<div className="grid gap-3 sm:grid-cols-3">
-					<div className="flex flex-col gap-1.5">
-						<Label htmlFor={ids.given} className="text-xs">
-							Given name
+					<div className="flex flex-col">
+						<Label htmlFor={ids.given} className="mb-1 text-[13px] font-semibold text-[#3A3F4B]">
+							Given name <span className="text-[#B3141A]">*</span>
 						</Label>
 						<Input
 							id={ids.given}
@@ -244,11 +466,16 @@ export function QsignIdentityFields({
 							maxLength={80}
 							value={value.givenName}
 							onChange={event => set("givenName", event.target.value)}
+							onBlur={() => onFieldBlur?.("givenName")}
+							aria-invalid={givenErr ? true : undefined}
+							aria-describedby={givenErr ? `${ids.given}-err` : undefined}
+							className={inputClass(givenErr)}
 						/>
+						<FieldError id={`${ids.given}-err`} message={givenErr} />
 					</div>
-					<div className="flex flex-col gap-1.5">
-						<Label htmlFor={ids.middle} className="text-xs">
-							Middle name <span className="text-muted-foreground font-normal">(optional)</span>
+					<div className="flex flex-col">
+						<Label htmlFor={ids.middle} className="mb-1 text-[13px] font-semibold text-[#3A3F4B]">
+							Middle name <span className="font-normal text-[#5B6170]">(optional)</span>
 						</Label>
 						<Input
 							id={ids.middle}
@@ -256,11 +483,16 @@ export function QsignIdentityFields({
 							maxLength={80}
 							value={value.middleName}
 							onChange={event => set("middleName", event.target.value)}
+							onBlur={() => onFieldBlur?.("middleName")}
+							aria-invalid={middleErr ? true : undefined}
+							aria-describedby={middleErr ? `${ids.middle}-err` : undefined}
+							className={inputClass(middleErr)}
 						/>
+						<FieldError id={`${ids.middle}-err`} message={middleErr} />
 					</div>
-					<div className="flex flex-col gap-1.5">
-						<Label htmlFor={ids.surname} className="text-xs">
-							Surname
+					<div className="flex flex-col">
+						<Label htmlFor={ids.surname} className="mb-1 text-[13px] font-semibold text-[#3A3F4B]">
+							Surname <span className="text-[#B3141A]">*</span>
 						</Label>
 						<Input
 							id={ids.surname}
@@ -268,11 +500,16 @@ export function QsignIdentityFields({
 							maxLength={80}
 							value={value.surname}
 							onChange={event => set("surname", event.target.value)}
+							onBlur={() => onFieldBlur?.("surname")}
+							aria-invalid={surnameErr ? true : undefined}
+							aria-describedby={surnameErr ? `${ids.surname}-err` : undefined}
+							className={inputClass(surnameErr)}
 						/>
+						<FieldError id={`${ids.surname}-err`} message={surnameErr} />
 					</div>
 				</div>
 				{prefilled ? (
-					<p className="text-muted-foreground text-xs">
+					<p className="mt-1.5 text-[13px] text-[#5B6170]">
 						Filled in from your {brand.name} account. Change anything that is not right.
 					</p>
 				) : null}
@@ -280,8 +517,11 @@ export function QsignIdentityFields({
 
 			{beforeEmail}
 
-			<div className="flex flex-col gap-2">
-				<Label htmlFor={ids.email}>Email address</Label>
+			{/* Email Address */}
+			<div className="flex flex-col">
+				<Label htmlFor={ids.email} className="mb-1.5 text-sm font-bold text-[#0B2A68]">
+					Email address <span className="text-[#B3141A]">*</span>
+				</Label>
 				<Input
 					id={ids.email}
 					type="email"
@@ -290,21 +530,51 @@ export function QsignIdentityFields({
 					disabled={disabled}
 					value={value.email}
 					onChange={event => set("email", event.target.value)}
+					onBlur={() => onFieldBlur?.("email")}
+					aria-invalid={emailErr ? true : undefined}
+					aria-describedby={
+						[emailHint ? `${ids.email}-hint` : null, emailErr ? `${ids.email}-err` : null]
+							.filter(Boolean)
+							.join(" ") || undefined
+					}
+					className={inputClass(emailErr)}
 				/>
-				{emailHint ? <p className="text-muted-foreground text-xs">{emailHint}</p> : null}
+				{emailHint ? (
+					<p id={`${ids.email}-hint`} className="mt-1.5 text-[13px] text-[#5B6170]">
+						{emailHint}
+					</p>
+				) : null}
+				<FieldError id={`${ids.email}-err`} message={emailErr} />
 			</div>
 
-			<div className="flex items-start gap-2">
-				<Checkbox
-					id={ids.attest}
-					checked={value.attest}
-					disabled={disabled}
-					onCheckedChange={checked => set("attest", checked === true)}
-					className="mt-0.5"
-				/>
-				<Label htmlFor={ids.attest} className="text-sm font-normal leading-snug">
-					{VERIFIER_IDENTITY_ATTESTATION}.
-				</Label>
+			{/* Attestation Checkbox */}
+			<div className="flex flex-col">
+				<div className="flex items-start gap-3">
+					<Checkbox
+						id={ids.attest}
+						checked={value.attest}
+						disabled={disabled}
+						onCheckedChange={checked => {
+							set("attest", checked === true)
+							onFieldBlur?.("attest")
+						}}
+						aria-invalid={attestErr ? true : undefined}
+						aria-describedby={attestErr ? `${ids.attest}-err` : undefined}
+						className={cn(
+							"sc-focus-ring mt-0.5 size-6 rounded-md border-2 data-[state=checked]:border-[#0B2A68] data-[state=checked]:bg-[#0B2A68]",
+							attestErr ? "border-[#B3141A]" : "border-[#64748B]"
+						)}
+					/>
+					<Label
+						htmlFor={ids.attest}
+						className="cursor-pointer text-sm leading-snug font-normal text-[#3A3F4B]"
+					>
+						<span>
+							{VERIFIER_IDENTITY_ATTESTATION}. <span className="text-[#B3141A]">*</span>
+						</span>
+					</Label>
+				</div>
+				<FieldError id={`${ids.attest}-err`} message={attestErr} />
 			</div>
 		</div>
 	)

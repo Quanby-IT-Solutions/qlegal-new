@@ -1,13 +1,14 @@
 "use client"
 
 import * as React from "react"
-import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
+import {
+	Alert02Icon,
+	CheckmarkCircle02Icon,
+	InformationCircleIcon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { VerifierCodeVerifyResult } from "@repo/contracts"
-
-import { Alert, AlertDescription } from "@/core/components/ui/alert"
-import { Button } from "@/core/components/ui/button"
 
 import { DocumentAccessError, type DocumentAccessChannel } from "../lib/document-access-client"
 import { formatManilaDateTime } from "../lib/format"
@@ -20,12 +21,12 @@ interface QsignVerifierDocumentViewProps {
 	onClose: () => void
 }
 
-const WATERMARK_TILES = 24
+const WATERMARK_TILES = 18
 
 /**
- * The sealed PDF for a verifier who passed the email code, labelled on screen with the
- * verified email and the verification session id (a banner plus a faint watermark over the
- * viewer; the PDF bytes themselves are never changed).
+ * Screen 5 Variant 1: The sealed PDF for a verifier who passed the email OTP, labelled on
+ * screen with the SC "Document Viewer Identification" block, "You are viewing the complete
+ * eNotarized Document" info bar, watermark tiles over the viewer, and no download.
  */
 export function QsignVerifierDocumentView({
 	verified,
@@ -44,7 +45,7 @@ export function QsignVerifierDocumentView({
 			}
 			if (error.status === 401 || error.status === 403) {
 				const message =
-					"This view has ended. Enter your code again (it stays valid for 72 hours) to reopen the document."
+					"This view has ended. Request a new code or enter your active code (valid for 5 minutes) to reopen the document."
 				setEnded(message)
 				return message
 			}
@@ -55,22 +56,72 @@ export function QsignVerifierDocumentView({
 	}, [])
 
 	return (
-		<div className="mx-auto flex w-full max-w-4xl flex-col gap-3">
-			<Alert>
-				<HugeiconsIcon icon={CheckmarkCircle02Icon} strokeWidth={2} />
-				<AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-					<span>
-						Viewing as <strong className="text-foreground">{verified.verifierEmail}</strong> ·
-						Verification session{" "}
-						<span className="text-foreground font-mono">{verified.verificationSessionId}</span> ·
-						until {formatManilaDateTime(verified.expiresAt)}
-					</span>
-					<Button type="button" size="sm" variant="ghost" onClick={onClose}>
-						Close
-					</Button>
-				</AlertDescription>
-			</Alert>
-			{ended ? null : (
+		<div className="flex flex-col gap-3">
+			{/* SC Document Viewer Identification Bar */}
+			<div className="flex flex-wrap items-start justify-between gap-3 text-[13px]">
+				<span
+					data-panel-heading
+					tabIndex={-1}
+					className="sc-focus-ring inline-flex items-center gap-1.5 rounded-full border border-[#9FD3B0] bg-[#E9F6EE] px-3 py-1 text-xs font-bold text-[#1B7A3A] outline-none"
+				>
+					<HugeiconsIcon
+						icon={CheckmarkCircle02Icon}
+						strokeWidth={2}
+						className="size-3.5"
+						aria-hidden
+					/>
+					Access granted · view only
+				</span>
+				<div className="text-left text-[#5B6170] sm:text-right">
+					<div>Document Viewer Identification:</div>
+					<div>
+						<strong className="font-bold text-[#0B2A68]">{verified.verifierEmail}</strong> (verified
+						email)
+					</div>
+					<div>
+						Session ID{" "}
+						<strong className="font-mono font-bold text-[#0B2A68]">
+							{verified.verificationSessionId}
+						</strong>{" "}
+						· Viewing as {verified.verifierEmail} until {formatManilaDateTime(verified.expiresAt)}
+					</div>
+				</div>
+			</div>
+
+			{/* SC Info Banner */}
+			<div
+				role="status"
+				className="flex items-start gap-3 rounded-xl border border-[#BFD0FF] bg-[#EAF0FF] px-4 py-3 text-sm text-[#0B2A68]"
+			>
+				<HugeiconsIcon
+					icon={InformationCircleIcon}
+					strokeWidth={2}
+					className="mt-0.5 size-4 shrink-0 text-[#0B2A68]"
+					aria-hidden
+				/>
+				<p>
+					You are viewing the complete eNotarized Document. Compare it with the copy on hand.
+					Download is not available on this route.
+				</p>
+			</div>
+
+			{ended ? (
+				<div
+					role="alert"
+					className="flex items-start gap-3 rounded-xl border border-[#F0D48A] bg-[#FFF6DD] px-4 py-3.5 text-sm text-[#5C3D00]"
+				>
+					<HugeiconsIcon
+						icon={Alert02Icon}
+						strokeWidth={2}
+						className="mt-0.5 size-4 shrink-0 text-[#8A5A00]"
+						aria-hidden
+					/>
+					<div>
+						<p className="font-bold text-[#8A5A00]">This view has ended</p>
+						<p className="mt-0.5">{ended}</p>
+					</div>
+				</div>
+			) : (
 				<div className="relative">
 					<QsignDocumentTab
 						code={verified.verificationCode}
@@ -82,12 +133,12 @@ export function QsignVerifierDocumentView({
 					/>
 					<div
 						aria-hidden
-						className="pointer-events-none absolute inset-x-0 bottom-0 top-10 grid select-none grid-cols-2 content-around overflow-hidden rounded-xl sm:grid-cols-3"
+						className="pointer-events-none absolute inset-x-0 top-14 bottom-0 grid grid-cols-2 content-around overflow-hidden rounded-b-xl select-none sm:grid-cols-3"
 					>
 						{Array.from({ length: WATERMARK_TILES }, (_, index) => (
 							<span
 								key={index}
-								className="text-foreground/10 -rotate-[24deg] truncate py-6 text-center font-mono text-xs"
+								className="-rotate-[24deg] truncate py-6 text-center font-mono text-[11px] font-bold text-[#0B2A68]/15"
 							>
 								{label}
 							</span>
@@ -95,11 +146,16 @@ export function QsignVerifierDocumentView({
 					</div>
 				</div>
 			)}
-			{ended ? (
-				<Alert variant="destructive">
-					<AlertDescription>{ended}</AlertDescription>
-				</Alert>
-			) : null}
+
+			<div className="mt-2 flex justify-center">
+				<button
+					type="button"
+					onClick={onClose}
+					className="sc-focus-ring inline-flex min-h-12 w-full items-center justify-center rounded-xl border-2 border-[#0B2A68] bg-white px-6 text-[15px] font-bold text-[#0B2A68] transition-colors hover:bg-[#EEF1F6] sm:w-auto"
+				>
+					Close viewer
+				</button>
+			</div>
 		</div>
 	)
 }
