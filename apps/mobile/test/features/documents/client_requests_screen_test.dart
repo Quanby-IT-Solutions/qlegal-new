@@ -80,7 +80,6 @@ Future<List<String>> _pump(
   WidgetTester tester, {
   List<DocumentSummary>? rows,
   bool loading = false,
-  int unread = 0,
 }) async {
   _phone(tester);
   final List<String> opened = <String>[];
@@ -97,11 +96,9 @@ Future<List<String>> _pump(
             loading: loading,
             now: _now,
             notaries: const <String, NotaryOption>{'enp-1': _maria},
-            unreadNotifications: unread,
-            onScanQr: () async {},
-            onOpenNotifications: () async {},
             onOpen: (DocumentSummary d) async => opened.add(d.id),
             onGetHelp: (DocumentSummary _) {},
+            onOpenHistory: () {},
           ),
         ),
       ),
@@ -116,21 +113,17 @@ Finder _card(String id) => find.byKey(Key('requests-card-$id'));
 void main() {
   group('Requests page', () {
     testWidgets(
-      'the shared top bar titled Requests, filter and search; no old header',
+      'VD-44: no Requests header; search, filter and History at the top',
       (WidgetTester tester) async {
-        await _pump(tester, unread: 2);
-        // The page name replaces the logo; the QR and bell stay.
+        await _pump(tester);
+        // VD-44: the header (title, scanner, bell) is gone.
         expect(find.byKey(const Key('home-logo')), findsNothing);
-        final Text title = tester.widget<Text>(
-          find.byKey(const Key('client-top-bar-title')),
-        );
-        expect(title.data, 'Requests');
-        expect(title.style?.fontWeight, FontWeight.w800);
+        expect(find.byType(ClientTopBar), findsNothing);
+        expect(find.byKey(const Key('client-top-bar-title')), findsNothing);
         expect(find.byKey(const Key('requests-title')), findsNothing);
-        expect(find.text('Requests'), findsOneWidget);
-        expect(find.byKey(const Key('home-scan-action')), findsOneWidget);
-        expect(find.byKey(const Key('home-notifications')), findsOneWidget);
-        expect(find.byKey(const Key('home-notifications-dot')), findsOneWidget);
+        expect(find.text('Requests'), findsNothing);
+        expect(find.byKey(const Key('home-scan-action')), findsNothing);
+        expect(find.byKey(const Key('home-notifications')), findsNothing);
         expect(find.byType(QScreenHeader), findsNothing);
         expect(find.text('Upload a document'), findsNothing);
         expect(find.text('Anywhere in the Philippines'), findsNothing);
@@ -144,8 +137,21 @@ void main() {
         );
         // Requests History: search first, then the filter button on its right.
         expect(search.right, lessThan(filter.left));
-        final Rect bar = tester.getRect(find.byType(ClientTopBar));
-        expect(search.top - bar.bottom, lessThan(24));
+        // The search row is the top of the page, right below the safe area.
+        expect(search.top, lessThan(24));
+        final Rect history = tester.getRect(
+          find.byKey(const Key('requests-history-button')),
+        );
+        expect(filter.right, lessThan(history.left));
+        // The search pill is soft-filled and borderless.
+        final TextField field = tester.widget<TextField>(
+          find.byKey(const Key('requests-search')),
+        );
+        expect(field.decoration?.fillColor, kClientHomeRoundButton);
+        expect(
+          (field.decoration?.enabledBorder as OutlineInputBorder?)?.borderSide,
+          BorderSide.none,
+        );
         expect(find.text('Search requests'), findsOneWidget);
         // The tab sits directly under the search, full width.
         final Rect tabs = tester.getRect(
@@ -156,7 +162,7 @@ void main() {
       },
     );
 
-    testWidgets('the tab filters by request type, selected in solid blue', (
+    testWidgets('the tab filters by request type, selected with a dark underline', (
       WidgetTester tester,
     ) async {
       await _pump(tester);
@@ -179,16 +185,35 @@ void main() {
           matching: find.byType(Text),
         ),
       );
-      expect(pill('notarization').color, kClientHomeBrandBlue);
-      expect(label('notarization').style?.color, AppPalette.white);
-      expect(pill('consultation').color, AppPalette.white);
-      expect(label('consultation').style?.color, AppPalette.navy);
+      BorderSide underline(String wire) => pill(wire).border!.bottom;
+      expect(underline('notarization').color, AppPalette.navy);
+      expect(underline('notarization').width, 2);
+      expect(label('notarization').style?.color, AppPalette.navy);
+      expect(label('notarization').style?.fontWeight, FontWeight.w700);
+      expect(underline('consultation').width, 1);
+      expect(label('consultation').style?.color, AppSemanticColors.textSecondary);
+      // Equal halves, side by side.
+      final Rect left = tester.getRect(
+        find.byKey(const Key('requests-tab-notarization')),
+      );
+      final Rect right = tester.getRect(
+        find.byKey(const Key('requests-tab-consultation')),
+      );
+      expect(left.width, closeTo(right.width, 0.5));
+      expect(left.right, closeTo(right.left, 0.5));
 
       await tester.tap(find.byKey(const Key('requests-tab-consultation')));
       await tester.pumpAndSettle();
       expect(_card('c1'), findsOneWidget);
       expect(_card('a1'), findsNothing);
-      expect(pill('consultation').color, kClientHomeBrandBlue);
+      expect(underline('consultation').color, AppPalette.navy);
+      expect(underline('consultation').width, 2);
+      expect(underline('notarization').width, 1);
+      expect(_card('c1'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('requests-tab-notarization')));
+      await tester.pumpAndSettle();
+      expect(_card('a1'), findsOneWidget);
+      expect(_card('c1'), findsNothing);
     });
 
     testWidgets('a card: title, notary photo and name, date, status pill', (
@@ -605,7 +630,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byKey(const Key('requests-loading')), findsOneWidget);
-      expect(find.byKey(const Key('client-top-bar-title')), findsOneWidget);
+      expect(find.byKey(const Key('requests-search')), findsOneWidget);
 
       await _pump(tester, rows: const <DocumentSummary>[]);
       expect(find.byKey(const Key('requests-empty')), findsOneWidget);

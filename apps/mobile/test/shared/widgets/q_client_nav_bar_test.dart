@@ -235,7 +235,7 @@ void main() {
   });
 
   testWidgets(
-    'clear glass: blur, a faint white fill and a thin white border, no fade',
+    'VD-44: frosted glass: blur, a subtle blue capsule tint and blue rim, no fade',
     (WidgetTester tester) async {
       await pump(tester);
       final List<BackdropFilter> blurs = tester
@@ -265,16 +265,19 @@ void main() {
             d.decoration as BoxDecoration,
       ];
       final Color fillColour = fills.last.color!;
-      expect(fillColour.a, inInclusiveRange(0.2, 0.3));
+      expect(fillColour.withValues(alpha: 1), brandBlue);
+      expect(fillColour.a, closeTo(QClientNavBar.capsuleTint, 0.01));
+      expect(fillColour.a, inInclusiveRange(0.1, 0.3));
       final BorderSide side = fills.last.border!.top;
-      expect(side.color.a, closeTo(0.4, 0.01));
+      expect(side.color.withValues(alpha: 1), brandBlue);
+      expect(side.color.a, closeTo(QClientNavBar.capsuleBorder, 0.01));
       expect(find.byKey(const Key('client-nav-fade')), findsNothing);
       expect(find.byKey(const Key('client-nav-notch')), findsNothing);
     },
   );
 
   testWidgets(
-    'the + is a blue icon on the frosted circle, has no label, is announced',
+    'the + is a white icon on the darker frosted circle, has no label, is announced',
     (WidgetTester tester) async {
       final SemanticsHandle handle = tester.ensureSemantics();
       int created = 0;
@@ -287,7 +290,31 @@ void main() {
         findsNothing,
       );
       expect(find.bySemanticsLabel('New request'), findsOneWidget);
-      expect(tester.widget<Icon>(find.byIcon(Icons.add)).color, brandBlue);
+      expect(tester.widget<Icon>(find.byIcon(Icons.add)).color, AppPalette.white);
+      // VD-44: the + circle keeps its blur, with a darker translucent brand blue.
+      final BoxDecoration createFill = tester
+          .widgetList<DecoratedBox>(
+            find.ancestor(
+              of: find.byKey(QClientNavBar.createKey),
+              matching: find.byType(DecoratedBox),
+            ),
+          )
+          .map((DecoratedBox d) => d.decoration)
+          .whereType<BoxDecoration>()
+          .lastWhere(
+            (BoxDecoration d) => d.color != null && d.border != null,
+          );
+      expect(createFill.color!.withValues(alpha: 1), brandBlue);
+      expect(createFill.color!.a, closeTo(QClientNavBar.createTint, 0.01));
+      expect(createFill.color!.a, lessThan(1));
+      expect(createFill.color!.a, greaterThan(QClientNavBar.capsuleTint));
+      expect(
+        find.ancestor(
+          of: find.byKey(QClientNavBar.createKey),
+          matching: find.byType(BackdropFilter),
+        ),
+        findsOneWidget,
+      );
       await tester.tap(find.byKey(QClientNavBar.createKey));
       expect(created, 1);
       handle.dispose();
@@ -301,7 +328,7 @@ void main() {
     await pump(tester, createIsClose: true, onCreate: () => taps++);
     expect(find.byIcon(Icons.close), findsOneWidget);
     expect(find.byIcon(Icons.add), findsNothing);
-    expect(tester.widget<Icon>(find.byIcon(Icons.close)).color, brandBlue);
+    expect(tester.widget<Icon>(find.byIcon(Icons.close)).color, AppPalette.white);
     await tester.tap(find.byKey(QClientNavBar.createKey));
     expect(taps, 1);
   });

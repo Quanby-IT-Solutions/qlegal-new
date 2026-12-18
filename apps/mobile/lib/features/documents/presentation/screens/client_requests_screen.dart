@@ -237,9 +237,6 @@ class ClientRequestsScreen extends StatefulWidget {
     this.loading = false,
     this.onRefresh,
     this.now,
-    this.onScanQr,
-    this.onOpenNotifications,
-    this.unreadNotifications = 0,
     this.notaries = const <String, NotaryOption>{},
     this.connectionNoticeShown = false,
     this.onOpenHistory,
@@ -261,9 +258,6 @@ class ClientRequestsScreen extends StatefulWidget {
 
   final Future<void> Function()? onRefresh;
   final DateTime? now;
-  final QAction? onScanQr;
-  final QAction? onOpenNotifications;
-  final int unreadNotifications;
 
   /// The directory by id, for the notary's photo. A notary not in it gets initials.
   final Map<String, NotaryOption> notaries;
@@ -414,14 +408,9 @@ class _ClientRequestsScreenState extends State<ClientRequestsScreen> {
         : _rows(_filters);
     final int filterCount = filterSelectionCount(_filters);
 
+    // VD-44: no Requests header (title, scanner, bell). The search row takes its
+    // place at the top, right below the safe area.
     final List<Widget> header = <Widget>[
-      ClientTopBar(
-        title: l10n.requestsTitle,
-        onScanQr: widget.onScanQr,
-        onOpenNotifications: widget.onOpenNotifications,
-        unread: widget.unreadNotifications,
-      ),
-      const SizedBox(height: 12),
       ClientSearchFilterBar(
         hint: l10n.docListSearchHint,
         controller: _search,
@@ -434,6 +423,7 @@ class _ClientRequestsScreenState extends State<ClientRequestsScreen> {
         searchKey: const Key('requests-search'),
         badgeKey: const Key('requests-filter-badge'),
         filterTrailing: true,
+        softSearch: true,
         trailing: widget.onOpenHistory == null
             ? null
             : ClientRoundButton(
@@ -541,8 +531,9 @@ class _ClientRequestsScreenState extends State<ClientRequestsScreen> {
   }
 }
 
-/// Notarization | Consultation, a full-width pill: the selected side is solid brand blue
-/// with white text, the other white with dark text.
+/// Notarization | Consultation (VD-44): a full-width bar of two equal halves. The
+/// selected half is bold dark text over a 2px dark underline spanning its half; the
+/// other is muted grey. A 1px hairline runs along the bottom of the whole bar.
 class RequestPurposeTabs extends StatelessWidget {
   const RequestPurposeTabs({
     super.key,
@@ -557,52 +548,51 @@ class RequestPurposeTabs extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
-    return Container(
+    return Row(
       key: const Key('requests-tabs'),
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: AppPalette.white,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: AppSemanticColors.borderSubtle),
-      ),
-      child: Row(
-        children: <Widget>[
-          for (final AppointmentPurpose tab in AppointmentPurpose.values)
-            Expanded(
-              child: Semantics(
-                selected: tab == selected,
-                button: true,
-                child: GestureDetector(
-                  key: Key('requests-tab-${tab.wireName}'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => onSelected(tab),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    height: 40,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: tab == selected
-                          ? kClientHomeBrandBlue
-                          : AppPalette.white,
-                      borderRadius: BorderRadius.circular(999),
+      children: <Widget>[
+        for (final AppointmentPurpose tab in AppointmentPurpose.values)
+          Expanded(
+            child: Semantics(
+              selected: tab == selected,
+              button: true,
+              child: GestureDetector(
+                key: Key('requests-tab-${tab.wireName}'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onSelected(tab),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  height: 44,
+                  alignment: Alignment.center,
+                  // The hairline under the inactive half; the 2px indicator sits
+                  // flush on the same bottom edge under the active half.
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: tab == selected
+                          ? const BorderSide(color: AppPalette.navy, width: 2)
+                          : const BorderSide(
+                              color: AppSemanticColors.borderSubtle,
+                            ),
                     ),
-                    child: Text(
-                      tab == AppointmentPurpose.notarization
-                          ? l10n.directoryTabNotarization
-                          : l10n.directoryTabConsultation,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: tab == selected
-                            ? AppPalette.white
-                            : AppPalette.navy,
-                        fontWeight: FontWeight.w700,
-                      ),
+                  ),
+                  child: Text(
+                    tab == AppointmentPurpose.notarization
+                        ? l10n.directoryTabNotarization
+                        : l10n.directoryTabConsultation,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: tab == selected
+                          ? AppPalette.navy
+                          : AppSemanticColors.textSecondary,
+                      fontWeight: tab == selected
+                          ? FontWeight.w700
+                          : FontWeight.w500,
                     ),
                   ),
                 ),
               ),
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 }

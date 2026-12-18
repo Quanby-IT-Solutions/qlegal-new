@@ -157,23 +157,27 @@ void main() {
         _expectPage(px(p.dx.toInt(), p.dy.toInt()), '$name at $p');
       }
       // Inside the capsule, away from its tabs and above the active pill (which has
-      // its own fill), the red page clearly shows through
-      // the clear glass: mostly red (green low), softened a little by the faint white
-      // fill (green above 0) and blurred, never the milky near-white of before.
+      // its own fill), the red page still shows through the frosted glass (green
+      // above 0), blurred and never the milky near-white of before. VD-44: the glass
+      // carries a subtle brand-blue tint, so red drops a little and blue rises.
       final Color inside = px(
         ((capsule.left + tester.getRect(find.text('Home')).left) / 2).toInt(),
         (capsule.top + 2).toInt(),
       );
-      expect(inside.r, greaterThan(0.9), reason: name);
+      expect(inside.r, greaterThan(0.7), reason: name);
+      expect(inside.r, lessThan(0.9), reason: name);
       expect(inside.g, greaterThan(0.05), reason: name);
       expect(inside.g, lessThan(0.45), reason: name);
-      // The + is a blue icon on the frosted circle, not a solid blue circle.
+      expect(inside.b, greaterThan(inside.g), reason: name);
+      // VD-44: the + is a white icon on a darker translucent brand-blue frosted
+      // circle, not a solid blue circle: blue dominates, and the page still tints it.
       final Color circle = px(
         button.center.dx.toInt(),
         (button.top + 5).toInt(),
       );
-      expect(circle.g, greaterThan(0.05), reason: name);
-      expect(circle.g, lessThan(0.45), reason: name);
+      expect(circle.b, greaterThan(circle.r), reason: name);
+      expect(circle.b, greaterThan(circle.g), reason: name);
+      expect(circle.b, lessThan(0.97), reason: name);
     });
   }
 
