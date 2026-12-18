@@ -150,12 +150,12 @@ void main() {
       ],
     );
 
-    await tester.tap(find.text(l10n.msgNewMessage));
+    await tester.tap(find.byKey(const Key('qchat-new-message')));
     await tester.pumpAndSettle();
     expect(find.byType(NewMessageScreen), findsOneWidget);
     expect(find.text(l10n.msgPickerNotariesHeading), findsOneWidget);
 
-    await tester.tap(find.text('Atty. Reyes'));
+    await tester.tap(find.text('Atty. Reyes').last);
     await tester.pumpAndSettle();
 
     expect(qchat.opened, <String>['enp-1']);
@@ -186,9 +186,9 @@ void main() {
       ],
     );
 
-    await tester.tap(find.text(l10n.msgNewMessage));
+    await tester.tap(find.byKey(const Key('qchat-new-message')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Atty. Reyes'));
+    await tester.tap(find.text('Atty. Reyes').last);
     await tester.pumpAndSettle();
 
     expect(qchat.opened, isEmpty);
@@ -211,7 +211,7 @@ void main() {
     );
     await pumpMessages(tester, qchat: qchat);
 
-    await tester.tap(find.text(l10n.msgNewMessage));
+    await tester.tap(find.byKey(const Key('qchat-new-message')));
     await tester.pumpAndSettle();
     expect(find.text('Tech issues'), findsOneWidget);
     await tester.tap(find.text('Support Team'));
@@ -225,7 +225,7 @@ void main() {
       'sentences, and the failure can be retried', (WidgetTester tester) async {
     final FakeQChat qchat = FakeQChat(supportPeersFail: true);
     await pumpMessages(tester, qchat: qchat);
-    await tester.tap(find.text(l10n.msgNewMessage));
+    await tester.tap(find.byKey(const Key('qchat-new-message')));
     await tester.pumpAndSettle();
 
     expect(l10n.msgPickerSupportFailed, isNot(l10n.msgPickerSupportEmpty));
@@ -238,7 +238,8 @@ void main() {
     await tester.tap(find.text(l10n.shellRetryAction));
     await tester.pumpAndSettle();
 
-    expect(qchat.supportPeersCalls, 2);
+    // VD-45: the list's contacts strip also reads the support contacts once.
+    expect(qchat.supportPeersCalls, 3);
     expect(find.text(l10n.msgPickerSupportEmpty), findsOneWidget);
     expect(find.text(l10n.msgPickerSupportFailed), findsNothing);
   });
@@ -253,7 +254,7 @@ void main() {
         row('a1', enpId: 'enp-1', enpName: 'Atty. Reyes'),
       ],
     );
-    await tester.tap(find.text(l10n.msgNewMessage));
+    await tester.tap(find.byKey(const Key('qchat-new-message')));
     await tester.pumpAndSettle();
     expect(find.byType(NewMessageScreen), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
@@ -263,7 +264,7 @@ void main() {
     WidgetTester tester,
   ) async {
     await pumpMessages(tester, qchat: FakeQChat());
-    await tester.tap(find.text(l10n.msgNewMessage));
+    await tester.tap(find.byKey(const Key('qchat-new-message')));
     await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(
@@ -273,7 +274,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byType(NewMessageScreen), findsNothing);
-    expect(find.text(l10n.msgNewMessage), findsOneWidget);
+    expect(find.byKey(const Key('qchat-new-message')), findsOneWidget);
   });
 }
 

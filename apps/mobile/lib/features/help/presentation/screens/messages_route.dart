@@ -156,6 +156,10 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
   List<DmPeer>? _supportPeers;
   bool _supportFailed = false;
 
+  /// VD-45: the support contacts behind the list's contacts strip. Null until loaded;
+  /// a failed load leaves the desks drawn but not tappable unless a thread exists.
+  List<DmPeer>? _stripSupport;
+
   /// A conversation with a picked person is being opened (inside the new-message sheet).
   bool _opening = false;
 
@@ -198,6 +202,7 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
         .listen((String _) => unawaited(_loadList(quiet: true, inPlace: true)));
     _reads = ref.read(dmEventsProvider).reads.listen(_onRead);
     _outbox.addListener(_onOutboxChanged);
+    unawaited(_loadStripSupport());
     _outboxSent = _outbox.sent.listen(((String, DirectMessage) e) {
       if (!mounted || e.$1 != _open?.id) return;
       setState(() => _thread = withMessage(_thread, e.$2));
@@ -373,9 +378,10 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
 
   /// ENP moved-not-removed: header ⋯ → Mark all read (All + Archived lists).
   Future<void> _markAllRead() async {
-    final List<DmConversation> unread = (_conversations ?? const <DmConversation>[])
-        .where((DmConversation c) => c.hasUnread)
-        .toList();
+    final List<DmConversation> unread =
+        (_conversations ?? const <DmConversation>[])
+            .where((DmConversation c) => c.hasUnread)
+            .toList();
     if (unread.isEmpty) return;
     final QChat chat = ref.read(qChatProvider);
     for (final DmConversation c in unread) {
@@ -501,6 +507,69 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     }
   }
 
+  Future<void> _loadStripSupport() async {
+    try {
+      final List<DmPeer> peers = await ref.read(qChatProvider).supportPeers();
+      if (mounted) setState(() => _stripSupport = peers);
+    } on Object {
+      // The strip still draws its desks; only opening a desk with no thread needs them.
+    }
+  }
+
+  /// The contacts strip (VD-45): the four support desks first, in order, then the other
+  /// party of each conversation, newest first, never the user themself and never a desk
+  /// twice.
+  List<MessagesStripContact> _stripContacts(
+    String? selfId,
+    List<DmConversation> rows,
+  ) {
+    final List<DmPeer> support = _stripSupport ?? const <DmPeer>[];
+    final List<MessagesStripContact> out = <MessagesStripContact>[];
+    for (final (String key, String label, List<String> _)
+        in messagesStripDesks) {
+      DmConversation? conv;
+      for (final DmConversation c in rows) {
+        if (messagesStripDeskFor(c.peerNameFor(selfId)) == key) {
+          conv = c;
+          break;
+        }
+      }
+      DmPeer? peer;
+      for (final DmPeer p in support) {
+        if (messagesStripDeskFor(p.name) == key) {
+          peer = p;
+          break;
+        }
+      }
+      VoidCallback? tap;
+      if (conv != null) {
+        final DmConversation target = conv;
+        tap = () => unawaited(_openThread(target));
+      } else if (peer != null) {
+        final DmPeer target = peer;
+        tap = () => unawaited(_startWith(target));
+      }
+      out.add(MessagesStripContact(key: key, label: label, onTap: tap));
+    }
+    final Set<String> seen = <String>{};
+    for (final DmConversation c in rows) {
+      if (c.isArchived) continue;
+      final String? peerId = c.peerIdFor(selfId);
+      if (peerId != null && peerId == selfId) continue;
+      final String name = c.peerNameFor(selfId)?.trim() ?? '';
+      if (name.isEmpty || messagesStripDeskFor(name) != null) continue;
+      if (!seen.add(peerId ?? c.id)) continue;
+      out.add(
+        MessagesStripContact(
+          key: peerId ?? c.id,
+          label: name,
+          onTap: () => unawaited(_openThread(c)),
+        ),
+      );
+    }
+    return out;
+  }
+
   Future<void> _startPicking() async {
     setState(() {
       _supportPeers = null;
@@ -547,9 +616,11 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
                     _supportPeers = null;
                     _supportFailed = false;
                   });
-                  unawaited(_loadSupportPeers().then((_) {
-                    if (mounted) setSheet(() {});
-                  }));
+                  unawaited(
+                    _loadSupportPeers().then((_) {
+                      if (mounted) setSheet(() {});
+                    }),
+                  );
                 },
                 onPick: (DmPeer peer) async {
                   await _startWith(peer);
@@ -1003,8 +1074,7 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     final List<DmConversation>? rows = _conversations;
     if (rows == null) return QLoadingView.standard(context);
 
-    final bool isEnp =
-        ref.watch(currentProfileProvider).value?.isEnp == true;
+    final bool isEnp = ref.watch(currentProfileProvider).value?.isEnp == true;
     return MessagesScreen(
       conversations: rows,
       selfId: ref.watch(currentProfileProvider).value?.id,
@@ -1015,6 +1085,10 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
       onRefresh: _loadList,
       onNewMessage: _startPicking,
       onMarkAllRead: isEnp ? () => unawaited(_markAllRead()) : null,
+      stripContacts: _stripContacts(
+        ref.watch(currentProfileProvider).value?.id,
+        rows,
+      ),
     );
   }
 }

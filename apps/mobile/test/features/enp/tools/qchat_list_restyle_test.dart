@@ -63,8 +63,28 @@ void main() {
   ) async {
     await pump(tester);
     expect(find.byKey(const Key('qchat-unread-dot')), findsOneWidget);
-    expect(find.text('Maria Santos'), findsOneWidget);
-    expect(find.text('Juan Dela Cruz'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byWidgetPredicate(
+          (Widget w) =>
+              w.key is ValueKey<String> &&
+              (w.key! as ValueKey<String>).value.startsWith('qchat-row-'),
+        ),
+        matching: find.text('Maria Santos'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byWidgetPredicate(
+          (Widget w) =>
+              w.key is ValueKey<String> &&
+              (w.key! as ValueKey<String>).value.startsWith('qchat-row-'),
+        ),
+        matching: find.text('Juan Dela Cruz'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('search filters by name and preview, with a way back', (
@@ -73,15 +93,45 @@ void main() {
     await pump(tester);
     await tester.enterText(find.byKey(const Key('q-search-field')), 'juan');
     await tester.pumpAndSettle();
-    expect(find.text('Maria Santos'), findsNothing);
-    expect(find.text('Juan Dela Cruz'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byWidgetPredicate(
+          (Widget w) =>
+              w.key is ValueKey<String> &&
+              (w.key! as ValueKey<String>).value.startsWith('qchat-row-'),
+        ),
+        matching: find.text('Maria Santos'),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byWidgetPredicate(
+          (Widget w) =>
+              w.key is ValueKey<String> &&
+              (w.key! as ValueKey<String>).value.startsWith('qchat-row-'),
+        ),
+        matching: find.text('Juan Dela Cruz'),
+      ),
+      findsOneWidget,
+    );
 
     await tester.enterText(find.byKey(const Key('q-search-field')), 'zzz');
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('qchat-no-match')), findsOneWidget);
     await tester.tap(find.text('Clear filters'));
     await tester.pumpAndSettle();
-    expect(find.text('Maria Santos'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byWidgetPredicate(
+          (Widget w) =>
+              w.key is ValueKey<String> &&
+              (w.key! as ValueKey<String>).value.startsWith('qchat-row-'),
+        ),
+        matching: find.text('Maria Santos'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('the Unread segment keeps only unread conversations', (
@@ -90,8 +140,28 @@ void main() {
     await pump(tester);
     await tester.tap(find.text('Unread'));
     await tester.pumpAndSettle();
-    expect(find.text('Maria Santos'), findsOneWidget);
-    expect(find.text('Juan Dela Cruz'), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byWidgetPredicate(
+          (Widget w) =>
+              w.key is ValueKey<String> &&
+              (w.key! as ValueKey<String>).value.startsWith('qchat-row-'),
+        ),
+        matching: find.text('Maria Santos'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byWidgetPredicate(
+          (Widget w) =>
+              w.key is ValueKey<String> &&
+              (w.key! as ValueKey<String>).value.startsWith('qchat-row-'),
+        ),
+        matching: find.text('Juan Dela Cruz'),
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('tapping a row opens it; New message still starts one', (
@@ -99,23 +169,30 @@ void main() {
   ) async {
     int started = 0;
     final List<String> opened = await pump(tester, onNew: () => started++);
-    await tester.tap(find.text('Juan Dela Cruz'));
-    await tester.pumpAndSettle();
-    expect(opened, <String>['c-2']);
     await tester.tap(
-      find.text(
-        AppL10n.of(tester.element(find.byType(MessagesScreen))).msgNewMessage,
+      find.descendant(
+        of: find.byWidgetPredicate(
+          (Widget w) =>
+              w.key is ValueKey<String> &&
+              (w.key! as ValueKey<String>).value.startsWith('qchat-row-'),
+        ),
+        matching: find.text('Juan Dela Cruz'),
       ),
     );
+    await tester.pumpAndSettle();
+    expect(opened, <String>['c-2']);
+    await tester.tap(find.byKey(const Key('qchat-new-message')));
     await tester.pumpAndSettle();
     expect(started, 1);
   });
 
-  testWidgets('no conversations keeps the empty guidance and hides search', (
-    WidgetTester tester,
-  ) async {
-    await pump(tester, list: <DmConversation>[]);
-    expect(find.byKey(const Key('q-search-field')), findsNothing);
-    expect(find.byKey(const Key('qchat-segments')), findsNothing);
-  });
+  testWidgets(
+    'no conversations keeps the empty guidance; search stays in the top bar',
+    (WidgetTester tester) async {
+      await pump(tester, list: <DmConversation>[]);
+      // VD-45: the search and compose row is the page's top bar, so it stays.
+      expect(find.byKey(const Key('q-search-field')), findsOneWidget);
+      expect(find.byKey(const Key('qchat-segments')), findsNothing);
+    },
+  );
 }

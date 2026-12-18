@@ -64,7 +64,7 @@ void main() {
     testWidgets('MQA7-C01 at ${(scale * 100).round()}% Send is above the '
         'keyboard', (WidgetTester tester) async {
       await mount(tester, scale: scale);
-      final Rect send = tester.getRect(find.text(l10n.supChatSend));
+      final Rect send = tester.getRect(find.byKey(const Key('qchat-send')));
       expect(send.top, greaterThanOrEqualTo(0));
       expect(
         send.bottom,
@@ -91,11 +91,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(many, tester.getSize(field).height, reason: 'capped at four lines');
 
-    // The label stays visible and persistent (SF-30), one short line above the row.
-    expect(find.text(l10n.supChatField), findsOneWidget);
+    // VD-45: the field is a pill with its hint; the label stays as the field's
+    // spoken label (SF-30).
+    expect(
+      tester.widget<TextField>(field).decoration?.hintText,
+      l10n.vidChatHint,
+    );
+    expect(find.bySemanticsLabel(l10n.supChatField), findsOneWidget);
     // Send shares the field's row.
-    final Rect send = tester.getRect(find.text(l10n.supChatSend));
+    final Rect send = tester.getRect(find.byKey(const Key('qchat-send')));
     final Rect box = tester.getRect(field);
-    expect(send.left, greaterThan(box.right));
+    expect(send.left, greaterThanOrEqualTo(box.right));
   });
 }

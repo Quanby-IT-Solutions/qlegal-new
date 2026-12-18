@@ -1,6 +1,6 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/documents/domain/document_status.dart';
 import 'package:mobile/features/documents/domain/document_summary.dart';
 import 'package:mobile/features/help/presentation/screens/support_chat_screen.dart';
@@ -15,7 +15,6 @@ import 'support/qchat_harness.dart';
 /// Found on the device on 2026-10-11: the picker opened an existing chat as a copy built
 /// from its own row, which knows only a name, so QC-7's header badge never drew.
 void main() {
-  final AppL10n l10n = lookupAppL10n(AppLocale.english);
 
   const List<DocumentSummary> withReyes = <DocumentSummary>[
     DocumentSummary(
@@ -42,9 +41,9 @@ void main() {
 
   Future<void> pickReyes(WidgetTester tester, FakeQChat qchat) async {
     await pumpMessages(tester, qchat: qchat, documents: withReyes);
-    await tester.tap(find.text(l10n.msgNewMessage));
+    await tester.tap(find.byKey(const Key('qchat-new-message')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Atty. Reyes'));
+    await tester.tap(find.text('Atty. Reyes').last);
     await tester.pumpAndSettle();
     expect(find.byType(SupportChatScreen), findsOneWidget);
   }
