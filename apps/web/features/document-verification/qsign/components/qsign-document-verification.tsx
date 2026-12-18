@@ -10,7 +10,7 @@ import {
 	File01Icon,
 	FileValidationIcon,
 	SecurityCheckIcon,
-	Shield01Icon,
+	Upload04Icon,
 	UserMultiple02Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -19,15 +19,6 @@ import { toast } from "sonner"
 import type { DocumentAccessIntegrity, DocumentAccessSummary } from "@repo/contracts"
 
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
-import { Badge } from "@/core/components/ui/badge"
-import { Button } from "@/core/components/ui/button"
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "@/core/components/ui/card"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { Spinner } from "@/core/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
@@ -47,7 +38,8 @@ import { QsignHistoryTab } from "./qsign-history-tab"
 import { QsignRevisionBanners } from "./qsign-revision-banners"
 import { QsignUsersTab } from "./qsign-users-tab"
 
-type VerifyTab = "document" | "history" | "users" | "certificate"
+/** Sub-tab order locked per SC V3: Document · Users · Certificate · History. */
+type VerifyTab = "document" | "users" | "certificate" | "history"
 
 interface QsignDocumentVerificationProps {
 	code: string
@@ -73,9 +65,9 @@ type LocalCheckState =
 	| { status: "error"; message: string }
 
 /**
- * Our own verification page for a sealed qsign document: a "Sealed" record with its
- * SHA-256 fingerprint and a live integrity check, then Document / History / Users /
- * Certificate of Completion tabs. Every request carries the unlock token.
+ * Screen 5 Variant 2: Full record for signed-in party / ENP (`?via=enb`) or legacy document
+ * password. Sub-tabs in exact order: Document · Users · Certificate of Completion · History,
+ * with the Integrity card (SHA-256, Verify integrity, Check a copy you have) under the viewer.
  */
 export function QsignDocumentVerification({
 	code,
@@ -159,20 +151,23 @@ export function QsignDocumentVerification({
 
 	if (summaryError) {
 		return (
-			<Alert variant="destructive" className="mx-auto max-w-2xl">
-				<HugeiconsIcon icon={Alert02Icon} strokeWidth={2} />
-				<AlertTitle>We could not load this document</AlertTitle>
-				<AlertDescription>{summaryError}</AlertDescription>
+			<Alert
+				variant="destructive"
+				className="rounded-xl border-[#F2B2B4] bg-[#FDECEC] text-[#7A0D11]"
+			>
+				<HugeiconsIcon icon={Alert02Icon} strokeWidth={2} className="text-[#B3141A]" />
+				<AlertTitle className="font-bold text-[#B3141A]">We could not load this document</AlertTitle>
+				<AlertDescription className="text-[#7A0D11]">{summaryError}</AlertDescription>
 			</Alert>
 		)
 	}
 
 	if (!summary) {
 		return (
-			<div className="flex flex-col gap-4">
-				<Skeleton className="h-40 w-full rounded-xl" />
-				<Skeleton className="h-8 w-80 rounded-lg" />
-				<Skeleton className="h-[60vh] w-full rounded-xl" />
+			<div className="flex flex-col gap-4" aria-busy="true">
+				<Skeleton className="h-12 w-full rounded-xl" />
+				<Skeleton className="h-10 w-80 rounded-lg" />
+				<Skeleton className="h-[55vh] w-full rounded-xl" />
 			</div>
 		)
 	}
@@ -181,152 +176,89 @@ export function QsignDocumentVerification({
 	const tampered = integrity.status === "done" && !integrity.result.matches
 
 	return (
-		<div className="flex flex-col gap-6">
-			<Card>
-				<CardHeader className="gap-3">
-					<div className="flex flex-wrap items-center gap-2">
-						<Badge variant="secondary" className="gap-1">
-							<HugeiconsIcon icon={Shield01Icon} strokeWidth={2} />
-							Sealed
-						</Badge>
-						{verified ? (
-							<Badge className="gap-1 bg-emerald-600 text-white dark:bg-emerald-500">
-								<HugeiconsIcon icon={CheckmarkCircle02Icon} strokeWidth={2} />
-								Verified
-							</Badge>
-						) : tampered ? (
-							<Badge variant="destructive" className="gap-1">
-								<HugeiconsIcon icon={Alert02Icon} strokeWidth={2} />
-								Integrity mismatch
-							</Badge>
-						) : integrity.status === "checking" ? (
-							<Badge variant="outline" className="gap-1">
-								<Spinner className="size-3" />
-								Verifying
-							</Badge>
-						) : null}
-						<span className="text-muted-foreground font-mono text-xs">
-							{summary.verificationCode}
+		<div className="flex flex-col gap-4">
+			{/* Compact SC Status & Document Header */}
+			<div className="flex flex-wrap items-start justify-between gap-3 text-[13px]">
+				<div className="flex flex-wrap items-center gap-2">
+					{verified ? (
+						<span
+							data-panel-heading
+							tabIndex={-1}
+							className="sc-focus-ring inline-flex items-center gap-1.5 rounded-full border border-[#9FD3B0] bg-[#E9F6EE] px-3 py-1 text-xs font-bold text-[#1B7A3A] outline-none"
+						>
+							<HugeiconsIcon
+								icon={CheckmarkCircle02Icon}
+								strokeWidth={2}
+								className="size-3.5"
+								aria-hidden
+							/>
+							Sealed · Verified
 						</span>
-					</div>
-					<CardTitle className="text-xl leading-tight sm:text-2xl">{summary.title}</CardTitle>
-					<CardDescription>
-						Notarized electronically and sealed on {formatManilaDateTime(summary.sealedAt)}.
-					</CardDescription>
-					<QsignRevisionBanners revision={summary.revision} />
-				</CardHeader>
-				<CardContent className="flex flex-col gap-6">
-					<dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
-						<SummaryItem label="Notary public">
-							<span className="font-medium">{summary.notary.name}</span>
-							{summary.notary.rollNumber || summary.notary.commissionNumber ? (
-								<span className="text-muted-foreground block text-xs">
-									{[
-										summary.notary.rollNumber ? `Roll No. ${summary.notary.rollNumber}` : null,
-										summary.notary.commissionNumber
-											? `Commission ${summary.notary.commissionNumber}`
-											: null,
-									]
-										.filter(Boolean)
-										.join(" · ")}
-								</span>
-							) : null}
-						</SummaryItem>
-						<SummaryItem label="Notarial book entry">{summary.enbEntryNumber ?? "—"}</SummaryItem>
-						<SummaryItem label="Signers">{summary.signerCount}</SummaryItem>
-						<SummaryItem label="Sealed">{formatManilaDateTime(summary.sealedAt)}</SummaryItem>
-					</dl>
+					) : tampered ? (
+						<span
+							data-panel-heading
+							tabIndex={-1}
+							className="sc-focus-ring inline-flex items-center gap-1.5 rounded-full border border-[#F2B2B4] bg-[#FDECEC] px-3 py-1 text-xs font-bold text-[#B3141A] outline-none"
+						>
+							<HugeiconsIcon icon={Alert02Icon} strokeWidth={2} className="size-3.5" aria-hidden />
+							Integrity mismatch
+						</span>
+					) : (
+						<span
+							data-panel-heading
+							tabIndex={-1}
+							className="sc-focus-ring inline-flex items-center gap-1.5 rounded-full border border-[#D6DCE8] bg-[#EEF1F6] px-3 py-1 text-xs font-bold text-[#0B2A68] outline-none"
+						>
+							{integrity.status === "checking" ? <Spinner className="size-3" /> : null}
+							Sealed · {integrity.status === "checking" ? "Verifying" : "Record open"}
+						</span>
+					)}
+					<span className="rounded-md border border-[#D6DCE8] bg-white px-2 py-0.5 font-mono text-xs font-bold text-[#0B2A68]">
+						{summary.verificationCode}
+					</span>
+				</div>
+				<div className="text-left text-[#5B6170] sm:text-right">
+					<div className="font-bold text-[#0B2A68]">{summary.title}</div>
+					<div>Sealed {formatManilaDateTime(summary.sealedAt)}</div>
+				</div>
+			</div>
 
-					<section className="bg-muted/40 rounded-lg border p-4" aria-labelledby="qsign-integrity">
-						<div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-							<div className="min-w-0 flex-1">
-								<h2 id="qsign-integrity" className="flex items-center gap-2 text-sm font-medium">
-									<HugeiconsIcon icon={SecurityCheckIcon} strokeWidth={2} className="size-4" />
-									Integrity
-								</h2>
-								<p className="text-muted-foreground mt-1 text-xs">
-									SHA-256 fingerprint recorded when the document was sealed. Any change to the file
-									changes this value.
-								</p>
-								<div className="mt-3 flex min-w-0 items-start gap-2">
-									<code className="bg-background min-w-0 flex-1 rounded-md border px-3 py-2 font-mono text-xs break-all">
-										{groupedHex(summary.sha256)}
-									</code>
-									<Button
-										type="button"
-										variant="outline"
-										size="icon-sm"
-										aria-label="Copy SHA-256 fingerprint"
-										onClick={() => {
-											void navigator.clipboard.writeText(summary.sha256).then(
-												() => toast.success("Fingerprint copied"),
-												() => toast.error("Could not copy the fingerprint")
-											)
-										}}
-									>
-										<HugeiconsIcon icon={Copy01Icon} strokeWidth={2} />
-									</Button>
-								</div>
-								<IntegrityResult state={integrity} />
-								<LocalCheckResult state={localCheck} />
-							</div>
-							<div className="flex shrink-0 flex-col gap-2 sm:flex-row lg:flex-col">
-								<Button
-									type="button"
-									onClick={() => void runIntegrityCheck()}
-									disabled={integrity.status === "checking"}
-								>
-									{integrity.status === "checking" ? (
-										<Spinner />
-									) : (
-										<HugeiconsIcon icon={FileValidationIcon} strokeWidth={2} />
-									)}
-									Verify integrity
-								</Button>
-								<Button
-									type="button"
-									variant="outline"
-									onClick={() => fileInputRef.current?.click()}
-									disabled={localCheck.status === "hashing"}
-								>
-									{localCheck.status === "hashing" ? <Spinner /> : null}
-									Check a copy you have
-								</Button>
-								<input
-									ref={fileInputRef}
-									type="file"
-									accept="application/pdf,.pdf"
-									className="sr-only"
-									tabIndex={-1}
-									aria-hidden
-									onChange={event => void handleLocalFile(event.target.files?.[0])}
-								/>
-							</div>
-						</div>
-					</section>
-				</CardContent>
-			</Card>
+			<QsignRevisionBanners revision={summary.revision} />
 
+			{/* Sub-tabs: Document · Users · Certificate of Completion · History */}
 			<Tabs value={tab} onValueChange={value => selectTab(value as VerifyTab)}>
-				<TabsList className="h-auto w-full flex-wrap justify-start sm:w-fit">
-					<TabsTrigger value="document" className="flex-none px-3">
-						<HugeiconsIcon icon={File01Icon} strokeWidth={2} />
+				<TabsList className="h-auto w-full justify-start gap-1 overflow-x-auto rounded-none border-b border-[#D6DCE8] bg-transparent p-0">
+					<TabsTrigger
+						value="document"
+						className="sc-focus-ring min-h-12 flex-none rounded-none border-b-[3px] border-transparent px-4 text-sm font-bold text-[#5B6170] shadow-none data-[state=active]:border-[#0B2A68] data-[state=active]:bg-transparent data-[state=active]:text-[#0B2A68] data-[state=active]:shadow-none"
+					>
+						<HugeiconsIcon icon={File01Icon} strokeWidth={2} className="size-4" aria-hidden />
 						Document
 					</TabsTrigger>
-					<TabsTrigger value="history" className="flex-none px-3">
-						<HugeiconsIcon icon={Clock01Icon} strokeWidth={2} />
-						History
-					</TabsTrigger>
-					<TabsTrigger value="users" className="flex-none px-3">
-						<HugeiconsIcon icon={UserMultiple02Icon} strokeWidth={2} />
+					<TabsTrigger
+						value="users"
+						className="sc-focus-ring min-h-12 flex-none rounded-none border-b-[3px] border-transparent px-4 text-sm font-bold text-[#5B6170] shadow-none data-[state=active]:border-[#0B2A68] data-[state=active]:bg-transparent data-[state=active]:text-[#0B2A68] data-[state=active]:shadow-none"
+					>
+						<HugeiconsIcon icon={UserMultiple02Icon} strokeWidth={2} className="size-4" aria-hidden />
 						Users
 					</TabsTrigger>
-					<TabsTrigger value="certificate" className="flex-none px-3">
-						<HugeiconsIcon icon={Download01Icon} strokeWidth={2} />
+					<TabsTrigger
+						value="certificate"
+						className="sc-focus-ring min-h-12 flex-none rounded-none border-b-[3px] border-transparent px-4 text-sm font-bold text-[#5B6170] shadow-none data-[state=active]:border-[#0B2A68] data-[state=active]:bg-transparent data-[state=active]:text-[#0B2A68] data-[state=active]:shadow-none"
+					>
+						<HugeiconsIcon icon={Download01Icon} strokeWidth={2} className="size-4" aria-hidden />
 						Certificate of Completion
 					</TabsTrigger>
+					<TabsTrigger
+						value="history"
+						className="sc-focus-ring min-h-12 flex-none rounded-none border-b-[3px] border-transparent px-4 text-sm font-bold text-[#5B6170] shadow-none data-[state=active]:border-[#0B2A68] data-[state=active]:bg-transparent data-[state=active]:text-[#0B2A68] data-[state=active]:shadow-none"
+					>
+						<HugeiconsIcon icon={Clock01Icon} strokeWidth={2} className="size-4" aria-hidden />
+						History
+					</TabsTrigger>
 				</TabsList>
-				<TabsContent value="document" className="mt-2">
+
+				<TabsContent value="document" className="mt-4 flex flex-col gap-4">
 					{visited.has("document") ? (
 						<QsignDocumentTab
 							code={code}
@@ -337,18 +269,92 @@ export function QsignDocumentVerification({
 							onAccessError={handleAccessError}
 						/>
 					) : null}
+
+					{/* Integrity Card under the viewer */}
+					<section
+						aria-labelledby="qsign-integrity"
+						className="rounded-xl border border-[#D6DCE8] bg-white p-4 sm:p-5"
+					>
+						<h3
+							id="qsign-integrity"
+							className="flex items-center gap-2 text-sm font-bold text-[#0B2A68]"
+						>
+							<HugeiconsIcon icon={SecurityCheckIcon} strokeWidth={2} className="size-4" aria-hidden />
+							Integrity
+						</h3>
+						<p className="mt-1 text-[13px] text-[#5B6170]">
+							SHA-256 fingerprint recorded when the document was sealed. Any change to the file
+							changes this value.
+						</p>
+						<div className="mt-2.5 flex min-w-0 items-start gap-2">
+							<code className="min-w-0 flex-1 rounded-lg bg-[#EEF1F6] px-3 py-2 font-mono text-[13px] font-semibold break-all text-[#0B2A68]">
+								{groupedHex(summary.sha256)}
+							</code>
+							<button
+								type="button"
+								aria-label="Copy SHA-256 fingerprint"
+								onClick={() => {
+									void navigator.clipboard.writeText(summary.sha256).then(
+										() => toast.success("Fingerprint copied"),
+										() => toast.error("Could not copy the fingerprint")
+									)
+								}}
+								className="sc-focus-ring inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-[#D6DCE8] bg-white text-[#0B2A68] hover:bg-[#EEF1F6]"
+							>
+								<HugeiconsIcon icon={Copy01Icon} strokeWidth={2} className="size-4" aria-hidden />
+							</button>
+						</div>
+
+						<div className="mt-3 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap">
+							<button
+								type="button"
+								onClick={() => void runIntegrityCheck()}
+								disabled={integrity.status === "checking"}
+								className="sc-focus-ring inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border-2 border-[#0B2A68] bg-white px-5 text-sm font-bold text-[#0B2A68] transition-colors hover:bg-[#EEF1F6] disabled:cursor-not-allowed disabled:opacity-50"
+							>
+								{integrity.status === "checking" ? (
+									<Spinner className="size-4" />
+								) : (
+									<HugeiconsIcon icon={FileValidationIcon} strokeWidth={2} className="size-4" aria-hidden />
+								)}
+								Verify integrity
+							</button>
+							<button
+								type="button"
+								onClick={() => fileInputRef.current?.click()}
+								disabled={localCheck.status === "hashing"}
+								className="sc-focus-ring inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border-2 border-[#0B2A68] bg-white px-5 text-sm font-bold text-[#0B2A68] transition-colors hover:bg-[#EEF1F6] disabled:cursor-not-allowed disabled:opacity-50"
+							>
+								{localCheck.status === "hashing" ? (
+									<Spinner className="size-4" />
+								) : (
+									<HugeiconsIcon icon={Upload04Icon} strokeWidth={2} className="size-4" aria-hidden />
+								)}
+								Check a copy you have
+							</button>
+							<input
+								ref={fileInputRef}
+								type="file"
+								accept="application/pdf,.pdf"
+								className="sr-only"
+								tabIndex={-1}
+								aria-hidden
+								onChange={event => void handleLocalFile(event.target.files?.[0])}
+							/>
+						</div>
+
+						<IntegrityResult state={integrity} />
+						<LocalCheckResult state={localCheck} />
+					</section>
 				</TabsContent>
-				<TabsContent value="history" className="mt-2">
-					{visited.has("history") ? (
-						<QsignHistoryTab code={code} token={token} onAccessError={handleAccessError} />
-					) : null}
-				</TabsContent>
-				<TabsContent value="users" className="mt-2">
+
+				<TabsContent value="users" className="mt-4">
 					{visited.has("users") ? (
 						<QsignUsersTab code={code} token={token} onAccessError={handleAccessError} />
 					) : null}
 				</TabsContent>
-				<TabsContent value="certificate" className="mt-2">
+
+				<TabsContent value="certificate" className="mt-4">
 					{visited.has("certificate") ? (
 						<QsignCertificateTab
 							code={code}
@@ -359,72 +365,117 @@ export function QsignDocumentVerification({
 						/>
 					) : null}
 				</TabsContent>
-			</Tabs>
-		</div>
-	)
-}
 
-function SummaryItem({ label, children }: { label: string; children: React.ReactNode }) {
-	return (
-		<div className="min-w-0">
-			<dt className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{label}</dt>
-			<dd className="mt-1 break-words">{children}</dd>
+				<TabsContent value="history" className="mt-4">
+					{visited.has("history") ? (
+						<QsignHistoryTab code={code} token={token} onAccessError={handleAccessError} />
+					) : null}
+				</TabsContent>
+			</Tabs>
 		</div>
 	)
 }
 
 function IntegrityResult({ state }: { state: IntegrityState }) {
 	if (state.status === "error") {
-		return <p className="text-destructive mt-3 text-xs">{state.message}</p>
+		return (
+			<div
+				role="alert"
+				className="mt-3 flex items-start gap-2.5 rounded-xl border border-[#F2B2B4] bg-[#FDECEC] px-3.5 py-3 text-sm text-[#7A0D11]"
+			>
+				<HugeiconsIcon
+					icon={Alert02Icon}
+					strokeWidth={2}
+					className="mt-0.5 size-4 shrink-0 text-[#B3141A]"
+					aria-hidden
+				/>
+				<span>{state.message}</span>
+			</div>
+		)
 	}
 	if (state.status !== "done") return null
 	const { result } = state
 	return (
-		<p
+		<div
+			role="status"
 			className={cn(
-				"mt-3 flex items-start gap-1.5 text-xs",
-				result.matches ? "text-emerald-700 dark:text-emerald-400" : "text-destructive"
+				"mt-3 flex items-start gap-2.5 rounded-xl border px-3.5 py-3 text-sm",
+				result.matches
+					? "border-[#9FD3B0] bg-[#E9F6EE] text-[#0F4D24]"
+					: "border-[#F2B2B4] bg-[#FDECEC] text-[#7A0D11]"
 			)}
 		>
 			<HugeiconsIcon
 				icon={result.matches ? CheckmarkCircle02Icon : Alert02Icon}
 				strokeWidth={2}
-				className="mt-px size-3.5 shrink-0"
+				className={cn(
+					"mt-0.5 size-4 shrink-0",
+					result.matches ? "text-[#1B7A3A]" : "text-[#B3141A]"
+				)}
+				aria-hidden
 			/>
-			<span>
-				{result.matches
-					? "The stored file was re-hashed and matches the sealed fingerprint."
-					: "The stored file no longer matches the fingerprint recorded at sealing. Do not rely on this copy."}{" "}
-				<span className="text-muted-foreground">
+			<div>
+				<p className={cn("font-bold", result.matches ? "text-[#1B7A3A]" : "text-[#B3141A]")}>
+					{result.matches ? "Integrity verified" : "Integrity mismatch"}
+				</p>
+				<p className="mt-0.5 text-xs leading-relaxed">
+					{result.matches
+						? "The stored file was re-hashed and matches the sealed fingerprint."
+						: "The stored file no longer matches the fingerprint recorded at sealing. Do not rely on this copy."}{" "}
 					Checked {formatManilaDateTime(result.checkedAt)}.
-				</span>
-			</span>
-		</p>
+				</p>
+			</div>
+		</div>
 	)
 }
 
 function LocalCheckResult({ state }: { state: LocalCheckState }) {
 	if (state.status === "idle" || state.status === "hashing") return null
 	if (state.status === "error") {
-		return <p className="text-destructive mt-2 text-xs">{state.message}</p>
+		return (
+			<div
+				role="alert"
+				className="mt-3 flex items-start gap-2.5 rounded-xl border border-[#F2B2B4] bg-[#FDECEC] px-3.5 py-3 text-sm text-[#7A0D11]"
+			>
+				<HugeiconsIcon
+					icon={Alert02Icon}
+					strokeWidth={2}
+					className="mt-0.5 size-4 shrink-0 text-[#B3141A]"
+					aria-hidden
+				/>
+				<span>{state.message}</span>
+			</div>
+		)
 	}
 	return (
-		<p
+		<div
+			role="status"
 			className={cn(
-				"mt-2 flex items-start gap-1.5 text-xs",
-				state.matches ? "text-emerald-700 dark:text-emerald-400" : "text-destructive"
+				"mt-3 flex items-start gap-2.5 rounded-xl border px-3.5 py-3 text-sm",
+				state.matches
+					? "border-[#9FD3B0] bg-[#E9F6EE] text-[#0F4D24]"
+					: "border-[#F2B2B4] bg-[#FDECEC] text-[#7A0D11]"
 			)}
 		>
 			<HugeiconsIcon
 				icon={state.matches ? CheckmarkCircle02Icon : Alert02Icon}
 				strokeWidth={2}
-				className="mt-px size-3.5 shrink-0"
+				className={cn(
+					"mt-0.5 size-4 shrink-0",
+					state.matches ? "text-[#1B7A3A]" : "text-[#B3141A]"
+				)}
+				aria-hidden
 			/>
-			<span className="min-w-0 break-words">
-				{state.matches
-					? `"${state.fileName}" is an exact copy of the sealed document.`
-					: `"${state.fileName}" is not the sealed document. Its fingerprint is ${state.sha256.slice(0, 16)}…`}
-			</span>
-		</p>
+			<div className="min-w-0">
+				<p className={cn("font-bold", state.matches ? "text-[#1B7A3A]" : "text-[#B3141A]")}>
+					{state.matches ? "Your copy matches" : "Integrity mismatch"}
+				</p>
+				<p className="mt-0.5 text-xs leading-relaxed break-words">
+					{state.matches
+						? `"${state.fileName}" is an exact copy of the sealed document (hashed on this device, never uploaded).`
+						: `"${state.fileName}" does not match the sealed fingerprint. It was changed after sealing, or is a different file (${state.sha256.slice(0, 16)}…).`}
+				</p>
+			</div>
+		</div>
 	)
 }

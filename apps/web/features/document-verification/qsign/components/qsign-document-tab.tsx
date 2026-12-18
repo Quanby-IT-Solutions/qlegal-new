@@ -1,13 +1,12 @@
 "use client"
 
 import * as React from "react"
-import { Download01Icon } from "@hugeicons/core-free-icons"
+import { Download01Icon, LockIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { DocumentAccessSummary } from "@repo/contracts"
 
 import { Alert, AlertDescription } from "@/core/components/ui/alert"
-import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Skeleton } from "@/core/components/ui/skeleton"
@@ -112,75 +111,100 @@ export function QsignDocumentTab({
 
 	return (
 		<div className="flex flex-col gap-3">
-			<div className="flex flex-wrap items-center justify-between gap-2">
-				<p className="text-muted-foreground text-xs">
-					{viewOnly
-						? "View-only copy of the sealed document. Downloading is reserved for the parties."
-						: "The sealed copy exactly as notarized. It is not modified for viewing."}
-				</p>
-				{viewOnly ? null : (
-					<Button
+			{!viewOnly ? (
+				<div className="flex flex-wrap items-center justify-between gap-2">
+					<p className="text-xs text-[#5B6170]">
+						The sealed copy exactly as notarized. It is not modified for viewing.
+					</p>
+					<button
 						type="button"
-						variant="outline"
-						size="sm"
 						onClick={() => void handleDownload()}
 						disabled={downloading || !objectUrl}
+						className="sc-focus-ring inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border-2 border-[#0B2A68] bg-white px-5 text-sm font-bold text-[#0B2A68] transition-colors hover:bg-[#EEF1F6] disabled:cursor-not-allowed disabled:opacity-50"
 					>
-						{downloading ? <Spinner /> : <HugeiconsIcon icon={Download01Icon} strokeWidth={2} />}
+						{downloading ? (
+							<Spinner className="size-4" />
+						) : (
+							<HugeiconsIcon icon={Download01Icon} strokeWidth={2} className="size-4" aria-hidden />
+						)}
 						{summary.revision?.supersededAt ? "Download superseded copy" : "Download PDF"}
-					</Button>
-				)}
-			</div>
+					</button>
+				</div>
+			) : null}
+
 			{error ? (
-				<Alert variant="destructive">
+				<Alert
+					variant="destructive"
+					className="rounded-xl border-[#F2B2B4] bg-[#FDECEC] text-[#7A0D11]"
+				>
 					<AlertDescription>{error}</AlertDescription>
 				</Alert>
 			) : viewOnly && pdfBlob ? (
 				<div
-					className="bg-muted h-[75vh] min-h-[28rem] w-full overflow-auto rounded-xl border select-none"
+					className="h-[72vh] min-h-[28rem] w-full overflow-hidden rounded-xl border border-[#D6DCE8] bg-[#E5E7EB] select-none"
 					onContextMenu={event => event.preventDefault()}
 				>
 					<PasswordUnlockedPdfPreview
 						blob={pdfBlob}
 						password=""
 						title={`Sealed document ${summary.verificationCode}`}
+						toolbarVariant="sc"
 						className="h-full"
 					/>
 				</div>
 			) : objectUrl && encrypted && pdfBlob ? (
 				previewPassword ? (
-					<div className="bg-muted h-[75vh] min-h-[28rem] w-full overflow-hidden rounded-xl border">
+					<div className="h-[72vh] min-h-[28rem] w-full overflow-hidden rounded-xl border border-[#D6DCE8] bg-[#E5E7EB]">
 						<PasswordUnlockedPdfPreview
 							blob={pdfBlob}
 							password={previewPassword}
 							title={`Sealed document ${summary.verificationCode}`}
+							toolbarVariant="sc"
 							className="h-full"
 						/>
 					</div>
 				) : (
 					<form
-						className="bg-muted/40 flex flex-col gap-2 rounded-xl border p-4"
+						className="flex flex-col gap-3 rounded-xl border border-[#BFD0FF] bg-[#EAF0FF] p-4"
 						onSubmit={event => {
 							event.preventDefault()
 							setPreviewPassword(passwordDraft.trim())
 						}}
 					>
-						<Label htmlFor={passwordInputId}>Document password</Label>
-						<p className="text-muted-foreground text-xs">
-							This sealed PDF is password-protected. Enter its password again to preview it
-							here.
-						</p>
-						<div className="flex gap-2">
+						<div className="flex items-start gap-2.5 text-sm text-[#0B2A68]">
+							<HugeiconsIcon
+								icon={LockIcon}
+								strokeWidth={2}
+								className="mt-0.5 size-4 shrink-0"
+								aria-hidden
+							/>
+							<div>
+								<Label htmlFor={passwordInputId} className="font-bold text-[#0B2A68]">
+									Document password
+								</Label>
+								<p className="mt-0.5 text-xs text-[#3A3F4B]">
+									This sealed PDF is password-protected. Enter its password again to preview it
+									here.
+								</p>
+							</div>
+						</div>
+						<div className="flex flex-col gap-2 sm:flex-row">
 							<Input
 								id={passwordInputId}
 								type="password"
 								autoComplete="off"
+								placeholder="PDF password"
 								value={passwordDraft}
 								onChange={event => setPasswordDraft(event.target.value)}
+								className="sc-focus-ring min-h-12 rounded-xl border-[#64748B] bg-white"
 							/>
-							<Button type="submit" variant="outline" disabled={!passwordDraft.trim()}>
+							<button
+								type="submit"
+								disabled={!passwordDraft.trim()}
+								className="sc-focus-ring inline-flex min-h-12 items-center justify-center rounded-xl border-2 border-[#0B2A68] bg-white px-5 text-sm font-bold text-[#0B2A68] hover:bg-[#EEF1F6] disabled:cursor-not-allowed disabled:opacity-50"
+							>
 								Preview
-							</Button>
+							</button>
 						</div>
 					</form>
 				)
@@ -188,10 +212,10 @@ export function QsignDocumentTab({
 				<iframe
 					title={`Sealed document ${summary.verificationCode}`}
 					src={objectUrl}
-					className="bg-muted h-[75vh] min-h-[28rem] w-full rounded-xl border"
+					className="h-[72vh] min-h-[28rem] w-full rounded-xl border border-[#D6DCE8] bg-[#E5E7EB]"
 				/>
 			) : (
-				<Skeleton className="h-[75vh] min-h-[28rem] w-full rounded-xl" />
+				<Skeleton className="h-[72vh] min-h-[28rem] w-full rounded-xl" />
 			)}
 		</div>
 	)
