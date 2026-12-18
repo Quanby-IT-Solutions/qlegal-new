@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+
+import 'package:mobile/core/theme/app_colors.dart';
 
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
@@ -35,6 +38,7 @@ class MessagesScreen extends StatefulWidget {
     this.onMarkAllRead,
     this.showBack = true,
     this.compactGutters = false,
+    this.stripContacts = const <MessagesStripContact>[],
   });
 
   /// VD-26: QChat is a tab, so its list draws no Back when nothing is under it.
@@ -42,6 +46,9 @@ class MessagesScreen extends StatefulWidget {
 
   /// ENP (R-14): 16 dp gutters. Client keeps [AppLayout.pageGutter].
   final bool compactGutters;
+
+  /// VD-45: the contacts strip under the search. Empty draws no strip.
+  final List<MessagesStripContact> stripContacts;
 
   /// Newest activity first, as the client sorts them.
   final List<DmConversation> conversations;
@@ -85,23 +92,37 @@ class _MessagesScreenState extends State<MessagesScreen> {
     }).toList();
   }
 
+  final TextEditingController _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _clearFilters() {
+    _search.clear();
+    setState(() {
+      _query = '';
+      _archivedOnly = false;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
     final List<DmConversation> visible = _visible;
     final List<DmConversation> all = widget.conversations;
-    final VoidCallback onBack = widget.onBack;
     final VoidCallback? onNewMessage = widget.onNewMessage;
     final String? selfId = widget.selfId;
     final bool showBack = widget.showBack;
-    // ENP chrome only when route sets compactGutters (isEnp). Client showBack
-    // must keep QBackControl + headline title + body New message (5116cc6ad).
-    final bool enpChrome = widget.compactGutters;
-    final bool enpPushedHeader =
-        showBack && enpChrome && onNewMessage != null;
     final bool hasUnread = all.any((DmConversation c) => c.hasUnread);
     final VoidCallback? onMarkAllRead = widget.onMarkAllRead;
+    final double gutter = widget.compactGutters
+        ? AppLayout.compactPageGutter
+        : AppLayout.pageGutter;
+    final bool archivedAvailable = all.any((DmConversation c) => c.isArchived);
 
     return QAnalyticsStep(
       flow: 'messages',
@@ -109,162 +130,207 @@ class _MessagesScreenState extends State<MessagesScreen> {
       index: 1,
       count: 1,
       child: Material(
-        type: MaterialType.transparency,
+        color: AppPalette.white,
         child: SafeArea(
           bottom: false,
-          child: QRefreshable(
-            onRefresh: widget.onRefresh ?? () async {},
-            // A `ListView`, never a `SingleChildScrollView` — see `QRefreshable`'s doc
-            // comment for why (the iOS refresh-jitter fix).
-            child: ListView(
-              // Always scrollable, or a short list cannot be pulled.
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: AppLayout.behindBottomBar(
-                context,
-                EdgeInsets.symmetric(
-                  // R-14: ENP uses 16 dp; client unchanged at pageGutter.
-                  horizontal: widget.compactGutters
-                      ? AppLayout.compactPageGutter
-                      : AppLayout.pageGutter,
-                  vertical: AppSpacing.xl,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              // VD-45: one clean row, as the reference draws it: the search field and the
+              // compose icon beside it. No title, logo, scanner or bell.
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  gutter,
+                  AppSpacing.xs,
+                  gutter,
+                  AppSpacing.xs,
+                ),
+                child: Row(
+                  children: <Widget>[
+                    if (showBack)
+                      QBackControl(
+                        label: l10n.commonBack,
+                        onPressed: widget.onBack,
+                        showLabel: false,
+                      ),
+                    Expanded(child: _searchField(context)),
+                    if (onNewMessage != null) ...<Widget>[
+                      const SizedBox(width: AppSpacing.xxs),
+                      IconButton(
+                        key: const Key('qchat-new-message'),
+                        tooltip: l10n.msgNewMessage,
+                        onPressed: onNewMessage,
+                        iconSize: 26,
+                        constraints: const BoxConstraints(
+                          minWidth: AppSizing.minTouchTarget,
+                          minHeight: AppSizing.minTouchTarget,
+                        ),
+                        icon: Icon(
+                          Icons.edit_square,
+                          color: theme.colorScheme.onSurface,
+                        ),
+                      ),
+                    ],
+                    // ENP moved-not-removed: Mark all read from the ⋯ menu.
+                    if (onMarkAllRead != null)
+                      QHeaderOverflowButton(
+                        key: const Key('qchat-header-more'),
+                        tooltip: l10n.enpNbMenuTooltip,
+                        onSelected: (String value) {
+                          if (value == 'mark_all') onMarkAllRead();
+                        },
+                        itemBuilder: (BuildContext _) =>
+                            <PopupMenuEntry<String>>[
+                              PopupMenuItem<String>(
+                                value: 'mark_all',
+                                enabled: hasUnread,
+                                child: Text(l10n.enpPagesMarkAllRead),
+                              ),
+                            ],
+                      ),
+                  ],
                 ),
               ),
-              // See `QRefreshable.unboundedCacheExtent` — without it a control below the
-              // fold can drop out of the semantics tree (SF-03).
-              scrollCacheExtent: QRefreshable.unboundedCacheExtent,
-              // One opaque page child, not an itemised list — see `QRefreshable`'s doc
-              // comment for what leaving indexing on does to the semantics tree.
-              addSemanticIndexes: false,
-              children: <Widget>[
-                QReadableWidth(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+              if (widget.stripContacts.isNotEmpty)
+                _ContactsStrip(contacts: widget.stripContacts),
+              const Divider(
+                key: Key('qchat-top-divider'),
+                height: 1,
+                thickness: 1,
+                color: messagesHairline,
+              ),
+              Expanded(
+                child: QRefreshable(
+                  onRefresh: widget.onRefresh ?? () async {},
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: AppLayout.behindBottomBar(
+                      context,
+                      const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+                    ),
+                    scrollCacheExtent: QRefreshable.unboundedCacheExtent,
+                    addSemanticIndexes: false,
                     children: <Widget>[
-                      if (showBack && enpChrome) ...<Widget>[
-                        QPageHeader.pushed(
-                          title: l10n.msgTitle,
-                          onBack: onBack,
-                          trailing: enpPushedHeader
-                              ? Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: <Widget>[
-                                    if (onMarkAllRead != null)
-                                      QHeaderOverflowButton(
-                                        key: const Key('qchat-header-more'),
-                                        tooltip: l10n.enpNbMenuTooltip,
-                                        onSelected: (String value) {
-                                          if (value == 'mark_all') {
-                                            onMarkAllRead();
-                                          }
-                                        },
-                                        itemBuilder: (BuildContext _) =>
-                                            <PopupMenuEntry<String>>[
-                                          PopupMenuItem<String>(
-                                            value: 'mark_all',
-                                            enabled: hasUnread,
-                                            child: Text(l10n.enpPagesMarkAllRead),
-                                          ),
-                                        ],
-                                      ),
-                                    QHeaderIconButton(
-                                      icon: Icons.edit_outlined,
-                                      tooltip: l10n.enpChatNewMessageTooltip,
-                                      onPressed: onNewMessage,
-                                    ),
-                                  ],
-                                )
-                              : null,
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                      ] else ...<Widget>[
-                        if (showBack) ...<Widget>[
-                          QBackControl(
-                            label: l10n.commonBack,
-                            onPressed: onBack,
+                      if (archivedAvailable || _archivedOnly)
+                        Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            gutter,
+                            AppSpacing.xs,
+                            gutter,
+                            AppSpacing.xs,
                           ),
-                          const SizedBox(height: AppSpacing.xs),
-                        ],
-                        Semantics(
-                          header: true,
-                          child: Text(
-                            l10n.msgTitle,
-                            style: theme.textTheme.headlineMedium,
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: SegmentedButton<bool>(
+                              key: const Key('qchat-segments'),
+                              showSelectedIcon: false,
+                              segments: <ButtonSegment<bool>>[
+                                ButtonSegment<bool>(
+                                  value: false,
+                                  label: Text(QChatStrings.segmentAll(l10n)),
+                                ),
+                                ButtonSegment<bool>(
+                                  value: true,
+                                  label: Text(
+                                    QChatStrings.segmentArchived(l10n),
+                                  ),
+                                ),
+                              ],
+                              selected: <bool>{_archivedOnly},
+                              onSelectionChanged: (Set<bool> s) =>
+                                  setState(() => _archivedOnly = s.first),
+                            ),
                           ),
                         ),
-                        const SizedBox(height: AppSpacing.md),
-                      ],
-                      if (onNewMessage != null && !enpPushedHeader) ...<Widget>[
-                        QButton.secondary(
-                          label: l10n.msgNewMessage,
-                          icon: Icons.edit_outlined,
-                          onPressed: onNewMessage,
-                          analyticsAction: 'new_message_opened',
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                      ],
-
-                      if (all.isNotEmpty) ...<Widget>[
-                        QSearchFilterBar(
-                          hint: QChatStrings.searchHint(l10n),
-                          onChanged: (String v) => setState(() => _query = v),
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                        SegmentedButton<bool>(
-                          key: const Key('qchat-segments'),
-                          showSelectedIcon: false,
-                          segments: <ButtonSegment<bool>>[
-                            ButtonSegment<bool>(
-                              value: false,
-                              label: Text(QChatStrings.segmentAll(l10n)),
-                            ),
-                            ButtonSegment<bool>(
-                              value: true,
-                              label: Text(QChatStrings.segmentArchived(l10n)),
-                            ),
-                          ],
-                          selected: <bool>{_archivedOnly},
-                          onSelectionChanged: (Set<bool> s) =>
-                              setState(() => _archivedOnly = s.first),
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                      ],
-
                       if (all.isEmpty)
-                        QGuidanceSlot(
-                          title: l10n.msgEmptyTitle,
-                          message: l10n.msgEmptyBody,
+                        Padding(
+                          padding: EdgeInsets.all(gutter),
+                          child: QGuidanceSlot(
+                            title: l10n.msgEmptyTitle,
+                            message: l10n.msgEmptyBody,
+                          ),
                         )
                       else if (visible.isEmpty)
-                        QGuidanceSlot(
-                          key: const Key('qchat-no-match'),
-                          message: _archivedOnly && _query.trim().isEmpty
-                              ? QChatStrings.noArchived(l10n)
-                              : QChatStrings.noMatch(l10n),
-                          action: QButton.secondary(
-                            label: QChatStrings.clearFilters(l10n),
-                            onPressed: () async => setState(() {
-                              _query = '';
-                              _archivedOnly = false;
-                            }),
+                        Padding(
+                          padding: EdgeInsets.all(gutter),
+                          child: QGuidanceSlot(
+                            key: const Key('qchat-no-match'),
+                            message: _archivedOnly && _query.trim().isEmpty
+                                ? QChatStrings.noArchived(l10n)
+                                : QChatStrings.noMatch(l10n),
+                            action: QButton.secondary(
+                              label: QChatStrings.clearFilters(l10n),
+                              onPressed: () async => _clearFilters(),
+                            ),
                           ),
                         )
                       else
                         for (final DmConversation conversation in visible)
-                          Padding(
-                            padding: const EdgeInsets.only(
-                              bottom: AppSpacing.xs,
-                            ),
-                            child: _ConversationRow(
-                              conversation: conversation,
-                              selfId: selfId,
-                              onOpen: () => widget.onOpen(conversation),
-                            ),
+                          _ConversationRow(
+                            conversation: conversation,
+                            selfId: selfId,
+                            gutter: gutter,
+                            onOpen: () => widget.onOpen(conversation),
                           ),
                       const SizedBox(height: AppSpacing.xl),
                     ],
                   ),
                 ),
-              ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _searchField(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final BorderRadius radius = BorderRadius.circular(12);
+    return SizedBox(
+      height: AppSizing.minTouchTarget,
+      child: ValueListenableBuilder<TextEditingValue>(
+        valueListenable: _search,
+        builder: (BuildContext context, TextEditingValue value, _) => TextField(
+          key: const Key('q-search-field'),
+          controller: _search,
+          onChanged: (String v) => setState(() => _query = v),
+          textInputAction: TextInputAction.search,
+          style: theme.textTheme.bodyLarge,
+          decoration: InputDecoration(
+            hintText: context.l10n.clientFilterSearch,
+            hintStyle: theme.textTheme.bodyLarge?.copyWith(
+              color: messagesMuted,
+            ),
+            filled: true,
+            fillColor: messagesFieldFill,
+            prefixIcon: const Icon(Icons.search, color: messagesMuted),
+            suffixIcon: value.text.isEmpty
+                ? null
+                : IconButton(
+                    key: const Key('qchat-search-clear'),
+                    tooltip: context.l10n.clientFilterClear,
+                    icon: const Icon(Icons.close, color: messagesMuted),
+                    onPressed: () {
+                      _search.clear();
+                      setState(() => _query = '');
+                    },
+                  ),
+            contentPadding: EdgeInsets.zero,
+            border: OutlineInputBorder(
+              borderRadius: radius,
+              borderSide: BorderSide.none,
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: radius,
+              borderSide: BorderSide.none,
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: radius,
+              borderSide: BorderSide(
+                color: theme.colorScheme.primary,
+                width: AppSizing.borderWidthSelected,
+              ),
             ),
           ),
         ),
@@ -272,6 +338,224 @@ class _MessagesScreenState extends State<MessagesScreen> {
     );
   }
 }
+
+/// The horizontal contacts strip under the search (VD-45), Messenger-style: a circular
+/// initials avatar with a short centred label under it. No online dot: QChat has no
+/// presence data, and a dot that is always green would be made up.
+class _ContactsStrip extends StatelessWidget {
+  const _ContactsStrip({required this.contacts});
+
+  final List<MessagesStripContact> contacts;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return SizedBox(
+      key: const Key('qchat-contacts-strip'),
+      height:
+          72 +
+          MediaQuery.textScalerOf(context).scale(12) * 1.15 * 3 +
+          AppSpacing.xs * 2,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.xs,
+        ),
+        itemCount: contacts.length,
+        separatorBuilder: (BuildContext _, int _) =>
+            const SizedBox(width: AppSpacing.sm),
+        itemBuilder: (BuildContext context, int index) {
+          final MessagesStripContact c = contacts[index];
+          final Widget tile = SizedBox(
+            width: 84,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                _InitialsAvatar(
+                  key: Key('qchat-strip-avatar-${c.key}'),
+                  name: c.label,
+                  size: 56,
+                ),
+                const SizedBox(height: AppSpacing.xxs),
+                Text(
+                  c.label,
+                  key: Key('qchat-strip-${c.key}'),
+                  textAlign: TextAlign.center,
+                  maxLines: 3,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontSize: 12,
+                    height: 1.15,
+                    color: theme.colorScheme.onSurface,
+                  ),
+                ),
+              ],
+            ),
+          );
+          if (c.onTap == null) {
+            return Semantics(
+              label: c.label,
+              excludeSemantics: true,
+              child: tile,
+            );
+          }
+          return Semantics(
+            button: true,
+            label: c.label,
+            excludeSemantics: true,
+            onTap: c.onTap,
+            child: InkWell(
+              borderRadius: AppRadius.mdAll,
+              onTap: c.onTap,
+              child: tile,
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// A circular avatar with the person's initials on a soft brand tint.
+class _InitialsAvatar extends StatelessWidget {
+  const _InitialsAvatar({super.key, required this.name, required this.size});
+
+  final String name;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final String initials = messagesInitials(name);
+    return ExcludeSemantics(
+      child: Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: const BoxDecoration(
+          color: AppPalette.lightBlue,
+          shape: BoxShape.circle,
+        ),
+        child: initials.isEmpty
+            ? Icon(
+                Icons.person,
+                size: size * 0.55,
+                color: theme.colorScheme.primary,
+              )
+            : Text(
+                initials,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: theme.colorScheme.primary,
+                  fontWeight: FontWeight.w600,
+                  fontSize: size * 0.36,
+                ),
+              ),
+      ),
+    );
+  }
+}
+
+/// One person in the horizontal contacts strip under the Messages search (VD-45).
+///
+/// Built by the route from real data only: the support contacts the server lists for this
+/// user, and the other party of each conversation. [onTap] is null when the app has no real
+/// thread or contact to open for this person, and the tile is then drawn but not tappable.
+class MessagesStripContact {
+  const MessagesStripContact({
+    required this.key,
+    required this.label,
+    this.onTap,
+  });
+
+  /// Stable identity for keys: the desk key for a support desk, else the peer id.
+  final String key;
+  final String label;
+  final VoidCallback? onTap;
+}
+
+/// The support desks the strip leads with, in the order asked for (VD-45).
+///
+/// Matched on the names the server gives support contacts (`support-peer-display.ts`):
+/// "QLegal Tech Team", "QLegal Accounting", "QLegal Sales" and, for the ENA / notarial
+/// admin, "Electronic Notarial Admin".
+const List<(String, String, List<String>)> messagesStripDesks =
+    <(String, String, List<String>)>[
+      ('tech', 'QLegal Tech Team', <String>['qlegal tech team']),
+      ('accounting', 'QLegal Accounting', <String>['qlegal accounting']),
+      ('sales', 'QLegal Sales', <String>['qlegal sales']),
+      (
+        'ena',
+        'ENA',
+        <String>[
+          'ena',
+          'electronic notarial admin',
+          'electronic notary administrator',
+        ],
+      ),
+    ];
+
+/// Which leading desk [name] is, or null for anyone else.
+String? messagesStripDeskFor(String? name) {
+  final String n = (name ?? '').trim().toLowerCase();
+  if (n.isEmpty) return null;
+  for (final (String key, String _, List<String> names) in messagesStripDesks) {
+    if (names.contains(n)) return key;
+  }
+  return null;
+}
+
+/// Initials for a circular avatar: first letters of the first and last words.
+String messagesInitials(String name) {
+  final RegExp letter = RegExp(r'[\p{L}\p{N}]', unicode: true);
+  final List<String> words = name
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where(letter.hasMatch)
+      .toList();
+  if (words.isEmpty) return '';
+  String head(String w, int n) => String.fromCharCodes(
+    w.runes.where((int r) => letter.hasMatch(String.fromCharCode(r))).take(n),
+  ).toUpperCase();
+  if (words.length == 1) {
+    final String w = words.first;
+    final bool acronym = w.toUpperCase() == w && w.length <= 4;
+    return head(w, acronym ? 3 : 1);
+  }
+  return head(words.first, 1) + head(words.last, 1);
+}
+
+/// The list stamp, as short as the reference draws it: the time today, the weekday within
+/// the past week, otherwise the date.
+String messagesListStamp(DateTime at, {DateTime? now}) {
+  final DateTime t = PhFormats.toManila(at);
+  final DateTime n = PhFormats.toManila(now ?? DateTime.now());
+  final DateTime day = DateTime.utc(t.year, t.month, t.day);
+  final DateTime today = DateTime.utc(n.year, n.month, n.day);
+  final int days = today.difference(day).inDays;
+  if (days <= 0) return PhFormats.time(at);
+  if (days < 7) return DateFormat.EEEE('en').format(t);
+  return PhFormats.date(at);
+}
+
+/// Whether a preview names a file rather than words, so the row can mark it with a small
+/// attachment icon. The list only has the preview text, so this reads the text.
+bool messagesPreviewIsAttachment(String preview) {
+  final String p = preview.trim();
+  if (p == DirectMessage.sharedFilePlaceholder) return true;
+  return RegExp(
+    r'^[\w.\- ()\[\]]+\.(png|jpe?g|gif|webp|bmp|pdf|docx?|xlsx?|txt|heic)$',
+    caseSensitive: false,
+  ).hasMatch(p);
+}
+
+/// The light grey fill of the search field, incoming bubbles and the composer pill.
+const Color messagesFieldFill = Color(0xFFF1F3F6);
+
+/// Hairline under the top bar and the chat header.
+const Color messagesHairline = Color(0xFFE5E7EB);
+
+/// Muted grey for previews, stamps and placeholders.
+const Color messagesMuted = Color(0xFF6B7280);
 
 String _friendlyChatPreview(
   String? raw, {
@@ -297,11 +581,13 @@ class _ConversationRow extends StatelessWidget {
     required this.conversation,
     required this.selfId,
     required this.onOpen,
+    required this.gutter,
   });
 
   final DmConversation conversation;
   final String? selfId;
   final VoidCallback onOpen;
+  final double gutter;
 
   @override
   Widget build(BuildContext context) {
@@ -316,15 +602,14 @@ class _ConversationRow extends StatelessWidget {
     final String preview = _friendlyChatPreview(
       conversation.safePreview,
       fallback: l10n.msgNoPreview,
-      // ENP-004: Document · last6 (same short-title style as appointments).
       attachmentLabel: l10n.enpApptsDocument,
     );
     final String? stamp = conversation.lastMessageAt == null
         ? null
-        : PhFormats.dateTime(conversation.lastMessageAt!);
+        : messagesListStamp(conversation.lastMessageAt!);
+    final bool attachment = messagesPreviewIsAttachment(preview);
 
-    // One node per row, the unread state **in words**: a count drawn as a badge is a
-    // second visual channel and reaches no screen reader (SF-07, SF-30).
+    // One node per row, the unread state **in words** (SF-07, SF-30).
     final String announcement = QSemantics.spoken(<String>[
       peer,
       if (verified) l10n.msgPeerVerified,
@@ -333,116 +618,116 @@ class _ConversationRow extends StatelessWidget {
       ?stamp,
     ]);
 
-    // At large text the badge cannot share the row with the name and preview without
-    // squeezing them to a few letters a line, so it moves under them and the text
-    // gets the full width (SF-03).
-    final bool stacked = MediaQuery.textScalerOf(context).scale(1) > 1.3;
-    final Widget? badge = unread
-        ? QStatusBadge(
-            label: l10n.msgUnreadBadge(conversation.unreadCount),
-            tone: QStatusTone.inProgress,
-            // The tone's rotating arrows read as "loading" (MQA, 2026-10-30); unread
-            // mail is not something in progress.
-            icon: Icons.mark_chat_unread_outlined,
-            wordSafe: true,
-          )
-        : null;
+    final TextStyle? nameStyle = theme.textTheme.titleMedium?.copyWith(
+      fontSize: 16,
+      fontWeight: unread ? FontWeight.w700 : FontWeight.w600,
+      color: theme.colorScheme.onSurface,
+    );
+    final TextStyle? previewStyle = theme.textTheme.bodyMedium?.copyWith(
+      fontWeight: unread ? FontWeight.w600 : FontWeight.w400,
+      color: unread ? theme.colorScheme.onSurface : messagesMuted,
+    );
 
-    return QSoftCard(
+    // VD-45: a flat white row, no card, no divider.
+    return Semantics(
+      key: Key('qchat-row-${conversation.id}'),
+      button: true,
+      label: announcement,
+      excludeSemantics: true,
       onTap: onOpen,
-      semanticLabel: announcement,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          ExcludeSemantics(
-            child: Container(
-              width: AppSizing.minTouchTarget,
-              height: AppSizing.minTouchTarget,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerLowest,
-                borderRadius: AppRadius.mdAll,
-              ),
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: <Widget>[
-                  Icon(
-                    Icons.chat_bubble_outline,
-                    color: theme.colorScheme.primary,
-                  ),
-                  if (unread)
-                    Positioned(
-                      key: const Key('qchat-unread-dot'),
-                      right: -2,
-                      top: -2,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.primary,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: theme.colorScheme.surfaceContainerLowest,
-                            width: 1.5,
+      child: InkWell(
+        onTap: onOpen,
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: gutter, vertical: 12),
+          child: Row(
+            children: <Widget>[
+              _InitialsAvatar(name: peer, size: 48),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Flexible(
+                          child: QWordSafeText(
+                            peer,
+                            minScale: 0.85,
+                            style: nameStyle,
                           ),
                         ),
-                        child: const SizedBox.square(dimension: 10),
+                        if (verified) ...<Widget>[
+                          const SizedBox(width: AppSpacing.xxs),
+                          const PeerVerifiedBadge(),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Row(
+                      children: <Widget>[
+                        if (attachment) ...<Widget>[
+                          Icon(
+                            Icons.attach_file,
+                            size: 14,
+                            color: previewStyle?.color,
+                          ),
+                          const SizedBox(width: 2),
+                        ],
+                        Expanded(
+                          // MQA-13 Q: wrapped at reading size rather than shrunk.
+                          child: QWordSafeText(
+                            preview,
+                            maxLines: 2,
+                            minScale: 0.85,
+                            style: previewStyle,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  if (stamp != null)
+                    Text(
+                      stamp,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: 12,
+                        color: messagesMuted,
                       ),
                     ),
+                  if (unread) ...<Widget>[
+                    const SizedBox(height: AppSpacing.xxs),
+                    Container(
+                      key: const Key('qchat-unread-dot'),
+                      constraints: const BoxConstraints(
+                        minWidth: 20,
+                        minHeight: 20,
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.primary,
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                      ),
+                      child: Text(
+                        '${conversation.unreadCount}',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: AppPalette.white,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
-            ),
+            ],
           ),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                QWordSafeText(
-                  peer,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: unread ? FontWeight.w700 : FontWeight.w600,
-                  ),
-                ),
-                if (verified) ...<Widget>[
-                  const SizedBox(height: AppSpacing.xxs),
-                  const PeerVerifiedBadge(),
-                ],
-                const SizedBox(height: AppSpacing.xxs),
-                // **The preview belongs here and not in a notification.** On this screen
-                // the reader has already opened Messages; on a lock screen they have not,
-                // which is the whole of FR-NOT-06's argument and why the card withholds it.
-                // **Reading size, wrapped** (MQA-13 Q). Previews are server messages
-                // that carry file names; with no floor the word-safe text shrank the
-                // whole preview until one identifier fit (about 11 pt on an iPhone SE,
-                // `1106-81`). An identifier that needs more than a small reduction now
-                // wraps at the size the user chose, and four lines are enough to
-                // recognise a conversation.
-                QWordSafeText(
-                  preview,
-                  style: theme.textTheme.bodyMedium,
-                  minScale: 0.85,
-                  maxLines: 4,
-                ),
-                if (stamp != null) ...<Widget>[
-                  const SizedBox(height: AppSpacing.xxs),
-                  QWordSafeText(
-                    stamp,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-                if (stacked && badge != null) ...<Widget>[
-                  const SizedBox(height: AppSpacing.xs),
-                  badge,
-                ],
-              ],
-            ),
-          ),
-          if (!stacked && badge != null) ...<Widget>[
-            const SizedBox(width: AppSpacing.xs),
-            badge,
-          ],
-        ],
+        ),
       ),
     );
   }

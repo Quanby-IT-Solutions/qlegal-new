@@ -5,7 +5,11 @@ import 'package:flutter/material.dart';
 
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
-import 'package:mobile/core/brand/brand_assets.dart';
+import 'package:intl/intl.dart';
+
+import 'package:mobile/core/theme/app_colors.dart';
+import 'package:mobile/features/help/presentation/screens/messages_screen.dart'
+    show messagesFieldFill, messagesHairline, messagesInitials, messagesMuted;
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/messages/data/dm_outbox.dart';
@@ -139,7 +143,11 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
   void _checkDraft() {
     final List<String> blocked =
         widget.blockedTermsIn?.call(_controller.text) ?? const <String>[];
-    if (blocked.join('\u0000') == _blocked.join('\u0000')) return;
+    // VD-45: the round Send follows the draft, so rebuild on every change.
+    if (blocked.join('\u0000') == _blocked.join('\u0000')) {
+      setState(() {});
+      return;
+    }
     setState(() => _blocked = blocked);
   }
 
@@ -244,86 +252,138 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
   /// How far from the bottom still counts as reading the end of the thread.
   static const double _followSlack = 80;
 
-  /// The field and its Send, in one row (MQA-7, 10/29).
+  /// The composer (VD-45): the attach icon QChat supports, a light-grey pill field, and a
+  /// round Send that is brand blue once there is something to send. No GIF or voice
+  /// buttons: QChat has neither.
   ///
-  /// **One line that grows, Send beside it.** The band used to be a label, a three-line
-  /// field and a full-width Send below it; on a 375x667 phone with the keyboard up that
-  /// was taller than the room left, so Send sat under the keyboard. The field now starts
-  /// at one line and grows to four as the message does, and Send shares its row. The
-  /// label stays (SF-30 puts a visible one on every field) and keeps the full width above
-  /// the row, so at 200% it reads on one line instead of wrapping beside Send.
-  ///
-  /// **A blocked draft goes back to the stacked shape.** Send then carries its reason
-  /// beneath itself (SF-08), which has no room at the end of a row; full width, it reads.
+  /// **A blocked draft keeps Send's reason on screen** (SF-08), under the row.
   Widget _composer(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
     final bool blocked = _blocked.isNotEmpty;
-    Widget field({Widget? trailing}) => QTextField(
-      label: l10n.supChatField,
+    final bool hasText = _controller.text.trim().isNotEmpty;
+    final bool canSend = hasText && !blocked && !widget.isSending;
+    // An empty draft sends nothing (`_submit` returns), so Send stays tappable when
+    // empty and only a blocked draft or a send in flight holds it.
+    final VoidCallback? onSendTap = blocked || widget.isSending
+        ? null
+        : () => unawaited(_submit());
+    final Color muted = theme.colorScheme.onSurfaceVariant;
+
+    final Widget field = TextField(
+      key: const Key('qchat-composer-field'),
       controller: _controller,
       minLines: 1,
       maxLines: 4,
-      trailing: trailing,
-    );
-    // **`isLoading`, not a null `onPressed`.** Nulling the callback swapped the label by
-    // hand and left the button *disabled with no reason given*, which is the one thing
-    // `QButton` asserts against (SF-08) — so sending a support message threw on the very
-    // next build and put a red screen in front of someone who was already asking for help.
-    //
-    // The busy state exists for this: `_enabled` is false while it is set, so the
-    // double-submit this guarded against is still guarded, and the spinner and
-    // `loadingLabel` say so in words rather than by going grey.
-    final Widget send = QButton.primary(
-      label: l10n.supChatSend,
-      isLoading: widget.isSending,
-      loadingLabel: l10n.supChatSending,
-      fullWidth: blocked,
-      // SF-08: unavailable with its reason, never a silent grey button. `QButton` shows
-      // the reason on screen as well as saying it, so it is the warning.
-      onPressed: blocked ? null : () => unawaited(_submit()),
-      disabledReason: blocked
-          ? l10n.msgBlockedDraft(quotedTerms(_blocked))
-          : null,
-      analyticsAction: 'support_message_sent',
-    );
-    final List<Widget> attach = <Widget>[
-      if (widget.onAttach != null) ...<Widget>[
-        IconButton(
-          tooltip: l10n.msgAttach,
-          iconSize: AppSizing.iconMd,
-          constraints: const BoxConstraints(
-            minWidth: AppSizing.minTouchTarget,
-            minHeight: AppSizing.minTouchTarget,
-          ),
-          // Not while one is already on its way: the second would race the first into
-          // the thread.
-          onPressed: widget.isUploading ? null : widget.onAttach,
-          icon: const Icon(Icons.attach_file),
+      textCapitalization: TextCapitalization.sentences,
+      keyboardType: TextInputType.multiline,
+      style: theme.textTheme.bodyLarge,
+      decoration: InputDecoration(
+        hintText: l10n.vidChatHint,
+        hintStyle: theme.textTheme.bodyLarge?.copyWith(color: messagesMuted),
+        filled: true,
+        fillColor: messagesFieldFill,
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: 12,
         ),
-        const SizedBox(width: AppSpacing.xs),
-      ],
-    ];
-    if (blocked) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          field(),
-          const SizedBox(height: AppSpacing.sm),
-          Row(
-            children: <Widget>[
-              ...attach,
-              Expanded(child: send),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          borderSide: BorderSide.none,
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          borderSide: BorderSide.none,
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          borderSide: BorderSide.none,
+        ),
+      ),
+    );
+
+    final Widget send = Semantics(
+      button: true,
+      enabled: onSendTap != null,
+      label: widget.isSending ? l10n.supChatSending : l10n.supChatSend,
+      excludeSemantics: true,
+      onTap: onSendTap,
+      child: Tooltip(
+        message: l10n.supChatSend,
+        child: Material(
+          key: const Key('qchat-send'),
+          color: canSend || widget.isSending
+              ? theme.colorScheme.primary
+              : AppSemanticColors.disabledSurface,
+          shape: const CircleBorder(),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onSendTap,
+            child: SizedBox.square(
+              dimension: AppSizing.minTouchTarget,
+              child: widget.isSending
+                  ? const Padding(
+                      padding: EdgeInsets.all(13),
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppPalette.white,
+                      ),
+                    )
+                  : Icon(
+                      Icons.arrow_upward_rounded,
+                      color: canSend ? AppPalette.white : muted,
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: <Widget>[
+            if (widget.onAttach != null) ...<Widget>[
+              IconButton(
+                tooltip: l10n.msgAttach,
+                iconSize: AppSizing.iconMd,
+                constraints: const BoxConstraints(
+                  minWidth: AppSizing.minTouchTarget,
+                  minHeight: AppSizing.minTouchTarget,
+                ),
+                // Not while one is already on its way: the second would race the first
+                // into the thread.
+                onPressed: widget.isUploading ? null : widget.onAttach,
+                icon: Icon(
+                  Icons.add_circle_outline,
+                  color: theme.colorScheme.primary,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.xs),
             ],
+            Expanded(
+              child: Semantics(label: l10n.supChatField, child: field),
+            ),
+            const SizedBox(width: AppSpacing.xs),
+            send,
+          ],
+        ),
+        if (blocked) ...<Widget>[
+          const SizedBox(height: AppSpacing.xs),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              l10n.msgBlockedDraft(quotedTerms(_blocked)),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            ),
           ),
         ],
-      );
-    }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: <Widget>[
-        ...attach,
-        Expanded(child: field(trailing: send)),
       ],
     );
   }
@@ -333,6 +393,9 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
     final String? seenId = seenMarkerId(widget.messages, widget.selfId);
+    final String peerTitle = widget.peerName?.trim().isNotEmpty ?? false
+        ? widget.peerName!.trim()
+        : l10n.supChatTitle;
 
     return QAnalyticsStep(
       flow: 'help',
@@ -340,7 +403,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
       index: 1,
       count: 1,
       child: Material(
-        type: MaterialType.transparency,
+        color: AppPalette.white,
         // **The thread fills the screen and the composer sits at the bottom of it.**
         //
         // It used to be one scroll view holding the whole conversation with the composer
@@ -359,45 +422,68 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
           bottom: false,
           child: Column(
             children: <Widget>[
-              // **The way out is pinned, and only the way out.** The thread opens on its
-              // newest message, which scrolls the top of the conversation off the screen —
-              // and with the back control up there it went with it, leaving a long thread
-              // with no visible way back (SF-03: no unreachable control). The row is what
-              // is held: a fixed icon beside a fixed-height lockup, so it costs the same
-              // at 310% as at 100%. The heading below it is text, and text that grows is
-              // the thing that must be allowed to scroll.
+              // VD-45: a compact centred header, as the reference draws it: back on the
+              // left, the other person's avatar over their name in the middle, and on the
+              // right only the profile control QChat has (QC-7). No call button: QChat has
+              // no calls.
               Padding(
                 padding: const EdgeInsets.fromLTRB(
                   AppLayout.pageGutter,
-                  AppSpacing.xl,
+                  AppSpacing.xs,
                   AppLayout.pageGutter,
-                  0,
+                  AppSpacing.xs,
                 ),
-                child: QReadableWidth(
-                  child: Row(
-                    children: <Widget>[
-                      QBackControl(
+                child: Row(
+                  children: <Widget>[
+                    SizedBox(
+                      width: AppSizing.minTouchTarget,
+                      child: QBackControl(
                         label: l10n.commonBack,
                         onPressed: widget.onBack,
                         showLabel: false,
                       ),
-                      // Centred on the page rather than on what is left of it, so the
-                      // back control's width is held again on the far side.
-                      Expanded(
-                        child: Center(
-                          child: QBrandLockup(
-                            height: AppSizing.brandLockupHeight,
-                            semantics: QImageSemantics.informative(
-                              l10n.appTitle,
+                    ),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          _ChatAvatar(name: peerTitle, size: 38),
+                          const SizedBox(height: AppSpacing.xxs),
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              peerTitle,
+                              key: const Key('qchat-thread-title'),
+                              textAlign: TextAlign.center,
+                              maxLines: 2,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: theme.colorScheme.onSurface,
+                              ),
                             ),
                           ),
-                        ),
+                          if (widget.peerVerified) ...<Widget>[
+                            const SizedBox(height: AppSpacing.xxs),
+                            const PeerVerifiedBadge(),
+                          ],
+                        ],
                       ),
-                      const SizedBox(width: AppSizing.minTouchTarget),
-                    ],
-                  ),
+                    ),
+                    SizedBox(
+                      width: AppSizing.minTouchTarget,
+                      child: widget.onOpenProfile == null
+                          ? null
+                          : IconButton(
+                              key: const Key('qchat-thread-profile'),
+                              tooltip: l10n.msgProfileOpen,
+                              onPressed: widget.onOpenProfile,
+                              icon: const Icon(Icons.info_outline),
+                            ),
+                    ),
+                  ],
                 ),
               ),
+              const Divider(height: 1, thickness: 1, color: messagesHairline),
               Expanded(
                 child: NotificationListener<ScrollMetricsNotification>(
                   onNotification: (ScrollMetricsNotification _) {
@@ -414,8 +500,13 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                       // region as tall as a label and a growing field — a fade that long prints
                       // whole messages through the composer. The band keeps its soft top edge
                       // and goes solid from the label down.
-                      primaryAction: ColoredBox(
-                        color: theme.colorScheme.surface,
+                      primaryAction: DecoratedBox(
+                        decoration: const BoxDecoration(
+                          color: AppPalette.white,
+                          border: Border(
+                            top: BorderSide(color: messagesHairline),
+                          ),
+                        ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           mainAxisSize: MainAxisSize.min,
@@ -479,36 +570,6 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                         top: AppSpacing.xs,
                       ),
                       children: <Widget>[
-                        Semantics(
-                          header: true,
-                          child: Text(
-                            widget.peerName?.trim().isNotEmpty ?? false
-                                ? widget.peerName!.trim()
-                                : l10n.supChatTitle,
-                            style: theme.textTheme.displaySmall,
-                          ),
-                        ),
-                        if (widget.peerVerified ||
-                            widget.onOpenProfile != null) ...<Widget>[
-                          const SizedBox(height: AppSpacing.xs),
-                          Wrap(
-                            spacing: AppSpacing.sm,
-                            runSpacing: AppSpacing.xs,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: <Widget>[
-                              if (widget.peerVerified)
-                                const PeerVerifiedBadge(),
-                              if (widget.onOpenProfile != null)
-                                QButton.tertiary(
-                                  label: l10n.msgProfileOpen,
-                                  icon: Icons.person_outline,
-                                  onPressed: widget.onOpenProfile,
-                                  analyticsAction: 'peer_profile_opened',
-                                ),
-                            ],
-                          ),
-                        ],
-                        const SizedBox(height: AppSpacing.md),
                         if (widget.isLoadingOlder)
                           Semantics(
                             liveRegion: true,
@@ -541,7 +602,16 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                             style: theme.textTheme.bodyLarge,
                           )
                         else
-                          for (final DirectMessage message in widget.messages)
+                          for (final (int i, DirectMessage message)
+                              in widget.messages.indexed) ...<Widget>[
+                            // VD-45: one centred, muted day/time header per group of
+                            // messages, instead of a time over every bubble.
+                            if (i == 0 ||
+                                chatGroupBreak(
+                                  widget.messages[i - 1].sentAt,
+                                  message.sentAt,
+                                ))
+                              _DayHeader(at: message.sentAt),
                             _Bubble(
                               seen: message.id == seenId,
                               message: message,
@@ -553,6 +623,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                                   widget.selfId.isNotEmpty &&
                                   message.senderId == widget.selfId,
                             ),
+                          ],
                         for (final OutgoingMessage held in widget.pending)
                           _PendingBubble(
                             message: held,
@@ -657,8 +728,9 @@ class _Bubble extends StatelessWidget {
       onTap: attachment != null && onOpenAttachment != null
           ? () => onOpenAttachment!(message)
           : null,
-      child: QCard(
-        tone: isMine ? QCardTone.tinted : QCardTone.surface,
+      child: _BubbleSurface(
+        isMine: isMine,
+        isSystem: message.isSystem,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -698,13 +770,6 @@ class _Bubble extends StatelessWidget {
             ? CrossAxisAlignment.end
             : CrossAxisAlignment.start,
         children: <Widget>[
-          Text(
-            PhFormats.time(message.sentAt),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xxs),
           LayoutBuilder(
             builder: (BuildContext context, BoxConstraints constraints) => Row(
               mainAxisAlignment: isMine
@@ -712,19 +777,6 @@ class _Bubble extends StatelessWidget {
                   : MainAxisAlignment.start,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                if (!isMine) ...<Widget>[
-                  QImageSemantics.decorative().wrap(
-                    SizedBox.square(
-                      dimension: AppSizing.iconLg,
-                      child: Image.asset(
-                        BrandAssets.mark,
-                        fit: BoxFit.contain,
-                        excludeFromSemantics: true,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.xs),
-                ],
                 ConstrainedBox(
                   constraints: BoxConstraints(
                     maxWidth: constraints.maxWidth * _share,
@@ -813,11 +865,13 @@ class _PendingBubble extends StatelessWidget {
                         status,
                       ]),
                       excludeSemantics: true,
-                      child: QCard(
-                        tone: QCardTone.tinted,
+                      child: _BubbleSurface(
+                        isMine: true,
                         child: Text(
                           message.body,
-                          style: theme.textTheme.bodyLarge,
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            color: AppPalette.white,
+                          ),
                         ),
                       ),
                     ),
@@ -1005,4 +1059,136 @@ String? seenMarkerId(List<DirectMessage> messages, String selfId) {
       .replaceAll(RegExp(r'\n{3,}'), '\n\n')
       .trim();
   return (text: tidy.isEmpty ? null : tidy, links: links);
+}
+
+/// A message bubble (VD-45): outgoing in the brand blue with white text, incoming in light
+/// grey with dark text, and a system note as a clean white card with a hairline border.
+class _BubbleSurface extends StatelessWidget {
+  const _BubbleSurface({
+    required this.isMine,
+    required this.child,
+    this.isSystem = false,
+  });
+
+  final bool isMine;
+  final bool isSystem;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final Color background = isSystem
+        ? AppPalette.white
+        : (isMine ? theme.colorScheme.primary : messagesFieldFill);
+    final Color foreground = isMine && !isSystem
+        ? AppPalette.white
+        : theme.colorScheme.onSurface;
+    return Container(
+      key: Key(
+        isSystem
+            ? 'qchat-bubble-system'
+            : (isMine ? 'qchat-bubble-out' : 'qchat-bubble-in'),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(isSystem ? 16 : 20),
+        border: isSystem ? Border.all(color: messagesHairline) : null,
+      ),
+      child: DefaultTextStyle.merge(
+        style: TextStyle(color: foreground),
+        child: IconTheme.merge(
+          data: IconThemeData(color: foreground),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+/// Whether [next] starts a new time group: another Manila day, or more than an hour on.
+bool chatGroupBreak(DateTime previous, DateTime next) {
+  final DateTime a = PhFormats.toManila(previous);
+  final DateTime b = PhFormats.toManila(next);
+  if (a.year != b.year || a.month != b.month || a.day != b.day) return true;
+  return next.difference(previous).abs() > const Duration(hours: 1);
+}
+
+/// The centred muted group header, "Today 3:17 PM" (VD-45).
+class _DayHeader extends StatelessWidget {
+  const _DayHeader({required this.at});
+
+  final DateTime at;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+    final DateTime t = PhFormats.toManila(at);
+    final DateTime n = PhFormats.toManila(DateTime.now());
+    final int days = DateTime.utc(
+      n.year,
+      n.month,
+      n.day,
+    ).difference(DateTime.utc(t.year, t.month, t.day)).inDays;
+    final String day = days <= 0
+        ? l10n.requestsDateToday
+        : days == 1
+        ? l10n.enpApptsYesterday
+        : days < 7
+        ? DateFormat.EEEE('en').format(t)
+        : PhFormats.date(at);
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.xs, bottom: AppSpacing.sm),
+      child: Center(
+        child: Text(
+          '$day ${PhFormats.time(at)}',
+          key: const Key('qchat-day-header'),
+          style: theme.textTheme.bodySmall?.copyWith(
+            fontSize: 12,
+            color: messagesMuted,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The circular initials avatar in the chat header.
+class _ChatAvatar extends StatelessWidget {
+  const _ChatAvatar({required this.name, required this.size});
+
+  final String name;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final String initials = messagesInitials(name);
+    return ExcludeSemantics(
+      child: Container(
+        key: const Key('qchat-thread-avatar'),
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: const BoxDecoration(
+          color: AppPalette.lightBlue,
+          shape: BoxShape.circle,
+        ),
+        child: initials.isEmpty
+            ? Icon(
+                Icons.person,
+                size: size * 0.55,
+                color: theme.colorScheme.primary,
+              )
+            : Text(
+                initials,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+      ),
+    );
+  }
 }

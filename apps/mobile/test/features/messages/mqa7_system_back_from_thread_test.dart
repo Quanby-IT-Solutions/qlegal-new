@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/features/help/presentation/screens/messages_screen.dart';
@@ -32,7 +33,16 @@ void main() {
         },
       ),
     );
-    await tester.tap(find.text('Atty. Reyes'));
+    await tester.tap(
+      find.descendant(
+        of: find.byWidgetPredicate(
+          (Widget w) =>
+              w.key is ValueKey<String> &&
+              (w.key! as ValueKey<String>).value.startsWith('qchat-row-'),
+        ),
+        matching: find.text('Atty. Reyes'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.byType(SupportChatScreen), findsOneWidget);
 

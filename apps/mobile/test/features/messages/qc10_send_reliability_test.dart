@@ -234,7 +234,7 @@ void main() {
   group('QC10 — the thread', () {
     Future<void> type(WidgetTester tester, String text) async {
       await tester.enterText(find.byType(TextField), text);
-      await tester.tap(find.text(l10n.supChatSend));
+      await tester.tap(find.byKey(const Key('qchat-send')));
       await tester.pumpAndSettle();
     }
 

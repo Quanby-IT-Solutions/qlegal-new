@@ -17,7 +17,6 @@ import 'support/qchat_harness.dart';
 /// D-4 (Miguel, 2026-10-11): an entry on Home with the unread count, not a fifth tab, so
 /// Annex A-2's binding bar is unchanged.
 void main() {
-  final AppL10n l10n = lookupAppL10n(AppLocale.english);
 
   DmConversation row(String id, int unread) =>
       DmConversation(id: id, unreadCount: unread);
@@ -53,8 +52,16 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text(l10n.msgUnreadBadge(2)), findsOneWidget);
-      expect(find.byIcon(Icons.mark_chat_unread_outlined), findsOneWidget);
+      // VD-45: the unread count is a small brand-blue pill on the row; the words
+      // "2 unread" stay in the row's spoken label.
+      expect(find.byKey(const Key('qchat-unread-dot')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('qchat-unread-dot')),
+          matching: find.text('2'),
+        ),
+        findsOneWidget,
+      );
       expect(find.byIcon(Icons.autorenew), findsNothing);
     });
   });

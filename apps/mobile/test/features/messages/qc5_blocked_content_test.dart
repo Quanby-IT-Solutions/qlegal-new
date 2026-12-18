@@ -109,7 +109,7 @@ void main() {
       await pumpMessages(tester, qchat: qchat, conversationId: 'c1');
 
       await tester.enterText(find.byType(TextField), 'try rivalsign');
-      await tester.tap(find.text(l10n.supChatSend));
+      await tester.tap(find.byKey(const Key('qchat-send')));
       await tester.pumpAndSettle();
 
       expect(find.text(l10n.msgBlockedSent('"rivalsign"')), findsOneWidget);
@@ -131,7 +131,7 @@ void main() {
       final String warning = l10n.msgBlockedDraft('"rivalsign"');
       expect(find.text(warning), findsOneWidget);
 
-      await tester.tap(find.text(l10n.supChatSend));
+      await tester.tap(find.byKey(const Key('qchat-send')));
       await tester.pumpAndSettle();
       expect(qchat.sent, isEmpty);
       // SF-08: the reason is the button's own, read by a screen reader.
@@ -141,7 +141,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'try the other one');
       await tester.pumpAndSettle();
       expect(find.text(warning), findsNothing);
-      await tester.tap(find.text(l10n.supChatSend));
+      await tester.tap(find.byKey(const Key('qchat-send')));
       await tester.pumpAndSettle();
       expect(qchat.sent.single, ('c1', 'try the other one'));
     });
@@ -157,7 +157,7 @@ void main() {
         find.textContaining('rivalsign'),
         findsOneWidget,
       ); // the field only
-      await tester.tap(find.text(l10n.supChatSend));
+      await tester.tap(find.byKey(const Key('qchat-send')));
       await tester.pumpAndSettle();
       expect(qchat.sent.single, ('c1', 'try rivalsign'));
     });
@@ -180,12 +180,12 @@ void main() {
           tester.widget<TextField>(find.byType(TextField)).controller!.text;
 
       await tester.enterText(find.byType(TextField), 'kept');
-      await tester.tap(find.text(l10n.supChatSend));
+      await tester.tap(find.byKey(const Key('qchat-send')));
       await tester.pumpAndSettle();
       expect(field(), 'kept');
 
       goes = true;
-      await tester.tap(find.text(l10n.supChatSend));
+      await tester.tap(find.byKey(const Key('qchat-send')));
       await tester.pumpAndSettle();
       expect(field(), isEmpty);
     });

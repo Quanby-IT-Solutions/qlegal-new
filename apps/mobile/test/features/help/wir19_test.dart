@@ -551,7 +551,7 @@ void main() {
       // The defect this pins: the composer rode under the last bubble, which put it and
       // the whole conversation in the top half of the phone.
       expect(
-        tester.getRect(find.text('Send')).center.dy,
+        tester.getRect(find.byKey(const Key('qchat-send'))).center.dy,
         greaterThan(phone.height * 0.75),
       );
       // And the thread fills everything under the pinned row rather than ending with

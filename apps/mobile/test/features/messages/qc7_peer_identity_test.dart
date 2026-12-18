@@ -154,7 +154,7 @@ void main() {
       );
       expect(find.text('Atty. Reyes'), findsOneWidget);
       expect(find.byType(PeerVerifiedBadge), findsOneWidget);
-      expect(find.text(l10n.msgProfileOpen), findsOneWidget);
+      expect(find.byKey(const Key('qchat-thread-profile')), findsOneWidget);
     });
 
     testWidgets('QC7-T05 — unverified: the profile link and no badge', (
@@ -168,7 +168,7 @@ void main() {
         conversationId: 'c1',
       );
       expect(find.byType(PeerVerifiedBadge), findsNothing);
-      expect(find.text(l10n.msgProfileOpen), findsOneWidget);
+      expect(find.byKey(const Key('qchat-thread-profile')), findsOneWidget);
     });
 
     testWidgets('QC7-T06 — while the thread does not know who the other person '
@@ -176,7 +176,7 @@ void main() {
       WidgetTester tester,
     ) async {
       await pumpMessages(tester, qchat: FakeQChat(), conversationId: 'c1');
-      expect(find.text(l10n.msgProfileOpen), findsNothing);
+      expect(find.byKey(const Key('qchat-thread-profile')), findsNothing);
     });
   });
 
@@ -191,7 +191,7 @@ void main() {
             ..profiles = profiles
             ..profileFails = fails;
       await pumpMessages(tester, qchat: qchat, conversationId: 'c1');
-      await tester.tap(find.text(l10n.msgProfileOpen));
+      await tester.tap(find.byKey(const Key('qchat-thread-profile')));
       await tester.pumpAndSettle();
       return qchat;
     }

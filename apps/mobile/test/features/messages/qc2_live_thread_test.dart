@@ -124,7 +124,7 @@ void main() {
         conversationId: 'c1',
       );
       await tester.enterText(find.byType(TextField), 'hello there');
-      await tester.tap(find.text('Send'));
+      await tester.tap(find.byKey(const Key('qchat-send')));
       await tester.pumpAndSettle();
       // The fake's send answers id `sent-1`; the room then echoes it.
       events.deliver(
@@ -220,7 +220,16 @@ void main() {
       await pumpMessages(tester, qchat: qchat, events: events);
 
       for (int visit = 0; visit < 2; visit++) {
-        await tester.tap(find.text('Atty. Reyes'));
+        await tester.tap(
+          find.descendant(
+            of: find.byWidgetPredicate(
+              (Widget w) =>
+                  w.key is ValueKey<String> &&
+                  (w.key! as ValueKey<String>).value.startsWith('qchat-row-'),
+            ),
+            matching: find.text('Atty. Reyes'),
+          ),
+        );
         await tester.pumpAndSettle();
         expect(events.listeners('c1'), 1);
         await tester.tap(find.byType(QBackControl).first);
@@ -230,7 +239,16 @@ void main() {
       expect(events.joined, <String>['c1', 'c1']);
       expect(events.left, <String>['c1', 'c1']);
 
-      await tester.tap(find.text('Atty. Reyes'));
+      await tester.tap(
+        find.descendant(
+          of: find.byWidgetPredicate(
+            (Widget w) =>
+                w.key is ValueKey<String> &&
+                (w.key! as ValueKey<String>).value.startsWith('qchat-row-'),
+          ),
+          matching: find.text('Atty. Reyes'),
+        ),
+      );
       await tester.pumpAndSettle();
       events.deliver('c1', dm('m1', content: 'third visit'));
       await tester.pumpAndSettle();
@@ -399,5 +417,15 @@ void main() {
   });
 }
 
-double _top(String text, WidgetTester tester) =>
-    tester.getTopLeft(find.text(text)).dy;
+double _top(String text, WidgetTester tester) => tester
+    .getTopLeft(
+      find.descendant(
+        of: find.byWidgetPredicate(
+          (Widget w) =>
+              w.key is ValueKey<String> &&
+              (w.key! as ValueKey<String>).value.startsWith('qchat-row-'),
+        ),
+        matching: find.text(text),
+      ),
+    )
+    .dy;
