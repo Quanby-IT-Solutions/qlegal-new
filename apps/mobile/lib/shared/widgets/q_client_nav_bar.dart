@@ -15,9 +15,11 @@ const Color _lightGrey = Color(0xFFF1F3F7);
 /// capsule holding Home, Requests, QChat and Others, and a separate clear-glass circle
 /// with a blue + to its right.
 ///
-/// The capsule and the circle are the same material: a background blur, a white fill at
-/// about 25% opacity, a thin white border at about 40% and a soft shadow. Page colours
-/// scroll behind them and show through, blurred, with no milky white. The active tab sits
+/// Both are frosted glass over a background blur, with a soft shadow. VD-44: the
+/// capsule has a subtle brand-blue tint (brand blue at 16% over the blur, with a
+/// blue-tinted rim) so it reads against white pages; the + circle is a richer, darker
+/// brand blue at 78%, still translucent so the blur shows, with a white + and a light
+/// glass rim. Page colours scroll behind them and show through, blurred. The active tab sits
 /// on a semi-transparent light grey pill, which slides between tabs; its icon and label
 /// are brand blue, the others dark grey.
 ///
@@ -66,11 +68,18 @@ class QClientNavBar extends StatelessWidget {
   /// Background blur of the frosted material.
   static const double blurSigma = 24;
 
-  /// White fill of the glass, at 25% opacity.
-  static const double glassFill = 0.25;
+  /// Brand-blue tint of the capsule glass, at 16% opacity (VD-44).
+  static const double capsuleTint = 0.16;
 
-  /// White border of the glass, at 40% opacity.
-  static const double glassBorder = 0.4;
+  /// Brand-blue rim of the capsule glass, at 28% opacity.
+  static const double capsuleBorder = 0.28;
+
+  /// Brand-blue tint of the + circle, at 78% opacity: darker than the capsule,
+  /// still translucent.
+  static const double createTint = 0.78;
+
+  /// White glass rim of the + circle, at 45% opacity.
+  static const double createBorder = 0.45;
 
   /// Opacity of the light grey active pill.
   static const double activePillOpacity = 0.65;
@@ -108,6 +117,8 @@ class QClientNavBar extends StatelessWidget {
                 child: _Frosted(
                   key: capsuleKey,
                   radius: capsuleHeight / 2,
+                  fill: _brandBlue.withValues(alpha: capsuleTint),
+                  border: _brandBlue.withValues(alpha: capsuleBorder),
                   child: _Tabs(
                     destinations: destinations,
                     selectedIndex: selectedIndex,
@@ -122,6 +133,8 @@ class QClientNavBar extends StatelessWidget {
                 excludeSemantics: true,
                 child: _Frosted(
                   radius: capsuleHeight / 2,
+                  fill: _brandBlue.withValues(alpha: createTint),
+                  border: AppPalette.white.withValues(alpha: createBorder),
                   child: Material(
                     key: createKey,
                     type: MaterialType.transparency,
@@ -142,7 +155,7 @@ class QClientNavBar extends StatelessWidget {
                                   ),
                                   child: const Icon(
                                     Icons.add,
-                                    color: _brandBlue,
+                                    color: AppPalette.white,
                                     size: 28,
                                   ),
                                 )
@@ -163,7 +176,7 @@ class QClientNavBar extends StatelessWidget {
                                   child: Icon(
                                     createIsClose ? Icons.close : Icons.add,
                                     key: ValueKey<bool>(createIsClose),
-                                    color: _brandBlue,
+                                    color: AppPalette.white,
                                     size: 28,
                                   ),
                                 ),
@@ -181,13 +194,21 @@ class QClientNavBar extends StatelessWidget {
   }
 }
 
-/// The glass material: blur of what is behind, a faint white fill, a thin white
-/// border and a soft shadow.
+/// The glass material: blur of what is behind, a translucent tint, a thin rim and a
+/// soft shadow.
 class _Frosted extends StatelessWidget {
-  const _Frosted({super.key, required this.radius, required this.child});
+  const _Frosted({
+    super.key,
+    required this.radius,
+    required this.child,
+    required this.fill,
+    required this.border,
+  });
 
   final double radius;
   final Widget child;
+  final Color fill;
+  final Color border;
 
   @override
   Widget build(BuildContext context) {
@@ -213,17 +234,15 @@ class _Frosted extends StatelessWidget {
           ),
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color:
-                  (dark
-                          ? Theme.of(context).colorScheme.surfaceContainerLowest
-                          : AppPalette.white)
-                      .withValues(alpha: QClientNavBar.glassFill),
+              color: dark
+                  ? Color.alphaBlend(
+                      fill,
+                      Theme.of(context).colorScheme.surfaceContainerLowest
+                          .withValues(alpha: 0.25),
+                    )
+                  : fill,
               borderRadius: shape,
-              border: Border.all(
-                color: AppPalette.white.withValues(
-                  alpha: QClientNavBar.glassBorder,
-                ),
-              ),
+              border: Border.all(color: border),
             ),
             child: child,
           ),

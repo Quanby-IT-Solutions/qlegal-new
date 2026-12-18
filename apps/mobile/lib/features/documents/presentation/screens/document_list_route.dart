@@ -36,8 +36,6 @@ import 'package:mobile/features/documents/domain/document_summary.dart';
 import 'package:mobile/features/documents/presentation/screens/client_requests_screen.dart';
 import 'package:mobile/features/documents/presentation/screens/requests_history_screen.dart';
 import 'package:mobile/features/home/data/client_directory.dart';
-import 'package:mobile/features/notifications/domain/app_notification.dart';
-import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
 import 'package:mobile/features/request/domain/fee_breakdown.dart';
 import 'package:mobile/features/auth/presentation/providers/auth_provider.dart';
 import 'package:mobile/features/documents/domain/session_entry.dart';
@@ -397,14 +395,6 @@ class DocumentListRoute extends ConsumerWidget {
         notaries: <String, NotaryOption>{
           for (final NotaryOption p in people) p.id: p,
         },
-        onScanQr: () => context.push(AppRoutes.scan),
-        onOpenNotifications: () async => context.go(AppRoutes.notifications),
-        unreadNotifications: ref.watch(
-          notificationCentreProvider.select(
-            (AsyncValue<NotificationInbox> inbox) =>
-                inbox.value?.unreadCount ?? 0,
-          ),
-        ),
         onRefresh: () async {
           ref.invalidate(pendingIenSigningsProvider);
           ref.invalidate(homeDirectoryProvider);

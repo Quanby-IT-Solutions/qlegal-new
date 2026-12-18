@@ -23,7 +23,11 @@ class ClientSearchFilterBar extends StatelessWidget {
     this.badgeKey = const Key('client-search-filter-badge'),
     this.filterTrailing = false,
     this.trailing,
+    this.softSearch = false,
   });
+
+  /// VD-44: a borderless pill with a soft light cool-grey fill (the Requests top bar).
+  final bool softSearch;
 
   /// An extra round button after the filter button (the Requests History button).
   final Widget? trailing;
@@ -69,17 +73,25 @@ class ClientSearchFilterBar extends StatelessWidget {
         autocorrect: false,
         decoration: InputDecoration(
           hintText: hint,
-          prefixIcon: const Icon(Icons.search),
+          prefixIcon: Icon(
+            Icons.search,
+            color: softSearch ? AppSemanticColors.textSecondary : null,
+          ),
+          hintStyle: softSearch
+              ? TextStyle(color: AppSemanticColors.textSecondary)
+              : null,
           isDense: true,
           filled: true,
-          fillColor: AppPalette.white,
+          fillColor: softSearch ? kClientHomeRoundButton : AppPalette.white,
           contentPadding: const EdgeInsets.symmetric(
             vertical: 12,
             horizontal: 16,
           ),
-          border: _pill(AppSemanticColors.borderSubtle),
-          enabledBorder: _pill(AppSemanticColors.borderSubtle),
-          focusedBorder: _pill(kClientHomeBrandBlue),
+          border: softSearch ? _pill(null) : _pill(AppSemanticColors.borderSubtle),
+          enabledBorder: softSearch
+              ? _pill(null)
+              : _pill(AppSemanticColors.borderSubtle),
+          focusedBorder: softSearch ? _pill(null) : _pill(kClientHomeBrandBlue),
         ),
       ),
     );
@@ -109,8 +121,8 @@ class ClientSearchFilterBar extends StatelessWidget {
     );
   }
 
-  static OutlineInputBorder _pill(Color colour) => OutlineInputBorder(
+  static OutlineInputBorder _pill(Color? colour) => OutlineInputBorder(
     borderRadius: BorderRadius.circular(999),
-    borderSide: BorderSide(color: colour),
+    borderSide: colour == null ? BorderSide.none : BorderSide(color: colour),
   );
 }

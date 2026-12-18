@@ -92,8 +92,6 @@ Future<List<String>> _pumpRequests(
         ClientRequestsScreen(
           list: DocumentList(documents: rows ?? _rows),
           now: _now,
-          onScanQr: () async {},
-          onOpenNotifications: () async {},
           onOpen: (DocumentSummary d) async => opened.add(d.id),
           onGetHelp: (DocumentSummary _) {},
           onOpenHistory: () => opened.add('history'),
@@ -189,8 +187,8 @@ void main() {
       expect(search.right, lessThan(filter.left));
       expect(filter.right, lessThan(history.left));
       expect(history.center.dy, closeTo(search.center.dy, 1));
-      // The top bar stays "Requests".
-      expect(find.text('Requests'), findsOneWidget);
+      // VD-44: the Requests header, with its "Requests" title, is gone.
+      expect(find.text('Requests'), findsNothing);
 
       await tester.tap(button);
       await tester.pumpAndSettle();
