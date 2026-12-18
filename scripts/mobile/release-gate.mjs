@@ -11,6 +11,8 @@
  * itself must be releasable (see checkProductionConfig), and with `--artifact` the compiled Dart
  * code must carry that config's API host — proof the config was injected at all, since a build
  * without `--dart-define-from-file` silently compiles in the `10.0.2.2` development default.
+ * On a tag push (GITHUB_REF), the environment must match the tag family: `mobile-v*` builds
+ * production, `mobile-stg-v*` builds staging (internal TestFlight / Play internal only).
  *
  * TS-08 is the requirement most easily satisfied on paper and violated in practice, because the
  * usual failure is not a checked-in key — it is a config file that gets *bundled* into the app.
@@ -279,6 +281,40 @@ export function checkProductionConfig(report, config, otherConfigs = {}) {
 	}
 }
 
+/** Tag prefixes the release lane builds from, most specific first. */
+const STAGING_TAG_PREFIX = "refs/tags/mobile-stg-v"
+const PRODUCTION_TAG_PREFIX = "refs/tags/mobile-v"
+
+/**
+ * The environment a tag push must build, or null when [ref] is not a release tag (a manual run
+ * builds what it was asked for). A `mobile-stg-v*` tag is an internal TestFlight / Play-internal
+ * build against staging; every other `mobile-v*` tag is a release candidate and builds production.
+ */
+export function environmentForRef(ref) {
+	const value = String(ref ?? "")
+	if (value.startsWith(STAGING_TAG_PREFIX)) return "staging"
+	if (value.startsWith(PRODUCTION_TAG_PREFIX)) return "production"
+	return null
+}
+
+/**
+ * SHIP-3: a tag push builds the environment its tag family names. A staging build from a tag is
+ * allowed only for `refs/tags/mobile-stg-v*`; a `mobile-v*` tag that built anything but production
+ * is the "tag push that built against staging" this gate exists to stop.
+ */
+export function checkTagEnvironment(report, ref, environment) {
+	const expected = environmentForRef(ref)
+	if (expected === null) return
+	report.assert(
+		environment === expected,
+		`SHIP-3: ${ref} built against "${environment ?? ""}", but this tag builds ${expected}`,
+		expected === "production"
+			? "A mobile-v* tag is a release candidate and must build config/production.json. " +
+					"Tag mobile-stg-v* for an internal staging build."
+			: "A mobile-stg-v* tag builds config/staging.json for internal testing only."
+	)
+}
+
 /**
  * App Store Guideline 4.8: an iOS build that offers Google sign-in must also offer Sign in with
  * Apple. iOS draws the Google button only when both Google client ids are set, so that is "offers
@@ -368,6 +404,7 @@ function main() {
 		} catch {
 			environmentConfig = null // already reported by checkConfigFilesCarryNoSecrets
 		}
+		checkTagEnvironment(report, process.env.GITHUB_REF, environment)
 		if (environment === "production") {
 			const others = {}
 			for (const [other, contents] of Object.entries(configs)) {

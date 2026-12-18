@@ -1,8 +1,9 @@
 {
 	"APP_ENV": "staging",
-	"API_BASE_URL": "https://stg-qlegal.quanbyit.com/api",
+	"API_BASE_URL": "https://stg-notario-qsign.quanbyit.com/api",
 	"API_VERSION": "v1",
 	"PLATFORM_ID": "notarioph",
+	"WEB_PORTAL_URL": "https://stg-notario-qsign.quanbyit.com",
 	"API_CERTIFICATE_PINS": "",
 	"STUN_SERVERS": "",
 	"SUPPORT_HOTLINE": "",
