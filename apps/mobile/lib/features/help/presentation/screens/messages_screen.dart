@@ -9,7 +9,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/features/home/presentation/widgets/directory_cards.dart'
-    show BlankProfilePainter;
+    show BlankProfilePainter, DirectoryPhotoFill;
 import 'package:mobile/features/messages/data/qchat.dart';
 import 'package:mobile/features/messages/presentation/qchat_strings.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -35,7 +35,6 @@ class MessagesScreen extends StatefulWidget {
     required this.onBack,
     this.onRefresh,
     this.onNewMessage,
-    this.onMarkAllRead,
     this.showBack = true,
     this.compactGutters = false,
     this.stripContacts = const <MessagesStripContact>[],
@@ -64,9 +63,6 @@ class MessagesScreen extends StatefulWidget {
 
   /// Starts a conversation with someone new (QC-1). Null draws no control.
   final VoidCallback? onNewMessage;
-
-  /// ENP moved-not-removed: Mark all read from the header ⋯ (All + Archived).
-  final VoidCallback? onMarkAllRead;
 
   @override
   State<MessagesScreen> createState() => _MessagesScreenState();
@@ -117,8 +113,6 @@ class _MessagesScreenState extends State<MessagesScreen> {
     final VoidCallback? onNewMessage = widget.onNewMessage;
     final String? selfId = widget.selfId;
     final bool showBack = widget.showBack;
-    final bool hasUnread = all.any((DmConversation c) => c.hasUnread);
-    final VoidCallback? onMarkAllRead = widget.onMarkAllRead;
     final double gutter = widget.compactGutters
         ? AppLayout.compactPageGutter
         : AppLayout.pageGutter;
@@ -183,23 +177,6 @@ class _MessagesScreenState extends State<MessagesScreen> {
                         ),
                       ),
                     ],
-                    // ENP moved-not-removed: Mark all read from the ⋯ menu.
-                    if (onMarkAllRead != null)
-                      QHeaderOverflowButton(
-                        key: const Key('qchat-header-more'),
-                        tooltip: l10n.enpNbMenuTooltip,
-                        onSelected: (String value) {
-                          if (value == 'mark_all') onMarkAllRead();
-                        },
-                        itemBuilder: (BuildContext _) =>
-                            <PopupMenuEntry<String>>[
-                              PopupMenuItem<String>(
-                                value: 'mark_all',
-                                enabled: hasUnread,
-                                child: Text(l10n.enpPagesMarkAllRead),
-                              ),
-                            ],
-                      ),
                   ],
                 ),
               ),
@@ -384,7 +361,28 @@ class _ContactsStrip extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                MessagesPlaceholderAvatar(size: 56),
+                // Vencent (follow-up 2): a green dot at the bottom-right of every
+                // strip avatar. QChat has no presence data, so it is always drawn.
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: <Widget>[
+                    const MessagesPlaceholderAvatar(size: 56),
+                    Positioned(
+                      right: 0,
+                      bottom: 0,
+                      child: Container(
+                        key: Key('qchat-strip-online-${c.key}'),
+                        width: 14,
+                        height: 14,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF22C55E),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: AppPalette.white, width: 2),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: AppSpacing.xxs),
                 Text(
                   c.label,
@@ -431,20 +429,42 @@ class _ContactsStrip extends StatelessWidget {
 /// #DCE6FA background with the #F7F9FD person figure), clipped to a circle. No text
 /// initials.
 class MessagesPlaceholderAvatar extends StatelessWidget {
-  const MessagesPlaceholderAvatar({super.key, required this.size});
+  const MessagesPlaceholderAvatar({
+    super.key,
+    required this.size,
+    this.photoUrl,
+  });
 
   final double size;
 
+  /// A real profile photo, when there is one; it fills the circle. Null, empty or a
+  /// failed load draws the no-photo placeholder.
+  final String? photoUrl;
+
   @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-    child: ClipOval(
-      child: CustomPaint(
-        key: const Key('qchat-avatar-placeholder'),
-        painter: const BlankProfilePainter(),
-        child: SizedBox.square(dimension: size),
+  Widget build(BuildContext context) {
+    const Widget placeholder = CustomPaint(
+      key: Key('qchat-avatar-placeholder'),
+      painter: BlankProfilePainter(),
+      child: SizedBox.expand(),
+    );
+    final String? url = DirectoryPhotoFill.resolve(photoUrl);
+    return ExcludeSemantics(
+      child: ClipOval(
+        child: SizedBox.square(
+          dimension: size,
+          child: url == null
+              ? placeholder
+              : Image.network(
+                  url,
+                  key: const Key('qchat-avatar-photo'),
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => placeholder,
+                ),
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// One person in the horizontal contacts strip under the Messages search (VD-45).
@@ -674,6 +694,7 @@ class _ConversationRow extends StatelessWidget {
                           // Vencent: the preview is always one row, cut with an ellipsis.
                           child: Text(
                             preview,
+                            key: const Key('qchat-row-preview'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: previewStyle,
