@@ -76,7 +76,7 @@ export function buildVerifierCodeEmail(args: {
 		"",
 		args.code,
 		"",
-		`It is valid until ${formatPht(args.expiresAt)}. Enter it on the verification page: ${args.verifyUrl}`,
+		`This code is valid for 5 minutes (until ${formatPht(args.expiresAt)}). Enter it on the verification page: ${args.verifyUrl}`,
 		`Verification session: ${args.verificationSessionId}`,
 		"",
 		"The document's principal will be told that you viewed it. If you did not ask for this code, ignore this email.",
@@ -95,7 +95,7 @@ export function buildVerifierCodeEmail(args: {
               ${escapeHtml(args.code)}
             </p>
             <p style="margin:12px 0 0;color:#8892a4;font-size:13px;">
-              Valid until ${escapeHtml(formatPht(args.expiresAt))}. Enter it on the
+              This code is valid for 5 minutes (until ${escapeHtml(formatPht(args.expiresAt))}). Enter it on the
               <a href="${escapeHtml(args.verifyUrl)}" style="color:#c4b5fd;">verification page</a>.
               Verification session: <span style="font-family:monospace;">${escapeHtml(args.verificationSessionId)}</span>
             </p>

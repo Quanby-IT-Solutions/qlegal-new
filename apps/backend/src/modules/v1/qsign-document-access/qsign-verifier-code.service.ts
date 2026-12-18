@@ -89,7 +89,7 @@ function identityOf(row: CodeRequestRow): QsignVerifierIdentity {
 /**
  * Tier 2 of the SC "Uniform Verification - Electronically Notarized Document" flow (QR
  * Verification V3): a verifier who is not a party declares who they are, receives a 6-digit
- * code by email (72 h, 5 tries, hash only), and a correct code mints a short-lived token
+ * code by email (5 minutes, 5 tries, hash only), and a correct code mints a short-lived token
  * that opens the sealed PDF only. The principal's view setting is re-checked at send,
  * verify and every read; the principal(s) are emailed when a verifier first gets in.
  * Every step is logged in `qsign_verification_events` under the Tier 1 session id.

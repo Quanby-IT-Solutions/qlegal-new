@@ -12,7 +12,7 @@ import type { VerificationScanChannel } from "./document-verification-client"
 /**
  * Tier 2 email one-time code (`/api/v1/document-verification/{code}/view-code`): send,
  * resend and verify. The view token it returns is kept in memory only; it opens the
- * sealed PDF for 30 minutes, and the code itself stays valid for 72 hours.
+ * sealed PDF for 30 minutes, and the code itself stays valid for 5 minutes.
  */
 
 function viaParam(channel: VerificationScanChannel): string {
