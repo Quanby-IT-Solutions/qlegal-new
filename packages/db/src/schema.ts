@@ -7579,6 +7579,13 @@ export const documentReviewRequestFiles = createTable(
 			.text("removed_by_user_id")
 			.references(() => users.id, { onDelete: "set null" }),
 		removedReason: t.text("removed_reason"),
+		/** Enterprise batch category tag (e.g. Affidavit, SPA, Board Resolution). */
+		documentCategory: t.text("document_category"),
+		/** PDF page count extracted on upload for batch summaries & last-page anchoring. */
+		pageCount: t.integer("page_count"),
+		/** True when ENP flags/excludes an individual file during batch review without rejecting the whole batch. */
+		reviewExcluded: t.boolean("review_excluded").notNull().default(false),
+		reviewExcludeReason: t.text("review_exclude_reason"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [
@@ -8960,6 +8967,104 @@ export const legalTemplateRenderJobs = createTable(
 // ============================================================================
 // RELATIONS
 // ============================================================================
+/** Saved per-enterprise signature/seal placement presets by document category for batch notarization. */
+export const enterpriseCategoryLayoutPresets = createTable(
+	"enterprise_category_layout_presets",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		subOrgId: t
+			.text("sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		category: t.text("category").notNull(),
+		presetName: t.text("preset_name").notNull(),
+		pageAnchor: t
+			.text("page_anchor")
+			.notNull()
+			.default("last_page")
+			.$type<"last_page" | "from_end" | "fixed_page">(),
+		pageOffset: t.integer("page_offset").notNull().default(0),
+		referenceWidthPt: t.doublePrecision("reference_width_pt").notNull().default(612),
+		referenceHeightPt: t.doublePrecision("reference_height_pt").notNull().default(792),
+		fieldsJson: t
+			.jsonb("fields_json")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<
+				{
+					role: "principal" | "witness" | "notary"
+					type: "signature" | "initials" | "date" | "text"
+					x: number
+					y: number
+					width: number
+					height: number
+					rotation?: 0 | 90 | 180 | 270
+					label?: string | null
+				}[]
+			>(),
+		createdByUserId: t
+			.text("created_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("enterprise_category_layout_presets_sub_org_cat_name_uidx").on(
+			t.subOrgId,
+			t.category,
+			t.presetName
+		),
+		index("enterprise_category_layout_presets_sub_org_cat_idx").on(t.subOrgId, t.category),
+	]
+)
+
+/** Durable SKIP LOCKED background queue for sealing 100-doc enterprise notarization batches. */
+export const batchSealingJobs = createTable(
+	"batch_sealing_jobs",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		batchRunId: t.text("batch_run_id").notNull(),
+		appointmentId: t
+			.text("appointment_id")
+			.notNull()
+			.references(() => appointments.id, { onDelete: "cascade" }),
+		documentFileObjectId: t
+			.text("document_file_object_id")
+			.notNull()
+			.references(() => fileObjects.id, { onDelete: "restrict" }),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		enpSessionId: t.text("enp_session_id"),
+		assentVersionId: t.text("assent_version_id").notNull(),
+		status: t
+			.text("status")
+			.notNull()
+			.default("queued")
+			.$type<"queued" | "processing" | "retry" | "completed" | "failed">(),
+		attempts: t.integer("attempts").notNull().default(0),
+		maxAttempts: t.integer("max_attempts").notNull().default(3),
+		availableAt: t.timestamp("available_at").notNull().defaultNow(),
+		lockedAt: t.timestamp("locked_at"),
+		completedAt: t.timestamp("completed_at"),
+		lastError: t.text("last_error"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("batch_sealing_jobs_claim_idx").on(t.status, t.availableAt),
+		index("batch_sealing_jobs_batch_run_id_idx").on(t.batchRunId),
+		uniqueIndex("batch_sealing_jobs_run_doc_uidx").on(t.batchRunId, t.documentFileObjectId),
+	]
+)
+
 export const relations = defineRelations(
 	{
 		users,
@@ -9121,6 +9226,8 @@ export const relations = defineRelations(
 		legalTemplateFields,
 		legalTemplateFormDrafts,
 		legalTemplateRenderJobs,
+		enterpriseCategoryLayoutPresets,
+		batchSealingJobs,
 	},
 	r => ({
 		users: {

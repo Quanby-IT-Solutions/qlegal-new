@@ -13,6 +13,7 @@ import type { FileStorageAdapter } from "./file-storage.adapter"
 
 const MAX_ATTEMPTS = 3
 const POLL_INTERVAL_MS = 1_000
+const DEFAULT_SCAN_CONCURRENCY = 4
 
 type ClaimedJob = { id: number; file_object_id: string; attempts: number }
 
@@ -33,7 +34,8 @@ export class FileScanWorker {
 		private readonly storage: FileStorageAdapter,
 		private readonly clamav: ClamAvClient,
 		private readonly notifier: FileScanNotifier,
-		private readonly operatorEmail = env.FILE_SCAN_OPERATOR_EMAIL
+		private readonly operatorEmail = env.FILE_SCAN_OPERATOR_EMAIL,
+		private readonly concurrency = DEFAULT_SCAN_CONCURRENCY
 	) {}
 
 	requestStop(): void {
@@ -41,19 +43,20 @@ export class FileScanWorker {
 	}
 
 	async run(): Promise<void> {
-		this.log.log("File scan worker started")
+		this.log.log(`File scan worker started (concurrency=${this.concurrency})`)
 		while (!this.stopping) {
-			const job = await this.claimNext()
-			if (!job) {
+			const jobs = await this.claimBatch(this.concurrency)
+			if (jobs.length === 0) {
 				await new Promise(resolve => setTimeout(resolve, POLL_INTERVAL_MS))
 				continue
 			}
-			await this.process(job)
+			await Promise.allSettled(jobs.map(job => this.process(job)))
 		}
 		this.log.log("File scan worker stopped")
 	}
 
-	private async claimNext(): Promise<ClaimedJob | null> {
+	private async claimBatch(limit: number): Promise<ClaimedJob[]> {
+		const batchSize = Math.max(1, Math.min(16, Math.floor(limit)))
 		const result = await db.execute(sql`
 			WITH candidate AS (
 				SELECT id
@@ -62,7 +65,7 @@ export class FileScanWorker {
 					OR (status = 'processing' AND locked_at < NOW() - INTERVAL '15 minutes')
 				ORDER BY available_at ASC, id ASC
 				FOR UPDATE SKIP LOCKED
-				LIMIT 1
+				LIMIT ${batchSize}
 			)
 			UPDATE file_scan_jobs AS job
 			SET status = 'processing', attempts = job.attempts + 1, locked_at = NOW(), updated_at = NOW()
@@ -70,8 +73,7 @@ export class FileScanWorker {
 			WHERE job.id = candidate.id
 			RETURNING job.id, job.file_object_id, job.attempts
 		`)
-		const row = (result as unknown as { rows: ClaimedJob[] }).rows[0]
-		return row ?? null
+		return (result as unknown as { rows: ClaimedJob[] }).rows ?? []
 	}
 
 	private async process(job: ClaimedJob): Promise<void> {

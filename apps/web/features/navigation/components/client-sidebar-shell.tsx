@@ -103,6 +103,7 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/dashboard": Home01Icon,
 	"/templates": Edit02Icon,
 	"/transactions": Upload04Icon,
+	"/batch-notarization": Upload04Icon,
 	"/appointments": Calendar03FreeIcons,
 	"/recordings": CameraVideoFreeIcons,
 	"/notarized": SignatureFreeIcons,
@@ -117,7 +118,7 @@ const clientNavGroups = [
 	{ label: "Overview", hrefs: ["/dashboard"] },
 	{
 		label: "Notarization",
-		hrefs: ["/transactions", "/templates", "/recordings", "/notarized", "/enb-access"],
+		hrefs: ["/transactions", "/batch-notarization", "/templates", "/recordings", "/notarized", "/enb-access"],
 	},
 	// Contract Agent is temporarily disabled on the public branch.
 	{ label: "Tools", hrefs: ["/qchat", "/billing-statements"] },

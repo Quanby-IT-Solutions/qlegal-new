@@ -114,6 +114,7 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/appointments": Calendar03FreeIcons,
 	"/available-documents": File01Icon,
 	"/transactions": Upload04Icon,
+	"/batch-notarization": Upload04Icon,
 	"/notarized": SignatureFreeIcons,
 	"/recordings": CameraVideoFreeIcons,
 	"/registry": BookOpen01Icon,
