@@ -36,6 +36,7 @@ export const clientNavItems: NavItem[] = [
 		label: "Transactions",
 		href: "/transactions" as Route,
 	},
+	{ label: "Batch Upload", href: "/batch-notarization" as Route },
 	{ label: "Recordings", href: "/recordings" as Route },
 	{ label: "Notarized", href: "/notarized" as Route },
 	// ENB Access lives under admin (ENA) — not principal/client nav.
@@ -50,6 +51,7 @@ export const enpNavItems: NavItem[] = [
 	{ label: "Appointments", href: "/appointments" as Route },
 	{ label: "Available Documents", href: "/available-documents" as Route },
 	{ label: "Transactions", href: "/transactions" as Route },
+	{ label: "Batch Upload", href: "/batch-notarization" as Route },
 	{ label: "Notarized", href: "/notarized" as Route },
 	{ label: "Recordings", href: "/recordings" as Route },
 	{ label: "Notarial Book (ENB)", shortLabel: "Notarial Book (ENB)", href: "/registry" as Route },
@@ -98,7 +100,7 @@ export const enpNavSections: readonly EnpNavSection[] = [
 		id: "my-documents",
 		label: "My documents",
 		caption: "Documents you want notarized yourself",
-		hrefs: ["/transactions", "/notarized"],
+		hrefs: ["/transactions", "/batch-notarization", "/notarized"],
 	},
 	{ id: "account-tools", label: "Account & tools", hrefs: ["/qchat", "/billing-accounts"] },
 ]
@@ -119,6 +121,7 @@ export const enpNavHelpTextByHref: Record<string, string> = {
 	"/enb-access": "Requests to access your notarial book entries.",
 	"/templates": "Document templates you can use and share.",
 	"/transactions": "Your own requests: upload a document you want notarized, or book a session.",
+	"/batch-notarization": "Review, quote, and seal enterprise document batches (up to 100 PDFs).",
 	"/notarized": "Your own documents that have been notarized.",
 	"/qchat": "Chat with clients and support.",
 	"/billing-accounts": "Your billing accounts and statements.",

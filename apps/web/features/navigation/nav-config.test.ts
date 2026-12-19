@@ -200,12 +200,13 @@ describe("ENP sidebar sections", () => {
 				"/templates",
 			])
 		)
-		expect(byId["my-documents"]).toEqual(["/transactions", "/notarized"])
+		expect(byId["my-documents"]).toEqual(["/transactions", "/batch-notarization", "/notarized"])
 		expect(enpNavItems.map(item => item.label)).toEqual([
 			"Dashboard",
 			"Appointments",
 			"Available Documents",
 			"Transactions",
+			"Batch Upload",
 			"Notarized",
 			"Recordings",
 			"Notarial Book (ENB)",

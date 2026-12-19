@@ -13,6 +13,7 @@ import {
 	CopyObjectCommand,
 	DeleteObjectCommand,
 	GetObjectCommand,
+	PutObjectCommand,
 	S3Client,
 	type S3ClientConfig,
 } from "@aws-sdk/client-s3"
@@ -68,6 +69,14 @@ export interface FileStorageGetSignedUrlParams {
 	responseCacheControl?: string
 }
 
+export interface FileStorageGetSignedPutUrlParams {
+	bucket: QlegalFileBucket
+	key: string
+	subOrgId: string
+	contentType: string
+	expiresSeconds: number
+}
+
 export interface FileStorageDeleteParams {
 	bucket: QlegalFileBucket
 	/** Must be tenant-owned for `subOrgId` (same rule as puts and copies). */
@@ -86,6 +95,8 @@ export interface FileStorageAdapter {
 	/** Storage-side copy; bytes never pass through this process. */
 	copyObject(params: FileStorageCopyParams): Promise<void>
 	getSignedGetUrl(params: FileStorageGetSignedUrlParams): Promise<string>
+	/** Presigned PUT URL for direct-to-S3 uploads; returns null on local disk storage. */
+	getSignedPutUrl?(params: FileStorageGetSignedPutUrlParams): Promise<string | null>
 	openReadStream(bucket: QlegalFileBucket, key: string): Promise<FileStorageOpenStreamResult>
 	/** Removes a tenant-owned object (and nothing else). A missing object is not an error. */
 	deleteObject(params: FileStorageDeleteParams): Promise<void>
@@ -239,6 +250,17 @@ export class S3FileStorageAdapter implements FileStorageAdapter {
 				? { ResponseContentDisposition: params.responseContentDisposition }
 				: {}),
 			...(params.responseCacheControl ? { ResponseCacheControl: params.responseCacheControl } : {}),
+		})
+		return getSignedUrl(this.client, cmd, { expiresIn: params.expiresSeconds })
+	}
+
+	async getSignedPutUrl(params: FileStorageGetSignedPutUrlParams): Promise<string | null> {
+		assertTenantKeyPrefix(params.key, params.subOrgId)
+		const location = this.locate(params.bucket, params.key)
+		const cmd = new PutObjectCommand({
+			Bucket: location.bucket,
+			Key: location.key,
+			ContentType: params.contentType,
 		})
 		return getSignedUrl(this.client, cmd, { expiresIn: params.expiresSeconds })
 	}
@@ -406,6 +428,10 @@ export class DiskFileStorageAdapter implements FileStorageAdapter {
 			contentType,
 			contentLength: stats.size,
 		}
+	}
+
+	async getSignedPutUrl(_params: FileStorageGetSignedPutUrlParams): Promise<string | null> {
+		return null
 	}
 }
 
