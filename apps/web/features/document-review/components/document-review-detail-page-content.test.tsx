@@ -1017,6 +1017,7 @@ describe("DocumentReviewDetailPageContent", () => {
 			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
 			expect(screen.queryByTestId("ctc-preview-locked")).toBeNull()
+			fireEvent.click(screen.getByRole("button", { name: /Expand preview/ }))
 			await waitFor(() => {
 				expect(screen.getByTitle("Document preview: affidavit.pdf")).toBeInTheDocument()
 			})
@@ -1029,6 +1030,7 @@ describe("DocumentReviewDetailPageContent", () => {
 			render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
 			expect(screen.queryByTestId("ctc-preview-locked")).toBeNull()
+			fireEvent.click(screen.getByRole("button", { name: /Expand preview/ }))
 			await waitFor(() => {
 				expect(screen.getByTitle("Document preview: affidavit.pdf")).toBeInTheDocument()
 			})
@@ -1066,7 +1068,7 @@ describe("DocumentReviewDetailPageContent", () => {
 
 		expect(screen.getByRole("heading", { name: "Affidavit" })).toBeVisible()
 		expect(screen.getAllByText("Atty. Reyes").length).toBeGreaterThan(0)
-		expect(screen.getByText("affidavit.pdf")).toBeVisible()
+		expect(screen.getAllByText("affidavit.pdf").length).toBeGreaterThan(0)
 		expect(screen.getByRole("button", { name: "Review quote" })).toBeVisible()
 	})
 
@@ -1096,7 +1098,7 @@ describe("DocumentReviewDetailPageContent", () => {
 
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
-		expect(screen.getByText("A-DEED OF ABSOLUTE SALE.pdf")).toBeVisible()
+		expect(screen.getAllByText("A-DEED OF ABSOLUTE SALE.pdf").length).toBeGreaterThan(0)
 		expect(screen.getByText("A-DEED OF SALE OF MOTOR VEHICLE_v1.pdf")).toBeVisible()
 		const replaceLatest = screen.getByRole("button", {
 			name: "Replace A-DEED OF ABSOLUTE SALE.pdf",
@@ -2050,6 +2052,7 @@ describe("DocumentReviewDetailPageContent", () => {
 
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
+		fireEvent.click(screen.getByRole("button", { name: /Expand preview/ }))
 		await waitFor(() => {
 			expect(screen.getByTitle("Document preview: affidavit.pdf")).toBeInTheDocument()
 		})
@@ -2064,6 +2067,7 @@ describe("DocumentReviewDetailPageContent", () => {
 	it("shows the document without the government ID for a client", async () => {
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
+		fireEvent.click(screen.getByRole("button", { name: /Expand preview/ }))
 		await waitFor(() => {
 			expect(screen.getByTitle("Document preview: affidavit.pdf")).toBeInTheDocument()
 		})
@@ -2090,10 +2094,16 @@ describe("DocumentReviewDetailPageContent", () => {
 
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
+		fireEvent.click(screen.getByRole("button", { name: /Expand preview/ }))
 		await waitFor(() => {
 			expect(screen.getByTitle("Document preview: affidavit.pdf")).toBeInTheDocument()
 		})
 		fireEvent.click(screen.getByRole("button", { name: /PDF\s+deed\.pdf/ }))
+		// Switching files keeps the user's expanded choice.
+		expect(screen.getByRole("button", { name: /Collapse preview/ })).toHaveAttribute(
+			"aria-expanded",
+			"true"
+		)
 		await waitFor(() => {
 			expect(screen.getByTitle("Document preview: deed.pdf")).toBeInTheDocument()
 		})
