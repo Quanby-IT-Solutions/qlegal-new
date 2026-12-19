@@ -427,7 +427,7 @@ export function ClientSidebarShell({
 					<Sidebar collapsible="icon" variant="sidebar" className="border-sidebar-border/80">
 						<SidebarHeader className="flex h-[3.75rem] shrink-0 flex-row items-center gap-0 px-3 py-0">
 							<SidebarBrandLink
-								href={"/dashboard" as Route}
+								href={"/" as Route}
 								portalLabel={LANDING_BRAND.portalLabel.client}
 								brandName={profile?.firmBranding?.name}
 								logoUrl={profile?.firmBranding?.logoUrl}
