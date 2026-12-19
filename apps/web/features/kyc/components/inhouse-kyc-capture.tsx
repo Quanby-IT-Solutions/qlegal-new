@@ -26,7 +26,27 @@ import {
 /* ImageCapture is not in TypeScript's DOM lib yet (Chrome/Edge/Android support it; Safari/Firefox do not). */
 type ImageCaptureLike = { takePhoto: (settings?: Record<string, unknown>) => Promise<Blob> }
 type ImageCaptureCtor = new (track: MediaStreamTrack) => ImageCaptureLike
-type FocusCapabilities = MediaTrackCapabilities & { focusMode?: string[] }
+type FocusDistanceRange = { min?: number; max?: number; step?: number }
+type FocusCapabilities = MediaTrackCapabilities & {
+	focusMode?: string[]
+	focusDistance?: FocusDistanceRange
+}
+type FocusSettings = MediaTrackSettings & {
+	focusMode?: string
+	focusDistance?: number
+}
+type FocusRange = { min: number; max: number; step: number }
+type FocusState = {
+	/** Webcam can be told to refocus (single-shot and/or continuous autofocus). */
+	canRefocus: boolean
+	continuous: boolean
+	singleShot: boolean
+	/** Webcam exposes manual focus with a usable focusDistance range. */
+	manual: boolean
+}
+const NO_FOCUS: FocusState = { canRefocus: false, continuous: false, singleShot: false, manual: false }
+
+const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
 
 const CARD_ASPECT = 85.6 / 54
 
@@ -48,6 +68,16 @@ export function CameraCapture(props: {
 	const [info, setInfo] = useState<string>("")
 	const [devices, setDevices] = useState<MediaDeviceInfo[]>([])
 	const [deviceId, setDeviceId] = useState<string>("")
+	const [focus, setFocus] = useState<FocusState>(NO_FOCUS)
+	const [focusMode, setFocusMode] = useState<"continuous" | "manual" | "none">("none")
+	const [focusRange, setFocusRange] = useState<FocusRange | null>(null)
+	const [focusDistance, setFocusDistance] = useState(0)
+	const [refocusing, setRefocusing] = useState(false)
+	const focusRef = useRef<FocusState>(NO_FOCUS)
+	const refocusTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+	// Manual slider: keep only the latest value while an applyConstraints call is in flight.
+	const manualPending = useRef<number | null>(null)
+	const manualRunning = useRef(false)
 	const { facing, onUnavailable } = props
 
 	useEffect(() => {
@@ -85,11 +115,53 @@ export function CameraCapture(props: {
 							.applyConstraints({ advanced: [{ focusMode: "continuous" } as MediaTrackConstraintSet] })
 							.catch(() => undefined)
 					}
-					const st = track.getSettings()
-					setInfo(
-						(st.width && st.height ? st.width + "×" + st.height : "") +
-							(caps.focusMode?.includes("continuous") ? " · autofocus on" : "")
+					const st = track.getSettings() as FocusSettings
+					const supportsContinuous = Boolean(caps.focusMode?.includes("continuous"))
+					const supportsSingleShot = Boolean(caps.focusMode?.includes("single-shot"))
+					const fd = caps.focusDistance
+					const supportsManual = Boolean(
+						caps.focusMode?.includes("manual") &&
+							fd &&
+							typeof fd.min === "number" &&
+							typeof fd.max === "number" &&
+							fd.max > fd.min
 					)
+					const next: FocusState = {
+						canRefocus: supportsContinuous || supportsSingleShot,
+						continuous: supportsContinuous,
+						singleShot: supportsSingleShot,
+						manual: supportsManual,
+					}
+					if (!cancelled) {
+						focusRef.current = next
+						setFocus(next)
+						setFocusMode(
+							st.focusMode === "manual" && supportsManual
+								? "manual"
+								: supportsContinuous
+									? "continuous"
+									: "none"
+						)
+						if (supportsManual && fd && typeof fd.min === "number" && typeof fd.max === "number") {
+							const step = typeof fd.step === "number" && fd.step > 0 ? fd.step : (fd.max - fd.min) / 100
+							setFocusRange({ min: fd.min, max: fd.max, step })
+							const cur =
+								typeof st.focusDistance === "number" && st.focusDistance >= fd.min && st.focusDistance <= fd.max
+									? st.focusDistance
+									: (fd.min + fd.max) / 2
+							setFocusDistance(cur)
+						} else {
+							setFocusRange(null)
+						}
+					}
+					const focusNote = supportsContinuous
+						? " · autofocus on"
+						: supportsSingleShot
+							? " · autofocus (tap Refocus)"
+							: supportsManual
+								? " · manual focus"
+								: " · fixed focus"
+					setInfo((st.width && st.height ? st.width + "×" + st.height : "") + focusNote)
 				}
 				const el = videoRef.current
 				if (el) {
@@ -104,9 +176,16 @@ export function CameraCapture(props: {
 			}
 		}
 		setReady(false)
+		focusRef.current = NO_FOCUS
+		setFocus(NO_FOCUS)
+		setFocusMode("none")
+		setFocusRange(null)
+		setRefocusing(false)
+		manualPending.current = null
 		void start()
 		return () => {
 			cancelled = true
+			if (refocusTimer.current) clearTimeout(refocusTimer.current)
 			trackRef.current = null
 			stream?.getTracks().forEach(t => t.stop())
 		}
@@ -123,6 +202,64 @@ export function CameraCapture(props: {
 		ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
 		return new Promise(resolve => canvas.toBlob(b => resolve(b), "image/jpeg", 0.95))
 	}, [])
+
+	const applyFocus = async (constraint: Record<string, unknown>) => {
+		const track = trackRef.current
+		if (!track || track.readyState !== "live") return
+		// Some drivers reject focus constraints; never let that break the preview.
+		await track
+			.applyConstraints({ advanced: [constraint as MediaTrackConstraintSet] })
+			.catch(() => undefined)
+	}
+
+	const triggerRefocus = async () => {
+		const f = focusRef.current
+		if (!f.canRefocus || !trackRef.current) return
+		setRefocusing(true)
+		if (refocusTimer.current) clearTimeout(refocusTimer.current)
+		refocusTimer.current = setTimeout(() => setRefocusing(false), 400)
+		try {
+			if (f.singleShot) {
+				await applyFocus({ focusMode: "single-shot" })
+				await sleep(250)
+				if (f.continuous) await applyFocus({ focusMode: "continuous" })
+			} else if (f.continuous) {
+				await applyFocus({ focusMode: "continuous" })
+			}
+			if (f.continuous) setFocusMode("continuous")
+		} catch {
+			// ignore
+		}
+	}
+
+	const flushManual = async () => {
+		if (manualRunning.current) return
+		manualRunning.current = true
+		try {
+			while (manualPending.current !== null) {
+				const v = manualPending.current
+				manualPending.current = null
+				await applyFocus({ focusMode: "manual", focusDistance: v })
+			}
+		} finally {
+			manualRunning.current = false
+		}
+	}
+
+	const onManualFocusChange = (value: number) => {
+		if (!focusRef.current.manual || !Number.isFinite(value)) return
+		setFocusDistance(value)
+		setFocusMode("manual")
+		manualPending.current = value
+		void flushManual()
+	}
+
+	const returnToAuto = async () => {
+		if (!focusRef.current.continuous) return
+		manualPending.current = null
+		await applyFocus({ focusMode: "continuous" })
+		setFocusMode("continuous")
+	}
 
 	const capture = async () => {
 		setBusy(true)
@@ -151,7 +288,9 @@ export function CameraCapture(props: {
 					ref={videoRef}
 					playsInline
 					muted
-					className="h-full w-full object-cover"
+					onClick={focus.canRefocus && ready ? () => void triggerRefocus() : undefined}
+					aria-label={focus.canRefocus ? "Camera preview. Tap to refocus." : undefined}
+					className={cn("h-full w-full object-cover", focus.canRefocus && ready && "cursor-pointer")}
 					style={facing === "user" ? { transform: "scaleX(-1)" } : undefined}
 				/>
 				{props.guide === "card" ? (
@@ -191,6 +330,54 @@ export function CameraCapture(props: {
 					</select>
 				)}
 			</div>
+			{(focus.canRefocus || (focus.manual && focusRange)) && (
+				<div className="text-muted-foreground flex flex-wrap items-center gap-2 text-xs">
+					{focus.canRefocus && (
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							className={KYC_BTN_OUTLINE}
+							onClick={() => void triggerRefocus()}
+							disabled={!ready}
+						>
+							{refocusing ? "Refocusing…" : "Refocus"}
+						</Button>
+					)}
+					{focus.manual && focusRange && (
+						<div className="flex min-w-[200px] flex-1 items-center gap-2">
+							<label htmlFor="kyc-manual-focus" className="whitespace-nowrap font-medium">
+								Manual focus
+							</label>
+							<span aria-hidden="true">Near</span>
+							<input
+								id="kyc-manual-focus"
+								type="range"
+								min={focusRange.min}
+								max={focusRange.max}
+								step={focusRange.step}
+								value={focusDistance}
+								disabled={!ready}
+								aria-label="Manual focus"
+								className="accent-primary h-2 min-w-0 flex-1 cursor-pointer"
+								onChange={e => onManualFocusChange(Number(e.target.value))}
+							/>
+							<span aria-hidden="true">Far</span>
+							{focus.continuous && focusMode === "manual" && (
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									className={KYC_BTN_OUTLINE}
+									onClick={() => void returnToAuto()}
+								>
+									Auto
+								</Button>
+							)}
+						</div>
+					)}
+				</div>
+			)}
 			<Button className={KYC_BTN} type="button" onClick={() => void capture()} disabled={!ready || busy}>
 				{!ready ? "Starting camera…" : busy ? "Taking photo…" : "Take photo"}
 			</Button>
