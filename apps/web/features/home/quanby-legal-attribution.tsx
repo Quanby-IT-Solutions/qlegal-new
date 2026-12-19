@@ -7,7 +7,7 @@ export function QuanbyLegalAttribution({ className }: { className?: string }) {
 	return (
 		<span
 			className={cn(
-				"relative inline-block aspect-[2048/784] w-24 shrink-0 align-middle dark:aspect-[976/396]",
+				"relative inline-block aspect-[2023/777] w-24 shrink-0 align-middle",
 				className
 			)}
 			role="img"
@@ -18,7 +18,7 @@ export function QuanbyLegalAttribution({ className }: { className?: string }) {
 				alt=""
 				fill
 				sizes="(max-width: 640px) 110px, 160px"
-				className="object-contain [clip-path:polygon(0_0,34.9%_0,34.9%_9%,100%_9%,100%_100%,0_100%)] dark:hidden"
+				className="object-contain dark:hidden"
 			/>
 			{/* White knockout lockup: the purple "QUANBY" reads too dim on the navy dark theme. */}
 			<Image
