@@ -180,7 +180,7 @@ function NpcRegistrationCard({ className }: { className?: string }) {
 	return (
 		<div
 			className={cn(
-				"flex w-full items-center gap-3 rounded-xl border border-[var(--brand-navy)]/10 bg-[color-mix(in_srgb,var(--brand-royal)_5%,#ffffff)] px-3 py-2.5",
+				"flex w-full items-center gap-3 rounded-xl border border-slate-200/80 bg-white px-3 py-2.5 shadow-xs",
 				"dark:border-white/10 dark:bg-[color-mix(in_srgb,var(--brand-royal)_14%,var(--brand-midnight-elevated))]",
 				className
 			)}
@@ -200,7 +200,52 @@ function NpcRegistrationCard({ className }: { className?: string }) {
 }
 
 const COLUMN_HEADING =
-	"text-[0.68rem] font-semibold tracking-[0.16em] text-[var(--brand-royal)] uppercase"
+	"text-[0.68rem] font-bold tracking-[0.16em] text-[var(--brand-royal)] uppercase"
+
+const FOOTER_LINK =
+	"text-muted-foreground inline-block whitespace-nowrap text-sm font-medium underline-offset-4 transition-colors hover:text-[var(--brand-royal)] hover:underline dark:hover:text-white"
+
+/** Footer link groups. Every item keeps the label and href it has in the site navigation. */
+const FOOTER_LINK_GROUPS = [
+	{
+		title: "Services",
+		labels: ["Book a Notary", "Book Consultation", "Notarization Options", "Check My Document"],
+	},
+	{ title: "Resources", labels: ["How It Works", "Events", "Support"] },
+] as const
+
+const footerLinkGroups = (() => {
+	const grouped = new Set<string>(FOOTER_LINK_GROUPS.flatMap(group => [...group.labels]))
+	const groups = FOOTER_LINK_GROUPS.map(group => ({
+		title: group.title as string,
+		links: group.labels.flatMap(label => navLinks.filter(link => link.label === label)),
+	}))
+	// Any navigation item not listed above still appears, so no footer link is ever dropped.
+	const rest = navLinks.filter(link => !grouped.has(link.label))
+	if (rest.length > 0) groups[groups.length - 1]!.links.push(...rest)
+	return groups
+})()
+
+function FooterLinkList({ links, className }: { links: typeof navLinks; className?: string }) {
+	return (
+		<ul className={cn("flex flex-col gap-2.5", className)}>
+			{links.map(link => (
+				<li key={link.href}>
+					{link.external ? (
+						<a href={link.href} className={FOOTER_LINK}
+						>
+							{link.label}
+						</a>
+					) : (
+						<Link href={link.href as Route} className={FOOTER_LINK}>
+							{link.label}
+						</Link>
+					)}
+				</li>
+			))}
+		</ul>
+	)
+}
 
 const CONTAINER =
 	"mx-auto max-w-7xl px-6 min-[1920px]:max-w-[112rem] min-[1920px]:px-28 min-[2560px]:max-w-[min(160rem,92vw)] min-[2560px]:px-32 sm:px-10 lg:px-14 xl:max-w-[88rem] xl:px-20 2xl:max-w-[100rem] 2xl:px-24"
@@ -209,20 +254,20 @@ export function Footer() {
 	return (
 		<footer
 			id="contact"
-			className="relative overflow-x-clip border-t border-[var(--brand-navy)]/10 bg-[linear-gradient(180deg,color-mix(in_srgb,var(--brand-royal)_4%,#ffffff)_0%,#ffffff_60%)] dark:border-white/10 dark:bg-[linear-gradient(180deg,color-mix(in_srgb,var(--brand-royal)_14%,var(--brand-midnight))_0%,var(--brand-midnight)_60%)]"
+			className="relative overflow-x-clip border-t border-slate-200 bg-slate-50/90 dark:border-white/10 dark:bg-[linear-gradient(180deg,color-mix(in_srgb,var(--brand-royal)_14%,var(--brand-midnight))_0%,var(--brand-midnight)_60%)]"
 		>
 			<script
 				type="application/ld+json"
 				dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
 			/>
 
-			<div className={cn("relative z-10 pt-8 pb-6 lg:pt-10 lg:pb-7", CONTAINER)}>
+			<div className={cn("relative z-10 pt-10 pb-7 lg:pt-12 lg:pb-8", CONTAINER)}>
 				<MotionEffect
 					inView
 					fade
 					slide={{ direction: "up", offset: 16 }}
 					transition={{ duration: 0.45, ease: "easeOut" }}
-					className="grid gap-8 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-12"
+					className="grid gap-8 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,0.8fr)_minmax(0,0.7fr)_minmax(0,1fr)] lg:gap-10 xl:gap-14"
 				>
 					{/* Brand + offices */}
 					<div className="space-y-4">
@@ -243,7 +288,7 @@ export function Footer() {
 								/>
 								<span className="text-muted-foreground leading-relaxed">
 									<span className="sr-only">Office address: </span>
-									<span className="text-foreground font-medium">{OFFICE_ADDRESS.line1}</span>
+									<span className="font-semibold text-[var(--brand-navy)] dark:text-white">{OFFICE_ADDRESS.line1}</span>
 									<br />
 									{OFFICE_ADDRESS.line2}
 									<br />
@@ -259,7 +304,7 @@ export function Footer() {
 								/>
 								<span className="text-muted-foreground leading-relaxed">
 									<span className="sr-only">Office address: </span>
-									<span className="text-foreground font-medium">4F DOSC Bldg</span>
+									<span className="font-semibold text-[var(--brand-navy)] dark:text-white">4F DOSC Bldg</span>
 									<br />
 									Landco Business Park Kapantawan
 									<br />
@@ -269,7 +314,7 @@ export function Footer() {
 						</div>
 						<a
 							href={`mailto:${CONTACT_EMAIL}`}
-							className="text-muted-foreground hover:text-foreground inline-flex items-center gap-2 text-xs font-medium transition-colors"
+							className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--brand-navy)] underline-offset-4 transition-colors hover:text-[var(--brand-royal)] hover:underline dark:text-white"
 						>
 							<HugeiconsIcon
 								icon={Mail01Icon}
@@ -281,98 +326,100 @@ export function Footer() {
 						</a>
 					</div>
 
-					{/* Explore */}
-					<div>
-						<p className={COLUMN_HEADING}>Explore</p>
-						<nav aria-label="Explore" className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2">
-							{navLinks.map(link => (
-								<Link
-									key={link.href}
-									href={link.href as Route}
-									className="text-muted-foreground text-sm font-medium transition-colors hover:text-[var(--brand-navy)] dark:hover:text-white"
-								>
-									{link.label}
-								</Link>
-							))}
-						</nav>
-					</div>
-
-					{/* Trust + Connect */}
-					<div className="space-y-4 sm:col-span-2 lg:col-span-1">
-						<div>
-							<p className={COLUMN_HEADING}>Accreditation</p>
-							<NpcRegistrationCard className="mt-3" />
-						</div>
-						<div>
-							<p className={COLUMN_HEADING}>Connect</p>
-							<p className="text-muted-foreground mt-2 max-w-xs text-xs leading-relaxed">
-								Follow {brand.name} for updates on electronic notarization across the Philippines.
-							</p>
-							<div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-								<div className="flex items-center gap-2">
-									{socialLinks.map(link => (
-										<a
-											key={link.href}
-											href={link.href}
-											target="_blank"
-											rel="noopener noreferrer"
-											aria-label={link.label}
-											className="border-border/70 text-muted-foreground flex size-8 items-center justify-center rounded-full border bg-white/70 transition-[colors,border-color,box-shadow] duration-200 hover:border-[var(--brand-royal)]/35 hover:text-[var(--brand-royal)] hover:shadow-sm dark:bg-white/5"
-										>
-											<HugeiconsIcon
-												icon={link.icon}
-												strokeWidth={2}
-												className="size-3.5"
-												aria-hidden
-											/>
-										</a>
-									))}
-								</div>
-								<p className="text-muted-foreground text-[0.62rem] font-semibold tracking-[0.16em] uppercase">
-									People · Documents · Opportunities
-								</p>
+					{/* Services + Resources: two single-line link columns */}
+					<nav
+						aria-label="Explore"
+						className="grid grid-cols-2 gap-x-6 gap-y-6 sm:gap-x-8 lg:contents"
+					>
+						{footerLinkGroups.map(group => (
+							<div key={group.title}>
+								<p className={COLUMN_HEADING}>{group.title}</p>
+								<FooterLinkList links={group.links} className="mt-3.5" />
 							</div>
+						))}
+					</nav>
+
+					{/* Connect */}
+					<div className="sm:col-span-2 lg:col-span-1">
+						<p className={COLUMN_HEADING}>Connect</p>
+						<p className="text-muted-foreground mt-2 max-w-xs text-xs leading-relaxed">
+							Follow {brand.name} for updates on electronic notarization across the Philippines.
+						</p>
+						<div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+							<div className="flex items-center gap-2">
+								{socialLinks.map(link => (
+									<a
+										key={link.href}
+										href={link.href}
+										target="_blank"
+										rel="noopener noreferrer"
+										aria-label={link.label}
+										className="border-border/70 text-muted-foreground flex size-8 items-center justify-center rounded-full border bg-white/70 transition-[colors,border-color,box-shadow] duration-200 hover:border-[var(--brand-royal)]/35 hover:text-[var(--brand-royal)] hover:shadow-sm dark:bg-white/5"
+									>
+										<HugeiconsIcon
+											icon={link.icon}
+											strokeWidth={2}
+											className="size-3.5"
+											aria-hidden
+										/>
+									</a>
+								))}
+							</div>
+							<p className="text-[0.62rem] font-bold tracking-[0.16em] text-[var(--brand-navy)]/70 uppercase dark:text-white/70">
+								People · Documents · Opportunities
+							</p>
 						</div>
 					</div>
 				</MotionEffect>
 
-				{/* Utility row: partner QR codes on the left, away from the floating Notie launcher */}
-				<div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-[var(--brand-navy)]/10 pt-5 pr-16 sm:pr-20 dark:border-white/10">
-					<p className={cn(COLUMN_HEADING, "shrink-0")}>Official QR Codes</p>
-					<div className="flex items-end gap-2 sm:gap-3">
-						{PARTNER_QR_CODES.map(qr => (
-							<Link
-								key={qr.href}
-								href={qr.href as Route}
-								aria-label={qr.ariaLabel}
-								className="flex flex-col items-center gap-1 rounded-lg border border-[var(--brand-navy)]/10 bg-white p-1 shadow-sm transition-shadow hover:shadow-md sm:p-1.5 dark:border-white/10"
-							>
-								<Image
-									src={qr.src}
-									alt={qr.alt}
-									width={112}
-									height={112}
-									className="size-12 sm:size-14"
-								/>
-								<span
-									className={cn(
-										"text-[0.5625rem] leading-none font-semibold tracking-tight whitespace-nowrap sm:text-[0.65rem]",
-										qr.labelClassName
-									)}
-								>
-									{qr.label}
-								</span>
-							</Link>
-						))}
+					{/* Trust & Verification strip: NPC accreditation beside the official QR codes, left-aligned
+					    so the bottom-right corner stays clear of the floating Notie launcher and greeting bubble */}
+					<div className="mt-8 flex flex-col gap-5 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs sm:p-5 lg:flex-row lg:items-center lg:gap-10 dark:border-white/10 dark:bg-white/5">
+						<div className="min-w-0 lg:max-w-xl">
+							<p className={COLUMN_HEADING}>Accreditation</p>
+							<NpcRegistrationCard className="mt-3 border-0 bg-transparent px-0 py-0 shadow-none" />
+						</div>
+						<div
+							aria-hidden
+							className="h-px w-full bg-slate-200 lg:h-20 lg:w-px dark:bg-white/10"
+						/>
+						<div className="min-w-0">
+							<p className={COLUMN_HEADING}>Official QR Codes</p>
+							<div className="mt-3 flex items-end gap-2 pr-16 sm:gap-3 sm:pr-20 lg:pr-0">
+								{PARTNER_QR_CODES.map(qr => (
+									<Link
+										key={qr.href}
+										href={qr.href as Route}
+										aria-label={qr.ariaLabel}
+										className="flex flex-col items-center gap-1 rounded-lg border border-slate-200/80 bg-slate-50/80 p-1 shadow-xs transition-[box-shadow,border-color] hover:border-[var(--brand-royal)]/30 hover:shadow-md sm:p-1.5 dark:border-white/10 dark:bg-white"
+									>
+										<Image
+											src={qr.src}
+											alt={qr.alt}
+											width={112}
+											height={112}
+											className="size-12 sm:size-14"
+										/>
+										<span
+											className={cn(
+												"text-[0.5625rem] leading-none font-semibold tracking-tight whitespace-nowrap sm:text-[0.65rem]",
+												qr.labelClassName
+											)}
+										>
+											{qr.label}
+										</span>
+									</Link>
+								))}
+							</div>
+						</div>
 					</div>
 				</div>
-			</div>
 
 			{/* Legal bar */}
-			<div className="border-t border-[var(--brand-navy)]/10 dark:border-white/10">
+			<div className="border-t border-slate-200 dark:border-white/10">
 				<div className={cn("py-3.5", CONTAINER)}>
 					{/* Right padding sits on this inner wrapper: cn/tailwind-merge drops pr-* placed beside the container's px-* */}
-					<div className="flex flex-col gap-2 pr-16 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:pr-20 lg:pr-24">
+					<div className="flex flex-col gap-2 pr-16 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:pr-20 lg:pr-28">
 						<p className="text-muted-foreground text-xs leading-relaxed">
 							&copy; {COPYRIGHT_YEAR} {LANDING_BRAND.name}. All rights reserved.
 						</p>
