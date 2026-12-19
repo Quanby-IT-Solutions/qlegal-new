@@ -83,7 +83,7 @@ export function EnpCommissionCertificateCard({
 	const revocation = certificate?.revocation ?? null
 	const revokedDescription =
 		status === "revoked"
-			? `Your platform approval was revoked on ${formatManilaDay(revocation?.revokedAt ?? null)}. Upload a replacement certificate for review by the ${brand.shortName} team.`
+			? `Your facility approval was revoked on ${formatManilaDay(revocation?.revokedAt ?? null)}. Upload a replacement certificate for review by the ${brand.shortName} team.`
 			: status === "pending" && revocation
 				? `Your earlier approval was revoked. Your replacement is waiting for review by the ${brand.shortName} team.`
 				: null

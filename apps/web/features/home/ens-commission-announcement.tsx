@@ -56,7 +56,7 @@ const FACEBOOK_POST_HREF = "https://www.facebook.com/share/p/1GHaTh6BD8/"
 const trainingSlides = [
 	{
 		src: "/training/training-1.jpg",
-		alt: `${brand.shortName} webinar: platform walkthrough and onboarding; scan the poster QR code to register`,
+		alt: `${brand.shortName} webinar: facility walkthrough and onboarding; scan the poster QR code to register`,
 	},
 	{
 		src: "/training/training-2.jpg",
@@ -177,19 +177,18 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 									strokeWidth={2}
 									aria-hidden
 								/>
-								5-minute platform walkthrough
+								5-minute facility walkthrough
 							</p>
 							<h2 className="text-3xl font-bold tracking-tight text-[var(--brand-navy)] sm:text-4xl dark:text-white">
 								Notarization &amp; Verification
 							</h2>
 							<p className="text-muted-foreground mt-5 leading-relaxed">
-								See how in-person electronic notarization (IEN) and remote electronic notarization
-								(REN) work in {brand.shortName}, from identity verification and document upload to
-								ENP review, quotations, and electronic signing.
+								See how in-person (IEN) and remote (REN) electronic notarization work in{" "}
+								{brand.shortName} — from identity verification and upload to ENP review, quotation,
+								and signing.
 							</p>
 							<p className="text-muted-foreground mt-3 leading-relaxed">
-								Follow the client and ENP through the process, then learn how to access the
-								completed document and use its QR code for verification.
+								Then see how to access your completed document and verify it via QR code.
 							</p>
 						</div>
 						<div className="bg-background shadow-primary/10 w-full rounded-2xl border p-3 shadow-xl sm:p-5">
@@ -277,7 +276,7 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 							</h2>
 							<p className="text-muted-foreground mt-5 leading-relaxed">
 								Join {brand.name} webinars, online training sessions, and onsite events to learn how
-								electronic notarization works, explore the platform, and connect with our team.
+								electronic notarization works, explore the facility, and connect with our team.
 							</p>
 							<p className="text-muted-foreground mt-3 leading-relaxed">
 								Choose a session that fits your schedule. Visit the Training tab for session details
@@ -346,7 +345,7 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 							{isNotarioPh ? "Trainings & Webinars" : "Training & webinars"}
 						</h2>
 						<p className="text-muted-foreground mt-5 leading-relaxed">
-							Explore {brand.shortName}&apos;s platform walkthrough and onboarding webinar,
+							Explore {brand.shortName}&apos;s facility walkthrough and onboarding webinar,
 							enterprise online hands-on training, and enterprise onsite training.
 						</p>
 						<p className="text-muted-foreground mt-3 leading-relaxed">

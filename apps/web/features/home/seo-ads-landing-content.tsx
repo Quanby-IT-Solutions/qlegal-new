@@ -56,7 +56,7 @@ const landingContent = {
 			["Upload your document", "Begin with the file that needs notarization."],
 			["Verify your identity", "Complete secure identity and session checks."],
 			["Join the notarization session", "Proceed through IEN or REN steps as applicable."],
-			["Receive secured records", "Keep notarized documents and records in one platform."],
+			["Receive secured records", "Keep notarized documents and records in one facility."],
 		],
 		useCasesHeading: `Documents and workflows ${brand.name} can support`,
 		useCasesIntro: "Ready to notarize? Check that your document and situation fit the online process.",
@@ -78,7 +78,7 @@ const landingContent = {
 		faqs: [
 			[
 				"What is online notarization?",
-				"Online notarization lets qualified users complete supported notarial workflows through a secure digital process with identity verification, signing, and electronic records.",
+				"Complete eligible notarial acts online with verified identity, electronic signing, and sealed digital records.",
 			],
 			[
 				`Is ${brand.name} for the Philippines?`,
@@ -90,7 +90,7 @@ const landingContent = {
 			],
 			[
 				"How do I start?",
-				"Choose Start notarization, upload the document, and follow the guided steps for account setup, identity verification, and the applicable notarization workflow.",
+				"Select Start notarization, upload your document, verify your identity, and complete your session with a commissioned ENP.",
 			],
 		],
 	},
@@ -98,7 +98,7 @@ const landingContent = {
 		eyebrow: "Enterprise electronic notarization",
 		title: "Electronic Notarization for Philippine Businesses",
 		subtitle:
-			"Give legal, finance, HR, real estate, and operations teams a secure way to manage notarization workflows, identity checks, signing, records, and compliance.",
+			"Manage team notarizations, identity verification, signing, and compliance records in one facility.",
 		primary: "Talk to Sales",
 		secondary: "View client notarization",
 		secondaryHref: "/online-notarization-philippines" as Route,
@@ -134,7 +134,7 @@ const landingContent = {
 		faqs: [
 			[
 				"Who is this for?",
-				"Organizations that notarize documents regularly and want team workflows, controls, and integrations. Our team will scope your rollout with you.",
+				"For organizations notarizing at volume that need team workflows, controls, and integrations. Our team will scope your rollout.",
 			],
 			[
 				`Can ${brand.name} support integrations?`,

@@ -106,8 +106,8 @@ export function MarketplaceOfferCountdown({
 				? "You have 30 minutes from approval to send this quote. The client sees the same timer."
 				: "View details and send a quote before the timer ends. The client picks one offer to accept."
 			: sendQuoteMode
-				? "Your notary has 30 minutes to send a quote. You will review it here once it arrives. If none arrives, cancel and upload again, or book another notary."
-				: "Certified notaries can send competing quotes. Accept one offer to approve your notary. If none arrive before the timer ends, cancel and upload again."
+				? "Your notary has 30 minutes to send a quote for your review. If none arrives, cancel and re-upload or choose another notary."
+				: "Certified notaries can send competing quotes. Accept one to confirm your notary, or cancel and re-upload if none arrive."
 		: isEnp
 			? sendQuoteMode
 				? "This upload’s 30-minute quote window has closed. You can no longer send a new quote."

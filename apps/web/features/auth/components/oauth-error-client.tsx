@@ -35,8 +35,8 @@ function copyForError(code: string | null, cleared: boolean): { title: string; b
 		return {
 			title: "Sign-in needs a fresh start",
 			body: cleared
-				? "Your Google sign-in got out of sync with the server (common after a database reset or an old login left open). We’ve cleared the old browser sign-in cookies — try Google again."
-				: "Your Google sign-in got out of sync with the server (common after a database reset or an old login left open). Clearing old browser sign-in cookies…",
+				? "Your Google sign-in session expired or went out of sync. We cleared the stale browser cookies — try Google again."
+				: "Your Google sign-in session expired or went out of sync. Clearing stale browser cookies…",
 		}
 	}
 	return {

@@ -7,7 +7,7 @@ import { cn } from "@/core/lib/utils"
 
 /** Client-facing replacement for billing-arrangement peso figures. */
 export const BILLING_ARRANGEMENT_CLIENT_NOTICE =
-	"Your ENP will send you a billing arrangement internally. Nothing is due on the platform."
+	"Your ENP will bill you separately. Nothing is due on the facility."
 
 export function BillingArrangementClientNotice() {
 	return (
@@ -29,7 +29,7 @@ export function FourHourCancellationPolicy() {
 }
 
 export const PLATFORM_FOUR_HOUR_POLICY_PLACEHOLDER =
-	"After payment, the platform fee and Electronic Documentary Stamp Tax (EDST) are non-refundable. Any reschedule, refund, or no refund of the notarial act fee or consultation fee is between the client and the ENP or lawyer. The platform does not decide or issue that refund. If the ENP or lawyer cancels entirely, 1 Qredit (PHP 50) is charged to their account, either deducted from their prepaid Qredit balance or added to their monthly invoice, and is non-refundable. Their reschedule also debits 1 Qredit (PHP 50), and the client pays nothing. After payment, a client reschedule costs 1 Qredit (PHP 50). The ENP or lawyer is not charged."
+	"After payment, the facility fee and Electronic Documentary Stamp Tax (EDST) are non-refundable. Any reschedule, refund, or no refund of the notarial act fee or consultation fee is between the client and the ENP or lawyer. The platform does not decide or issue that refund. If the ENP or lawyer cancels entirely, 1 Qredit (PHP 50) is charged to their account, either deducted from their prepaid Qredit balance or added to their monthly invoice, and is non-refundable. Their reschedule also debits 1 Qredit (PHP 50), and the client pays nothing. After payment, a client reschedule costs 1 Qredit (PHP 50). The ENP or lawyer is not charged."
 
 /** Fixed platform notice, then the ENP's policy or the four-hour default. */
 export function EnpSessionPolicyNotice({
@@ -66,7 +66,7 @@ export function EnpSessionPolicyNotice({
 				</div>
 			)}
 			<p>
-				Paid platform fees, applicable eDST, and notarial service fees are non-refundable. You may
+				Paid facility fees, applicable eDST, and notarial service fees are non-refundable. You may
 				reschedule or apply your service payment to another booking with the same ENP. Review your
 				ENP&apos;s Payment Instructions &amp; Policy in Review Quote.
 			</p>

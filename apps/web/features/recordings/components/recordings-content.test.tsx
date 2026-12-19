@@ -183,12 +183,13 @@ describe("RecordingsContent", () => {
 		recordings.data = [availableRecording()]
 		render(<RecordingsContent />)
 
-		expect(screen.getAllByText(/One payment covers all of its recordings/).length).toBeGreaterThan(
-			1
-		)
-		expect(screen.getByText(/per appointment/)).toBeInTheDocument()
+		expect(
+			screen.getByText(/One payment covers all parts and rescheduled sessions/)
+		).toBeInTheDocument()
 		expect(screen.queryByText(/per\s+recording/)).not.toBeInTheDocument()
-		expect(screen.getByText(/Select any recording of the appointment/)).toBeInTheDocument()
+		expect(
+			screen.getByText(/Pick any recording from the appointment to extend all of its clips/)
+		).toBeInTheDocument()
 	})
 
 	describe("deleting a recording", () => {

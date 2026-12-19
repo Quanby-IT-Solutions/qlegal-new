@@ -9,7 +9,7 @@ describe("EnpSessionPolicyNotice", () => {
 
 		expect(
 			screen.getByText(
-				"Paid platform fees, applicable eDST, and notarial service fees are non-refundable. You may reschedule or apply your service payment to another booking with the same ENP. Review your ENP's Payment Instructions & Policy in Review Quote."
+				"Paid facility fees, applicable eDST, and notarial service fees are non-refundable. You may reschedule or apply your service payment to another booking with the same ENP. Review your ENP's Payment Instructions & Policy in Review Quote."
 			)
 		).toBeVisible()
 		expect(screen.getByText("Atty. Cruz's payment & cancellation policy")).toBeVisible()
@@ -27,7 +27,7 @@ describe("EnpSessionPolicyNotice", () => {
 
 		expect(
 			screen.getByText(
-				/Paid platform fees, applicable eDST, and notarial service fees are non-refundable/i
+				/Paid facility fees, applicable eDST, and notarial service fees are non-refundable/i
 			)
 		).toBeVisible()
 		expect(screen.getByText("Cancel 24 hours ahead for a full courtesy reschedule.")).toBeVisible()

@@ -60,7 +60,7 @@ describe("NpnVerifyTool", () => {
 		expect(screen.getByText("Active")).toHaveAttribute("data-tone", "ready")
 		expect(
 			screen.getByText(
-				"Checked 17 Nov 2026, 9:52 AM (PHT). This check doesn't change platform approval."
+				"Checked 17 Nov 2026, 9:52 AM (PHT). This check doesn't change facility approval."
 			)
 		).toBeInTheDocument()
 	})

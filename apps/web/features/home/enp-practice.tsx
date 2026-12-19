@@ -38,7 +38,7 @@ const features = [
 	{
 		icon: ChartBarLineIcon,
 		title: "Built for ENPs",
-		description: "Tools and support designed for the electronic notarization process.",
+		description: "Purpose-built tools for electronic notarization.",
 	},
 ] as const
 
@@ -153,8 +153,7 @@ export function EnpPractice() {
 						Take Your Notarial Practice <span className="text-[var(--brand-red)]">Online.</span>
 					</h2>
 					<p className="mx-auto mt-4 max-w-lg text-base leading-relaxed text-[var(--brand-navy)]/80 sm:mx-0 sm:text-lg dark:text-white/75">
-						Be part of the {brand.name} network and serve clients through a secure platform built
-						for electronic notarization.
+						Join the {brand.name} network and serve clients through a secure electronic notarization facility.
 					</p>
 
 					<ul className="mt-8 grid list-none gap-5 sm:grid-cols-2 lg:grid-cols-4 lg:gap-0">

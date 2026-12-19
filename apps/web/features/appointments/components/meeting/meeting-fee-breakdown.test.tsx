@@ -21,7 +21,7 @@ describe("meeting fee labels", () => {
 		expect(
 			within(screen.getByLabelText("Session fee breakdown")).getAllByText("₱100")
 		).toHaveLength(2)
-		expect(screen.getByText("Platform fee")).toBeInTheDocument()
+		expect(screen.getByText("Facility fee")).toBeInTheDocument()
 		expect(screen.getByText("₱200")).toBeInTheDocument()
 	})
 	it("keeps the notarial label and amounts for notarization", () => {
@@ -36,7 +36,7 @@ describe("meeting fee labels", () => {
 				breakdown={{ ...breakdown, notarialFeePhp: 300, qreditsFeePhp: 0, totalPhp: 300 }}
 			/>
 		)
-		expect(screen.queryByText("Platform fee")).not.toBeInTheDocument()
+		expect(screen.queryByText("Facility fee")).not.toBeInTheDocument()
 		expect(
 			within(screen.getByLabelText("Session fee breakdown")).getAllByText("₱300")
 		).toHaveLength(2)

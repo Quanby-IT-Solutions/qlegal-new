@@ -241,7 +241,7 @@ describe("EnsCommissionAnnouncement", () => {
 		expect(video).not.toBeInTheDocument()
 		expect(screen.getByRole("heading", { name: "Trainings & Webinars" })).toBeInTheDocument()
 		expect(
-			screen.getByRole("img", { name: /platform walkthrough and onboarding/i })
+			screen.getByRole("img", { name: /facility walkthrough and onboarding/i })
 		).toHaveAttribute("src", "/training/training-1.jpg")
 		expect(screen.getByRole("img", { name: /enterprise online hands-on/i })).toHaveAttribute(
 			"src",

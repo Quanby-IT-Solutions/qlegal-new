@@ -962,15 +962,15 @@ export function DocumentReviewCard({
 							</div>
 							<p className="text-muted-foreground mt-0.5">
 								{typeof r.quoteExternalPaidFeePhp === "number" && r.quoteExternalPaidFeePhp > 0
-									? "This quote is on a billing arrangement. Nothing is due on the platform."
+									? "This quote is on a billing arrangement. Nothing is due on the facility."
 									: r.quotePaymentChannel === "billing_arrangement"
 										? isEnp
-											? "This quote is on a monthly retainer. Nothing is due on the platform — waiting for the client to accept."
-											: "This quote is on a monthly retainer. Nothing is due on the platform — accept to continue."
+											? "This quote is on a monthly retainer. Nothing is due on the facility — waiting for client acceptance."
+											: "This quote is on a monthly retainer. Nothing is due on the facility — accept to continue."
 										: r.quotePaymentChannel === "waived"
-											? "The notarial fee is waived. Nothing is due on the platform."
+											? "The notarial fee is waived. Nothing is due on the facility."
 											: r.quotePaymentChannel === "altpaynet" && (r.quoteTotalPhp ?? 0) === 0
-												? "Nothing is due on the platform, and this quote is not added to a monthly statement."
+												? "Nothing is due on the facility, and this quote is excluded from monthly statements."
 												: sessionUsesVideoMeeting(r.sessionMode)
 													? isEnp
 														? "The encrypted meeting is created as soon as the client pays."

@@ -72,7 +72,7 @@ function PeerRow({
 					) : null}
 				</div>
 				{isTechSupportTag(peer.supportTag) ? (
-					<p className="text-muted-foreground text-xs">Platform bugs, login, and app access help</p>
+					<p className="text-muted-foreground text-xs">Facility bugs, login, and account access help</p>
 				) : isLegalSupportTag(peer.supportTag) ? (
 					<p className="text-muted-foreground text-xs">
 						Notarial process, compliance, and legal admin help
@@ -222,7 +222,7 @@ export function MessagesNewChatDialog() {
 							<div className="space-y-4">
 								<SupportPeerSection
 									title="Tech issues"
-									description={`${QUANBY_TECH_SUPPORT_DISPLAY_NAME} — platform and account help`}
+									description={`${QUANBY_TECH_SUPPORT_DISPLAY_NAME} — facility and account help`}
 									peers={techPeers}
 									disabled={isOpeningConversation}
 									onPick={peer => void handlePick(peer)}

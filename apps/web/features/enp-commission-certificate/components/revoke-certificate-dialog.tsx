@@ -157,7 +157,7 @@ export function RevokeCertificateDialog({
 					</AlertDialogMedia>
 					<AlertDialogTitle>Revoke commission certificate?</AlertDialogTitle>
 					<AlertDialogDescription>
-						This removes platform approval for notarization. The ENP will see your reason. Existing
+						This removes facility approval for notarization. The ENP will see your reason. Existing
 						records will not be deleted.
 					</AlertDialogDescription>
 				</AlertDialogHeader>

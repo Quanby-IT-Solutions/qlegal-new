@@ -28,7 +28,7 @@ const paths = [
 		id: "start-enotarization" as const,
 		icon: UserIcon,
 		title: "I need a document notarized",
-		description: "For individuals who need documents notarized securely and conveniently.",
+		description: "Notarize personal documents securely, online or in person.",
 		cta: "Start eNotarization",
 		tone: "blue" as const,
 		ctaVariant: "solid" as const,
@@ -47,7 +47,7 @@ const paths = [
 		icon: Building03Icon,
 		title: "I represent a business",
 		description:
-			"A secure, scalable electronic notarization solution for organizations and high-volume transactions.",
+			"High-volume electronic notarization for organizations and teams.",
 		cta: "Explore Business Solutions",
 		tone: "blue" as const,
 		ctaVariant: "outline" as const,

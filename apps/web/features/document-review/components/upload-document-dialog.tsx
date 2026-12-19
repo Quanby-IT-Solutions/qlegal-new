@@ -242,7 +242,7 @@ function UploadDocumentDialogShell({
 		: isConsultation
 			? lockedEnp
 				? `Remote video consultation with ${lockedEnp.displayName}. Documents are optional.`
-				: "A consultation is booked directly with your chosen professional. Pick a lawyer or ENP, choose a time on their schedule, and describe your concern — you’ll receive a consultation quote to review and approve before your session is confirmed."
+				: "Book directly with your chosen lawyer or ENP. Pick a time and describe your concern — you’ll receive a quote to approve before confirmation."
 			: lockedEnp
 				? `Send your PDF directly to ${lockedEnp.displayName}. They receive it automatically.`
 				: isFirmClient

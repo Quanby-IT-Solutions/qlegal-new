@@ -61,13 +61,13 @@ describe("OAuthErrorClient", () => {
 
 		render(<OAuthErrorClient />)
 
-		expect(screen.getByText(/Clearing old browser sign-in cookies/i)).toBeInTheDocument()
+		expect(screen.getByText(/Clearing stale browser cookies/i)).toBeInTheDocument()
 		expect(screen.getByTestId("oauth-error-retry-google")).toBeDisabled()
 
 		resolvePrepare?.()
 
 		await waitFor(() => {
-			expect(screen.getByText(/We’ve cleared the old browser sign-in cookies/i)).toBeInTheDocument()
+			expect(screen.getByText(/We cleared the stale browser cookies/i)).toBeInTheDocument()
 		})
 		expect(screen.getByTestId("oauth-error-retry-google")).toBeEnabled()
 	})

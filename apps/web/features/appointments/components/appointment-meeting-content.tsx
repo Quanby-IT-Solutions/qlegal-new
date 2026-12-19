@@ -3197,7 +3197,7 @@ export function AppointmentMeetingContent({
 										? apt?.bookingPaymentMethod === "cash"
 											? "Client will pay cash in person"
 											: apt?.bookingPaymentMethod === "billed"
-												? "Billing arrangement — settled outside the platform"
+												? "Billing arrangement — settled outside the facility"
 												: apt?.bookingPaymentMethod === "waived"
 													? "Pro bono / waived — quote fees locked"
 													: "Client payment received"
@@ -5159,7 +5159,7 @@ function EnpNoShowEndedPanel({
 							<li className="flex gap-3">
 								<span className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
 								<span>
-									The platform fee and EDST are non-refundable. Any refund of the notarial act fee
+									The facility fee and EDST are non-refundable. Any refund of the notarial act fee
 									is between the client and the ENP. No client cancellation fee applies.
 								</span>
 							</li>

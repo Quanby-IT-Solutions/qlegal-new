@@ -53,7 +53,7 @@ export function MeetingFeeBreakdownView({
 		...(breakdown.qreditsFeePhp > 0
 			? [
 					{
-						label: "Platform fee",
+						label: "Facility fee",
 						amountPhp: breakdown.qreditsFeePhp,
 					},
 				]

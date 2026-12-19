@@ -1107,7 +1107,7 @@ export function SettingsPageContent() {
 					<Card>
 						<CardHeader>
 							<CardTitle>Support & legal</CardTitle>
-							<CardDescription>Get help or review our platform policies.</CardDescription>
+							<CardDescription>Get help or review our facility policies.</CardDescription>
 						</CardHeader>
 						<CardContent className="space-y-4">
 							<div className="flex flex-wrap gap-2">

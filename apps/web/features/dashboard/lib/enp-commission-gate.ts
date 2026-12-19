@@ -42,7 +42,7 @@ export function isEnpPendingHearingBlock(profile: UserProfile | undefined): bool
 export function enpCommissionBlockedBody(profile: UserProfile): string {
 	return (
 		profile.commissionValidation?.blockReason ??
-		"Your notarial commission is not active. You cannot perform notarial acts until your commission is renewed and your profile is updated."
+		"Your notarial commission is inactive. Renew your commission and update your profile to perform notarial acts."
 	)
 }
 

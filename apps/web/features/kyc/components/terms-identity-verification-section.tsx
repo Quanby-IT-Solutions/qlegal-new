@@ -40,7 +40,7 @@ function statusLabel(status: IdentityStatus): string {
 
 function statusDescription(status: IdentityStatus, role: UserRole): string {
 	if (status === "verified") {
-		return "Your identity is verified. You can enter the platform once you accept the terms below."
+		return "Your identity is verified. Accept the terms below to enter the facility."
 	}
 	if (status === "pending") {
 		return PENDING_IDENTITY_DESCRIPTION
@@ -49,9 +49,9 @@ function statusDescription(status: IdentityStatus, role: UserRole): string {
 		return "Verification was declined. Start again with a clear, valid government-issued ID."
 	}
 	if (role === "client") {
-		return "Verify your identity to protect your account before entering the platform."
+		return "Verify your identity to protect your account before entering the facility."
 	}
-	return "Complete identity verification to satisfy platform requirements before entering."
+	return "Complete identity verification to meet facility requirements before entering."
 }
 
 function statusBadgeClass(status: IdentityStatus): string {

@@ -38,7 +38,7 @@ const BRAND_PILLARS = [
 		icon: Shield01Icon,
 		label: "Secure",
 		title: "Protection in every transaction.",
-		body: "Every document is handled with care and confidentiality through secure digital workflows, encrypted records, and legally compliant processes that protect each transaction from start to finish.",
+		body: "Every document is protected end to end with encrypted records and Supreme Court-aligned workflows.",
 	},
 	{
 		icon: Certificate01Icon,

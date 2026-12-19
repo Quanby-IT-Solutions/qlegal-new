@@ -201,7 +201,7 @@ export function SessionQuotationBreakdown({
 						<PesoRow label="Electronic Documentary Stamp Tax (eDST)" amountPhp={edstFeePhp} />
 					) : null}
 					<PesoRow
-						label={isClient ? "Platform fee" : `Qredits consumed (${peso.qreditsConsumed})`}
+						label={isClient ? "Facility fee" : `Qredits consumed (${peso.qreditsConsumed})`}
 						amountPhp={peso.qreditsFeePhp}
 						hint={
 							!isClient && peso.notarialFeePhp === 0 && peso.qreditsConsumed > 0

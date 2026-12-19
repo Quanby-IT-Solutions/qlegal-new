@@ -88,7 +88,7 @@ export function VerificationPrintSheet({
 	const statusCopy = isOk
 		? `This document has been successfully verified as having been electronically notarized using this facility (${enfName}).`
 		: isVoided
-			? "This document was electronically notarized and sealed on this platform, but its Notarial Book entry has since been voided. Do not rely on this document."
+			? "This document was electronically notarized and sealed on this facility, but its Notarial Book entry has since been voided. Do not rely on this document."
 			: `Verification could not be completed. No record matching the scanned QR code (${code || "—"}) was found in the database of this facility (${enfName}).`
 
 	return (
@@ -315,7 +315,7 @@ export function VerificationPrintSheet({
 								What we checked
 							</th>
 							<td className="px-3.5 py-1.5 align-top font-medium [word-break:normal] text-[#3A3F4B]">
-								✓ Sealed on this platform · {isVoided ? "✕ ENB entry voided" : "✓ ENB entry active"}{" "}
+								✓ Sealed on this facility · {isVoided ? "✕ ENB entry voided" : "✓ ENB entry active"}{" "}
 								·{" "}
 								{result.notarialRegistryId
 									? "✓ SC Notarial Registry ID present"

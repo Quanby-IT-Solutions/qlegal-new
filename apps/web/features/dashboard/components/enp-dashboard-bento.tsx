@@ -462,7 +462,7 @@ export function EnpAccountStatusBento({
 				<BentoTile
 					label="Account role"
 					value={roleLabel}
-					subtitle={organizationName ? `Member of ${organizationName}` : "Platform access level"}
+					subtitle={organizationName ? `Member of ${organizationName}` : "Facility access level"}
 					icon={icons.role}
 					tone="neutral"
 				/>

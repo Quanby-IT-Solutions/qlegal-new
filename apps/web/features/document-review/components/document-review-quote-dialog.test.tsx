@@ -132,13 +132,13 @@ describe("DocumentReviewQuoteDialog", () => {
 
 		expect(screen.getByRole("heading", { name: "Review notary quote" })).toBeVisible()
 		expect(screen.getByText("Quotation for review")).toBeVisible()
-		expect(screen.getByText("Platform fee")).toBeVisible()
+		expect(screen.getByText("Facility fee")).toBeVisible()
 		expect(screen.getByRole("button", { name: "Decline" })).toBeVisible()
 		expect(screen.queryByRole("button", { name: "Pay now" })).not.toBeInTheDocument()
 		expect(screen.queryByText(/Preparing your e-invoice/i)).not.toBeInTheDocument()
 		expect(
 			screen.getAllByText(
-				/Paid platform fees, applicable eDST, and notarial service fees are non-refundable/i
+				/Paid facility fees, applicable eDST, and notarial service fees are non-refundable/i
 			).length
 		).toBeGreaterThan(0)
 		expect(screen.queryByText(/my secretary/i)).not.toBeInTheDocument()
@@ -167,7 +167,7 @@ describe("DocumentReviewQuoteDialog", () => {
 
 		expect(
 			screen.getByText(
-				"Your notary reviewed your document. This quote is on a billing arrangement. Nothing is due on the platform. Accept to start the meeting immediately."
+				"Your notary reviewed your document. This quote is on a billing arrangement. Nothing is due on the facility. Accept to start the meeting immediately."
 			)
 		).toBeVisible()
 		expect(screen.getByLabelText("Billing arrangement receipt")).toBeVisible()
@@ -222,7 +222,7 @@ describe("DocumentReviewQuoteDialog", () => {
 
 		render(<DocumentReviewQuoteDialog request={waived} open onOpenChange={vi.fn()} />)
 
-		expect(screen.getByText("Platform due: ₱0")).toBeVisible()
+		expect(screen.getByText("Facility due: ₱0")).toBeVisible()
 		expect(screen.queryByText("Electronic Documentary Stamp Tax (eDST)")).not.toBeInTheDocument()
 		expect(screen.queryByText(/₱-/)).not.toBeInTheDocument()
 		expect(screen.getAllByTestId("edst-attach").map(stamp => stamp.textContent)).toEqual([
@@ -298,12 +298,12 @@ describe("DocumentReviewQuoteDialog", () => {
 		expect(screen.getByText(BILLING_ARRANGEMENT_CLIENT_NOTICE)).toBeVisible()
 		expect(
 			screen.queryByText(
-				"This quote is covered by your billing arrangement. Nothing is due on the platform."
+				"This quote is covered by your billing arrangement. Nothing is due on the facility."
 			)
 		).not.toBeInTheDocument()
 		expect(screen.queryByText(/₱/)).not.toBeInTheDocument()
 		expect(screen.queryByText("Quotation for review")).not.toBeInTheDocument()
-		expect(screen.queryByText("Platform due: ₱0")).not.toBeInTheDocument()
+		expect(screen.queryByText("Facility due: ₱0")).not.toBeInTheDocument()
 		expect(screen.queryByLabelText("Billing arrangement receipt")).not.toBeInTheDocument()
 		expect(screen.queryByTestId("edst-attach")).not.toBeInTheDocument()
 		expect(screen.queryByTestId("inline-payment")).not.toBeInTheDocument()

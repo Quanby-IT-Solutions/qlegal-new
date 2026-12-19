@@ -431,31 +431,29 @@ export function RecordingsContent() {
 						Extend Recording Access (1 Year)
 					</h2>
 					<p className="text-muted-foreground mt-1 text-sm">
-						Keep an appointment&apos;s recordings accessible for 365 days for 1 Qredit (₱
-						{EXTENSION_PRICE_PHP}) per appointment. One payment covers all of its recordings,
-						including every part and any rescheduled meeting. Qredit prices are exclusive of VAT,
-						which is added on top.
+						Extend access to an appointment&apos;s recordings for 1 year for 1 Qredit (₱
+						{EXTENSION_PRICE_PHP} + VAT). One payment covers all parts and rescheduled sessions.
 					</p>
 					<ol className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
 						<ExtensionStep
 							n={1}
-							title="Choose an appointment"
-							body="Select any recording of the appointment. Extending it covers all of that appointment's recordings."
+							title="Select an appointment"
+							body="Pick any recording from the appointment to extend all of its clips."
 						/>
 						<ExtensionStep
 							n={2}
 							title="Pay via bank transfer"
-							body={`Send ₱${EXTENSION_PRICE_PHP} (1 Qredit, plus VAT) to Quanby Solutions, Inc. (Landbank Rotonda Branch).`}
+							body={`Transfer ₱${EXTENSION_PRICE_PHP} + VAT (1 Qredit) to Quanby Solutions, Inc. (Landbank Rotonda Branch).`}
 						/>
 						<ExtensionStep
 							n={3}
-							title="Upload Payment Proof"
-							body="Upload the bank transfer screenshot and enter the reference number."
+							title="Upload proof of payment"
+							body="Attach your transfer receipt and enter the reference number."
 						/>
 						<ExtensionStep
 							n={4}
-							title="Wait for Confirmation"
-							body="Quanby will confirm your payment and extend access within 1 business day."
+							title="Wait for confirmation"
+							body="We'll verify your payment and extend access within 1 business day."
 						/>
 					</ol>
 				</div>

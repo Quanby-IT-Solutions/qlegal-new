@@ -68,7 +68,7 @@ function MaintenanceNoticesBanner({ notices }: { notices: MaintenanceWindow[] })
 			<CardHeader className="pb-3">
 				<CardTitle className="text-base">Upcoming Maintenance Windows</CardTitle>
 				<CardDescription>
-					Scheduled platform maintenance. Some features may be unavailable during these windows.
+					Scheduled facility maintenance. Some features may be unavailable during this window.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-3">

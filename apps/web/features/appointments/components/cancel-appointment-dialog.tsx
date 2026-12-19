@@ -162,7 +162,7 @@ export function CancelAppointmentDialog({
 						{actor === "client" && creditToTokenPhp > 0 ? (
 							<div>
 								Your online payment of <strong>₱{creditToTokenPhp.toLocaleString("en-PH")}</strong>{" "}
-								includes a platform fee and EDST that are non-refundable.
+								includes a facility fee and EDST that are non-refundable.
 							</div>
 						) : null}
 						<div>This cannot be undone.</div>

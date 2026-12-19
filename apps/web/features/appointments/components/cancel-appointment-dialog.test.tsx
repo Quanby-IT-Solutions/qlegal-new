@@ -132,7 +132,7 @@ describe("CancelAppointmentDialog", () => {
 			/>
 		)
 		expect(screen.getByRole("heading", { name: "Cancel ongoing session" })).toBeVisible()
-		expect(screen.getByText(/platform fee and EDST are non-refundable/i)).toBeVisible()
+		expect(screen.getByText(/facility fee and EDST are non-refundable/i)).toBeVisible()
 		expect(screen.getByText(/schedule or reschedule a new session with your ENP/i)).toBeVisible()
 	})
 

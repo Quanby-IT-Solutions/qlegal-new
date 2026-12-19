@@ -72,7 +72,7 @@ describe("SessionQuotationBreakdown", () => {
 		expect(screen.getByText("Quotation for review")).toBeInTheDocument()
 		expect(screen.getByText("ENP notarial act fee")).toBeInTheDocument()
 		expect(screen.getByText("Qredits consumed (2)")).toBeInTheDocument()
-		expect(screen.queryByText("Platform fee")).not.toBeInTheDocument()
+		expect(screen.queryByText("Facility fee")).not.toBeInTheDocument()
 		expect(screen.getByText("Subtotal")).toBeInTheDocument()
 		expect(screen.getByText("VAT (12%)")).toBeInTheDocument()
 		expect(screen.getByText("TOTAL")).toBeInTheDocument()
@@ -94,7 +94,7 @@ describe("SessionQuotationBreakdown", () => {
 
 		expect(screen.queryByText("Credit Consumption Breakdown")).not.toBeInTheDocument()
 		expect(screen.queryByText("1 Principal × 1 Qredit")).not.toBeInTheDocument()
-		expect(screen.getByText("Platform fee")).toBeInTheDocument()
+		expect(screen.getByText("Facility fee")).toBeInTheDocument()
 		expect(screen.queryByText(/Qredits consumed/i)).not.toBeInTheDocument()
 		expect(screen.getByText("₱100")).toBeInTheDocument()
 		expect(screen.getByText("₱448")).toBeInTheDocument()

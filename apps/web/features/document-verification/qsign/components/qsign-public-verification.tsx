@@ -87,7 +87,7 @@ export function QsignPublicVerification({
 			>
 				<p>
 					{voided ? (
-						"This document was electronically notarized and sealed on this platform, but its Notarial Book entry has since been voided."
+						"This document was electronically notarized and sealed on this facility, but its Notarial Book entry has since been voided."
 					) : (
 						<>
 							This document has been successfully verified as having been electronically notarized
@@ -292,7 +292,7 @@ export function QsignPublicVerification({
 									ok: true,
 									text: matchedByUpload
 										? "Your file's SHA-256 fingerprint matches the sealed copy on record."
-										: "The code belongs to a document notarized and sealed on this platform.",
+										: "The code belongs to a document notarized and sealed on this facility.",
 								},
 								{
 									ok: !voided,

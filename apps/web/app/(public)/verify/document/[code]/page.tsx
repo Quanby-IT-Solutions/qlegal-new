@@ -4,7 +4,7 @@ import { QsignDocumentVerifyContent } from "@/features/document-verification/qsi
 
 export const metadata: Metadata = {
 	title: "Verify Sealed Document",
-	description: "Verify a document notarized and sealed on this platform.",
+	description: "Verify a document notarized and sealed on this facility.",
 	robots: { index: false, follow: false },
 	referrer: "no-referrer",
 }

@@ -249,7 +249,7 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 						description={
 							isConsultation
 								? "Optional for consultations. Your files stay on this device until you create an account."
-								: "Your files stay on this device until you create an account. After sign-up, verify your identity and we will submit them for notary review."
+								: "Your files stay on this device until you sign up and verify your identity, then we submit them for notary review."
 						}
 					/>
 					<DocumentsUploadStep

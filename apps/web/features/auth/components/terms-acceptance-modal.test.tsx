@@ -95,7 +95,7 @@ describe("TermsAcceptanceModal", () => {
 		const user = userEvent.setup()
 		renderModal()
 
-		expect(screen.getByRole("heading", { name: /before you enter the platform/i })).toBeTruthy()
+		expect(screen.getByRole("heading", { name: /before you continue/i })).toBeTruthy()
 		expect(
 			screen.getByText(/read all 3 documents, verify your identity on the final step/i)
 		).toBeInTheDocument()
@@ -119,7 +119,7 @@ describe("TermsAcceptanceModal", () => {
 			screen.getByText(new RegExp(`${brand.shortName} platform terms of use`, "i"))
 		).toBeInTheDocument()
 
-		const acceptButton = screen.getByRole("button", { name: /accept.*enter platform/i })
+		const acceptButton = screen.getByRole("button", { name: /accept.*enter facility/i })
 		expect(acceptButton).toBeDisabled()
 
 		const finalConsentCheckbox = screen.getByRole("checkbox", {
@@ -145,7 +145,7 @@ describe("TermsAcceptanceModal", () => {
 		expect(
 			screen.getByRole("checkbox", { name: /i have read and accept the terms/i })
 		).toBeChecked()
-		expect(screen.getByRole("button", { name: /accept.*enter platform/i })).toBeEnabled()
+		expect(screen.getByRole("button", { name: /accept.*enter facility/i })).toBeEnabled()
 		expect(sessionStorage.getItem("ql-terms-consented")).toBeNull()
 	})
 })

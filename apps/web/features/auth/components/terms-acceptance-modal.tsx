@@ -344,11 +344,11 @@ export function TermsAcceptanceModal({
 							</div>
 							<div className="min-w-0 flex-1">
 								<DialogTitle className="text-foreground font-poppins text-sm leading-tight font-bold tracking-normal sm:text-base">
-									Before you enter the platform
+									Before you continue
 								</DialogTitle>
 								<p className="font-montserrat mt-1 text-[0.6875rem] leading-snug text-[#c9bfdc] sm:text-xs">
 									{kycOnlyMode ? (
-										"Complete identity verification on the final step, then enter the platform."
+										"Complete identity verification on the final step to enter the facility."
 									) : roleKycExempt ? (
 										<>
 											Read all 3 documents, check the box, then tap{" "}
@@ -521,7 +521,7 @@ export function TermsAcceptanceModal({
 						{isFinalStep && !canAccept && !KYC_VERIFICATION_TEMPORARILY_DISABLED && !kycVerified ? (
 							<p className="text-muted-foreground font-montserrat mb-2 text-[0.625rem] leading-relaxed sm:text-[0.6875rem] dark:text-[#b9aecf]">
 								Complete identity verification above to unlock the acknowledgement checkbox and{" "}
-								{kycOnlyMode ? "Enter Platform" : "Accept & Enter Platform"}.
+								{kycOnlyMode ? "Enter Facility" : "Accept & Enter Facility"}.
 							</p>
 						) : null}
 
@@ -604,8 +604,8 @@ export function TermsAcceptanceModal({
 										? acceptMutation.isPending
 											? "Saving…"
 											: kycOnlyMode
-												? "Enter Platform"
-												: "Accept & Enter Platform"
+												? "Enter Facility"
+												: "Accept & Enter Facility"
 										: "Continue to Next Document"}
 									{!isFinalStep ? (
 										<HugeiconsIcon icon={ArrowRight01Icon} className="size-5" strokeWidth={2} />

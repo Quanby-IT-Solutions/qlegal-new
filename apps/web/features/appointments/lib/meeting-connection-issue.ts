@@ -26,7 +26,7 @@ export type MeetingConnectionIssue = {
 }
 
 export const MEETING_MEDIA_ISSUE_MESSAGE =
-	"Check your camera and microphone permissions, then try again. Make sure a working camera and microphone are available on this device."
+	"Check your camera and microphone permissions and confirm both devices are connected, then try again."
 
 export const MEETING_LOCATION_ISSUE_MESSAGE =
 	"Your location is not verified for this session. Complete the location check in the lobby, then enter the meeting."

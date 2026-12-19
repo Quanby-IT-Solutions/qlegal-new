@@ -187,7 +187,7 @@ export const ENP_COMMISSION_GUIDE = {
 					{ text: "Once verified, your Applicant-ENP account is upgraded to a " },
 					{ text: "Certified ENP Account", bold: true },
 					{
-						text: `, giving you access to the applicable ${brand.name} electronic notarization tools and enabling you to serve clients through the platform.`,
+						text: `, giving you access to the applicable ${brand.name} electronic notarization tools and enabling you to serve clients through the facility.`,
 					},
 				],
 				[

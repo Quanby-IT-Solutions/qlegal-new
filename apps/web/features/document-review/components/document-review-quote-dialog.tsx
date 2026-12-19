@@ -230,10 +230,10 @@ export function DocumentReviewQuoteDialog({
 	const enpInitiated = request?.initiatedBy === "enp"
 	const alreadyPaidCopy =
 		isBillingArrangement || externalPaidFeePhp !== null
-			? "This quote is on a billing arrangement. Nothing is due on the platform."
+			? "This quote is on a billing arrangement. Nothing is due on the facility."
 			: isWaivedQuote
-				? "The notarial fee is waived. Nothing is due on the platform."
-				: "Nothing is due on the platform, and this quote is not added to a monthly statement."
+				? "The notarial fee is waived. Nothing is due on the facility."
+				: "Nothing is due on the facility, and this quote is excluded from monthly statements."
 	const reviewDescription =
 		enpInitiated && !requiresSlot
 			? feeRequired
@@ -890,7 +890,7 @@ export function DocumentReviewQuoteDialog({
 									</p>
 								) : isBillingArrangement ? null : (
 									<p className="text-muted-foreground col-span-2 flex items-baseline justify-end gap-2 text-sm">
-										{isWaivedQuote ? "Platform due" : "Total"}
+										{isWaivedQuote ? "Facility due" : "Total"}
 										<span className="text-foreground text-xl font-bold tabular-nums">
 											{formatPhp(isWaivedQuote ? 0 : quoteTotalPhp)}
 										</span>
@@ -1221,7 +1221,7 @@ export function DocumentReviewQuoteDialog({
 							) : isBillingArrangement ? null : (
 								<p className="text-left text-sm font-semibold tabular-nums">
 									{isWaivedQuote
-										? `Platform due: ${formatPhp(0)}`
+										? `Facility due: ${formatPhp(0)}`
 										: `Total: ${formatPhp(quoteTotalPhp)}`}
 								</p>
 							)}

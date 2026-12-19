@@ -45,7 +45,7 @@ function MaintenanceNoticesBanner({ notices }: { notices: MaintenanceWindow[] })
 				<div>
 					<p className="text-base font-semibold">Upcoming Maintenance Windows</p>
 					<p className="text-muted-foreground text-sm">
-						Scheduled platform maintenance. Some features may be unavailable during these windows.
+						Scheduled facility maintenance. Some features may be unavailable during this window.
 					</p>
 				</div>
 				{notices.map(notice => (
