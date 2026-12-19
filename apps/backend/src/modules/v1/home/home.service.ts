@@ -15,6 +15,13 @@ type LiveFacilityAnalyticsDto = V1Outputs["home"]["getLiveAnalytics"]
 
 const ONLINE_TTL_MS = 3 * 60 * 1000
 const AVERAGE_WINDOW_MS = 30 * 24 * 60 * 60 * 1000
+/**
+ * Sessions longer than this are treated as abandoned (left open, ended much later)
+ * and left out of the "average time to notarize" figure. On production (Dec 19, 2026)
+ * the 30-day median was ~11 min and p95 ~53 min; the 8 sessions over 2 h ran 2 h to
+ * 10 days and pushed the raw mean from ~15 min to ~59 min.
+ */
+export const AVERAGE_MAX_NOTARIZATION_SECONDS = 2 * 60 * 60
 
 @Injectable()
 export class HomeService {
@@ -125,7 +132,8 @@ export class HomeService {
 					eq(appointments.appointmentPurpose, "notarization"),
 					eq(appointments.status, "ended"),
 					gte(sessionRooms.endedAt, since),
-					sql`${sessionRooms.endedAt} > ${sessionRooms.startedAt}`
+					sql`${sessionRooms.endedAt} > ${sessionRooms.startedAt}`,
+					sql`extract(epoch from (${sessionRooms.endedAt} - ${sessionRooms.startedAt})) <= ${AVERAGE_MAX_NOTARIZATION_SECONDS}`
 				)
 			)
 		if (!row) return { seconds: null, sampleSize: 0 }
