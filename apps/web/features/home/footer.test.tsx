@@ -15,13 +15,15 @@ describe("Footer", () => {
 		expect(exploreLinks.map(link => [link.textContent, link.getAttribute("href")])).toEqual([
 			["Book a Notary", "https://notario.ph/consultation?purpose=notarization"],
 			["Book Consultation", "https://notario.ph/consultation"],
-			["Events", "/#upcoming-events"],
-			["Check My Document", "/#services"],
 			["Notarization Options", "/#notarize-options"],
+			["Check My Document", "/#services"],
 			["How It Works", "/#how-it-works-faq"],
+			["Events", "/#upcoming-events"],
 			["Support", "https://support.notario.ph/"],
 		])
 
+		expect(screen.getByText("Services")).toBeInTheDocument()
+		expect(screen.getByText("Resources")).toBeInTheDocument()
 		expect(screen.getByRole("link", { name: "Check My Document" })).toHaveAttribute(
 			"href",
 			"/#services"
