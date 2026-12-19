@@ -38,18 +38,18 @@ describe("ENP workspace section mirrors the client's", () => {
 		expect(section).toContain('label="Quick actions"')
 	})
 
-	it("keeps the ENP shortcut row separate from the client's QuickAction tiles", () => {
+	it("keeps the ENP shortcut row separate from the client's utility links", () => {
 		expect(enpBento).toContain("export function QuickActionRow")
-		expect(clientBento).toContain("function QuickAction(")
+		expect(clientBento).toContain("function UtilityLink(")
 		expect(clientBento).not.toContain("QuickActionRow")
 	})
 
-	it("keeps four ENP shortcuts and five client shortcuts", () => {
+	it("keeps four ENP shortcuts and three client utility links", () => {
 		const enpSection = enpBento.slice(enpBento.indexOf("export function EnpWorkspaceBento"))
 		const enpRows = enpSection.match(/<QuickActionRow/g)?.length ?? 0
-		const clientRows = clientBento.match(/<QuickAction\b/g)?.length ?? 0
+		const clientRows = clientBento.match(/<UtilityLink\b/g)?.length ?? 0
 		expect(enpRows).toBe(4)
-		expect(clientRows).toBe(5)
+		expect(clientRows).toBe(3)
 	})
 
 	it("points its shortcuts at routes an ENP actually has", () => {

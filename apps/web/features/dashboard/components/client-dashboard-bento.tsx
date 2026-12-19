@@ -1,25 +1,20 @@
 "use client"
 
 import * as React from "react"
+import { Suspense } from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import {
 	Alert02FreeIcons,
-	ArrowRight01FreeIcons,
 	ArrowRight01Icon,
-	Award04FreeIcons,
 	Calendar03Icon,
-	Call02Icon,
+	Cancel01Icon,
 	Certificate01Icon,
 	CheckmarkCircle02Icon,
 	CreditCardIcon,
 	File01Icon,
-	HelpCircleFreeIcons,
-	Mail01Icon,
 	Message01Icon,
 	SecurityCheckFreeIcons,
-	Shield01FreeIcons,
-	StampFreeIcons,
 	Upload04Icon,
 	UserMultiple02Icon,
 	Video01Icon,
@@ -36,24 +31,21 @@ import {
 	type UserProfile,
 } from "@repo/contracts"
 
-import { brand, isNotarioPh } from "@/core/brand/brand"
+import { brand } from "@/core/brand/brand"
 import { EnotarizationPhNotice } from "@/core/components/enotarization-ph-notice"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { buttonVariants } from "@/core/components/ui/button"
+import { Popover, PopoverContent, PopoverTrigger } from "@/core/components/ui/popover"
+import { SearchableSelectScope } from "@/core/components/ui/select"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
-import {
-	surfaceMark,
-	surfaceSolid,
-	surfaceText,
-	type SurfaceTone,
-} from "@/core/lib/surface-palette"
+import { surfaceMark, surfaceSolid, surfaceText } from "@/core/lib/surface-palette"
 import { cn } from "@/core/lib/utils"
 import { usePendingPrincipalIenQuicksignQuery } from "@/features/appointments/api/appointments.hooks"
 import { useGuestInviteSigningStates } from "@/features/appointments/components/ien-guest-session-status-card"
 import { viewerSessionEntry } from "@/features/appointments/lib/viewer-session-entry"
 import { firmDashboardWelcome } from "@/features/dashboard/lib/firm-dashboard-welcome"
 import { useDocumentReviewRequestsQuery } from "@/features/document-review/api/document-review.hooks"
-import { GatedUploadDocumentDialog } from "@/features/document-review/components/gated-upload-document-dialog"
+import { CreateTransactionPage } from "@/features/document-review/components/create-transaction-page"
 import { verifyDocumentPageHref } from "@/features/document-verification/lib/verify-document-url"
 import { ClientDashboardGuidesMenu } from "@/features/guided-tours/components/client-dashboard-guides-menu"
 import { IdentityDuplicateBlockedNotice } from "@/features/kyc/components/identity-duplicate-blocked-notice"
@@ -70,16 +62,6 @@ import {
 import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 import { useAllMeetingRecordingsQuery } from "@/features/recordings/api/recordings.hooks"
-
-import {
-	flatAccentButtonClass,
-	FlatAccentChip,
-	FlatAccentChips,
-	FlatAccentCta,
-	FlatAccentNote,
-	FlatAccentStat,
-	type ClientStatTone,
-} from "./dashboard-flat-accent"
 
 const CLOSED_APPOINTMENT = new Set<Appointment["status"]>(["cancelled", "declined"])
 const CLOSED_REVIEW = new Set<DocumentReviewRequest["status"]>([
@@ -297,155 +279,294 @@ function upcomingAppointments(appointments: Appointment[]): Appointment[] {
 		.slice(0, 3)
 }
 
-function IconMark({
-	icon,
-	tone = "navy",
-}: {
-	icon: React.ComponentProps<typeof HugeiconsIcon>["icon"]
-	tone?: SurfaceTone
-}) {
-	return (
-		<span
-			className={cn(
-				"flex size-8 shrink-0 items-center justify-center rounded-md",
-				surfaceMark[tone]
-			)}
-		>
-			<HugeiconsIcon icon={icon} className="size-4" strokeWidth={2} aria-hidden />
-		</span>
-	)
-}
+const PROMO_DISMISS_KEY = "notario.client-dashboard.promo-strip.dismissed"
 
-function StatCard({
+function MetricTile({
 	href,
 	icon,
 	label,
 	value,
-	detail,
+	sub,
 	loading,
-	tone,
-	valueColor,
+	alert = false,
 }: {
 	href: Route
 	icon: React.ComponentProps<typeof HugeiconsIcon>["icon"]
 	label: string
 	value: number
-	detail: React.ReactNode
+	sub?: string | null
 	loading?: boolean
-	tone: ClientStatTone
-	valueColor?: "ink" | "red" | "tone"
+	alert?: boolean
 }) {
 	return (
-		<FlatAccentStat
+		<Link
 			href={href}
-			icon={icon}
-			tone={tone}
-			label={label}
-			value={loading ? "…" : value}
-			valueColor={valueColor}
+			className={cn(
+				"group bg-card hover:border-primary/40 focus-visible:ring-ring/50 flex min-h-[78px] min-w-0 items-center gap-3 rounded-lg border px-3.5 py-3 transition-colors outline-none focus-visible:ring-2 sm:px-4",
+				alert
+					? "border-amber-300 bg-amber-50/60 dark:border-amber-700/70 dark:bg-amber-950/30"
+					: "border-border"
+			)}
 		>
-			{detail}
-		</FlatAccentStat>
+			<span
+				className={cn(
+					"flex size-9 shrink-0 items-center justify-center rounded-md",
+					alert
+						? "bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300"
+						: "bg-muted text-muted-foreground"
+				)}
+			>
+				<HugeiconsIcon icon={icon} className="size-4" strokeWidth={2} aria-hidden />
+			</span>
+			<span className="min-w-0 flex-1">
+				<span className="text-muted-foreground block text-[11px] font-medium tracking-wide whitespace-nowrap uppercase">
+					{label}
+				</span>
+				<span className="mt-0.5 flex min-w-0 items-baseline gap-2">
+					<span
+						className={cn(
+							"text-xl leading-none font-semibold tabular-nums",
+							alert ? "text-amber-700 dark:text-amber-300" : surfaceText.navy
+						)}
+					>
+						{loading ? "…" : value}
+					</span>
+					{sub && !loading ? (
+						<span className="text-muted-foreground text-xs break-words">{sub}</span>
+					) : null}
+				</span>
+			</span>
+			<HugeiconsIcon
+				icon={ArrowRight01Icon}
+				className="text-muted-foreground/60 group-hover:text-foreground size-4 shrink-0 transition-colors"
+				strokeWidth={2}
+				aria-hidden
+			/>
+		</Link>
 	)
 }
 
-function SectionCard({
+function PanelCard({
 	title,
 	icon,
-	viewAllHref,
+	action,
 	children,
+	className,
 }: {
 	title: string
 	icon: React.ComponentProps<typeof HugeiconsIcon>["icon"]
-	viewAllHref: Route
+	action?: React.ReactNode
 	children: React.ReactNode
+	className?: string
 }) {
 	return (
-		<section className="border-border bg-card flex min-w-0 flex-col rounded-xl border p-4 sm:p-5">
-			<div className="mb-2 flex items-center justify-between gap-3">
-				<h2 className={cn("flex min-w-0 items-center gap-2 text-sm font-medium", surfaceText.navy)}>
+		<section
+			className={cn("border-border bg-card flex min-w-0 flex-col rounded-lg border", className)}
+		>
+			<div className="border-border flex min-h-11 items-center justify-between gap-3 border-b px-4 py-2">
+				<h2
+					className={cn("flex min-w-0 items-center gap-2 text-sm font-semibold", surfaceText.navy)}
+				>
 					<HugeiconsIcon icon={icon} className="size-4 shrink-0" strokeWidth={2} aria-hidden />
 					<span className="break-words">{title}</span>
 				</h2>
-				<Link
-					href={viewAllHref}
-					className={cn(buttonVariants({ variant: "outline", size: "sm" }), "shrink-0")}
-				>
-					View All
-				</Link>
+				{action}
 			</div>
-			{children}
+			<div className="flex min-w-0 flex-1 flex-col">{children}</div>
 		</section>
 	)
 }
 
-function DateBlock({ iso }: { iso: string }) {
-	const date = new Date(iso)
+function ViewAllLink({ href }: { href: Route }) {
 	return (
-		<div
-			className={cn(
-				"flex w-12 shrink-0 flex-col items-center rounded-md px-1 py-1.5 text-center",
-				surfaceMark.navy
-			)}
+		<Link
+			href={href}
+			className="text-primary shrink-0 text-xs font-medium underline-offset-2 hover:underline"
 		>
-			<span className="text-[10px] font-medium tracking-wide uppercase opacity-80">
-				{format(date, "MMM")}
-			</span>
-			<span className="text-sm leading-none font-semibold">{format(date, "d")}</span>
-			<span className="text-[10px] opacity-80">{format(date, "EEE")}</span>
-		</div>
+			View all
+		</Link>
 	)
 }
 
-function QuickAction({
-	href,
-	onClick,
-	icon,
-	title,
-	description,
-	tone = "navy",
-	wide = false,
+function IdentityStatusPill({
+	profile,
+	kycHref,
+	blocked,
 }: {
-	href?: Route
-	onClick?: () => void
-	icon: React.ComponentProps<typeof HugeiconsIcon>["icon"]
-	title: string
-	description: string
-	tone?: SurfaceTone
-	wide?: boolean
+	profile: UserProfile
+	kycHref: Route
+	blocked: boolean
 }) {
-	const className = cn(
-		"hover:bg-muted/50 flex min-w-0 items-center gap-3 rounded-lg px-2 py-2.5 text-left transition",
-		wide && "sm:col-span-2"
+	const verified = profile.identityStatus === "verified" && !blocked
+	const steps = identitySteps(profile)
+
+	if (!verified) {
+		const pending = profile.identityStatus === "pending" && !blocked
+		return (
+			<Link
+				href={kycHref}
+				className={cn(
+					"inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors",
+					blocked
+						? "border-red-300 bg-red-50 text-red-700 hover:bg-red-100 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300"
+						: "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200"
+				)}
+			>
+				<HugeiconsIcon
+					icon={blocked ? Alert02FreeIcons : SecurityCheckFreeIcons}
+					className="size-3.5"
+					strokeWidth={2}
+					aria-hidden
+				/>
+				{blocked ? "Verification blocked" : pending ? "Verification pending" : "Verify Identity"}
+			</Link>
+		)
+	}
+
+	return (
+		<Popover>
+			<PopoverTrigger
+				openOnHover
+				delay={120}
+				className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 text-xs font-medium text-emerald-700 transition-colors outline-none hover:bg-emerald-100 focus-visible:ring-2 focus-visible:ring-emerald-400/50 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-950/70"
+			>
+				<HugeiconsIcon
+					icon={CheckmarkCircle02Icon}
+					className="size-3.5"
+					strokeWidth={2}
+					aria-hidden
+				/>
+				Identity Verified
+			</PopoverTrigger>
+			<PopoverContent align="start" className="w-64 gap-2 p-3">
+				<p className={cn("text-xs font-semibold", surfaceText.navy)}>Document Verification</p>
+				<ul className="flex flex-col gap-1.5">
+					{steps.map(step => (
+						<li key={step.label} className="flex items-center justify-between gap-3 text-xs">
+							<span className="text-foreground flex min-w-0 items-center gap-2">
+								<HugeiconsIcon
+									icon={CheckmarkCircle02Icon}
+									className={cn(
+										"size-3.5 shrink-0",
+										step.done ? surfaceText.teal : "text-muted-foreground"
+									)}
+									strokeWidth={2}
+									aria-hidden
+								/>
+								{step.label}
+							</span>
+							<span
+								className={cn(
+									"shrink-0 font-medium",
+									step.done ? surfaceText.teal : "text-muted-foreground"
+								)}
+							>
+								{step.done ? "Verified" : "Pending"}
+							</span>
+						</li>
+					))}
+				</ul>
+				<Link
+					href={kycHref}
+					className="text-primary text-xs font-medium underline-offset-2 hover:underline"
+				>
+					View verification details
+				</Link>
+			</PopoverContent>
+		</Popover>
 	)
-	const body = (
-		<>
-			<IconMark icon={icon} tone={tone} />
-			<span className="min-w-0 flex-1">
-				<span className="text-foreground block text-sm font-medium">{title}</span>
-				<span className="text-muted-foreground mt-0.5 block text-xs leading-relaxed">
-					{description}
-				</span>
-			</span>
+}
+
+function UtilityLink({
+	href,
+	icon,
+	label,
+}: {
+	href: Route
+	icon: React.ComponentProps<typeof HugeiconsIcon>["icon"]
+	label: string
+}) {
+	return (
+		<Link
+			href={href}
+			className="border-border bg-card text-foreground hover:border-primary/40 hover:bg-muted/50 inline-flex h-9 items-center gap-2 rounded-full border px-3.5 text-sm font-medium transition-colors"
+		>
 			<HugeiconsIcon
-				icon={ArrowRight01FreeIcons}
+				icon={icon}
 				className="text-muted-foreground size-4 shrink-0"
 				strokeWidth={2}
 				aria-hidden
 			/>
-		</>
+			{label}
+		</Link>
 	)
-	if (href) {
-		return (
-			<Link href={href} className={className}>
-				{body}
-			</Link>
-		)
+}
+
+function PromoStrip({ profile }: { profile: UserProfile }) {
+	const [dismissed, setDismissed] = React.useState(false)
+	React.useEffect(() => {
+		try {
+			if (localStorage.getItem(PROMO_DISMISS_KEY) === "1") setDismissed(true)
+		} catch {
+			/* Storage unavailable: keep the strip visible. */
+		}
+	}, [])
+	if (dismissed) return null
+	const dismiss = () => {
+		setDismissed(true)
+		try {
+			localStorage.setItem(PROMO_DISMISS_KEY, "1")
+		} catch {
+			/* Ignore storage failures. */
+		}
 	}
 	return (
-		<button type="button" onClick={onClick} className={className}>
-			{body}
-		</button>
+		<div
+			id="client-overview-signups"
+			className="border-border bg-muted/30 text-muted-foreground flex flex-col gap-2 rounded-lg border px-4 py-2.5 text-xs sm:flex-row sm:items-center sm:gap-4"
+		>
+			<div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-5 sm:gap-y-1">
+				<p className="flex flex-wrap items-center gap-x-1.5">
+					<span className="text-foreground font-medium">Are you a Lawyer?</span>
+					<Link
+						href={"/enp-partner-network" as Route}
+						className="text-primary font-medium underline-offset-2 hover:underline"
+					>
+						Join the {brand.name} network
+					</Link>
+				</p>
+				<span className="bg-border hidden h-4 w-px sm:block" aria-hidden />
+				<p className="flex flex-wrap items-center gap-x-1.5">
+					<span className="text-foreground font-medium">Want to apply as an ENP?</span>
+					<ApplyAsEnpButton
+						profile={profile}
+						visibility="always"
+						glyph="arrow"
+						className="text-primary hover:text-primary h-auto bg-transparent px-0 text-xs font-medium hover:bg-transparent hover:underline"
+					/>
+				</p>
+			</div>
+			<button
+				type="button"
+				onClick={dismiss}
+				aria-label="Dismiss"
+				className="text-muted-foreground hover:bg-muted hover:text-foreground -mr-1.5 inline-flex size-7 shrink-0 items-center justify-center self-end rounded-md transition-colors sm:self-auto"
+			>
+				<HugeiconsIcon icon={Cancel01Icon} className="size-3.5" strokeWidth={2} aria-hidden />
+			</button>
+		</div>
+	)
+}
+
+function EmbeddedNotarization() {
+	return (
+		<Suspense
+			fallback={<div className="bg-muted/40 m-4 h-64 animate-pulse rounded-lg" aria-hidden />}
+		>
+			<SearchableSelectScope mobileSheet>
+				<CreateTransactionPage embedded />
+			</SearchableSelectScope>
+		</Suspense>
 	)
 }
 
@@ -460,7 +581,6 @@ export function ClientActivityBento({
 	appointmentStatusCounts: AppointmentStatusCounts | undefined
 	appointmentsLoading: boolean
 }) {
-	const [uploadOpen, setUploadOpen] = React.useState(false)
 	const reviewsQ = useDocumentReviewRequestsQuery()
 	const recordingsQ = useAllMeetingRecordingsQuery()
 	const pendingQ = usePendingPrincipalIenQuicksignQuery()
@@ -492,7 +612,7 @@ export function ClientActivityBento({
 	const transactions = recentTransactions(appointments, reviews)
 	const displayName = clientDashboardName(profile)
 	const welcomeName = clientWelcomeName(profile)
-	const { headline: welcome, tagline: welcomeDetail } = firmDashboardWelcome({
+	const { headline: welcome } = firmDashboardWelcome({
 		welcomeName,
 		dashboardHeadline: profile.firmBranding?.dashboardHeadline,
 		dashboardTagline: profile.firmBranding?.dashboardTagline,
@@ -502,7 +622,6 @@ export function ClientActivityBento({
 	const uploadsHref = bookAppointmentHref("uploads") as Route
 	const signingHref = bookAppointmentHref("ien-signing") as Route
 	const findLawyerHref = bookAppointmentHref("find-lawyer") as Route
-	const bookNotarizationHref = "/transactions/create" as Route
 	const actionHref: Route = identityNeedsAction
 		? kycHref
 		: pendingInvites[0]
@@ -510,259 +629,252 @@ export function ClientActivityBento({
 			: pendingSignatures > 0
 				? signingHref
 				: appointmentsHref
-	const supportHref = isNotarioPh ? "https://support.notario.ph/" : `mailto:${brand.supportEmail}`
+
+	const documentSub =
+		documents.total > 0 ? `${documents.ready} ready · ${documents.completed} completed` : null
+
+	const appointmentSub =
+		appointmentCounts.total > 0
+			? `${appointmentCounts.upcoming} upcoming · ${appointmentCounts.completed} completed`
+			: null
+	const recordingSub = recordingCount > 0 ? `${recordingCount} available` : null
 
 	return (
-		<div className="space-y-4 sm:space-y-5">
-			<div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-center lg:gap-4">
-				<div className="flex min-w-0 flex-1 items-center gap-4">
-					<Avatar className="size-12 shrink-0">
+		<div className="space-y-4">
+			{/* 1. Compact header */}
+			<div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-center lg:justify-between lg:gap-4">
+				<div className="flex min-w-0 items-center gap-3">
+					<Avatar className="size-10 shrink-0">
 						{profile.avatarUrl ? <AvatarImage src={profile.avatarUrl} alt="" /> : null}
 						<AvatarFallback className={cn("text-sm font-medium", surfaceSolid.navy)}>
 							{initialsFrom(displayName || profile.name || "")}
 						</AvatarFallback>
 					</Avatar>
-					<div className="min-w-0 flex-1">
-						<h1 className={cn("text-xl font-semibold break-words", surfaceText.navy)}>{welcome}</h1>
-						<p className="text-muted-foreground mt-1 text-sm leading-relaxed break-words">
-							{welcomeDetail}
-						</p>
+					<div className="min-w-0">
+						<div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+							<h1 className={cn("text-lg font-semibold break-words sm:text-xl", surfaceText.navy)}>
+								{welcome}
+							</h1>
+							<IdentityStatusPill profile={profile} kycHref={kycHref} blocked={identityBlocked} />
+						</div>
 						{profile.firmBranding?.name ? (
-							<p className="text-muted-foreground mt-1 text-sm break-words">
+							<p className="text-muted-foreground mt-0.5 text-xs break-words">
 								Client of{" "}
 								<span className="text-foreground font-medium">{profile.firmBranding.name}</span>
 							</p>
 						) : null}
-						<div className="mt-3">
-							<ClientDashboardGuidesMenu />
-						</div>
 					</div>
 				</div>
-				<div className="flex w-full min-w-0 shrink-0 flex-wrap items-center justify-end gap-2 lg:w-auto lg:flex-nowrap">
-					<Link
-						href={bookNotarizationHref}
-						className={cn(buttonVariants(), "min-h-11 min-w-0 flex-1 lg:flex-none")}
-					>
-						<HugeiconsIcon icon={StampFreeIcons} className="size-4" aria-hidden />
-						Notarize a Document
-					</Link>
+				<div className="flex w-full min-w-0 shrink-0 flex-wrap items-center gap-2 lg:w-auto lg:flex-nowrap lg:justify-end">
 					<Link
 						href={findLawyerHref}
 						className={cn(
-							buttonVariants({ variant: "outline" }),
-							"min-h-11 min-w-0 flex-1 lg:flex-none"
+							buttonVariants({ variant: "outline", size: "sm" }),
+							"min-h-9 min-w-0 flex-1 lg:flex-none"
 						)}
 					>
 						<HugeiconsIcon icon={UserMultiple02Icon} className="size-4" aria-hidden />
-						Book a Consultation
+						Book Consultation
 					</Link>
 					<Link
 						href={"/notarial-request" as Route}
 						className={cn(
-							buttonVariants({ variant: "outline" }),
-							"min-h-11 min-w-0 flex-1 lg:flex-none"
+							buttonVariants({ variant: "outline", size: "sm" }),
+							"min-h-9 min-w-0 flex-1 lg:flex-none"
 						)}
 					>
 						<HugeiconsIcon icon={Certificate01Icon} className="size-4" aria-hidden />
 						Notarial Request
 					</Link>
+					<ClientDashboardGuidesMenu />
 				</div>
 			</div>
 
-			<div id="client-overview-stats" className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-				<StatCard
+			{identityBlocked ? (
+				<IdentityDuplicateBlockedNotice
+					reference={profile.identityBlockedReference}
+					showSupportLink={false}
+				/>
+			) : null}
+
+			{/* 2. Slim KPI strip */}
+			<div id="client-overview-stats" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+				<MetricTile
 					href={actionHref}
 					icon={Alert02FreeIcons}
-					tone="action"
-					valueColor={actionCount > 0 ? "red" : "ink"}
 					label="Action Required"
 					value={actionCount}
 					loading={appointmentsLoading || pendingQ.isPending}
-					detail={
-						actionCount > 0 ? (
-							<FlatAccentNote>Please complete your pending items.</FlatAccentNote>
-						) : (
-							<FlatAccentNote dot="ok">You&apos;re all caught up.</FlatAccentNote>
-						)
-					}
+					alert={actionCount > 0}
+					sub={actionCount > 0 ? "Needs your attention" : "All caught up"}
 				/>
-				<StatCard
+				<MetricTile
 					href={uploadsHref}
 					icon={File01Icon}
-					tone="documents"
-					label="Document Progress"
+					label="Documents"
 					value={documents.total}
 					loading={appointmentsLoading || reviewsQ.isPending}
-					detail={
-						<FlatAccentChips>
-							<FlatAccentChip count={documents.ready}>ready for review</FlatAccentChip>
-							<FlatAccentChip count={documents.completed} dot="ok">
-								completed
-							</FlatAccentChip>
-							<FlatAccentChip count={documents.uploaded} dot="dim">
-								uploaded
-							</FlatAccentChip>
-						</FlatAccentChips>
-					}
+					sub={documentSub}
 				/>
-				<StatCard
+				<MetricTile
 					href={appointmentsHref}
 					icon={Calendar03Icon}
-					tone="appointments"
 					label="Appointments"
 					value={appointmentCounts.total}
 					loading={appointmentsLoading}
-					detail={
-						<FlatAccentChips>
-							<FlatAccentChip count={appointmentCounts.upcoming}>upcoming</FlatAccentChip>
-							<FlatAccentChip count={appointmentCounts.completed} dot="ok">
-								completed
-							</FlatAccentChip>
-						</FlatAccentChips>
-					}
+					sub={appointmentSub}
 				/>
-				<StatCard
+				<MetricTile
 					href={"/recordings" as Route}
 					icon={Video01Icon}
-					tone="recordings"
-					label="Session Recordings"
+					label="Recordings"
 					value={recordingCount}
 					loading={recordingsQ.isPending}
-					detail={
-						<FlatAccentChips>
-							<FlatAccentChip count={recordingCount}>available</FlatAccentChip>
-							<FlatAccentChip count={0} dot="dim">
-								expiring soon
-							</FlatAccentChip>
-						</FlatAccentChips>
-					}
+					sub={recordingSub}
 				/>
 			</div>
 
-			<div className="grid gap-4 xl:grid-cols-2">
-				<SectionCard title="Your Appointments" icon={Calendar03Icon} viewAllHref={appointmentsHref}>
-					{appointmentsLoading ? (
-						<div className="bg-muted/50 mt-3 h-28 animate-pulse rounded-xl" aria-hidden />
-					) : shownAppointments.length === 0 ? (
-						<p className="text-muted-foreground px-1 py-8 text-center text-sm">
-							No appointments yet.{" "}
-							<Link
-								href={findLawyerHref}
-								className="text-primary font-medium underline-offset-2 hover:underline"
-							>
-								Book a consultation
-							</Link>
-						</p>
-					) : (
-						<ul>
-							{shownAppointments.map(appointment => {
-								const detailsHref = `/appointments/${appointment.id}` as Route
-								const signingState = signingStates.get(appointment.id)
-								const entry = viewerSessionEntry(appointment, {
-									userId: profile.id,
-									role: profile.role,
-									viewerSigned: signingState === "signed" || signingState === "notarized",
-									viewerAwaitingAssignment: signingState === "waiting",
-								})
-								const place = sessionUsesVideoMeeting(appointment.sessionMode)
-									? appointment.sessionMode === "hybrid"
-										? "Hybrid"
-										: "Online"
-									: "In person"
-								return (
-									<li
-										key={appointment.id}
-										className="border-border flex flex-col gap-3 border-b py-4 last:border-b-0 sm:flex-row sm:items-center"
-									>
-										<DateBlock iso={appointment.scheduledAt} />
-										<div className="min-w-0 flex-1">
-											<Link
-												href={detailsHref}
+			{/* 3. Main workspace */}
+			<div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-5">
+				<PanelCard
+					title="Start a Notarization"
+					icon={Upload04Icon}
+					className="lg:col-span-7"
+					action={
+						<Link
+							href={"/transactions/create" as Route}
+							className="text-primary shrink-0 text-xs font-medium underline-offset-2 hover:underline"
+						>
+							Open full page
+						</Link>
+					}
+				>
+					<EmbeddedNotarization />
+				</PanelCard>
+
+				<div className="flex min-w-0 flex-col gap-4 lg:col-span-5">
+					<PanelCard
+						title="Upcoming Appointments"
+						icon={Calendar03Icon}
+						action={<ViewAllLink href={appointmentsHref} />}
+					>
+						{appointmentsLoading ? (
+							<div className="bg-muted/50 m-4 h-16 animate-pulse rounded-md" aria-hidden />
+						) : shownAppointments.length === 0 ? (
+							<p className="text-muted-foreground px-4 py-4 text-sm">
+								No appointments yet.{" "}
+								<Link
+									href={findLawyerHref}
+									className="text-primary font-medium underline-offset-2 hover:underline"
+								>
+									Book a consultation
+								</Link>
+							</p>
+						) : (
+							<ul className="divide-border divide-y">
+								{shownAppointments.map(appointment => {
+									const detailsHref = `/appointments/${appointment.id}` as Route
+									const signingState = signingStates.get(appointment.id)
+									const entry = viewerSessionEntry(appointment, {
+										userId: profile.id,
+										role: profile.role,
+										viewerSigned: signingState === "signed" || signingState === "notarized",
+										viewerAwaitingAssignment: signingState === "waiting",
+									})
+									const place = sessionUsesVideoMeeting(appointment.sessionMode)
+										? appointment.sessionMode === "hybrid"
+											? "Hybrid"
+											: "Online"
+										: "In person"
+									return (
+										<li key={appointment.id} className="flex items-center gap-3 px-4 py-2.5">
+											<div
 												className={cn(
-													"font-semibold break-words hover:underline",
-													surfaceText.navy
+													"flex w-10 shrink-0 flex-col items-center rounded-md px-1 py-1 text-center",
+													surfaceMark.navy
 												)}
 											>
-												{appointment.title}
-											</Link>
-											<p className="text-muted-foreground mt-1 flex flex-wrap items-center gap-2 text-xs">
-												<span className="break-words">{attyLabel(appointment.enpName)}</span>
-												<span
+												<span className="text-[10px] font-medium tracking-wide uppercase opacity-80">
+													{format(new Date(appointment.scheduledAt), "MMM")}
+												</span>
+												<span className="text-sm leading-none font-semibold">
+													{format(new Date(appointment.scheduledAt), "d")}
+												</span>
+											</div>
+											<div className="min-w-0 flex-1">
+												<Link
+													href={detailsHref}
 													className={cn(
-														"inline-flex items-center gap-1 rounded-md px-1.5 py-0.5",
-														surfaceMark.teal
+														"block text-sm font-medium break-words hover:underline",
+														surfaceText.navy
 													)}
 												>
-													<HugeiconsIcon
-														icon={Video01Icon}
-														className="size-3"
-														strokeWidth={2}
-														aria-hidden
-													/>
-													{place}
-												</span>
-											</p>
-										</div>
-										<div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
-											{HIDE_SCHEDULE_TIMES ? null : (
-												<p className="text-foreground text-sm font-medium">
-													{format(new Date(appointment.scheduledAt), "h:mm a")}
+													{appointment.title}
+												</Link>
+												<p className="text-muted-foreground mt-0.5 text-xs break-words">
+													{attyLabel(appointment.enpName)} · {place}
+													{HIDE_SCHEDULE_TIMES
+														? null
+														: ` · ${format(new Date(appointment.scheduledAt), "h:mm a")}`}
 												</p>
-											)}
+											</div>
 											{entry && entry.kind !== "waiting" ? (
 												<Link
 													href={entry.href}
 													className={cn(
 														buttonVariants({ size: "sm" }),
-														"w-full sm:w-auto sm:min-w-28"
+														"h-8 shrink-0 px-2.5 text-xs"
 													)}
 												>
-													{entry.kind === "sign" ? "Sign document" : "Join Session"}
+													{entry.kind === "sign" ? "Sign" : "Join"}
 												</Link>
 											) : (
 												<Link
 													href={detailsHref}
 													className={cn(
 														buttonVariants({ variant: "outline", size: "sm" }),
-														"w-full sm:w-auto sm:min-w-28"
+														"h-8 shrink-0 px-2.5 text-xs"
 													)}
 												>
-													View Details
+													View
 												</Link>
 											)}
-										</div>
-									</li>
-								)
-							})}
-						</ul>
-					)}
-				</SectionCard>
+										</li>
+									)
+								})}
+							</ul>
+						)}
+					</PanelCard>
 
-				<SectionCard title="Recent Transactions" icon={File01Icon} viewAllHref={appointmentsHref}>
-					{appointmentsLoading || reviewsQ.isPending ? (
-						<div className="bg-muted/50 mt-3 h-28 animate-pulse rounded-xl" aria-hidden />
-					) : transactions.length === 0 ? (
-						<p className="text-muted-foreground px-1 py-8 text-center text-sm">
-							No transactions yet.{" "}
-							<Link
-								href={uploadsHref}
-								className="text-primary font-medium underline-offset-2 hover:underline"
-							>
-								Upload a document
-							</Link>
-						</p>
-					) : (
-						<ul>
-							{transactions.map(transaction => {
-								return (
-									<li key={transaction.id} className="border-border border-b last:border-b-0">
+					<PanelCard
+						title="Recent Transactions"
+						icon={File01Icon}
+						action={<ViewAllLink href={appointmentsHref} />}
+					>
+						{appointmentsLoading || reviewsQ.isPending ? (
+							<div className="bg-muted/50 m-4 h-16 animate-pulse rounded-md" aria-hidden />
+						) : transactions.length === 0 ? (
+							<p className="text-muted-foreground px-4 py-4 text-sm">
+								No transactions yet.{" "}
+								<Link
+									href={uploadsHref}
+									className="text-primary font-medium underline-offset-2 hover:underline"
+								>
+									Upload a document
+								</Link>
+							</p>
+						) : (
+							<ul className="divide-border divide-y">
+								{transactions.map(transaction => (
+									<li key={transaction.id}>
 										<Link
 											href={transaction.href}
-											className="hover:bg-muted/50 flex flex-col gap-2 rounded-xl px-1 py-3 transition sm:flex-row sm:items-center sm:gap-3"
+											className="hover:bg-muted/50 flex items-center gap-3 px-4 py-2.5 transition-colors"
 										>
-											<IconMark icon={File01Icon} tone="navy" />
 											<span className="min-w-0 flex-1">
-												<span className={cn("block font-semibold break-words", surfaceText.navy)}>
+												<span
+													className={cn("block text-sm font-medium break-words", surfaceText.navy)}
+												>
 													{transaction.title}
 												</span>
 												<span className="text-muted-foreground block text-xs break-words">
@@ -771,232 +883,51 @@ export function ClientActivityBento({
 													{attyLabel(transaction.counterpart)}
 												</span>
 											</span>
-											<span className="flex items-center justify-between gap-3 sm:justify-end">
-												<StatusPill status={transaction.status} />
-												{transaction.amount !== null ? (
-													<span
-														className={cn("text-sm font-medium tabular-nums", surfaceText.navy)}
-													>
-														{formatPeso(transaction.amount)}
-													</span>
-												) : null}
-												<HugeiconsIcon
-													icon={ArrowRight01Icon}
-													className="text-muted-foreground size-4 shrink-0"
-													strokeWidth={2}
-													aria-hidden
-												/>
-											</span>
+											<StatusPill status={transaction.status} />
+											{transaction.amount !== null ? (
+												<span
+													className={cn(
+														"hidden text-xs font-medium tabular-nums sm:inline",
+														surfaceText.navy
+													)}
+												>
+													{formatPeso(transaction.amount)}
+												</span>
+											) : null}
+											<HugeiconsIcon
+												icon={ArrowRight01Icon}
+												className="text-muted-foreground size-4 shrink-0"
+												strokeWidth={2}
+												aria-hidden
+											/>
 										</Link>
 									</li>
-								)
-							})}
-						</ul>
-					)}
-				</SectionCard>
+								))}
+							</ul>
+						)}
+					</PanelCard>
+				</div>
 			</div>
 
-			<div className="grid items-stretch gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,0.95fr)_minmax(22rem,1.5fr)_minmax(0,0.95fr)]">
-				<section className="border-border bg-card order-1 flex h-full flex-col rounded-xl border p-5">
-					<h2 className={cn("mb-3 flex items-center gap-2 text-sm font-medium", surfaceText.navy)}>
-						<HugeiconsIcon
-							icon={Shield01FreeIcons}
-							className="size-4"
-							strokeWidth={2}
-							aria-hidden
-						/>
-						Document Verification
-					</h2>
-					{identityBlocked ? (
-						<div className="mb-3">
-							<IdentityDuplicateBlockedNotice
-								reference={profile.identityBlockedReference}
-								showSupportLink={false}
-							/>
-						</div>
-					) : null}
-					<ul className="mt-1 flex flex-col gap-1">
-						{identitySteps(profile).map(step => (
-							<li key={step.label}>
-								<Link
-									href={kycHref}
-									className="hover:bg-muted/60 flex items-center justify-between gap-3 rounded-xl px-2 py-3 transition"
-								>
-									<span className="text-foreground flex min-w-0 items-center gap-3 text-sm">
-										<HugeiconsIcon
-											icon={CheckmarkCircle02Icon}
-											className={cn(
-												"size-4 shrink-0",
-												step.done && !(identityBlocked && step.label === "Identity verification")
-													? surfaceText.teal
-													: surfaceText.crimson
-											)}
-											strokeWidth={2}
-											aria-hidden
-										/>
-										{step.label}
-									</span>
-									<span
-										className={cn(
-											"shrink-0 text-xs font-medium",
-											identityBlocked && step.label === "Identity verification"
-												? surfaceText.crimson
-												: step.done
-													? surfaceText.teal
-													: surfaceText.crimson
-										)}
-									>
-										{identityBlocked && step.label === "Identity verification"
-											? "Blocked"
-											: step.done
-												? "Verified"
-												: "Pending"}
-									</span>
-								</Link>
-							</li>
-						))}
-					</ul>
-				</section>
-
-				<section className="border-border bg-card order-3 flex h-full flex-col rounded-xl border p-5 lg:col-span-2 xl:order-2 xl:col-span-1">
-					<h2 className={cn("mb-4 flex items-center gap-2 text-sm font-medium", surfaceText.navy)}>
-						<HugeiconsIcon icon={Award04FreeIcons} className="size-4" strokeWidth={2} aria-hidden />
-						Quick Actions
-					</h2>
-					<div className="grid grid-cols-1 gap-x-2 gap-y-1 sm:grid-cols-2">
-						<QuickAction
-							href={findLawyerHref}
-							icon={Calendar03Icon}
-							tone="navy"
-							title="Book Consultation"
-							description="Find a lawyer or ENP and book a session."
-						/>
-						<QuickAction
-							href={"/qchat" as Route}
-							icon={Message01Icon}
-							tone="teal"
-							title="QChat"
-							description="Message an ENP"
-						/>
-						<QuickAction
-							onClick={() => setUploadOpen(true)}
-							icon={Upload04Icon}
-							tone="navy"
-							title="Upload a document"
-							description="Send a document for notarization."
-						/>
-						<QuickAction
-							href={"/billing-statements" as Route}
-							icon={CreditCardIcon}
-							tone="teal"
-							title="View Billing Statements"
-							description="Quotes, payments, and receipts."
-						/>
-						<QuickAction
-							href={verifyDocumentPageHref({})}
-							icon={SecurityCheckFreeIcons}
-							tone="crimson"
-							title="Document verifier"
-							description="Confirm a notarized PDF is authentic."
-							wide
-						/>
-					</div>
-				</section>
-
-				<section className="border-border bg-card order-2 flex h-full flex-col rounded-xl border p-5 xl:order-3">
-					<h2 className={cn("flex items-center gap-2 text-sm font-medium", surfaceText.navy)}>
-						<HugeiconsIcon
-							icon={HelpCircleFreeIcons}
-							className={cn("size-4", surfaceText.teal)}
-							strokeWidth={2}
-							aria-hidden
-						/>
-						Need Help?
-					</h2>
-					<p className="text-muted-foreground mt-1 text-sm leading-relaxed">
-						We&apos;re here to assist you with your notarizations and account.
-					</p>
-					<a
-						href={supportHref}
-						{...(isNotarioPh ? { target: "_blank", rel: "noreferrer" } : {})}
-						className={cn(buttonVariants({ size: "sm" }), "mt-4 w-full")}
-					>
-						Contact Support
-						<HugeiconsIcon icon={ArrowRight01Icon} className="size-4" strokeWidth={2} aria-hidden />
-					</a>
-					<div className="text-muted-foreground mt-4 space-y-2 text-sm">
-						<p className="flex items-start gap-2">
-							<HugeiconsIcon
-								icon={Call02Icon}
-								className={cn("mt-0.5 size-4 shrink-0", surfaceText.teal)}
-								strokeWidth={2}
-								aria-hidden
-							/>
-							<span>
-								<span className="text-foreground font-medium">Call or Message</span>
-								<br />
-								{brand.supportHours}
-							</span>
-						</p>
-						<p className="flex items-start gap-2">
-							<HugeiconsIcon
-								icon={Mail01Icon}
-								className={cn("mt-0.5 size-4 shrink-0", surfaceText.teal)}
-								strokeWidth={2}
-								aria-hidden
-							/>
-							<span>
-								<span className="text-foreground font-medium">Email</span>
-								<br />
-								<a href={`mailto:${brand.supportEmail}`} className="text-primary hover:underline">
-									{brand.supportEmail}
-								</a>
-							</span>
-						</p>
-					</div>
-				</section>
-			</div>
-
-			<div id="client-overview-signups" className="grid gap-5 lg:grid-cols-2">
-				<FlatAccentCta
-					tone="navy"
-					icon={Award04FreeIcons}
-					title="Are you a Lawyer?"
-					description={`Join the ${brand.name} network and be part of a growing community of legal professionals.`}
-					action={
-						<Link
-							href={"/enp-partner-network" as Route}
-							className={flatAccentButtonClass("primary", "w-full sm:w-auto")}
-						>
-							Learn More
-							<HugeiconsIcon
-								icon={ArrowRight01Icon}
-								className="size-4"
-								strokeWidth={2}
-								aria-hidden
-							/>
-						</Link>
-					}
+			{/* 4. Slim utility row */}
+			<div className="flex flex-wrap items-center gap-2">
+				<UtilityLink href={"/qchat" as Route} icon={Message01Icon} label="QChat" />
+				<UtilityLink
+					href={"/billing-statements" as Route}
+					icon={CreditCardIcon}
+					label="Billing Statements"
 				/>
-				<FlatAccentCta
-					tone="teal"
-					icon={Award04FreeIcons}
-					title="Want to apply as an ENP?"
-					description={`Become a Supreme Court-commissioned Electronic Notary Public (ENP) on ${brand.name}.`}
-					action={
-						<ApplyAsEnpButton
-							profile={profile}
-							visibility="always"
-							glyph="arrow"
-							className={flatAccentButtonClass("primary", "w-full sm:w-auto")}
-						/>
-					}
+				<UtilityLink
+					href={verifyDocumentPageHref({})}
+					icon={SecurityCheckFreeIcons}
+					label="Document Verifier"
 				/>
 			</div>
+
+			{/* 5. Compact promo strip */}
+			<PromoStrip profile={profile} />
 
 			<EnotarizationPhNotice />
-
-			<GatedUploadDocumentDialog open={uploadOpen} onOpenChange={setUploadOpen} />
 		</div>
 	)
 }

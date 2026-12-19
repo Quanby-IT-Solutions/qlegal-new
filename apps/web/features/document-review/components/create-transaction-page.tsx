@@ -16,7 +16,7 @@ import { CreatePageGuide } from "./create-page-guide"
 import { GatedUploadDocumentDialog } from "./gated-upload-document-dialog"
 import { PrincipalUploadDocumentForm } from "./principal-upload-document-form"
 
-export function CreateTransactionPage() {
+export function CreateTransactionPage({ embedded = false }: { embedded?: boolean } = {}) {
 	const router = useRouter()
 	const params = useSearchParams()
 	const target = resolveLockedEnpFromSearchParams(params)
@@ -26,7 +26,9 @@ export function CreateTransactionPage() {
 	const fromCancelledRaw = params.get("fromCancelled")?.trim() || ""
 	const seedFromCancelledId = fromCancelledRaw && !rmsHandoffToken ? fromCancelledRaw : undefined
 	const purpose =
-		!rmsHandoffToken && params.get("purpose") === "consultation" ? "consultation" : "notarization"
+		!embedded && !rmsHandoffToken && params.get("purpose") === "consultation"
+			? "consultation"
+			: "notarization"
 	const [hasFiles, setHasFiles] = React.useState(false)
 	const isMobile = useIsMobile()
 	/** Set while on Document details: the back icon returns to upload documents instead. */
@@ -44,12 +46,100 @@ export function CreateTransactionPage() {
 		window.addEventListener("beforeunload", warn)
 		return () => window.removeEventListener("beforeunload", warn)
 	}, [hasFiles])
+	/** Embedded on the client dashboard: bumped to remount a fresh form instead of leaving. */
+	const [formKey, setFormKey] = React.useState(0)
 	const cancel = () => {
 		if (!hasFiles || window.confirm("Leave this upload? Your request has not been submitted.")) {
 			clearEnpClientInviteTarget()
+			if (embedded) {
+				setHasFiles(false)
+				setBackToUpload(null)
+				setFormKey(key => key + 1)
+				return
+			}
 			router.push("/transactions")
 		}
 	}
+	const gate = (
+		<GatedUploadDocumentDialog
+			key={formKey}
+			open
+			onOpenChange={open => {
+				if (!open) cancel()
+			}}
+			lockedPurpose={purpose}
+			renderUpload={(reverify, ensureLocationVerified) => (
+				<PrincipalUploadDocumentForm
+					pageLayout
+					rmsHandoffToken={embedded ? undefined : rmsHandoffToken}
+					seedFromCancelledId={embedded ? undefined : seedFromCancelledId}
+					lockedPurpose={purpose}
+					lockedEnp={
+						!embedded && target
+							? {
+									id: target.enpId,
+									displayName: target.enpDisplayName,
+									inviteToken: target.inviteToken,
+									source: target.source,
+								}
+							: null
+					}
+					initialScheduledAtIso={embedded ? null : params.get("scheduledAt")}
+					initialDurationMinutes={
+						!embedded && params.has("durationMinutes")
+							? Number(params.get("durationMinutes"))
+							: null
+					}
+					lockConsultationRen={
+						!embedded && purpose === "consultation" && params.get("mode") === "remote"
+					}
+					lockNotarizationRen={
+						!embedded && purpose === "notarization" && params.get("mode") === "remote"
+					}
+					onHasSelectedFiles={setHasFiles}
+					onCancel={cancel}
+					onUploadLocationVerificationRequired={reverify}
+					ensureLocationVerified={ensureLocationVerified}
+					onBackToUploadChange={handleBackToUploadChange}
+					onCancelledSeedApplied={
+						embedded
+							? undefined
+							: () => {
+									const next = new URLSearchParams(params.toString())
+									next.delete("fromCancelled")
+									const qs = next.toString()
+									router.replace(
+										(qs ? `/transactions/create?${qs}` : "/transactions/create") as never
+									)
+								}
+					}
+				/>
+			)}
+		/>
+	)
+
+	if (embedded) {
+		return (
+			<div className="min-w-0 [&_form>div.rounded-2xl]:rounded-xl [&_form>div.rounded-2xl]:border-0">
+				{backToUpload ? (
+					<div className="flex justify-end px-1 pb-1 md:hidden">
+						<Button
+							type="button"
+							variant="ghost"
+							size="sm"
+							className="min-h-9"
+							onClick={backToUpload}
+						>
+							<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" aria-hidden />
+							Back to upload documents
+						</Button>
+					</div>
+				) : null}
+				{gate}
+			</div>
+		)
+	}
+
 	return (
 		<main className="mx-auto w-full max-w-[1900px] space-y-6">
 			<header className="flex items-start justify-between gap-3 max-md:items-center">
@@ -81,48 +171,7 @@ export function CreateTransactionPage() {
 					{isMobile ? <CreatePageGuide kind="transaction" placement="header" /> : null}
 				</div>
 			</header>
-			<GatedUploadDocumentDialog
-				open
-				onOpenChange={open => {
-					if (!open) cancel()
-				}}
-				lockedPurpose={purpose}
-				renderUpload={(reverify, ensureLocationVerified) => (
-					<PrincipalUploadDocumentForm
-						pageLayout
-						rmsHandoffToken={rmsHandoffToken}
-						seedFromCancelledId={seedFromCancelledId}
-						lockedPurpose={purpose}
-						lockedEnp={
-							target
-								? {
-										id: target.enpId,
-										displayName: target.enpDisplayName,
-										inviteToken: target.inviteToken,
-										source: target.source,
-									}
-								: null
-						}
-						initialScheduledAtIso={params.get("scheduledAt")}
-						initialDurationMinutes={
-							params.has("durationMinutes") ? Number(params.get("durationMinutes")) : null
-						}
-						lockConsultationRen={purpose === "consultation" && params.get("mode") === "remote"}
-						lockNotarizationRen={purpose === "notarization" && params.get("mode") === "remote"}
-						onHasSelectedFiles={setHasFiles}
-						onCancel={cancel}
-						onUploadLocationVerificationRequired={reverify}
-						ensureLocationVerified={ensureLocationVerified}
-						onBackToUploadChange={handleBackToUploadChange}
-						onCancelledSeedApplied={() => {
-							const next = new URLSearchParams(params.toString())
-							next.delete("fromCancelled")
-							const qs = next.toString()
-							router.replace((qs ? `/transactions/create?${qs}` : "/transactions/create") as never)
-						}}
-					/>
-				)}
-			/>
+			{gate}
 		</main>
 	)
 }

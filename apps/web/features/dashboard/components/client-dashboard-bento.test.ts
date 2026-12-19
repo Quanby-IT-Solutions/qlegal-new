@@ -33,41 +33,45 @@ describe("Client dashboard home", () => {
 		expect(clientWelcomeName({ name: "VEGA, CLARENCE BALLERAS" } as never)).toBe("Clarence")
 	})
 
-	it("renders the home sections from the client dashboard design", () => {
-		expect(clientBentoSource).toContain("Your Appointments")
+	it("renders the concise client dashboard sections", () => {
+		expect(clientBentoSource).toContain("Start a Notarization")
+		expect(clientBentoSource).toContain("Upcoming Appointments")
 		expect(clientBentoSource).toContain("Recent Transactions")
 		expect(clientBentoSource).toContain("Document Verification")
-		expect(clientBentoSource).toContain("Quick Actions")
-		expect(clientBentoSource).toContain("Need Help?")
+		expect(clientBentoSource).toContain("Identity Verified")
+		expect(clientBentoSource).toContain("Verify Identity")
 		expect(clientBentoSource).toContain("Are you a Lawyer?")
 		expect(clientBentoSource).toContain("Want to apply as an ENP?")
 	})
 
-	it("keeps the stat row and lower sections responsive", () => {
-		expect(clientBentoSource).toContain("sm:grid-cols-2 xl:grid-cols-4")
-		expect(clientBentoSource).toContain("xl:grid-cols-2")
-		expect(clientBentoSource).toContain("lg:grid-cols-2")
-		expect(clientBentoSource).toContain("lg:col-span-2 xl:order-2 xl:col-span-1")
-		expect(clientBentoSource).toContain("grid grid-cols-1 gap-x-2 gap-y-1 sm:grid-cols-2")
+	it("drops the Need Help? card and the duplicate Notarize a Document CTA", () => {
+		expect(clientBentoSource).not.toContain("Need Help?")
+		expect(clientBentoSource).not.toContain("Quick Actions")
+		expect(clientBentoSource).not.toContain("Notarize a Document")
+	})
+
+	it("embeds the real create-transaction flow and keeps the layout responsive", () => {
+		expect(clientBentoSource).toContain("<CreateTransactionPage embedded />")
+		expect(clientBentoSource).toContain("grid grid-cols-2 gap-3 lg:grid-cols-4")
+		expect(clientBentoSource).toContain("grid grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-5")
+		expect(clientBentoSource).toContain("lg:col-span-7")
+		expect(clientBentoSource).toContain("lg:col-span-5")
+		expect(clientBentoSource).toContain("whitespace-nowrap uppercase")
 	})
 
 	it("wires cards and actions to real destinations", () => {
 		expect(clientBentoSource).toContain("viewerSessionEntry")
-		expect(clientBentoSource).toContain("UploadDocumentDialog")
 		expect(clientBentoSource).toContain('"/qchat"')
 		expect(clientBentoSource).toContain('"/billing-statements"')
 		expect(clientBentoSource).toContain('"/recordings"')
 		expect(clientBentoSource).toContain("bookAppointmentHref")
 		expect(clientBentoSource).toContain('"/transactions/create" as Route')
-		expect(clientBentoSource).toContain("Notarize a Document")
 		expect(clientBentoSource).toContain('bookAppointmentHref("find-lawyer")')
-		expect(clientBentoSource).toContain("Book a Consultation")
+		expect(clientBentoSource).toContain("Book Consultation")
 		expect(clientBentoSource).toContain('"/notarial-request"')
 		expect(clientBentoSource).toContain("Notarial Request")
 		expect(clientBentoSource).toContain("ApplyAsEnpButton")
 		expect(clientBentoSource).toContain('"/enp-partner-network"')
-		expect(clientBentoSource).toContain("brand.supportHours")
-		expect(clientBentoSource).toContain("Supreme Court-commissioned")
 		expect(clientBentoSource).toContain("verifyDocumentPageHref")
 	})
 
@@ -76,22 +80,18 @@ describe("Client dashboard home", () => {
 		expect(clientBentoSource).toContain("break-words")
 	})
 
-	it("uses the flat accent shell on stat and sign-up cards", () => {
+	it("uses slim bordered metric tiles with an accent only when action is needed", () => {
 		expect(clientBentoSource).not.toContain("border-t-2")
 		expect(clientBentoSource).not.toContain("border-l-4")
 		expect(clientBentoSource).not.toContain("surfaceEdge")
 		expect(clientBentoSource).not.toContain("surfaceRail")
-		expect(clientBentoSource).toContain('tone="action"')
-		expect(clientBentoSource).toContain('tone="documents"')
-		expect(clientBentoSource).toContain('tone="appointments"')
-		expect(clientBentoSource).toContain('tone="recordings"')
-		expect(clientBentoSource).toContain('valueColor={actionCount > 0 ? "red" : "ink"}')
-		expect(clientBentoSource).toContain("FlatAccentStat")
-		expect(clientBentoSource).toContain(
-			"Join the ${brand.name} network and be part of a growing community of legal professionals."
-		)
-		expect(clientBentoSource).toContain(
-			"Become a Supreme Court-commissioned Electronic Notary Public (ENP) on ${brand.name}."
-		)
+		expect(clientBentoSource).not.toContain("FlatAccentStat")
+		expect(clientBentoSource).toContain("alert={actionCount > 0}")
+		expect(clientBentoSource).toContain('label="Action Required"')
+		expect(clientBentoSource).toContain('label="Documents"')
+		expect(clientBentoSource).toContain('label="Appointments"')
+		expect(clientBentoSource).toContain('label="Recordings"')
+		expect(clientBentoSource).toContain("Join the {brand.name} network")
+		expect(clientBentoSource).toContain("PROMO_DISMISS_KEY")
 	})
 })
