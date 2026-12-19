@@ -5,7 +5,9 @@ import {
 	enpProfiles,
 	enterpriseIntakeSubmissions,
 	fileObjects,
+	sessions,
 	subOrgs,
+	users,
 	type JobPairingBasis,
 } from "@repo/db/schema"
 
@@ -135,6 +137,51 @@ export async function firmSubOrgIdForEnpUser(enpUserId: string): Promise<string 
 	// Legacy: ENP still sitting directly on the firm org
 	if (row.kind === "firm" && !row.deletedAt) return row.subOrgId
 	return null
+}
+
+/**
+ * ENP firm upload: when a firm notary uploads for a plain client who belongs to no firm yet,
+ * attach that client to the notary's firm so the job and the client share one workspace.
+ * Staff/ENP accounts are skipped, and a client already in another firm is never moved.
+ */
+export async function attachClientToEnpFirmOnUpload(args: {
+	clientUserId: string
+	enpUserId: string
+	firmSubOrgId: string
+}): Promise<void> {
+	const clientUserId = args.clientUserId.trim()
+	if (!clientUserId || !args.firmSubOrgId) return
+
+	const [who] = await db
+		.select({ platformRole: users.platformRole, enpUserId: enpProfiles.userId })
+		.from(users)
+		.leftJoin(enpProfiles, eq(enpProfiles.userId, users.id))
+		.where(eq(users.id, clientUserId))
+		.limit(1)
+	if (!who || who.enpUserId || (who.platformRole && who.platformRole !== "none")) return
+
+	const [client] = await db
+		.select({ firmSubOrgId: clientProfiles.firmSubOrgId })
+		.from(clientProfiles)
+		.where(eq(clientProfiles.userId, clientUserId))
+		.limit(1)
+	if (!client || client.firmSubOrgId) return
+
+	const now = new Date()
+	await db.transaction(async tx => {
+		await tx
+			.update(clientProfiles)
+			.set({ firmSubOrgId: args.firmSubOrgId, invitedByEnpUserId: args.enpUserId, updatedAt: now })
+			.where(and(eq(clientProfiles.userId, clientUserId), isNull(clientProfiles.firmSubOrgId)))
+		await tx
+			.update(users)
+			.set({ activeWorkspace: "firm", updatedAt: now })
+			.where(eq(users.id, clientUserId))
+		await tx
+			.update(sessions)
+			.set({ activeWorkspace: "firm", updatedAt: now })
+			.where(eq(sessions.userId, clientUserId))
+	})
 }
 
 /** Firm membership: `firmSubOrgId` (current) or legacy firm id in `subOrgId`. */

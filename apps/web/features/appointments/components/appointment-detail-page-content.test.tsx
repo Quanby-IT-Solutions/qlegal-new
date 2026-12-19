@@ -200,7 +200,10 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 		mutateAsync: vi.fn(),
 		isPending: false,
 	}),
-	useBookingQuotePaymentStatusQuery: () => ({ data: undefined }),
+	useBookingQuotePaymentStatusQuery: () => ({
+		data: quotePaymentStatus.current,
+		refetch: vi.fn(),
+	}),
 	useSetQuotePaymentDeadlineMutation: () => ({ mutate: vi.fn(), isPending: false }),
 	useAcceptBookingQuoteMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useConfirmExternalQuotePaymentMutation: () => ({ mutate: vi.fn(), isPending: false }),
@@ -236,6 +239,8 @@ vi.mock("./appointment-ien-document-preview-card", () => ({
 		statusNote: null,
 	}),
 }))
+
+const quotePaymentStatus = vi.hoisted(() => ({ current: undefined as unknown }))
 
 const linkedReview = vi.hoisted(() => ({
 	current: null as null | Record<string, unknown>,
@@ -293,6 +298,10 @@ vi.mock("@/features/document-review/components/replace-review-file-version-butto
 
 vi.mock("@/features/document-review/components/enp-review-document-dialog", () => ({
 	EnpReviewDocumentDialog: () => null,
+}))
+
+vi.mock("@/services/ws/ws-client", () => ({
+	subscribeQlegalEvent: () => () => undefined,
 }))
 
 vi.mock("./appointment-quote-payment-hold-notice", () => ({
@@ -427,6 +436,7 @@ describe("AppointmentDetailPageContent", () => {
 		viewport.mobile = false
 		edstDocs.current = []
 		signersReadiness.current = null
+		quotePaymentStatus.current = undefined
 	})
 
 	describe("ENP mobile quote-sent layout", () => {
@@ -2555,6 +2565,91 @@ describe("AppointmentDetailPageContent", () => {
 			profileData = { id: "admin_99", identityStatus: "verified", role: "super_admin" }
 			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
 			expect(routerReplace).not.toHaveBeenCalled()
+		})
+	})
+	describe("direct payment proof placement", () => {
+		const quoteSentExternal: Appointment = {
+			...appointmentFixture,
+			status: "quote_sent",
+			quotePaymentChannel: "external",
+			quoteExpiresAt: null,
+		}
+		function paymentStatus(proofStatus: "awaiting_proof" | "submitted") {
+			return {
+				appointmentId: "apt_123",
+				required: true,
+				totalFeePhp: 130,
+				paid: false,
+				paymentIntentId: null,
+				status: null,
+				qrCode: null,
+				checkoutUrl: null,
+				externalPayment: {
+					details: { method: "gcash", accountName: "chano", accountNumber: "09462704475" },
+					proofStatus,
+					referenceNo: proofStatus === "submitted" ? "asdasd" : null,
+					proofSubmittedAt: proofStatus === "submitted" ? "2026-12-19T00:17:00.000Z" : null,
+					rejectionReason: null,
+					hasProof: proofStatus === "submitted",
+				},
+			}
+		}
+		function isBefore(a: Element, b: Element) {
+			return Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+		}
+
+		beforeEach(() => {
+			profileData = { id: "enp_123", identityStatus: "verified" }
+			appointmentData = quoteSentExternal
+			linkedReview.current = null
+		})
+
+		it("moves Payment and changes above the documents on desktop once the client submits proof", () => {
+			viewport.mobile = false
+			quotePaymentStatus.current = paymentStatus("submitted")
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			const payment = screen.getByText("Payment and changes")
+			const layout = screen.getByTestId("enp-desktop-layout")
+			expect(isBefore(payment, layout)).toBe(true)
+			// Rendered once: the review controls are not duplicated.
+			expect(screen.getAllByText("Payment and changes")).toHaveLength(1)
+			expect(screen.getAllByRole("button", { name: "View proof" })).toHaveLength(1)
+			expect(screen.getByRole("button", { name: "Confirm payment" })).toBeVisible()
+			expect(screen.getByRole("button", { name: "Reject" })).toBeVisible()
+
+			// The Quote ready card is alone in the bottom grid, so it takes the full width.
+			const quoteReady = screen.getByText("Quote ready")
+			const grid = quoteReady.closest("div.grid.min-w-0.gap-4")
+			expect(grid).not.toBeNull()
+			expect(grid?.className ?? "").not.toContain("lg:grid-cols-")
+		})
+
+		it("keeps Payment and changes in the bottom grid while waiting for proof", () => {
+			viewport.mobile = false
+			quotePaymentStatus.current = paymentStatus("awaiting_proof")
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			const payment = screen.getByText("Payment and changes")
+			const layout = screen.getByTestId("enp-desktop-layout")
+			expect(isBefore(layout, payment)).toBe(true)
+			expect(screen.getByText("Waiting for payment")).toBeVisible()
+			const grid = payment.closest("div.grid.min-w-0.gap-4")
+			expect(grid).not.toBeNull()
+			expect(grid?.className ?? "").toContain("lg:grid-cols-")
+		})
+
+		it("moves Payment and changes to the top on the phone layout without a linked review", () => {
+			viewport.mobile = true
+			quotePaymentStatus.current = paymentStatus("submitted")
+			render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+			expect(screen.queryByTestId("enp-quote-sent-appointment-mobile")).toBeNull()
+			const payment = screen.getByText("Payment and changes")
+			// The summary sits inside the page header; the payment card follows the header,
+			// above the Quote ready details card at the bottom.
+			expect(isBefore(payment, screen.getByText("Quote ready"))).toBe(true)
+			expect(screen.getAllByRole("button", { name: "View proof" })).toHaveLength(1)
 		})
 	})
 })

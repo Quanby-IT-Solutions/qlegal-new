@@ -162,6 +162,7 @@ import { enpInSecretaryOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-o
 import {
 	assertSameFirmOrIndependent,
 	FIRM_OPEN_POOL_MESSAGE,
+	attachClientToEnpFirmOnUpload,
 	firmSubOrgIdForClientUser,
 	firmSubOrgIdForEnpUser,
 	jobPairingStamp,
@@ -2302,6 +2303,19 @@ export class DocumentReviewRequestsService implements OnModuleInit, OnModuleDest
 			throw new ORPCError("FORBIDDEN", {
 				message: "You can only upload for a registered client account",
 			})
+		}
+
+		// Firm notary uploading for a plain client with no firm yet: link the client to the firm
+		// so the job lands in the firm workspace the client can see (no manual admin step).
+		if (ctx.activeContext === "firm") {
+			const uploadingFirmId = await firmSubOrgIdForEnpUser(enpUserId)
+			if (uploadingFirmId) {
+				await attachClientToEnpFirmOnUpload({
+					clientUserId,
+					enpUserId,
+					firmSubOrgId: uploadingFirmId,
+				})
+			}
 		}
 
 		const clientKyc = await assertProfileKycVerified(clientUserId, "client", "booking")
