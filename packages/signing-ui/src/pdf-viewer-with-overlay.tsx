@@ -11,6 +11,7 @@ import { rotatedContentStyle, type FieldRotation } from "./field-rotation.js"
 import { AUTO_FIT_MOBILE_BREAKPOINT, computeFitScale, defaultFitScale } from "./fit-scale.js"
 import { DEFAULT_PDF_WORKER_SRC } from "./pdf-worker.js"
 import { PdfZoomPageLayers } from "./pdf-zoom-page-layers.js"
+import { effectiveSignatureRotation, useSignatureAutoRotations } from "./signature-auto-rotation.js"
 import { Button, Card, CardContent } from "./ui.js"
 import { useIsMobile } from "./use-mobile.js"
 import { usePdfZoomRaster } from "./use-pdf-zoom-raster.js"
@@ -216,6 +217,14 @@ export function PdfViewerWithOverlay({
 	// Nudges a render when a measurement changes something the UI shows.
 	const [, forceUpdate] = useState(0)
 	const triggerUpdate = useCallback(() => forceUpdate(previous => previous + 1), [])
+
+	// Vertical signature images are drawn turned 90° counter-clockwise inside horizontal
+	// plotted signature fields, matching the sealed PDF (shared signature-orientation rule).
+	const autoRotations = useSignatureAutoRotations(fields, field =>
+		signatureImageSrc(field as FieldOverlay, currentFieldId)
+	)
+	const contentRotation = (field: FieldOverlay): FieldRotation =>
+		effectiveSignatureRotation(field.rotation ?? 0, autoRotations.get(field.id) ?? 0)
 
 	const applyAutoFit = useCallback(() => {
 		const containerDimensions = containerDimensionsRef.current
@@ -547,7 +556,7 @@ export function PdfViewerWithOverlay({
 								// the page on mobile with no way to reach the rest.
 								// scroll-pt keeps scrollIntoView from burying page-1 under
 								// the header after focusing the first field.
-								"h-full w-full scroll-pt-1 scroll-pb-8 overflow-auto overscroll-contain"
+								"h-full w-full scroll-pb-8 scroll-pt-1 overflow-auto overscroll-contain"
 							: // `items-start`, and scrollable at every width: the pages
 								// run down one scroll now, so centring them vertically
 								// would park the stack's middle in view, and
@@ -570,7 +579,7 @@ export function PdfViewerWithOverlay({
 							bare
 								? // Tight top gutter so page-1 sits under the mobile header;
 									// side/bottom keep page edges off the shell chrome.
-									"flex min-h-full w-full items-start justify-center px-3 pt-1 pb-4"
+									"flex min-h-full w-full items-start justify-center px-3 pb-4 pt-1"
 								: "flex w-full items-start justify-center p-2 sm:p-4"
 						}
 					>
@@ -713,9 +722,10 @@ export function PdfViewerWithOverlay({
 															}
 														>
 															<div
-																className="w-full overflow-hidden px-1 text-center whitespace-nowrap"
+																className="w-full overflow-hidden whitespace-nowrap px-1 text-center"
 																data-testid={`signing-field-content-${field.id}`}
-																data-rotation={field.rotation ?? 0}
+																data-rotation={contentRotation(field)}
+																data-auto-rotation={autoRotations.get(field.id) ?? 0}
 																// Upright fields keep exactly the pre-AD4 layout (no
 																// style at all); a rotated one lays its content out
 																// across the box and turns it, so a sideways signature
@@ -723,9 +733,9 @@ export function PdfViewerWithOverlay({
 																// A signature image always gets the box's full size (upright too), so the
 																// <img> below can contain-fit it: aspect kept, centred, clipped to the box.
 																style={
-																	field.rotation || showsImage
+																	contentRotation(field) || showsImage
 																		? {
-																				...rotatedContentStyle(field.rotation, {
+																				...rotatedContentStyle(contentRotation(field), {
 																					width: field.size.width * scale,
 																					height: field.size.height * scale,
 																				}),
@@ -786,7 +796,7 @@ export function PdfViewerWithOverlay({
 										{/* Which page this is. The pager used to answer that; a
 										    continuous scroll has to say it on the page itself. */}
 										{numPages > 1 && (
-											<span className="bg-background/90 text-muted-foreground pointer-events-none absolute right-2 bottom-2 rounded-full border px-2 py-0.5 text-[11px] tabular-nums shadow-sm backdrop-blur-sm">
+											<span className="bg-background/90 text-muted-foreground pointer-events-none absolute bottom-2 right-2 rounded-full border px-2 py-0.5 text-[11px] tabular-nums shadow-sm backdrop-blur-sm">
 												Page {pageNumber}
 											</span>
 										)}

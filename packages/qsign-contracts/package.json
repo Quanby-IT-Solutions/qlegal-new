@@ -31,6 +31,11 @@
 			"types": "./dist/modules/v1/signing/signature-value.d.ts",
 			"import": "./dist/modules/v1/signing/signature-value.js",
 			"default": "./dist/modules/v1/signing/signature-value.js"
+		},
+		"./signature-orientation": {
+			"types": "./dist/modules/v1/signing/signature-orientation.d.ts",
+			"import": "./dist/modules/v1/signing/signature-orientation.js",
+			"default": "./dist/modules/v1/signing/signature-orientation.js"
 		}
 	},
 	"scripts": {

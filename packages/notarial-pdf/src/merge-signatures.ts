@@ -1,6 +1,11 @@
 import { degrees, PDFDocument, rgb, StandardFonts, type PDFFont } from "pdf-lib"
 
 import {
+	effectiveSignatureRotation,
+	signatureAutoRotation,
+	signatureInkBox,
+} from "@repo/qsign-contracts/signature-orientation"
+import {
 	decodeSignatureImageValue,
 	signatureValueProblem,
 } from "@repo/qsign-contracts/signature-value"
@@ -48,6 +53,12 @@ export type SignatureToMerge = {
 	fitToBox?: boolean
 	/** Typed initials use Helvetica Bold so capitals read as a stamp, not a signature script. */
 	bold?: boolean
+	/**
+	 * Stored field type ("signature" / "initials"). Only signature fields auto-rotate a vertical
+	 * mark to horizontal; absent is treated as a signature (every image mark merged before this
+	 * field existed on initials was typed text, never an image).
+	 */
+	fieldType?: string
 }
 
 export type FieldRotation = 0 | 90 | 180 | 270
@@ -194,7 +205,22 @@ export async function mergeSignatures(
 		}
 
 		const { height: pageHeight } = page.getSize()
-		const rotation = signature.rotation ?? 0
+		// A vertical signature image in a horizontal plotted signature field is turned 90°
+		// counter-clockwise (270° clockwise) so it lies horizontally, exactly as the preview draws it.
+		const autoRotation =
+			signature.signatureType !== "typed" && signature.signatureValue.startsWith("data:image")
+				? signatureAutoRotation(
+						{
+							type: signature.fieldType ?? "signature",
+							rotation: signature.rotation ?? 0,
+							width: signature.width,
+							height: signature.height,
+							signatureType: signature.signatureType,
+						},
+						await signatureInkBox(signature.signatureValue)
+					)
+				: 0
+		const rotation = effectiveSignatureRotation(signature.rotation ?? 0, autoRotation)
 		// Top-left origin to bottom-left origin. See the module note.
 		const placement = rotatedPlacement(signature, pageHeight, rotation)
 
@@ -211,9 +237,7 @@ export async function mergeSignatures(
 			// For a rotated field both are measured across the content, and the
 			// baseline offset turns with it.
 			const fontSize = Math.min(placement.height * 0.7, 24)
-			const typedFont = signature.bold
-				? pdf.embedStandardFont(StandardFonts.HelveticaBold)
-				: null
+			const typedFont = signature.bold ? pdf.embedStandardFont(StandardFonts.HelveticaBold) : null
 			if (signature.fitToBox) {
 				fitFont ??= pdf.embedStandardFont(StandardFonts.Helvetica)
 				const font = typedFont ?? fitFont

@@ -18,6 +18,10 @@ export default defineConfig({
 	},
 	resolve: {
 		alias: {
+			"@repo/qsign-contracts/signature-orientation": path.join(
+				rootDir,
+				"../qsign-contracts/src/modules/v1/signing/signature-orientation.ts"
+			),
 			"@repo/qsign-contracts/field-geometry": path.join(
 				rootDir,
 				"../qsign-contracts/src/modules/v1/field-layouts/field-geometry.ts"
