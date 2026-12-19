@@ -6,8 +6,8 @@ export const HomeDemoVideoSchema = z.object({
 	expiresInSeconds: z.number().int().positive(),
 })
 
-/** Customer service review dashboard. NotarioPH ratings go here. */
-export const CUSTOMER_SERVICE_REVIEW_URL = "https://q.quanbyit.com/cs"
+/** Customer reviews are collected on the support site (Dec 19, 2026). */
+export const CUSTOMER_SERVICE_REVIEW_URL = "https://support.notario.ph/reviews"
 
 /** Public live facility snapshot. Counts only — no names or session details. */
 export const LiveFacilityAnalyticsSchema = z.object({
