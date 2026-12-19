@@ -9065,7 +9065,7 @@ export const batchSealingJobs = createTable(
 	]
 )
 
-export const relations = defineRelations(
+const _relations = defineRelations(
 	{
 		users,
 		userIdentityNames,
@@ -10553,6 +10553,8 @@ export const relations = defineRelations(
 // ============================================================================
 // SCHEMA
 // ============================================================================
+export const relations: Record<string, unknown> = _relations as Record<string, unknown>
+
 export const schema: Record<string, unknown> = Object.assign(
 	{
 		users,
