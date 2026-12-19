@@ -69,7 +69,7 @@ describe("create transaction page header on mobile", () => {
 		render(<CreateTransactionPage />)
 		const back = screen.getByRole("button", { name: "Cancel" })
 		expect(back.nextElementSibling).toBe(
-			screen.getByRole("heading", { name: "Create transaction" })
+			screen.getByRole("heading", { name: "Start a notarization" })
 		)
 		fireEvent.click(back)
 		expect(state.push).toHaveBeenCalledWith("/transactions")

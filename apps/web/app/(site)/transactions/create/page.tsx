@@ -4,7 +4,7 @@ import type { Metadata } from "next"
 import { SearchableSelectScope } from "@/core/components/ui/select"
 import { CreateTransactionPage } from "@/features/document-review/components/create-transaction-page"
 
-export const metadata: Metadata = { title: "Create transaction" }
+export const metadata: Metadata = { title: "Start a notarization" }
 
 export default function Page() {
 	return (

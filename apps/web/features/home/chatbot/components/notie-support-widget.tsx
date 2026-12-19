@@ -16,6 +16,22 @@ const NOTIE_ORIGIN = new URL(NOTIE_EMBED_URL).origin
  * `window.parent.postMessage({ type: "notie:close" }, "*")`.
  */
 const NOTIE_CLOSE_MESSAGE = "notie:close"
+/** Custom DOM event any page can dispatch to open Notie directly (e.g. KYC wait screen). */
+export const NOTIE_OPEN_EVENT = "notie:open"
+
+export function openNotieChat(): boolean {
+	if (typeof window === "undefined") return false
+	const event = new CustomEvent(NOTIE_OPEN_EVENT, { cancelable: true })
+	window.dispatchEvent(event)
+	return event.defaultPrevented
+}
+
+export interface NotieSupportWidgetProps {
+	/** Show the floating "Hello! How can ... assist you today?" bubble on load (homepage only). */
+	initialShowGreeting?: boolean
+	/** Extra classes for the fixed container (e.g. mobile bottom offset on inner pages). */
+	className?: string
+}
 
 /**
  * Launcher for the external Notie help-center chat. The embedded page has no close control
@@ -24,10 +40,14 @@ const NOTIE_CLOSE_MESSAGE = "notie:close"
  * The iframe loads on first open, so nothing is fetched for visitors who never ask, and then
  * stays mounted while hidden, so closing and reopening keeps the conversation.
  */
-export function NotieSupportWidget() {
+export function NotieSupportWidget({
+	initialShowGreeting = true,
+	className,
+}: NotieSupportWidgetProps = {}) {
 	const [isOpen, setIsOpen] = useState(false)
 	const [hasOpened, setHasOpened] = useState(false)
-	const [showGreeting, setShowGreeting] = useState(true)
+	const [greetingDismissed, setGreetingDismissed] = useState(false)
+	const showGreeting = initialShowGreeting && !greetingDismissed
 
 	useEffect(() => {
 		function handleMessage(event: MessageEvent) {
@@ -38,6 +58,17 @@ export function NotieSupportWidget() {
 		}
 		window.addEventListener("message", handleMessage)
 		return () => window.removeEventListener("message", handleMessage)
+	}, [])
+
+	useEffect(() => {
+		function handleOpenEvent(event: Event) {
+			event.preventDefault()
+			setIsOpen(true)
+			setHasOpened(true)
+			setGreetingDismissed(true)
+		}
+		window.addEventListener(NOTIE_OPEN_EVENT, handleOpenEvent)
+		return () => window.removeEventListener(NOTIE_OPEN_EVENT, handleOpenEvent)
 	}, [])
 
 	useEffect(() => {
@@ -52,11 +83,16 @@ export function NotieSupportWidget() {
 	function toggleChat() {
 		setIsOpen(open => !open)
 		setHasOpened(true)
-		setShowGreeting(false)
+		setGreetingDismissed(true)
 	}
 
 	return (
-		<div className="fixed right-4 bottom-4 z-50 flex flex-col items-end gap-3 sm:right-6 sm:bottom-6">
+		<div
+			className={cn(
+				"fixed right-4 bottom-4 z-40 flex flex-col items-end gap-3 sm:right-6 sm:bottom-6",
+				className
+			)}
+		>
 			{hasOpened ? (
 				<div
 					className={cn(
@@ -84,7 +120,7 @@ export function NotieSupportWidget() {
 					</button>
 					<button
 						type="button"
-						onClick={() => setShowGreeting(false)}
+						onClick={() => setGreetingDismissed(true)}
 						aria-label="Dismiss"
 						className="hover:bg-muted text-muted-foreground shrink-0 rounded-full p-1 transition-colors"
 					>

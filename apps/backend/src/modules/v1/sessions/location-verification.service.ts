@@ -1,7 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common"
 import { randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq, gte, isNull } from "drizzle-orm"
+import { and, desc, eq, gte, inArray, isNull } from "drizzle-orm"
 import type { Request } from "express"
 
 import type {
@@ -52,6 +52,7 @@ import {
 import { decidePhilippinesLocation } from "./lib/philippines-location-decision"
 import { checkVpnStatus, type ProxyCheckIpData, type VpnCheckResult } from "./lib/proxycheck-client"
 import { isSessionDevRelaxLocation } from "./lib/session-dev-relax-location"
+import { manilaCalendarDate } from "./lib/manila-calendar-date"
 import { UPLOAD_LOCATION_AUDIT_EVENT } from "./lib/upload-location-guard"
 import {
 	decideGpsFirstVerify,
@@ -621,6 +622,7 @@ export class LocationVerificationService {
 		return {
 			verified: true,
 			verifiedAt: recent.occurredAt.toISOString(),
+			reusedFromToday: recent.reusedFromToday,
 			result: {
 				allowed: true,
 				reason,
@@ -1376,17 +1378,38 @@ export class LocationVerificationService {
 	}
 }
 
+function startOfManilaDay(now = new Date()): Date {
+	return new Date(`${manilaCalendarDate(now)}T00:00:00+08:00`)
+}
+
+function isPhilippinesAllowedPayload(payload: SessionLocationAuditPayload): boolean {
+	if (payload.stage === "check_vpn") return false
+	if (payload.allowed !== true) return false
+	return (
+		payload.countryCode?.toUpperCase() === "PH" ||
+		payload.details?.isInPhilippines === true ||
+		payload.reason === "in_philippines"
+	)
+}
+
 /**
- * Most recent allowed `session_location_verify` audit row for this user +
- * appointment within the configured TTL, if any.
+ * Most recent allowed location audit row for this user: either a fresh
+ * `session_location_verify` for this appointment within the configured TTL, or
+ * a same-day (Asia/Manila) passed Philippines check (`upload_location_verify` or
+ * `session_location_verify`) reused for today's lobby (mirrors daily liveness).
  */
 export async function getRecentAllowedLocationAudit(
 	userId: string,
 	appointmentId: string
-): Promise<{ payload: SessionLocationAuditPayload; occurredAt: Date } | null> {
+): Promise<{
+	payload: SessionLocationAuditPayload
+	occurredAt: Date
+	reusedFromToday: boolean
+} | null> {
 	if (isSessionDevRelaxLocation(env.NODE_ENV, env.SESSION_DEV_RELAX_LOCATION)) {
 		return {
 			occurredAt: new Date(),
+			reusedFromToday: false,
 			payload: {
 				appointmentId,
 				allowed: true,
@@ -1396,11 +1419,16 @@ export async function getRecentAllowedLocationAudit(
 		}
 	}
 
+	const now = new Date()
 	const ttlMinutes = env.SESSION_LOCATION_TOKEN_TTL_MIN
-	const cutoff = new Date(Date.now() - ttlMinutes * 60_000)
+	const ttlCutoff = new Date(now.getTime() - ttlMinutes * 60_000)
+	const manilaDayStart = startOfManilaDay(now)
+	const todayManila = manilaCalendarDate(now)
+	const queryCutoff = manilaDayStart.getTime() < ttlCutoff.getTime() ? manilaDayStart : ttlCutoff
 
 	const rows = await db
 		.select({
+			eventType: auditEvents.eventType,
 			payload: auditEvents.payload,
 			targetId: auditEvents.targetId,
 			occurredAt: auditEvents.occurredAt,
@@ -1409,14 +1437,20 @@ export async function getRecentAllowedLocationAudit(
 		.where(
 			and(
 				eq(auditEvents.actorUserId, userId),
-				eq(auditEvents.eventType, SESSION_LOCATION_AUDIT_EVENT),
-				gte(auditEvents.occurredAt, cutoff)
+				inArray(auditEvents.eventType, [
+					SESSION_LOCATION_AUDIT_EVENT,
+					UPLOAD_LOCATION_AUDIT_EVENT,
+				]),
+				gte(auditEvents.occurredAt, queryCutoff)
 			)
 		)
 		.orderBy(desc(auditEvents.occurredAt))
-		.limit(32)
+		.limit(50)
 
+	// 1. Prefer a fresh appointment-bound session_location_verify row within TTL.
 	for (const row of rows) {
+		if (row.eventType && row.eventType !== SESSION_LOCATION_AUDIT_EVENT) continue
+		if (row.occurredAt.getTime() < ttlCutoff.getTime()) continue
 		if (row.targetId && row.targetId !== appointmentId) continue
 		const payload = row.payload as SessionLocationAuditPayload | null
 		if (!payload) continue
@@ -1424,7 +1458,17 @@ export async function getRecentAllowedLocationAudit(
 		// Quick VPN checks are not a location pass. A clean check must not unlock join.
 		if (payload.stage === "check_vpn") continue
 		if (payload.allowed === true) {
-			return { payload, occurredAt: row.occurredAt }
+			return { payload, occurredAt: row.occurredAt, reusedFromToday: false }
+		}
+	}
+
+	// 2. Otherwise reuse a same-day (Asia/Manila) passed Philippines check (upload or prior session).
+	for (const row of rows) {
+		if (manilaCalendarDate(row.occurredAt) !== todayManila) continue
+		const payload = row.payload as SessionLocationAuditPayload | null
+		if (!payload) continue
+		if (isPhilippinesAllowedPayload(payload)) {
+			return { payload, occurredAt: row.occurredAt, reusedFromToday: true }
 		}
 	}
 

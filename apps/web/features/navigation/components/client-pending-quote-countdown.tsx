@@ -203,7 +203,7 @@ export function ClientPendingQuoteCountdown() {
 		<>
 			<aside
 				aria-label="Pending quote payment"
-				className="bg-card text-card-foreground fixed right-3 bottom-3 z-50 w-[min(19rem,calc(100vw-1.5rem))] rounded-xl border p-3 shadow-lg ring-1 ring-black/5 dark:ring-white/10"
+				className="bg-card text-card-foreground fixed right-20 bottom-3 sm:right-24 sm:bottom-5 z-50 w-[min(19rem,calc(100vw-1.5rem))] rounded-xl border p-3 shadow-lg ring-1 ring-black/5 dark:ring-white/10"
 			>
 				<div className="flex items-start justify-between gap-3">
 					<div className="min-w-0">

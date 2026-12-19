@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { toast } from "sonner"
 import type { Route } from "next"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
@@ -61,6 +62,12 @@ import {
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 import { directoryRotationSeed, rotationRanks } from "../lib/directory-rotation"
+import { writeEnpClientInviteTarget } from "@/features/enp-client-invite/lib/enp-client-invite-target"
+import { consultationBookingHref } from "../lib/consultation-booking"
+import {
+	NOTARIZATION_WITHDRAWN_MESSAGE,
+	readNotarizationAvailability,
+} from "../lib/notarization-availability"
 import {
 	ConsultationBookingDialog,
 	type ConsultationBookingSelection,
@@ -310,8 +317,27 @@ export function ConsultationDirectoryContent({
 		clearModalFilters()
 	}
 
-	function handleSelectSlot(lawyer: NotaryDirectoryEntry, slot: ConsultationSlotSelection) {
-		setSelection({ ...slot, enpId: lawyer.id, enpDisplayName: lawyerDisplayName(lawyer) })
+	async function handleSelectSlot(lawyer: NotaryDirectoryEntry, slot: ConsultationSlotSelection) {
+		const enpDisplayName = lawyerDisplayName(lawyer)
+		if (isLoggedIn && isNotarization) {
+			const availability = await readNotarizationAvailability(lawyer.id)
+			if (availability === "withdrawn") {
+				toast.message(NOTARIZATION_WITHDRAWN_MESSAGE)
+				return
+			}
+			writeEnpClientInviteTarget({ enpId: lawyer.id, enpDisplayName })
+			router.push(
+				consultationBookingHref({
+					enpId: lawyer.id,
+					enpDisplayName,
+					scheduledAtIso: slot.scheduledAtIso,
+					durationMinutes: slot.durationMinutes,
+					purpose: "notarization",
+				}) as Route
+			)
+			return
+		}
+		setSelection({ ...slot, enpId: lawyer.id, enpDisplayName })
 	}
 
 	const Title = embedded ? "h2" : "h1"

@@ -16,7 +16,6 @@ export function consultationBookingHref(target: ConsultationBookingTarget): stri
 	const params = new URLSearchParams({
 		enpId: target.enpId,
 		enpName: target.enpDisplayName,
-		upload: "1",
 		scheduledAt: target.scheduledAtIso,
 		purpose,
 	})
@@ -28,7 +27,7 @@ export function consultationBookingHref(target: ConsultationBookingTarget): stri
 			String(target.durationMinutes ?? DEFAULT_CONSULTATION_DURATION_MINUTES)
 		)
 	}
-	return `/transactions?${params.toString()}`
+	return `/transactions/create?${params.toString()}`
 }
 
 export function consultationAuthHref(kind: "login" | "register", bookingHref: string): string {

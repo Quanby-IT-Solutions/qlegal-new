@@ -150,7 +150,7 @@ describe("the Transactions bar separates filters from actions", () => {
 		renderBar()
 		// These replace the page body rather than filtering the list, so announcing them as
 		// tabs told a screen reader "tab 4 of 5" about what is really a link to another view.
-		for (const name of ["Book a Notarization", "Book a Consultation"]) {
+		for (const name of ["Choose a notary", "Book a consultation"]) {
 			const action = screen.getByRole("button", { name })
 			expect(action).toBeInTheDocument()
 			expect(action).not.toHaveAttribute("role", "tab")
@@ -160,12 +160,12 @@ describe("the Transactions bar separates filters from actions", () => {
 
 	it("puts Notarial Request in the Upload & requests menu, after Upload a document", () => {
 		renderBar()
-		fireEvent.click(screen.getByRole("button", { name: /Upload & requests/ }))
-		const request = screen.getByRole("menuitem", { name: /Notarial Request/ })
+		fireEvent.click(screen.getByRole("button", { name: /Notarize a document/ }))
+		const request = screen.getByRole("menuitem", { name: /Certified true copy/ })
 		expect(request).not.toHaveAttribute("role", "tab")
 		const labels = screen.getAllByRole("menuitem").map(el => (el.textContent ?? "").trim())
-		expect(labels.findIndex(label => label.includes("Notarial Request"))).toBe(
-			labels.findIndex(label => label.includes("Upload a document")) + 1
+		expect(labels.findIndex(label => label.includes("Certified true copy"))).toBe(
+			labels.findIndex(label => label.includes("Notarize a document")) + 1
 		)
 		fireEvent.click(request)
 		expect(nav.push).toHaveBeenCalledWith("/notarial-request")
@@ -235,8 +235,8 @@ describe("mobile layout (< 768px)", () => {
 	it("puts Upload a document first, then three action tiles, and keeps the record filters as tabs", () => {
 		withMobile(() => {
 			renderBar()
-			const upload = screen.getAllByRole("button", { name: "Upload a document" })[0]!
-			const tiles = ["Book a Notarization", "Book a Consultation", "Notarial Request"].map(name =>
+			const upload = screen.getAllByRole("button", { name: "Notarize a document" })[0]!
+			const tiles = ["Choose a notary", "Book a consultation", "Certified true copy"].map(name =>
 				screen.getByRole("button", { name })
 			)
 			for (const tile of tiles) {

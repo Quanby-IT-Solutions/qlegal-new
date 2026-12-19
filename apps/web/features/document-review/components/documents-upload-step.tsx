@@ -84,6 +84,8 @@ interface DocumentsUploadStepProps {
 	 * inline file rows and the size hint, and show the upload limit as one compact row.
 	 */
 	mobileFileSheet?: boolean
+	/** Optional pre-generated File (e.g. from /templates) to auto-attach on mount. */
+	initialFile?: File | null
 	/**
 	 * Notarial requests (Certified True Copy, inspection, reproduction): remind the client
 	 * to upload the already-notarized document before filling the request form.
@@ -211,12 +213,14 @@ export function DocumentsUploadStep({
 	allowUploadLimitChoice = false,
 	showJuratUploadNotice = false,
 	mobileFileSheet = false,
+	initialFile = null,
 }: DocumentsUploadStepProps) {
 	const [busy, setBusy] = React.useState<{ name: string; progress: number } | null>(null)
 	const [dropActive, setDropActive] = React.useState(false)
 	/** Mobile only: the file that failed, so its row can offer Retry. */
 	const [failed, setFailed] = React.useState<{ file: File; message: string } | null>(null)
 	const fileInputRef = React.useRef<HTMLInputElement | null>(null)
+	const consumedInitialFileRef = React.useRef<File | null>(null)
 
 	const maxBytes = bytesForUploadLimitMb(uploadLimitMb)
 	const showLimitChoice =
@@ -236,6 +240,13 @@ export function DocumentsUploadStep({
 	React.useEffect(() => {
 		onUploadingChange?.(busy !== null)
 	}, [busy, onUploadingChange])
+
+	React.useEffect(() => {
+		if (!initialFile || consumedInitialFileRef.current === initialFile) return
+		consumedInitialFileRef.current = initialFile
+		void uploadFiles([initialFile])
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- run once per handed-off file
+	}, [initialFile])
 
 	function promptLimitReached(message: string) {
 		if (canUpgrade) {

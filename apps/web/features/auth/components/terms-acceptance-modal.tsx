@@ -120,7 +120,7 @@ const TABS = [
 	},
 	{
 		id: "platform",
-		label: "Platform Terms",
+		label: "Facility Terms",
 		shortLabel: "Terms",
 		badge: brand.shortName,
 		icon: ShieldUserIcon,
@@ -382,9 +382,9 @@ export function TermsAcceptanceModal({
 								<AlertDialogHeader>
 									<AlertDialogTitle>Cancel onboarding and sign out?</AlertDialogTitle>
 									<AlertDialogDescription>
-										You have not accepted the required platform documents yet. If you cancel now,
+										You have not accepted the required facility documents yet. If you cancel now,
 										you will be signed out and will need to review them again before entering the
-										platform.
+										facility.
 									</AlertDialogDescription>
 								</AlertDialogHeader>
 								<AlertDialogFooter>
@@ -562,9 +562,9 @@ export function TermsAcceptanceModal({
 											<AlertDialogHeader>
 												<AlertDialogTitle>Cancel onboarding and sign out?</AlertDialogTitle>
 												<AlertDialogDescription>
-													You have not accepted the required platform documents yet. If you cancel
+													You have not accepted the required facility documents yet. If you cancel
 													now, you will be signed out and will need to review them again before
-													entering the platform.
+													entering the facility.
 												</AlertDialogDescription>
 											</AlertDialogHeader>
 											<AlertDialogFooter>

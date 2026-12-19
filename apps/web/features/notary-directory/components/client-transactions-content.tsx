@@ -174,8 +174,8 @@ const RECORD_TABS: TabOption[] = [
  * as excluding the ENPs it actually shows. The keys are the URL vocabulary and do not move.
  */
 const DIRECTORY_ACTIONS: TabOption[] = [
-	{ key: "find-notary", label: "Book a Notarization", icon: StampFreeIcons },
-	{ key: "find-lawyer", label: "Book a Consultation", icon: UserMultiple02Icon },
+	{ key: "find-notary", label: "Choose a notary", icon: StampFreeIcons },
+	{ key: "find-lawyer", label: "Book a consultation", icon: UserMultiple02Icon },
 ]
 
 const STATUS_FILTERS: { value: ClientTransactionStatus | "all"; label: string }[] = [
@@ -448,7 +448,7 @@ export function ClientTransactionsContent({
 											}
 										>
 											<HugeiconsIcon icon={Upload04Icon} className="size-4 shrink-0" aria-hidden />
-											Upload &amp; requests
+											Notarize a document
 											<HugeiconsIcon
 												icon={ArrowDown01Icon}
 												className="size-4 shrink-0"
@@ -465,7 +465,7 @@ export function ClientTransactionsContent({
 										>
 											<HugeiconsIcon icon={Upload04Icon} className="mt-0.5" aria-hidden />
 											<ActionHintLabel
-												title="Upload a document"
+												title="Notarize a document"
 												hint={ACTION_HINTS.uploadDocument}
 											/>
 										</DropdownMenuItem>
@@ -475,7 +475,7 @@ export function ClientTransactionsContent({
 										onClick={() => router.push("/notarial-request" as Route)}
 									>
 										<HugeiconsIcon icon={Certificate01Icon} className="mt-0.5" aria-hidden />
-										<ActionHintLabel title="Notarial Request" hint={ACTION_HINTS.notarialRequest} />
+										<ActionHintLabel title="Certified true copy" hint={ACTION_HINTS.notarialRequest} />
 									</DropdownMenuItem>
 								</DropdownMenuContent>
 							</DropdownMenu>
@@ -488,7 +488,7 @@ export function ClientTransactionsContent({
 				<div className="space-y-2.5">
 					{/* Same single upload host as desktop; only one of the two layouts mounts. */}
 					<BookNotarizationPageActions
-						label="Upload a document"
+						label="Notarize a document"
 						className={cn(uploadButtonClass, "h-12 w-full px-4 text-base font-semibold")}
 						block
 						showButton={location.tab !== "consultation" && !hideHeaderActions}
@@ -506,7 +506,7 @@ export function ClientTransactionsContent({
 							))}
 							<TransactionActionTile
 								icon={Certificate01Icon}
-								label="Notarial Request"
+								label="Certified true copy"
 								onClick={() => router.push("/notarial-request" as Route)}
 							/>
 						</div>

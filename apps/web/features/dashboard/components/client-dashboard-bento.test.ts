@@ -2,7 +2,11 @@ import { readFileSync } from "node:fs"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
 
-import { clientDashboardName, clientWelcomeName } from "./client-dashboard-bento"
+import {
+	clientDashboardName,
+	clientWelcomeName,
+	resolveClientActionHref,
+} from "./client-dashboard-bento"
 
 const componentDir = path.join(process.cwd(), "features/dashboard/components")
 const clientBentoSource = readFileSync(
@@ -67,9 +71,9 @@ describe("Client dashboard home", () => {
 		expect(clientBentoSource).toContain("bookAppointmentHref")
 		expect(clientBentoSource).toContain('"/transactions/create" as Route')
 		expect(clientBentoSource).toContain('bookAppointmentHref("find-lawyer")')
-		expect(clientBentoSource).toContain("Book Consultation")
+		expect(clientBentoSource).toContain("Book a consultation")
 		expect(clientBentoSource).toContain('"/notarial-request"')
-		expect(clientBentoSource).toContain("Notarial Request")
+		expect(clientBentoSource).toContain("Certified true copy")
 		expect(clientBentoSource).toContain("ApplyAsEnpButton")
 		expect(clientBentoSource).toContain('"/enp-partner-network"')
 		expect(clientBentoSource).toContain("verifyDocumentPageHref")
@@ -93,5 +97,33 @@ describe("Client dashboard home", () => {
 		expect(clientBentoSource).toContain('label="Recordings"')
 		expect(clientBentoSource).toContain("Join the {brand.name} network")
 		expect(clientBentoSource).toContain("PROMO_DISMISS_KEY")
+	})
+
+	it("deep-links Action Required directly to a waiting quote when identity and signatures are clear", () => {
+		expect(
+			resolveClientActionHref({
+				identityNeedsAction: false,
+				kycHref: "/profile?focus=kyc" as never,
+				firstPendingInviteHref: null,
+				pendingSignatures: 0,
+				signingHref: "/transactions?view=signing" as never,
+				reviews: [{ id: "rev-99", status: "quote_sent" }],
+				appointments: [],
+				appointmentsHref: "/transactions" as never,
+			})
+		).toBe("/upload-document/rev-99")
+
+		expect(
+			resolveClientActionHref({
+				identityNeedsAction: false,
+				kycHref: "/profile?focus=kyc" as never,
+				firstPendingInviteHref: null,
+				pendingSignatures: 0,
+				signingHref: "/transactions?view=signing" as never,
+				reviews: [],
+				appointments: [{ id: "apt-42", status: "quote_sent" }],
+				appointmentsHref: "/transactions" as never,
+			})
+		).toBe("/appointments/apt-42")
 	})
 })

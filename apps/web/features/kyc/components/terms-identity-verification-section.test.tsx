@@ -86,6 +86,8 @@ describe("TermsIdentityVerificationSection", () => {
 		expect(screen.queryByRole("button", { name: /start verification/i })).not.toBeInTheDocument()
 		expect(screen.getByText("In progress")).toBeInTheDocument()
 		expect(screen.getByText(/being reviewed/i)).toBeInTheDocument()
+		expect(screen.getByText(/within a few minutes during business hours/i)).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: /chat with support/i })).toBeInTheDocument()
 	})
 
 	it("does not offer Try again when identity is already registered to another account", () => {

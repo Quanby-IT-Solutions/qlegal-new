@@ -9,7 +9,6 @@ import "@/features/home/landing-brand.css"
 
 import { brand, isNotarioPh } from "@/core/brand/brand"
 // import { ChatbotWidgetLoader } from "@/features/home/chatbot/components/chatbot-widget-loader"
-import { NotieSupportWidget } from "@/features/home/chatbot/components/notie-support-widget"
 import { LandingDeferredSections } from "@/features/home/components/landing-deferred-sections"
 import { LandingStructuredData } from "@/features/home/components/landing-structured-data"
 import { EnsCommissionAnnouncement } from "@/features/home/ens-commission-announcement"
@@ -89,7 +88,6 @@ export default async function Page() {
 					<LandingDeferredSections isLoggedIn={Boolean(user)} homeHref={homeHref} faq={<FAQ />} />
 				</main>
 				{/* <ChatbotWidgetLoader /> */}
-				<NotieSupportWidget />
 			</div>
 		</LandingSmoothScroll>
 	)

@@ -570,6 +570,30 @@ function EmbeddedNotarization() {
 	)
 }
 
+/**
+ * Resolve the highest-priority destination for the dashboard "Action Required" tile:
+ * identity -> guest invites -> pending IEN signatures -> direct waiting quote -> appointments.
+ */
+export function resolveClientActionHref(args: {
+	identityNeedsAction: boolean
+	kycHref: Route
+	firstPendingInviteHref: Route | null
+	pendingSignatures: number
+	signingHref: Route
+	reviews: Pick<DocumentReviewRequest, "id" | "status">[]
+	appointments: Pick<Appointment, "id" | "status">[]
+	appointmentsHref: Route
+}): Route {
+	if (args.identityNeedsAction) return args.kycHref
+	if (args.firstPendingInviteHref) return args.firstPendingInviteHref
+	if (args.pendingSignatures > 0) return args.signingHref
+	const quotedReview = args.reviews.find(review => review.status === "quote_sent")
+	if (quotedReview) return `/upload-document/${quotedReview.id}` as Route
+	const quotedAppointment = args.appointments.find(apt => apt.status === "quote_sent")
+	if (quotedAppointment) return `/appointments/${quotedAppointment.id}` as Route
+	return args.appointmentsHref
+}
+
 export function ClientActivityBento({
 	profile,
 	appointments,
@@ -622,13 +646,16 @@ export function ClientActivityBento({
 	const uploadsHref = bookAppointmentHref("uploads") as Route
 	const signingHref = bookAppointmentHref("ien-signing") as Route
 	const findLawyerHref = bookAppointmentHref("find-lawyer") as Route
-	const actionHref: Route = identityNeedsAction
-		? kycHref
-		: pendingInvites[0]
-			? pendingInvites[0].href
-			: pendingSignatures > 0
-				? signingHref
-				: appointmentsHref
+	const actionHref: Route = resolveClientActionHref({
+		identityNeedsAction,
+		kycHref,
+		firstPendingInviteHref: pendingInvites[0]?.href ?? null,
+		pendingSignatures,
+		signingHref,
+		reviews,
+		appointments,
+		appointmentsHref,
+	})
 
 	const documentSub =
 		documents.total > 0 ? `${documents.ready} ready · ${documents.completed} completed` : null
@@ -674,7 +701,7 @@ export function ClientActivityBento({
 						)}
 					>
 						<HugeiconsIcon icon={UserMultiple02Icon} className="size-4" aria-hidden />
-						Book Consultation
+						Book a consultation
 					</Link>
 					<Link
 						href={"/notarial-request" as Route}
@@ -684,7 +711,7 @@ export function ClientActivityBento({
 						)}
 					>
 						<HugeiconsIcon icon={Certificate01Icon} className="size-4" aria-hidden />
-						Notarial Request
+						Certified true copy
 					</Link>
 					<ClientDashboardGuidesMenu />
 				</div>
