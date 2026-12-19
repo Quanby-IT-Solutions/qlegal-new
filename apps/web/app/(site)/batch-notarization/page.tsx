@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 
 export default async function BatchNotarizationPage() {
 	const bootstrap = await loadSessionBootstrap()
-	if (!bootstrap?.user) {
+	if (!bootstrap?.id) {
 		redirect("/login?next=/batch-notarization")
 	}
 	return <BatchUploadWorkspace />
