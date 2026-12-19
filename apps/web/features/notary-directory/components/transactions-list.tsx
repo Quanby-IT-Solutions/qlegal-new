@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
+import { useRouter } from "next/navigation"
 import {
 	ArrowDown01Icon,
 	Calendar03Icon,
@@ -12,7 +14,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { format, isSameDay } from "date-fns"
 import { toast } from "sonner"
 
-import type { Appointment } from "@repo/contracts"
+import type { Appointment, DocumentReviewRequest } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { Calendar } from "@/core/components/ui/calendar"
@@ -46,11 +48,16 @@ import { clampPage } from "@/features/document-review/lib/document-review-pagina
 import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
 
 import {
+	buildClientTransactionRows,
+	type ClientTransactionRow,
+} from "../lib/client-transaction-rows"
+import {
 	transactionCounterpart,
 	transactionStart,
 	transactionStatus,
 	type TransactionStatus,
 } from "../lib/transaction-calendar"
+import { StatusPill } from "./client-status-pill"
 import { STATUS_STYLES, TransactionStatusBadge } from "./transaction-status-badge"
 
 const PAGE_SIZE = 10
@@ -62,10 +69,33 @@ const SORT_LABELS: Record<SortOrder, string> = {
 	oldest: "Date (Oldest)",
 }
 
-type ListedTransaction = {
-	appointment: Appointment
-	status: TransactionStatus
-	start: Date
+type ListedTransaction =
+	| {
+			kind: "appointment"
+			appointment: Appointment
+			status: TransactionStatus
+			start: Date
+	  }
+	| {
+			kind: "upload"
+			upload: ClientTransactionRow
+			start: Date | null
+	  }
+
+function listedKey(row: ListedTransaction): string {
+	return row.kind === "appointment" ? row.appointment.id : row.upload.id
+}
+
+function listedTime(row: ListedTransaction): number | null {
+	return row.start ? row.start.getTime() : null
+}
+
+/** ENP self-upload rows match the search on the document title or the assigned notary. */
+function uploadMatchesSearch(upload: ClientTransactionRow, query: string): boolean {
+	const terms = query.toLocaleLowerCase().split(/\s+/).filter(Boolean)
+	if (terms.length === 0) return true
+	const haystack = [upload.title, upload.enpName, upload.reference].join(" ").toLocaleLowerCase()
+	return terms.every(term => haystack.includes(term))
 }
 
 function matchesSearch(appointment: Appointment, query: string): boolean {
@@ -94,6 +124,7 @@ export function TransactionsList({
 	onViewDetails,
 	filterSlot,
 	extraActiveFilters = 0,
+	selfUploads = [],
 }: {
 	appointments: Appointment[]
 	loading: boolean
@@ -117,6 +148,12 @@ export function TransactionsList({
 	filterSlot?: React.ReactNode
 	/** Counted into the Filters badge, for filters that live in `filterSlot`. */
 	extraActiveFilters?: number
+	/**
+	 * Documents the ENP uploaded for themselves (as the client of another notary). They are
+	 * listed beside the appointments in List View with the same status the client sees
+	 * ("For Review", "Quote sent", ...) until their booking shows up as an appointment row.
+	 */
+	selfUploads?: DocumentReviewRequest[]
 }) {
 	const [filtersOpen, setFiltersOpen] = React.useState(false)
 	const [search, setSearch] = React.useState("")
@@ -125,6 +162,13 @@ export function TransactionsList({
 	const [day, setDay] = React.useState<Date | null>(null)
 	const [sort, setSort] = React.useState<SortOrder>("newest")
 	const [page, setPage] = React.useState(1)
+	const router = useRouter()
+	const openUpload = React.useCallback(
+		(uploadId: string) => {
+			router.push(`/upload-document/${uploadId}?from=transactions` as Route)
+		},
+		[router]
+	)
 
 	const matches = React.useCallback(
 		(appointment: Appointment) => {
@@ -143,20 +187,37 @@ export function TransactionsList({
 
 	const transactions = React.useMemo(() => {
 		const rows: ListedTransaction[] = []
+		// Appointments the list can show; a self-upload whose booking is one of these is not
+		// repeated as an upload row (same dedupe as the client Transactions list).
+		const shownAppointments: Appointment[] = []
 		for (const appointment of appointments) {
 			const status = transactionStatus(appointment)
 			const start = transactionStart(appointment)
 			if (!status || !start) continue
+			shownAppointments.push(appointment)
 			if (!matches(appointment)) continue
-			rows.push({ appointment, status, start })
+			rows.push({ kind: "appointment", appointment, status, start })
 		}
-		rows.sort((a, b) =>
-			sort === "newest"
-				? b.start.getTime() - a.start.getTime()
-				: a.start.getTime() - b.start.getTime()
-		)
+		if (selfUploads.length > 0) {
+			const uploadById = new Map(selfUploads.map(upload => [upload.id, upload]))
+			for (const upload of buildClientTransactionRows(shownAppointments, selfUploads)) {
+				if (upload.source !== "upload" || !upload.uploadId) continue
+				if (day && !(upload.start && isSameDay(upload.start, day))) continue
+				if (!uploadMatchesSearch(upload, deferredSearch)) continue
+				if (!uploadById.has(upload.uploadId)) continue
+				rows.push({ kind: "upload", upload, start: upload.start })
+			}
+		}
+		rows.sort((a, b) => {
+			const ta = listedTime(a)
+			const tb = listedTime(b)
+			if (ta === null && tb === null) return 0
+			if (ta === null) return 1
+			if (tb === null) return -1
+			return sort === "newest" ? tb - ta : ta - tb
+		})
 		return rows
-	}, [appointments, matches, sort])
+	}, [appointments, matches, sort, selfUploads, day, deferredSearch])
 
 	React.useEffect(() => {
 		setPage(1)
@@ -378,26 +439,39 @@ export function TransactionsList({
 								</tr>
 							</thead>
 							<tbody>
-								{pageRows.map(row => (
-									<TransactionRow
-										key={row.appointment.id}
-										transaction={row}
-										viewerId={viewerId}
-										onViewDetails={onViewDetails}
-										table
-									/>
-								))}
+								{pageRows.map(row =>
+									row.kind === "upload" ? (
+										<SelfUploadRow
+											key={listedKey(row)}
+											upload={row.upload}
+											onOpenUpload={openUpload}
+											table
+										/>
+									) : (
+										<TransactionRow
+											key={listedKey(row)}
+											transaction={row}
+											viewerId={viewerId}
+											onViewDetails={onViewDetails}
+											table
+										/>
+									)
+								)}
 							</tbody>
 						</table>
 					</div>
 					<ul className="grid gap-3 md:grid-cols-2 lg:hidden">
 						{pageRows.map(row => (
-							<li key={row.appointment.id}>
-								<TransactionRow
-									transaction={row}
-									viewerId={viewerId}
-									onViewDetails={onViewDetails}
-								/>
+							<li key={listedKey(row)}>
+								{row.kind === "upload" ? (
+									<SelfUploadRow upload={row.upload} onOpenUpload={openUpload} />
+								) : (
+									<TransactionRow
+										transaction={row}
+										viewerId={viewerId}
+										onViewDetails={onViewDetails}
+									/>
+								)}
 							</li>
 						))}
 					</ul>
@@ -413,6 +487,106 @@ export function TransactionsList({
 	)
 }
 
+/**
+ * A document the ENP uploaded for themselves, shown the way the client Transactions list
+ * shows an upload: same status pill, assigned notary (or "Waiting for a notary"), and both
+ * the title and "View details" open the upload review page.
+ */
+function SelfUploadRow({
+	table = false,
+	upload,
+	onOpenUpload,
+}: {
+	table?: boolean
+	upload: ClientTransactionRow
+	onOpenUpload: (uploadId: string) => void
+}) {
+	const consultation = upload.kind === "consultation"
+	const openDetails = () => {
+		if (upload.uploadId) onOpenUpload(upload.uploadId)
+	}
+	const notaryRole = consultation ? "Lawyer" : "Notary"
+
+	async function copyReference() {
+		try {
+			await navigator.clipboard.writeText(upload.uploadId ?? upload.id)
+			toast.success("Reference ID copied")
+		} catch {
+			toast.error("Could not copy the reference ID")
+		}
+	}
+
+	const actions = (
+		<DropdownMenu>
+			<DropdownMenuTrigger
+				render={<Button variant="outline" size="icon" aria-label={`Actions for ${upload.title}`} />}
+			>
+				<HugeiconsIcon icon={MoreHorizontalIcon} className="size-4" />
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align="end">
+				<DropdownMenuItem onClick={openDetails}>View details</DropdownMenuItem>
+				<DropdownMenuItem onClick={() => void copyReference()}>Copy reference ID</DropdownMenuItem>
+			</DropdownMenuContent>
+		</DropdownMenu>
+	)
+	const title = (
+		<button
+			type="button"
+			onClick={openDetails}
+			className={cn(
+				"text-left font-semibold break-words hover:underline",
+				upload.status === "cancelled" && "line-through decoration-1 opacity-70"
+			)}
+		>
+			{upload.title}
+		</button>
+	)
+	const date = upload.start ? (
+		<div className="whitespace-nowrap">
+			{format(upload.start, "MMM d, yyyy")}
+			<div className="text-muted-foreground text-xs">{format(upload.start, "h:mm a")}</div>
+		</div>
+	) : (
+		<span className="text-muted-foreground">—</span>
+	)
+	if (table)
+		return (
+			<tr className="hover:bg-muted/30 border-b last:border-0" data-self-upload={upload.uploadId}>
+				<td className="max-w-xs px-4 py-4">{title}</td>
+				<td className="px-4 py-4">{consultation ? "Consultation" : "Notarization"}</td>
+				<td className="px-4 py-4">
+					{upload.enpName}
+					<div className="text-muted-foreground text-xs">{notaryRole} · Your upload</div>
+				</td>
+				<td className="px-4 py-4">{date}</td>
+				<td className="px-4 py-4">
+					<StatusPill status={upload.status} />
+				</td>
+				<td className="px-4 py-4 text-right">{actions}</td>
+			</tr>
+		)
+	return (
+		<article className="bg-card space-y-4 rounded-2xl border p-4" data-self-upload={upload.uploadId}>
+			<div className="flex items-start justify-between gap-3">
+				<div className="min-w-0">
+					{title}
+					<p className="text-muted-foreground text-sm break-words">
+						{notaryRole}: {upload.enpName} · Your upload
+					</p>
+				</div>
+				<div className="shrink-0">{actions}</div>
+			</div>
+			<div className="grid grid-cols-2 gap-3 text-sm">
+				<div>{consultation ? "Consultation" : "Notarization"}</div>
+				{date}
+			</div>
+			<div className="border-t pt-3">
+				<StatusPill status={upload.status} />
+			</div>
+		</article>
+	)
+}
+
 function TransactionRow({
 	table = false,
 	transaction,
@@ -420,7 +594,7 @@ function TransactionRow({
 	onViewDetails,
 }: {
 	table?: boolean
-	transaction: ListedTransaction
+	transaction: Extract<ListedTransaction, { kind: "appointment" }>
 	viewerId: string | undefined
 	onViewDetails: (appointment: Appointment) => void
 }) {
