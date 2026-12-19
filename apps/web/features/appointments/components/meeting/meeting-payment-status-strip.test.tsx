@@ -76,7 +76,7 @@ describe("MeetingPaymentStatusStrip", () => {
 		)
 
 		expect(screen.getByText("Billing arrangement")).toBeInTheDocument()
-		expect(screen.getByText(/settled outside the platform/)).toBeInTheDocument()
+		expect(screen.getByText(/settled outside the facility/)).toBeInTheDocument()
 		expect(screen.queryByText(/Payment tab/)).not.toBeInTheDocument()
 		expect(screen.queryByText("Awaiting client payment")).not.toBeInTheDocument()
 

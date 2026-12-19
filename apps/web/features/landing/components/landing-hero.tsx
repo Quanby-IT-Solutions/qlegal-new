@@ -24,7 +24,7 @@ export function LandingHero({ isLoggedIn, userName, isAdmin }: LandingHeroProps)
 					Legal services, simplified.
 				</h1>
 				<p className="text-muted-foreground max-w-2xl text-lg md:text-xl">
-					Notarization, e-signatures, and document management — all in one platform built for
+					Notarization, e-signatures, and document management — all in one facility built for
 					attorneys, electronic notary publics, and their clients.
 				</p>
 			</div>

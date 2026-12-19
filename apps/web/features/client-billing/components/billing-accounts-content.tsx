@@ -43,7 +43,7 @@ export function BillingAccountsContent() {
 					<p className="text-muted-foreground mt-1 text-sm">
 						{readOnly
 							? "View firm billing companies and remaining retainer. Your firm admin sets retainers; you can use them when quoting."
-							: "Grant companies a monthly retainer. Quotes draw from that pool and record which client used it. Clients pay ₱0 on the platform."}
+							: "Grant companies a monthly retainer. Quotes draw from that pool and log which client used it — clients pay ₱0 on the facility."}
 					</p>
 				</div>
 				{readOnly ? null : (

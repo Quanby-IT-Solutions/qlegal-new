@@ -41,7 +41,7 @@ describe("EnpCommissionCertificateCard with a revocation (T-007)", () => {
 		expect(screen.getByText("Revoked")).toBeInTheDocument()
 		expect(
 			screen.getByText(
-				`Your platform approval was revoked on 17 Nov 2026. Upload a replacement certificate for review by the ${brand.shortName} team.`
+				`Your facility approval was revoked on 17 Nov 2026. Upload a replacement certificate for review by the ${brand.shortName} team.`
 			)
 		).toBeInTheDocument()
 		expect(screen.getByLabelText("Replacement commission status certificate")).toBeInTheDocument()

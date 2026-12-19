@@ -49,7 +49,7 @@ export function MeetingPaymentStatusStrip({
 				<p>
 					<span className="font-medium">Billing arrangement</span>
 					{" — "}
-					settled outside the platform.
+					settled outside the facility.
 					{role === "enp" ? " You can end the session when ready." : null}
 				</p>
 			) : waivedSettlement ? (

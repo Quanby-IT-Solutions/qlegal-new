@@ -51,7 +51,7 @@ import { sha256HexOfFile } from "../qsign/lib/file-sha256"
 const MAX_PDF_MB = 20
 
 const UPLOAD_NOT_FOUND_MESSAGE =
-	"No sealed document matches this file. It may have been altered, re-saved or printed, or not sealed on this platform. Enter the QS code printed in the footer instead."
+	"No sealed document matches this file. It may have been altered, re-saved, or not sealed on this facility. Enter the QS code from the footer instead."
 
 /**
  * QuickSign seals print `QS-XXXXX-XXXXX`; those live on our own verify page. Matches the
@@ -240,7 +240,7 @@ export function VerifyDocumentContent() {
 								/>
 								<p className="text-muted-foreground text-xs">
 									Use the QS code printed in the document footer or embedded in the QR. Older vault
-									codes are checked against this platform&apos;s sealed records.
+									codes are checked against this facility&apos;s sealed records.
 								</p>
 							</div>
 							<div className="space-y-2">
@@ -369,7 +369,7 @@ function LegacyDoconchainResult({
 				<AlertDescription>
 					{result.reason ??
 						result.message ??
-						"This code could not be verified against the sealed records on this platform. Enter the QS code printed in the footer, or upload the PDF."}
+						"This code could not be verified against sealed records on this facility. Enter the QS code from the footer, or upload the PDF."}
 				</AlertDescription>
 			</Alert>
 		)
@@ -387,7 +387,7 @@ function LegacyDoconchainResult({
 					Document verified
 					<Badge>Authentic</Badge>
 				</CardTitle>
-				<CardDescription>Sealed record on this platform</CardDescription>
+				<CardDescription>Sealed record on this facility</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-3 text-sm">
 				<p className="text-muted-foreground">{result.message}</p>

@@ -6,7 +6,7 @@ export const IDENTITY_RENEWAL_TITLE = "Please verify your identity again"
 
 /** Copy for a lapsed verification that isn't the new-flow reset (e.g. an expired government ID). */
 export const IDENTITY_RENEWAL_DESCRIPTION =
-	"Your identity verification is no longer active. Complete identity verification again to keep using bookings and meetings."
+	"Your identity verification has expired. Re-verify to keep booking and joining meetings."
 
 export const IDENTITY_RENEWAL_BANNER_MESSAGE =
 	"Your identity verification is no longer active. Verify your identity again to keep using bookings and meetings."
@@ -71,7 +71,7 @@ export function isKycAwaitingReviewMessage(message: string): boolean {
 export const KYC_ALREADY_VERIFIED_MESSAGE = "Your identity is already verified."
 
 export const KYC_ALREADY_VERIFIED_TOAST_DESCRIPTION =
-	"Your status is up to date. You can continue with platform entry."
+	"Your status is up to date. You can continue."
 
 export function isKycAlreadyVerifiedMessage(message: string): boolean {
 	return message === KYC_ALREADY_VERIFIED_MESSAGE

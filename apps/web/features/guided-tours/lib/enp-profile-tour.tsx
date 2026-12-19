@@ -24,7 +24,7 @@ export const enpProfileTour: Tour = {
 			icon: tourIcon.license,
 			title: "Account type",
 			content:
-				"Your ENP badge confirms your account type. Hover it any time to see what this role unlocks on the platform.",
+				"Your ENP badge confirms your account type. Hover anytime to see what this role unlocks.",
 			selector: `#${tourAnchors.profileAccountType}`,
 		},
 		{
@@ -48,7 +48,7 @@ export const enpProfileTour: Tour = {
 			icon: tourIcon.user,
 			title: "Personal Information",
 			content:
-				"Your name, contact details, and address. Use Edit to keep these current — they help clients and the platform reach you.",
+				"Keep your name, contact details, and address current so clients and the facility can reach you.",
 			selector: `#${tourAnchors.profilePersonal}`,
 		},
 		{

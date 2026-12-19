@@ -13,7 +13,7 @@ import { needsPlatformEntryModal } from "@/features/auth/lib/terms-platform-entr
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 
 export const metadata: Metadata = {
-	title: "Before you enter the platform",
+	title: "Before you continue",
 }
 
 /**
@@ -32,7 +32,7 @@ export default async function PlatformEntryPage() {
 
 	// Fail closed: a timeout must not be a way past the gate.
 	if (!bootstrap) {
-		return <BootstrapUnavailable message="Loading your platform entry requirements…" />
+		return <BootstrapUnavailable message="Loading your account entry requirements…" />
 	}
 
 	// Satisfied (including right after accepting, via `router.refresh()`).

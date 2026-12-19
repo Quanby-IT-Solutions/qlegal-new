@@ -55,7 +55,7 @@ function waitingCopy(args: {
 		return "Your turn is open. Connecting you to the Electronic Notary Public…"
 	}
 	if (entry.status === "completed") {
-		return "Your turn is complete. Follow any post-session instructions from the platform."
+		return "Your turn is complete. Follow the post-session instructions on screen."
 	}
 	if (entry.status === "skipped" || entry.status === "no_show") {
 		return `Your queue status is ${statusLabel(entry.status)}. Contact the notary if you still need to sign.`

@@ -72,7 +72,7 @@ export function AppointmentEnpCancelledPaymentNotice({
 							<span className="text-foreground/80">({appointment.declineReason})</span>
 						</>
 					) : null}
-					. The platform fee and EDST are non-refundable and are not returned to your original
+					. The facility fee and EDST are non-refundable and are not returned to your original
 					payment method. Any refund of the notarial act fee is between you and the ENP. The
 					platform does not decide or issue that refund. If you need help with this payment, contact
 					support from Transactions or QChat.

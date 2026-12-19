@@ -42,7 +42,7 @@ type Panel =
 	| { kind: "rate_limited"; until: number }
 	| { kind: "in_flight" }
 
-const NOT_APPROVAL = "This check doesn't change platform approval."
+const NOT_APPROVAL = "This check doesn't change facility approval."
 
 /**
  * Superadmin-only Supreme Court NPN lookup (T-007 design §6). Read-only: it shows the SC status
@@ -387,7 +387,7 @@ function NpnPanel({
 				>
 					<p className={muted}>
 						The service can&apos;t be reached right now. Nothing was changed. Try again later; if it
-						keeps failing, tell the platform team.
+						keeps failing, tell the facility team.
 					</p>
 				</PanelBox>
 			)

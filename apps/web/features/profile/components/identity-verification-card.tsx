@@ -323,8 +323,8 @@ export function IdentityVerificationCard({
 							<p className="text-muted-foreground text-xs font-medium">Expiration</p>
 							<p className="text-muted-foreground text-sm leading-relaxed">
 								{profile.governmentIdType?.trim()
-									? "We could not read an expiration date from your ID during verification. Run identity verification again with a clear photo of your government-issued ID if your card shows an expiry date."
-									: "We could not capture your ID type or expiration from verification. Run identity verification again with a clear photo of your government-issued ID."}
+									? "No expiration date was detected on your ID. Re-verify with a clear photo if your card shows one."
+									: "ID type or expiration could not be read. Re-verify with a clear photo of your government-issued ID."}
 							</p>
 						</div>
 					)}

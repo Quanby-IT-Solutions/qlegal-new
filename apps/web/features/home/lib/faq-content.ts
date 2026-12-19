@@ -64,7 +64,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: `${brand.name} is designed for individuals, businesses, organizations, and participating Electronic Notaries Public (ENPs), providing a secure and convenient network for trusted electronic notarization.`,
+				text: `Individuals, businesses, organizations, and participating Electronic Notaries Public (ENPs) can use ${brand.name} for electronic notarization.`,
 			},
 		],
 	},
@@ -74,7 +74,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: "Yes. Creating an account is required to submit notarization requests, securely upload documents, manage appointments, complete identity verification, and access your notarized documents anytime.",
+				text: "Yes. An account is required to verify your identity, upload documents, book appointments, and access notarized files.",
 			},
 		],
 	},
@@ -84,7 +84,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: `Yes. Creating and activating your ${brand.name} account is free. You only pay when you use paid notarial services, with fees clearly quoted by the Electronic Notaries Public (ENP) before you proceed.`,
+				text: `Yes. Creating an account is free. You only pay for notarial services, with fees quoted by the ENP before you proceed.`,
 			},
 		],
 	},
@@ -94,7 +94,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: `Create your ${brand.name} account using your basic information. Verify your email or contact details, then complete the required identity verification (KYC) to securely access electronic notarization services.`,
+				text: `Sign up with your basic details, verify your email, and complete identity verification (KYC) to start notarizing.`,
 			},
 		],
 	},
@@ -104,7 +104,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: `Access ${brand.name} anytime, anywhere from your desktop, laptop, tablet, or smartphone. Enjoy a seamless and secure notarization experience across all your devices.`,
+				text: `Access ${brand.name} from any desktop, laptop, tablet, or smartphone.`,
 			},
 		],
 	},
@@ -114,7 +114,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: `Yes. ${brand.shortName} is available 24×7×365 for private and retail clients, so you can start a notarization request whenever it is convenient. A live session is then scheduled with an available participating ENP.`,
+				text: `Yes. ${brand.shortName} is available 24/7 to submit notarization requests. Live sessions are scheduled with an available participating ENP.`,
 			},
 		],
 	},

@@ -14,7 +14,7 @@ describe("EnpPractice", () => {
 			screen.getByRole("heading", { name: /take your notarial practice online/i })
 		).toBeInTheDocument()
 		expect(
-			screen.getByText(new RegExp(`be part of the ${brand.name} network`, "i"))
+			screen.getByText(new RegExp(`join the ${brand.name} network`, "i"))
 		).toBeInTheDocument()
 		expect(screen.getByText("Digital Workspace")).toBeInTheDocument()
 		expect(screen.getByText("Connect with Clients")).toBeInTheDocument()

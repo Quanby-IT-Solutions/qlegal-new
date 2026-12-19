@@ -325,7 +325,7 @@ export function BookingQuoteReviewDialog({
 					) : isBillingArrangement || attachmentsQ.isLoading ? null : (
 						<p className="text-sm font-semibold">
 							{isWaivedQuote
-								? `Platform due: ${formatPhp(0)}`
+								? `Facility due: ${formatPhp(0)}`
 								: `Total: ${formatPhp(quoteTotalPhp)}`}
 						</p>
 					)}

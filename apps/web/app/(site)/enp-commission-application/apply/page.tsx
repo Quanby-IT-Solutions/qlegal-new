@@ -30,7 +30,7 @@ export default async function EnpCommissionApplicationPage() {
 				description={
 					moduleEnabled
 						? "File your commission application and supporting documents for review by the Electronic Notary Administrator (ENA)."
-						: "Commission applications are not open on this platform yet."
+						: "Commission applications are not open on this facility yet."
 				}
 				actions={
 					<Link

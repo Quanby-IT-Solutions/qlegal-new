@@ -41,8 +41,7 @@ export function OnlineEnotarizationHighlights() {
 						Online Electronic Notarization in the Philippines
 					</h2>
 					<p className="text-muted-foreground mt-4 text-lg">
-						A practical platform for notarization operations, from client intake to final signed
-						document access.
+						A practical electronic notarization facility, from client intake to signed document access.
 					</p>
 				</MotionEffect>
 

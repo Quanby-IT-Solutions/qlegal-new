@@ -21,13 +21,13 @@ export const REGISTER_ACCOUNT_TYPE_COPY = {
 		tagline: "Free & Accessible",
 		badge: null as string | null,
 		summary:
-			"Designed for individual signers and authorized Supreme Court-commissioned ENPs to instantly get started with electronic notarization.",
+			"For individual signers and Supreme Court-commissioned ENPs starting electronic notarization.",
 		bestFor: "Individual Signers, and Solo ENPs with minimal notarization transactions",
 		features: [
 			{
 				label: "No subscription",
 				detail:
-					"Free registration. There are no subscription plans. New accounts are postpaid: platform fees are invoiced monthly and paid through the payment link on each invoice. Accounts already on a prepaid plan keep that plan.",
+					"Free registration, no subscription. New accounts are postpaid — facility fees are invoiced monthly with an online payment link. Existing prepaid accounts keep their plan.",
 			},
 			{
 				label: "Accelerated Onboarding",
@@ -48,7 +48,7 @@ export const REGISTER_ACCOUNT_TYPE_COPY = {
 			{
 				label: "Postpaid billing",
 				detail:
-					"New accounts are postpaid: platform fees are invoiced monthly and paid through the payment link on each invoice. Accounts already on a prepaid plan keep that plan. 1 Qredit is PHP 50, exclusive of VAT.",
+					"New accounts are postpaid — facility fees are invoiced monthly with an online payment link. Existing prepaid accounts keep their plan. 1 Qredit is PHP 50, exclusive of VAT.",
 			},
 			{
 				label: "Scheduling Policy",
@@ -58,9 +58,9 @@ export const REGISTER_ACCOUNT_TYPE_COPY = {
 		cta: "Continue with Basic",
 		/** Kept for short callouts elsewhere (e.g. basic signup subtitle). */
 		audience:
-			"Designed for individual signers and authorized Supreme Court-commissioned ENPs to instantly get started with electronic notarization.",
+			"For individual signers and Supreme Court-commissioned ENPs starting electronic notarization.",
 		description:
-			"Free registration with no subscription. New accounts are postpaid: platform fees are invoiced monthly and paid through the payment link on each invoice. Accounts already on a prepaid plan keep that plan. Fast eKYC onboarding, IEN/REN access, up to 2 free document templates, and 25 MB uploads per request.",
+			"Free registration, no subscription. New accounts are postpaid — facility fees are invoiced monthly with an online payment link. Existing prepaid accounts keep their plan. Includes eKYC onboarding, IEN/REN access, up to 2 free templates, and 25 MB uploads per request.",
 	},
 	enterprise: {
 		id: "enterprise" as const,

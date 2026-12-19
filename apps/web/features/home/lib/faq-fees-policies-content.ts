@@ -51,17 +51,17 @@ export const feeFaqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: `This includes initial platform orientation, account setup, and guidance on using ${brand.shortName}'s key features and workflows.`,
+				text: `This includes initial facility orientation, account setup, and workflow guidance.`,
 			},
 		],
 	},
 	{
 		category: "Pricing",
-		question: `Does ${brand.shortName} provide orientation and platform demonstrations for ENPs and businesses?`,
+		question: `Does ${brand.shortName} provide orientation and facility demonstrations for ENPs and businesses?`,
 		blocks: [
 			{
 				type: "p",
-				text: `Yes. ${brand.shortName} provides platform orientation and demonstrations for ENPs, law firms, businesses, and organizations. To request an orientation or demo, simply click Book a Demo and choose your preferred date and time with the ${brand.shortName} Team.`,
+				text: `Yes. ${brand.shortName} provides facility orientation and demos for ENPs, law firms, businesses, and organizations. Click Book a Demo to choose a time with our team.`,
 				linkLabel: "Book a Demo",
 				href: "/talk-to-sales",
 			},
@@ -69,7 +69,7 @@ export const feeFaqs: FaqEntry[] = [
 	},
 	{
 		category: "Pricing",
-		question: `How much does ${brand.shortName} charge per notarial transaction to the client needing notarization?`,
+		question: `How much does ${brand.shortName} charge clients per notarization?`,
 		blocks: [
 			{
 				type: "p",
@@ -87,11 +87,11 @@ export const feeFaqs: FaqEntry[] = [
 	},
 	{
 		category: "Pricing",
-		question: `Does ${brand.shortName} require a minimum subscription period or a minimum number of transactions?`,
+		question: `Is there a minimum subscription or transaction commitment?`,
 		blocks: [
 			{
 				type: "p",
-				text: `No. ${brand.shortName} does not require a minimum transaction commitment or a minimum number of notarization transactions.`,
+				text: `No. There is no minimum commitment or transaction requirement.`,
 			},
 			{
 				type: "h",

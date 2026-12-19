@@ -5,14 +5,14 @@ import { env } from "@/env"
 
 export const metadata: Metadata = {
 	title: "Under Maintenance",
-	description: "The platform is temporarily unavailable for scheduled maintenance.",
+	description: "The facility is temporarily unavailable for scheduled maintenance.",
 }
 
 // Always render fresh so the page reflects the live kill-switch message.
 export const dynamic = "force-dynamic"
 
 const DEFAULT_MESSAGE =
-	"We're performing scheduled maintenance and the platform is temporarily unavailable. Please check back shortly — we'll be right back."
+	"Scheduled maintenance is underway. The facility is temporarily unavailable — please check back shortly."
 
 function nestApiBase(): string {
 	const internal = env.INTERNAL_API_BASE_URL?.replace(/\/$/, "")

@@ -89,7 +89,7 @@ describe("BookingQuoteReviewDialog", () => {
 			/>
 		)
 
-		expect(screen.getByText("Platform due: ₱0")).toBeVisible()
+		expect(screen.getByText("Facility due: ₱0")).toBeVisible()
 		expect(screen.queryByText("Electronic Documentary Stamp Tax (eDST)")).not.toBeInTheDocument()
 		expect(screen.queryByText(/₱-/)).not.toBeInTheDocument()
 		expect(screen.getAllByTestId("edst-attach").map(stamp => stamp.textContent)).toEqual([

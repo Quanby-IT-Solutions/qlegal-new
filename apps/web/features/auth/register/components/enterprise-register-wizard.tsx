@@ -141,7 +141,7 @@ function EnterpriseFlatStepper({
 const DEPLOYMENT_OPTIONS: { value: EnterpriseDeploymentMethod; label: string }[] = [
 	{
 		value: "web_platform_only",
-		label: `${brand.shortName} Web Platform Access Only (browser dashboard login for teams)`,
+		label: `${brand.shortName} Web Facility Access Only (browser dashboard login for teams)`,
 	},
 	{
 		value: "api_sandbox_integration",
@@ -908,7 +908,7 @@ export function EnterpriseRegisterWizard({ onBack, className }: EnterpriseRegist
 								Part IV — Complimentary onboarding & team training
 							</p>
 							<p className="text-muted-foreground text-xs leading-relaxed">
-								{brand.name} provides a complimentary 2-hour platform walkthrough for your 30-day
+								{brand.name} provides a complimentary 2-hour facility walkthrough for your 30-day
 								trial evaluation.
 							</p>
 							<form.Field name="trainingScheduleOption">

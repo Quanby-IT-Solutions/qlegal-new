@@ -127,8 +127,8 @@ export function buildLandingJsonLd(baseUrl: string) {
 							"@type": "Offer",
 							"itemOffered": {
 								"@type": "Service",
-								"name": "Electronic Notary Public platform",
-								"serviceType": "ENP commissioning and platform workflow",
+								"name": "Electronic Notary Public facility",
+								"serviceType": "ENP commissioning and facility workflow",
 								"url": `${base}/enp-commission-application`,
 							},
 						},

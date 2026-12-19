@@ -56,7 +56,7 @@ interface Desk {
 const DESKS: Desk[] = [
 	{
 		title: QUANBY_TECH_SUPPORT_DISPLAY_NAME,
-		description: "Platform, account, and technical help.",
+		description: "Facility, account, and technical help.",
 		icon: Shield01Icon,
 		match: isTechSupportTag,
 		emptyLabel: "No one is available in this desk right now.",

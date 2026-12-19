@@ -40,8 +40,7 @@ export function QsignLegacyHashVerification({ result }: { result: DocumentHashLe
 					headingLevel={2}
 				>
 					<p>
-						This file matches, byte for byte, a document electronically notarized and sealed on this
-						platform.
+						This file matches, byte for byte, a document electronically notarized and sealed on this facility.
 					</p>
 				</VerificationStatusHero>
 				{voided ? (

@@ -41,7 +41,7 @@ export function BillingStatementsContent() {
 					<PageNoticeButton />
 				</div>
 				<p className="text-muted-foreground mt-1 text-sm">
-					These list fees paid outside the platform. Nothing is collected on this page. Postpaid
+					These list fees paid outside the facility. Nothing is collected on this page. Postpaid
 					charges, when your account uses that plan, appear on the statement rather than as an
 					amount due here.
 				</p>
@@ -109,8 +109,8 @@ export function BillingStatementsContent() {
 										{[
 											"Statement period",
 											"ENP / Lawyer",
-											"Paid outside platform",
-											"Platform due",
+											"Paid outside facility",
+											"Facility due",
 											"Actions",
 										].map(label => (
 											<th
@@ -169,13 +169,13 @@ export function BillingStatementsContent() {
 								</div>
 								<dl className="grid grid-cols-2 gap-3 border-t pt-4 text-sm">
 									<div>
-										<dt className="text-muted-foreground text-xs">Paid outside platform</dt>
+										<dt className="text-muted-foreground text-xs">Paid outside facility</dt>
 										<dd className="mt-1 font-medium tabular-nums">
 											{formatPhp(statement.arrangementPhp)}
 										</dd>
 									</div>
 									<div>
-										<dt className="text-muted-foreground text-xs">Platform due</dt>
+										<dt className="text-muted-foreground text-xs">Facility due</dt>
 										<dd className="mt-1 font-medium tabular-nums">
 											{formatPhp(statement.platformDuePhp)}
 										</dd>
