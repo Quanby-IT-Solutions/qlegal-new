@@ -177,6 +177,14 @@ export function BookNotarizationContent({
 	const [signingLayout, setSigningLayout] = React.useState<"list" | "grid">("list")
 	const [viewOptionsOpen, setViewOptionsOpen] = React.useState(false)
 	const [detailsTarget, setDetailsTarget] = React.useState<Appointment | null>(null)
+	// Documents this ENP uploaded for themselves (they are the client of another notary).
+	// List View shows them beside the appointments until their booking appears there.
+	const viewerId = profile?.id
+	const selfUploads = viewerId
+		? uploads.filter(
+				upload => upload.clientId === viewerId && matchesTransactionService(upload, service)
+			)
+		: []
 	const uploadIdByAppointment = uploadIdsByAppointment(uploads)
 	const notarizationCompleteByAppointment = React.useMemo(() => {
 		const map = new Map<string, boolean>()
@@ -551,6 +559,7 @@ export function BookNotarizationContent({
 						appointments={transactions}
 						loading={transactionsLoading}
 						viewerId={profile?.id}
+						selfUploads={view === "list" ? selfUploads : undefined}
 						onViewDetails={viewDetails}
 						viewControls={viewControls}
 						renderDayStrip={
