@@ -164,7 +164,7 @@ describe("Notarial book is read-only for secretaries", () => {
 		expect(screen.getByRole("button", { name: /Previous month/ })).toBeTruthy()
 	})
 
-	it("acts render as stacked cards (no horizontal table scroll) without per-row Sync for a secretary", () => {
+	it("acts render in the master–detail entry index (no horizontal table scroll) without SC Sync for a secretary", () => {
 		const acts = [
 			makeAct(),
 			makeAct({ id: "act-2", storageStatus: "expired", documentFileObjectId: "file-2" }),
@@ -176,19 +176,18 @@ describe("Notarial book is read-only for secretaries", () => {
 		expect(screen.queryByRole("button", { name: /^(Sync|Retry)$/ })).toBeNull()
 		expect(screen.queryByRole("button", { name: /Upgrade Storage Period/ })).toBeNull()
 		expect(screen.queryByRole("columnheader", { name: "Sync" })).toBeNull()
-		// The wide table only appears when its container is 90rem+; narrower widths use the cards.
-		expect(screen.getByTestId("registry-act-table").className).toContain("@min-[90rem]:block")
-		expect(screen.getByTestId("registry-act-cards").className).toContain("@min-[90rem]:hidden")
-		expect(screen.getByTestId("registry-act-table").parentElement?.className).toContain(
-			"@container"
-		)
-		expect(screen.getByTestId("registry-act-table").innerHTML).not.toContain("overflow-x-auto")
+		// Master–detail split on lg+ and a single-column index below lg; never a wide scrolling table.
+		const layout = screen.getByTestId("registry-master-detail")
+		expect(layout.className).toContain("lg:grid-cols-[minmax(18rem,38%)_minmax(0,1fr)]")
+		expect(layout.className).toContain("min-w-0")
+		expect(layout.innerHTML).not.toContain("overflow-x-auto")
+		expect(screen.queryByTestId("registry-act-table")).toBeNull()
 	})
 
-	it("the ENP still gets the per-row Sync action", () => {
+	it("the ENP still gets the SC Sync action for the selected entry", () => {
 		render(<RegistryTable acts={[makeAct()]} runSync={vi.fn()} />)
-		expect(screen.getAllByRole("button", { name: "Retry" }).length).toBeGreaterThan(0)
-		expect(screen.getByRole("columnheader", { name: "Sync" })).toBeTruthy()
+		const inspector = screen.getByTestId("registry-entry-inspector")
+		expect(within(inspector).getAllByRole("button", { name: "Retry" }).length).toBeGreaterThan(0)
 	})
 
 	it("entry details hide void, renotarization and protest save for a secretary", () => {
