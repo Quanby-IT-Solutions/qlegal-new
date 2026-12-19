@@ -22,7 +22,6 @@ import {
 	DialogTrigger,
 } from "@/core/components/ui/dialog"
 import { cn } from "@/core/lib/utils"
-import { BrandWave } from "@/features/home/brand-wave"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { landingNavItemsForSubpage } from "@/features/home/lib/landing-nav-items"
 import { NotarioPhLogo } from "@/features/home/notarioph-logo"
@@ -43,7 +42,7 @@ const OFFICE_ADDRESS = {
 
 const CONTACT_EMAIL = "inquiries@notario.ph"
 
-/** Partner QR codes in the wave, bottom right (left of the support button). Each opens its site. */
+/** Partner QR codes, shown on the left of the footer utility row, well clear of the Notie launcher. Each opens its site. */
 const PARTNER_QR_CODES = [
 	{
 		href: "/juannotaryo",
@@ -131,7 +130,7 @@ function NpcRegistrationSeal({
 	className?: string
 	size?: "sm" | "md"
 }) {
-	const imageClassName = size === "md" ? "h-[4.75rem] w-auto sm:h-[5.25rem]" : "h-14 w-auto"
+	const imageClassName = size === "md" ? "h-[4.75rem] w-auto sm:h-[5.25rem]" : "h-11 w-auto"
 
 	return (
 		<Dialog>
@@ -181,17 +180,17 @@ function NpcRegistrationCard({ className }: { className?: string }) {
 	return (
 		<div
 			className={cn(
-				"flex w-full max-w-xl items-center gap-4 rounded-2xl border border-[var(--brand-navy)]/8 bg-[color-mix(in_srgb,var(--brand-royal)_6%,#ffffff)] px-4 py-3.5 sm:gap-5 sm:px-5 sm:py-4",
+				"flex w-full items-center gap-3 rounded-xl border border-[var(--brand-navy)]/10 bg-[color-mix(in_srgb,var(--brand-royal)_5%,#ffffff)] px-3 py-2.5",
 				"dark:border-white/10 dark:bg-[color-mix(in_srgb,var(--brand-royal)_14%,var(--brand-midnight-elevated))]",
 				className
 			)}
 		>
-			<NpcRegistrationSeal size="md" />
+			<NpcRegistrationSeal size="sm" />
 			<div className="min-w-0 flex-1">
-				<p className="text-sm leading-snug font-bold tracking-tight text-[var(--brand-navy)] sm:text-[0.95rem] dark:text-white">
+				<p className="text-[0.8rem] leading-snug font-semibold tracking-tight text-[var(--brand-navy)] dark:text-white">
 					Registered with the National Privacy Commission
 				</p>
-				<p className="mt-1.5 text-xs leading-relaxed text-[var(--brand-navy)]/65 sm:text-[0.8rem] dark:text-white/65">
+				<p className="mt-1 text-[0.7rem] leading-relaxed text-[var(--brand-navy)]/65 dark:text-white/65">
 					DPO/DPS registration under the Data Privacy Act of 2012 (RA 10173). Valid through January
 					14, 2027.
 				</p>
@@ -200,27 +199,33 @@ function NpcRegistrationCard({ className }: { className?: string }) {
 	)
 }
 
+const COLUMN_HEADING =
+	"text-[0.68rem] font-semibold tracking-[0.16em] text-[var(--brand-royal)] uppercase"
+
+const CONTAINER =
+	"mx-auto max-w-7xl px-6 min-[1920px]:max-w-[112rem] min-[1920px]:px-28 min-[2560px]:max-w-[min(160rem,92vw)] min-[2560px]:px-32 sm:px-10 lg:px-14 xl:max-w-[88rem] xl:px-20 2xl:max-w-[100rem] 2xl:px-24"
+
 export function Footer() {
 	return (
 		<footer
 			id="contact"
-			className="relative overflow-x-clip border-t border-[var(--brand-navy)]/10 bg-[linear-gradient(180deg,color-mix(in_srgb,var(--brand-royal)_5%,#ffffff)_0%,#ffffff_55%)] dark:border-white/10 dark:bg-[linear-gradient(180deg,color-mix(in_srgb,var(--brand-royal)_16%,var(--brand-midnight))_0%,var(--brand-midnight)_55%)]"
+			className="relative overflow-x-clip border-t border-[var(--brand-navy)]/10 bg-[linear-gradient(180deg,color-mix(in_srgb,var(--brand-royal)_4%,#ffffff)_0%,#ffffff_60%)] dark:border-white/10 dark:bg-[linear-gradient(180deg,color-mix(in_srgb,var(--brand-royal)_14%,var(--brand-midnight))_0%,var(--brand-midnight)_60%)]"
 		>
 			<script
 				type="application/ld+json"
 				dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
 			/>
 
-			<div className="relative z-10 mx-auto max-w-7xl px-6 pt-14 min-[1920px]:max-w-[112rem] min-[1920px]:px-28 min-[2560px]:max-w-[min(160rem,92vw)] min-[2560px]:px-32 sm:px-10 lg:px-14 lg:pt-16 xl:max-w-[88rem] xl:px-20 2xl:max-w-[100rem] 2xl:px-24">
+			<div className={cn("relative z-10 pt-8 pb-6 lg:pt-10 lg:pb-7", CONTAINER)}>
 				<MotionEffect
 					inView
 					fade
-					slide={{ direction: "up", offset: 24 }}
-					transition={{ duration: 0.5, ease: "easeOut" }}
-					className="grid gap-10 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.9fr)_minmax(0,0.75fr)] lg:gap-12"
+					slide={{ direction: "up", offset: 16 }}
+					transition={{ duration: 0.45, ease: "easeOut" }}
+					className="grid gap-8 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-12"
 				>
-					{/* Brand + address */}
-					<div className="space-y-5">
+					{/* Brand + offices */}
+					<div className="space-y-4">
 						<div className="flex items-center gap-2 sm:gap-3">
 							<NotarioPhLogo href={"/" as Route} size="default" variant="header" />
 							<QuanbyLegalAttribution className="w-24 sm:w-28" />
@@ -228,16 +233,14 @@ export function Footer() {
 						<p className="max-w-sm text-sm leading-relaxed text-[var(--brand-navy)]/75 dark:text-white/70">
 							Digital. Secure. Trusted. Electronic notarization for the Philippines.
 						</p>
-						<div className="space-y-3 text-sm">
-							<p className="flex gap-2.5">
-								<span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--brand-royal)]/10 text-[var(--brand-royal)]">
-									<HugeiconsIcon
-										icon={Location01Icon}
-										strokeWidth={2}
-										className="size-4"
-										aria-hidden
-									/>
-								</span>
+						<div className="grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+							<p className="flex gap-2">
+								<HugeiconsIcon
+									icon={Location01Icon}
+									strokeWidth={2}
+									className="mt-0.5 size-3.5 shrink-0 text-[var(--brand-royal)]"
+									aria-hidden
+								/>
 								<span className="text-muted-foreground leading-relaxed">
 									<span className="sr-only">Office address: </span>
 									<span className="text-foreground font-medium">{OFFICE_ADDRESS.line1}</span>
@@ -247,15 +250,13 @@ export function Footer() {
 									{OFFICE_ADDRESS.line3}
 								</span>
 							</p>
-							<p className="flex gap-2.5">
-								<span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--brand-royal)]/10 text-[var(--brand-royal)]">
-									<HugeiconsIcon
-										icon={Location01Icon}
-										strokeWidth={2}
-										className="size-4"
-										aria-hidden
-									/>
-								</span>
+							<p className="flex gap-2">
+								<HugeiconsIcon
+									icon={Location01Icon}
+									strokeWidth={2}
+									className="mt-0.5 size-3.5 shrink-0 text-[var(--brand-royal)]"
+									aria-hidden
+								/>
 								<span className="text-muted-foreground leading-relaxed">
 									<span className="sr-only">Office address: </span>
 									<span className="text-foreground font-medium">4F DOSC Bldg</span>
@@ -265,27 +266,25 @@ export function Footer() {
 									Legazpi City, Albay 4500
 								</span>
 							</p>
-							<a
-								href={`mailto:${CONTACT_EMAIL}`}
-								className="text-muted-foreground hover:text-foreground inline-flex items-center gap-2.5 transition-colors"
-							>
-								<span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--brand-royal)]/10 text-[var(--brand-royal)]">
-									<HugeiconsIcon icon={Mail01Icon} strokeWidth={2} className="size-4" aria-hidden />
-								</span>
-								{CONTACT_EMAIL}
-							</a>
 						</div>
+						<a
+							href={`mailto:${CONTACT_EMAIL}`}
+							className="text-muted-foreground hover:text-foreground inline-flex items-center gap-2 text-xs font-medium transition-colors"
+						>
+							<HugeiconsIcon
+								icon={Mail01Icon}
+								strokeWidth={2}
+								className="size-3.5 shrink-0 text-[var(--brand-royal)]"
+								aria-hidden
+							/>
+							{CONTACT_EMAIL}
+						</a>
 					</div>
 
 					{/* Explore */}
 					<div>
-						<p className="text-[0.7rem] font-semibold tracking-[0.16em] text-[var(--brand-royal)] uppercase">
-							Explore
-						</p>
-						<nav
-							aria-label="Explore"
-							className="mt-4 grid grid-cols-2 gap-x-6 gap-y-2.5 sm:grid-cols-1"
-						>
+						<p className={COLUMN_HEADING}>Explore</p>
+						<nav aria-label="Explore" className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2">
 							{navLinks.map(link => (
 								<Link
 									key={link.href}
@@ -298,107 +297,119 @@ export function Footer() {
 						</nav>
 					</div>
 
-					{/* Connect */}
-					<div>
-						<p className="text-[0.7rem] font-semibold tracking-[0.16em] text-[var(--brand-royal)] uppercase">
-							Connect
-						</p>
-						<p className="text-muted-foreground mt-4 max-w-xs text-sm leading-relaxed">
-							Follow {brand.name} for updates on electronic notarization across the Philippines.
-						</p>
-						<div className="mt-5 flex items-center gap-2.5">
-							{socialLinks.map(link => (
-								<a
-									key={link.href}
-									href={link.href}
-									target="_blank"
-									rel="noopener noreferrer"
-									aria-label={link.label}
-									className="border-border/70 text-muted-foreground flex size-10 items-center justify-center rounded-full border bg-white/70 transition-[transform,colors,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-[var(--brand-royal)]/35 hover:text-[var(--brand-royal)] hover:shadow-sm dark:bg-white/5"
-								>
-									<HugeiconsIcon icon={link.icon} strokeWidth={2} className="size-4" aria-hidden />
-								</a>
-							))}
+					{/* Trust + Connect */}
+					<div className="space-y-4 sm:col-span-2 lg:col-span-1">
+						<div>
+							<p className={COLUMN_HEADING}>Accreditation</p>
+							<NpcRegistrationCard className="mt-3" />
 						</div>
-						<p className="text-muted-foreground mt-6 text-[0.65rem] font-semibold tracking-[0.16em] uppercase">
-							People · Documents · Opportunities
-						</p>
-					</div>
-				</MotionEffect>
-
-				<MotionEffect
-					inView
-					fade
-					slide={{ direction: "up", offset: 18 }}
-					delay={0.06}
-					transition={{ duration: 0.45, ease: "easeOut" }}
-				>
-					<div className="mt-12 flex flex-col gap-5 border-t border-[var(--brand-navy)]/10 pt-8 pb-10 sm:flex-row sm:items-center sm:justify-between sm:gap-8 sm:pb-12 dark:border-white/10">
-						<NpcRegistrationCard className="max-w-xl sm:max-w-lg lg:max-w-xl" />
-
-						<div className="flex flex-col gap-3 sm:items-end sm:text-right">
-							<p className="text-muted-foreground text-xs leading-relaxed sm:text-[0.8rem]">
-								&copy; {COPYRIGHT_YEAR} {LANDING_BRAND.name}. All rights reserved.
+						<div>
+							<p className={COLUMN_HEADING}>Connect</p>
+							<p className="text-muted-foreground mt-2 max-w-xs text-xs leading-relaxed">
+								Follow {brand.name} for updates on electronic notarization across the Philippines.
 							</p>
-							<div className="flex flex-wrap items-center gap-x-5 gap-y-2 sm:justify-end">
-								{legalLinks.map(link =>
-									link.external ? (
+							<div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+								<div className="flex items-center gap-2">
+									{socialLinks.map(link => (
 										<a
-											key={link.title}
+											key={link.href}
 											href={link.href}
 											target="_blank"
 											rel="noopener noreferrer"
-											className="text-muted-foreground hover:text-foreground text-xs font-medium transition-colors"
+											aria-label={link.label}
+											className="border-border/70 text-muted-foreground flex size-8 items-center justify-center rounded-full border bg-white/70 transition-[colors,border-color,box-shadow] duration-200 hover:border-[var(--brand-royal)]/35 hover:text-[var(--brand-royal)] hover:shadow-sm dark:bg-white/5"
 										>
-											{link.title}
+											<HugeiconsIcon
+												icon={link.icon}
+												strokeWidth={2}
+												className="size-3.5"
+												aria-hidden
+											/>
 										</a>
-									) : (
-										<Link
-											key={link.title}
-											href={link.href as Route}
-											className="text-muted-foreground hover:text-foreground text-xs font-medium transition-colors"
-										>
-											{link.title}
-										</Link>
-									)
-								)}
+									))}
+								</div>
+								<p className="text-muted-foreground text-[0.62rem] font-semibold tracking-[0.16em] uppercase">
+									People · Documents · Opportunities
+								</p>
 							</div>
 						</div>
 					</div>
 				</MotionEffect>
-			</div>
 
-			{/* Brand wave + pixel scatter anchored below footer content */}
-			<div className="relative h-[min(22vh,180px)] w-full overflow-hidden sm:h-[min(24vh,200px)]">
-				<BrandWave tone="light" idPrefix="footer-wave-light" className="h-full dark:hidden" />
-				<BrandWave tone="onDark" idPrefix="footer-wave-dark" className="hidden h-full dark:block" />
-				<div className="absolute right-[5.75rem] bottom-3 z-10 flex items-end gap-1 sm:right-[6.5rem] sm:bottom-4 sm:gap-3">
-					{PARTNER_QR_CODES.map(qr => (
-						<Link
-							key={qr.href}
-							href={qr.href as Route}
-							aria-label={qr.ariaLabel}
-							className="flex flex-col items-center gap-0.5 rounded-xl bg-white p-1 shadow-md sm:p-1.5"
-						>
-							<Image
-								src={qr.src}
-								alt={qr.alt}
-								width={112}
-								height={112}
-								className="size-14 sm:size-24"
-							/>
-							<span
-								className={cn(
-									"text-[0.5625rem] leading-none font-semibold tracking-tight whitespace-nowrap sm:text-xs sm:tracking-normal",
-									qr.labelClassName
-								)}
+				{/* Utility row: partner QR codes on the left, away from the floating Notie launcher */}
+				<div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-[var(--brand-navy)]/10 pt-5 pr-16 sm:pr-20 dark:border-white/10">
+					<p className={cn(COLUMN_HEADING, "shrink-0")}>Official QR Codes</p>
+					<div className="flex items-end gap-2 sm:gap-3">
+						{PARTNER_QR_CODES.map(qr => (
+							<Link
+								key={qr.href}
+								href={qr.href as Route}
+								aria-label={qr.ariaLabel}
+								className="flex flex-col items-center gap-1 rounded-lg border border-[var(--brand-navy)]/10 bg-white p-1 shadow-sm transition-shadow hover:shadow-md sm:p-1.5 dark:border-white/10"
 							>
-								{qr.label}
-							</span>
-						</Link>
-					))}
+								<Image
+									src={qr.src}
+									alt={qr.alt}
+									width={112}
+									height={112}
+									className="size-12 sm:size-14"
+								/>
+								<span
+									className={cn(
+										"text-[0.5625rem] leading-none font-semibold tracking-tight whitespace-nowrap sm:text-[0.65rem]",
+										qr.labelClassName
+									)}
+								>
+									{qr.label}
+								</span>
+							</Link>
+						))}
+					</div>
 				</div>
 			</div>
+
+			{/* Legal bar */}
+			<div className="border-t border-[var(--brand-navy)]/10 dark:border-white/10">
+				<div
+					className={cn(
+						"flex flex-col gap-2 py-3.5 pr-20 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:pr-24 lg:pr-28",
+						CONTAINER
+					)}
+				>
+					<p className="text-muted-foreground text-xs leading-relaxed">
+						&copy; {COPYRIGHT_YEAR} {LANDING_BRAND.name}. All rights reserved.
+					</p>
+					<div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+						{legalLinks.map(link =>
+							link.external ? (
+								<a
+									key={link.title}
+									href={link.href}
+									target="_blank"
+									rel="noopener noreferrer"
+									className="text-muted-foreground hover:text-foreground text-xs font-medium transition-colors"
+								>
+									{link.title}
+								</a>
+							) : (
+								<Link
+									key={link.title}
+									href={link.href as Route}
+									className="text-muted-foreground hover:text-foreground text-xs font-medium transition-colors"
+								>
+									{link.title}
+								</Link>
+							)
+						)}
+					</div>
+				</div>
+			</div>
+
+			{/* Slim brand accent rule replaces the tall decorative wave */}
+			<div
+				aria-hidden
+				className="h-1 w-full bg-[linear-gradient(90deg,#0B2A68_0%,#2F6BFF_60%,#D71920_100%)]"
+			/>
 		</footer>
 	)
 }
