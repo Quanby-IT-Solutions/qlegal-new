@@ -346,8 +346,8 @@ const CLIENT_REVIEW_GUIDANCE: Record<
 		return {
 			action: null,
 			instruction: isConsultation
-				? "Approved. Your consultation link will arrive in QChat before the scheduled time."
-				: "Approved. Your session link will arrive in QChat before the scheduled time.",
+				? "Approved. Open the lobby from this page before your scheduled consultation."
+				: "Approved. Open the lobby from this page before your scheduled session.",
 			waitingOnOthers: true,
 		}
 	},

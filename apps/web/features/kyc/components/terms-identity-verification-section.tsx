@@ -6,6 +6,8 @@ import { toast } from "sonner"
 import type { UserProfile, UserRole } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
+import { openNotieChat } from "@/features/home/chatbot/components/notie-support-widget"
+import { SUPPORT_URL } from "@/features/navigation/lib/support-link"
 import { cn } from "@/core/lib/utils"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useIdentityLatestWorkflowFlagsQuery } from "@/features/kyc/api/identity-workflow-flags.hooks"
@@ -105,6 +107,8 @@ export function TermsIdentityVerificationSection({
 		},
 	})
 
+	const isPendingReview = identityStatus === "pending" && !duplicateBlocked
+
 	const canStart =
 		!kycVerified &&
 		!duplicateBlocked &&
@@ -144,6 +148,12 @@ export function TermsIdentityVerificationSection({
 							{hv.error}
 						</p>
 					) : null}
+					{isPendingReview ? (
+						<p className="text-muted-foreground font-montserrat text-[0.6875rem] leading-relaxed sm:text-xs dark:text-[#d8cdef]">
+							Most reviews finish within a few minutes during business hours (8:00 AM–5:00 PM PHT).
+							Need help while waiting?
+						</p>
+					) : null}
 					{showWorkflowFlags && !workflowFlagsQ.isLoading ? (
 						<HypervergeWorkflowFlagsPanel
 							flags={workflowFlagsQ.data?.workflowFlags ?? []}
@@ -151,6 +161,20 @@ export function TermsIdentityVerificationSection({
 						/>
 					) : null}
 				</div>
+				{isPendingReview ? (
+					<Button
+						type="button"
+						variant="outline"
+						onClick={() => {
+							if (!openNotieChat()) {
+								window.open(SUPPORT_URL, "_blank", "noopener,noreferrer")
+							}
+						}}
+						className="font-montserrat h-10 shrink-0 rounded-xl text-xs font-semibold sm:h-11 sm:px-4"
+					>
+						Chat with support
+					</Button>
+				) : null}
 				{canStart ? (
 					<Button
 						type="button"

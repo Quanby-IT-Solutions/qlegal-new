@@ -200,6 +200,8 @@ export const LobbyLocationStatusInputSchema = z.object({
 export const LobbyLocationStatusResultSchema = z.object({
 	verified: z.boolean(),
 	verifiedAt: z.string().datetime().optional(),
+	/** True when today's earlier Philippines pass (upload or prior session) was reused. */
+	reusedFromToday: z.boolean().optional(),
 	result: VerifyLocationResultSchema.optional(),
 })
 

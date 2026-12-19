@@ -117,7 +117,7 @@ const clientNavGroups = [
 	{ label: "Overview", hrefs: ["/dashboard"] },
 	{
 		label: "Notarization",
-		hrefs: ["/templates", "/transactions", "/recordings", "/notarized", "/enb-access"],
+		hrefs: ["/transactions", "/templates", "/recordings", "/notarized", "/enb-access"],
 	},
 	// Contract Agent is temporarily disabled on the public branch.
 	{ label: "Tools", hrefs: ["/qchat", "/billing-statements"] },

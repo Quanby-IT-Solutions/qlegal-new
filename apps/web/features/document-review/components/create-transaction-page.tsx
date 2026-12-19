@@ -7,6 +7,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Button } from "@/core/components/ui/button"
 import { useIsMobile } from "@/core/hooks/use-mobile"
+import { consumePendingTemplatePdf } from "@/features/legal-templates/lib/template-pdf-handoff"
 import {
 	clearEnpClientInviteTarget,
 	resolveLockedEnpFromSearchParams,
@@ -29,6 +30,9 @@ export function CreateTransactionPage({ embedded = false }: { embedded?: boolean
 		!embedded && !rmsHandoffToken && params.get("purpose") === "consultation"
 			? "consultation"
 			: "notarization"
+	const [initialTemplateFile] = React.useState<File | null>(() =>
+		!embedded && params.get("from") === "template" ? consumePendingTemplatePdf() : null
+	)
 	const [hasFiles, setHasFiles] = React.useState(false)
 	const isMobile = useIsMobile()
 	/** Set while on Document details: the back icon returns to upload documents instead. */
@@ -73,6 +77,7 @@ export function CreateTransactionPage({ embedded = false }: { embedded?: boolean
 					pageLayout
 					rmsHandoffToken={embedded ? undefined : rmsHandoffToken}
 					seedFromCancelledId={embedded ? undefined : seedFromCancelledId}
+					initialTemplateFile={embedded ? null : initialTemplateFile}
 					lockedPurpose={purpose}
 					lockedEnp={
 						!embedded && target
@@ -163,7 +168,7 @@ export function CreateTransactionPage({ embedded = false }: { embedded?: boolean
 						tabIndex={-1}
 						className="scroll-mt-24 text-xl font-semibold outline-none sm:text-2xl"
 					>
-						Create transaction
+						Start a notarization
 					</h1>
 				</div>
 				<div className="flex shrink-0 items-center gap-2 max-md:[&_button]:size-11">

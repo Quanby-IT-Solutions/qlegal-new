@@ -123,4 +123,19 @@ describe("ClientSidebarShell selected nav", () => {
 		expect(billing.compareDocumentPosition(support) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 		expect(support.closest("[data-sidebar=group]")?.textContent).toContain("Tools")
 	})
+
+	it("lists Transactions above Templates under Notarization", async () => {
+		render(
+			<ClientSidebarShell user={null}>
+				<p>page</p>
+			</ClientSidebarShell>
+		)
+		const transactions = await screen.findByRole(
+			"link",
+			{ name: "Transactions" },
+			{ timeout: SETTLE_TIMEOUT_MS }
+		)
+		const templates = screen.getByRole("link", { name: "Templates" })
+		expect(transactions.compareDocumentPosition(templates) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+	})
 })

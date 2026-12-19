@@ -269,6 +269,8 @@ interface PrincipalUploadDocumentFormProps {
 	onBackToUploadChange?: (back: (() => void) | null) => void
 	/** After a cancelled review is seeded, strip `fromCancelled` from the URL. */
 	onCancelledSeedApplied?: () => void
+	/** Pre-generated PDF handed off from /templates. */
+	initialTemplateFile?: File | null
 }
 
 function SectionHeading({
@@ -362,6 +364,7 @@ export function PrincipalUploadDocumentForm({
 	ensureLocationVerified,
 	onBackToUploadChange,
 	onCancelledSeedApplied,
+	initialTemplateFile = null,
 }: PrincipalUploadDocumentFormProps = {}) {
 	const router = useRouter()
 	const kycPathname = usePathname()
@@ -1719,6 +1722,7 @@ export function PrincipalUploadDocumentForm({
 				) : (
 					<DocumentsUploadStep
 						compact={pageLayout}
+						initialFile={initialTemplateFile}
 						notaryId={targetEnpId}
 						notaryUploadPurpose={isConsultation ? "consultation" : "notarization"}
 						uploaded={uploadedDocs}

@@ -53,7 +53,7 @@ describe("sessionProgressTone", () => {
 describe("sessionProgressStep", () => {
 	const waiting: NextStep = {
 		action: null,
-		instruction: "Approved. Your session link will arrive in QChat before the scheduled time.",
+		instruction: "Approved. Open the lobby from this page before your scheduled session.",
 		waitingOnOthers: true,
 	}
 

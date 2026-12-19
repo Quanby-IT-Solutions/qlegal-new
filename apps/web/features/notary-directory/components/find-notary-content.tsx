@@ -217,7 +217,6 @@ export function FindNotaryContent() {
 			view: "uploads",
 			enpId: target.enpId,
 			enpName: target.enpDisplayName,
-			upload: "1",
 			scheduledAt: slot.scheduledAtIso,
 			/** Find a Lawyer → consultation + REN only. */
 			purpose: "consultation",
@@ -227,7 +226,7 @@ export function FindNotaryContent() {
 		toast.success(`Continuing with ${notary.displayName}`, {
 			description: `${formatFullDateLabel(slot.date)} · ${slot.time} — remote video consultation.`,
 		})
-		router.push(`/transactions?${params.toString()}`)
+		router.push(`/transactions/create?${params.toString()}`)
 	}
 
 	return (

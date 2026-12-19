@@ -9,6 +9,7 @@ import {
 	useWebrtcLeakDetection,
 } from "@/core/hooks/use-webrtc-leak-detection"
 import {
+	useLobbyLocationStatusQuery,
 	useLocationVerification,
 	useQuickVpnCheck,
 } from "@/features/sessions/api/location-verification.hooks"
@@ -29,6 +30,7 @@ vi.mock("@/core/hooks/use-webrtc-leak-detection", () => ({
 }))
 
 vi.mock("@/features/sessions/api/location-verification.hooks", () => ({
+	useLobbyLocationStatusQuery: vi.fn(() => ({ data: { verified: false }, isPending: false })),
 	useLocationVerification: vi.fn(),
 	useQuickVpnCheck: vi.fn(),
 	// Used by VpnDetectedDialog's report action; needs no query client here.
@@ -39,6 +41,7 @@ const mockUseGeolocation = vi.mocked(useGeolocation)
 const mockUseWebrtcLeakDetection = vi.mocked(useWebrtcLeakDetection)
 const mockUseLocationVerification = vi.mocked(useLocationVerification)
 const mockUseQuickVpnCheck = vi.mocked(useQuickVpnCheck)
+const mockUseLobbyLocationStatusQuery = vi.mocked(useLobbyLocationStatusQuery)
 
 const verifyLocationMutate = vi.fn()
 const performVpnCheck = vi.fn(async () => ({ checked: true, isVpn: false }))
@@ -128,6 +131,10 @@ describe("LobbyLocationBlocker", () => {
 	})
 
 	it("submits a low-accuracy fix for Philippines verification", async () => {
+		mockUseLobbyLocationStatusQuery.mockReturnValue({
+			data: { verified: false },
+			isPending: false,
+		} as ReturnType<typeof useLobbyLocationStatusQuery>)
 		mockUseQuickVpnCheckPassed()
 		const geoState = {
 			position: mockPosition(850),
@@ -576,5 +583,35 @@ describe("LobbyLocationBlocker", () => {
 			renderLobby()
 			expect(screen.queryByTestId("lobby-location-steps")).toBeNull()
 		})
+	})
+
+	it("reuses a same-day passed Philippines check without prompting GPS", async () => {
+		mockUseLobbyLocationStatusQuery.mockReturnValue({
+			data: {
+				verified: true,
+				verifiedAt: new Date().toISOString(),
+				reusedFromToday: true,
+				result: {
+					allowed: true,
+					reason: "in_philippines",
+					details: { isInPhilippines: true, countryCode: "PH" },
+				},
+			},
+			isPending: false,
+		} as ReturnType<typeof useLobbyLocationStatusQuery>)
+		const onVerifiedChange = vi.fn()
+		render(
+			<LobbyLocationBlocker
+				appointmentId="apt-reuse-1"
+				role="client"
+				livenessVerified
+				onVerifiedChange={onVerifiedChange}
+			/>
+		)
+		await waitFor(() => expect(onVerifiedChange).toHaveBeenCalledWith(true))
+		expect(
+			screen.getByText(/Location verified earlier today — reused for this session/i)
+		).toBeInTheDocument()
+		expect(verifyLocationMutate).not.toHaveBeenCalled()
 	})
 })

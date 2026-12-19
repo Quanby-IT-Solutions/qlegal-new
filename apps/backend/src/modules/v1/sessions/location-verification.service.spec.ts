@@ -488,6 +488,88 @@ describe("LocationVerificationService.verifyLocation", () => {
 
 		await expect(getRecentAllowedLocationAudit(USER_ID, APPOINTMENT_ID)).resolves.toBeNull()
 	})
+
+	it("reuses a same-day (Asia/Manila) passed Philippines upload_location_verify row", async () => {
+		;(db.select as jest.Mock).mockReturnValue({
+			from: () => ({
+				where: () => ({
+					orderBy: () => ({
+						limit: async () => [
+							{
+								eventType: "upload_location_verify",
+								payload: {
+									allowed: true,
+									reason: "in_philippines",
+									countryCode: "PH",
+									stage: "verify_location",
+								},
+								targetId: USER_ID,
+								occurredAt: new Date(),
+							},
+						],
+					}),
+				}),
+			}),
+		})
+
+		const res = await getRecentAllowedLocationAudit(USER_ID, APPOINTMENT_ID)
+		expect(res).not.toBeNull()
+		expect(res?.reusedFromToday).toBe(true)
+		expect(res?.payload.countryCode).toBe("PH")
+	})
+
+	it("does not reuse a failed or outside-Philippines upload_location_verify row", async () => {
+		;(db.select as jest.Mock).mockReturnValue({
+			from: () => ({
+				where: () => ({
+					orderBy: () => ({
+						limit: async () => [
+							{
+								eventType: "upload_location_verify",
+								payload: {
+									allowed: false,
+									reason: "outside_philippines",
+									countryCode: "US",
+									stage: "verify_location",
+								},
+								targetId: USER_ID,
+								occurredAt: new Date(),
+							},
+						],
+					}),
+				}),
+			}),
+		})
+
+		await expect(getRecentAllowedLocationAudit(USER_ID, APPOINTMENT_ID)).resolves.toBeNull()
+	})
+
+	it("does not reuse a Philippines upload_location_verify row from a previous Manila day", async () => {
+		const yesterday = new Date(Date.now() - 26 * 60 * 60 * 1000)
+		;(db.select as jest.Mock).mockReturnValue({
+			from: () => ({
+				where: () => ({
+					orderBy: () => ({
+						limit: async () => [
+							{
+								eventType: "upload_location_verify",
+								payload: {
+									allowed: true,
+									reason: "in_philippines",
+									countryCode: "PH",
+									stage: "verify_location",
+								},
+								targetId: USER_ID,
+								occurredAt: yesterday,
+							},
+						],
+					}),
+				}),
+			}),
+		})
+
+		await expect(getRecentAllowedLocationAudit(USER_ID, APPOINTMENT_ID)).resolves.toBeNull()
+	})
 })
 
 describe("LocationVerificationService.verifyLocation strict mode", () => {

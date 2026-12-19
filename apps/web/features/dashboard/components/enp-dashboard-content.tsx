@@ -25,7 +25,9 @@ import {
 	selectAppointmentList,
 	useAppointmentsQuery,
 } from "@/features/appointments/api/appointments.hooks"
+import { useAvailableDocumentsQuery } from "@/features/available-documents/api/available-documents.hooks"
 import { useMaintenanceNoticesQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { useDocumentReviewRequestsQuery } from "@/features/document-review/api/document-review.hooks"
 import { EnpCertificateViewModal } from "@/features/dashboard/components/enp-certificate-view-modal"
 import { EnpDashboardHome } from "@/features/dashboard/components/enp-dashboard-home"
 import { EnpProfileReminder } from "@/features/dashboard/components/enp-profile-reminder"
@@ -214,6 +216,8 @@ export function EnpDashboard({ profile }: { profile: UserProfile }) {
 	const [certificateModalOpen, setCertificateModalOpen] = React.useState(false)
 	const apptQ = useAppointmentsQuery({ page: 1, limit: 100 })
 	const maintenanceQ = useMaintenanceNoticesQuery()
+	const availableDocsQ = useAvailableDocumentsQuery()
+	const reviewsQ = useDocumentReviewRequestsQuery()
 	const appointmentList = selectAppointmentList(apptQ.data)
 	const statusCounts = appointmentList?.statusCounts
 	const appointments = appointmentList?.items ?? []
@@ -296,6 +300,12 @@ export function EnpDashboard({ profile }: { profile: UserProfile }) {
 			)
 	}
 
+	const availableDocumentsCount = (availableDocsQ.data ?? []).length
+	const pendingTransactionsCount = (reviewsQ.data ?? []).filter(
+		review =>
+			review.enpId === profile.id &&
+			review.status === "awaiting_enp_approval"
+	).length
 	const upcomingCount =
 		(statusCounts?.pending ?? 0) +
 		(statusCounts?.quote_sent ?? 0) +
@@ -349,6 +359,8 @@ export function EnpDashboard({ profile }: { profile: UserProfile }) {
 				appointments={appointments}
 				appointmentsLoading={apptQ.isPending}
 				pendingCount={pendingCount}
+				availableDocumentsCount={availableDocumentsCount}
+				pendingTransactionsCount={pendingTransactionsCount}
 				activeCount={activeAppointments}
 				upcomingCount={upcomingCount}
 				completedCount={completedCount}

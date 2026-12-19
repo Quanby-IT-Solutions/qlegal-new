@@ -61,7 +61,7 @@ describe("ConsultationBookingDialog returnHref", () => {
 		const target = new URL(push.mock.calls[0]![0] as string, "https://x.test")
 		expect(target.pathname).toBe("/register")
 		const redirect = new URL(target.searchParams.get("redirect")!, "https://x.test")
-		expect(redirect.pathname).toBe("/transactions")
+		expect(redirect.pathname).toBe("/transactions/create")
 		expect(redirect.searchParams.get("enpId")).toBe("enp_1")
 		expect(redirect.searchParams.get("purpose")).toBe("notarization")
 		expect(writeTarget).toHaveBeenCalledWith({ enpId: "enp_1", enpDisplayName: "Atty. Ana Cruz" })
@@ -124,7 +124,7 @@ describe("ConsultationBookingDialog returnHref", () => {
 		const target = new URL(push.mock.calls[0]![0] as string, "https://x.test")
 		expect(target.origin).toBe("https://x.test")
 		const redirect = target.searchParams.get("redirect") ?? ""
-		expect(redirect.startsWith("/transactions?")).toBe(true)
+		expect(redirect.startsWith("/transactions/create?")).toBe(true)
 		expect(redirect).not.toContain("evil.example")
 	})
 
@@ -142,7 +142,7 @@ describe("ConsultationBookingDialog returnHref", () => {
 		await tickDisclaimer(user)
 		await user.click(screen.getByRole("button", { name: "Upload notarization documents" }))
 		const target = new URL(push.mock.calls[0]![0] as string, "https://x.test")
-		expect(target.pathname).toBe("/transactions")
+		expect(target.pathname).toBe("/transactions/create")
 		expect(target.searchParams.get("scheduledAt")).toBe(selection.scheduledAtIso)
 	})
 
@@ -210,7 +210,7 @@ describe("ConsultationBookingDialog notarization re-check (T-007 §9)", () => {
 		await waitFor(() => expect(push).toHaveBeenCalledTimes(1))
 		expect(readAvailability).toHaveBeenCalledWith("enp_1")
 		expect(new URL(push.mock.calls[0]![0] as string, "https://x.test").pathname).toBe(
-			"/transactions"
+			"/transactions/create"
 		)
 		expect(toastMessage).not.toHaveBeenCalled()
 	})

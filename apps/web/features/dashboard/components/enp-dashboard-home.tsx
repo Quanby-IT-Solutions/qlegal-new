@@ -290,6 +290,8 @@ export function EnpDashboardHome({
 	appointments,
 	appointmentsLoading,
 	pendingCount,
+	availableDocumentsCount = 0,
+	pendingTransactionsCount = 0,
 	activeCount,
 	upcomingCount,
 	completedCount,
@@ -318,6 +320,8 @@ export function EnpDashboardHome({
 	appointments: Appointment[]
 	appointmentsLoading: boolean
 	pendingCount: number
+	availableDocumentsCount?: number
+	pendingTransactionsCount?: number
 	activeCount: number
 	upcomingCount: number
 	completedCount: number
@@ -345,7 +349,8 @@ export function EnpDashboardHome({
 	const identityBlocked = isIdentityBlockedAsDuplicate(profile)
 	const identityNeedsAction = identityBlocked || profile.identityStatus !== "verified"
 	const commissionBlocked = Boolean(profile.commissionValidation?.blocked)
-	const actionCount = pendingCount + (identityNeedsAction ? 1 : 0) + (commissionBlocked ? 1 : 0)
+	const queuePendingTotal = pendingCount + availableDocumentsCount + pendingTransactionsCount
+	const actionCount = queuePendingTotal + (identityNeedsAction ? 1 : 0) + (commissionBlocked ? 1 : 0)
 	const displayName = enpDisplayName(profile)
 	const welcome = displayName ? `Welcome back, ${withAttyPrefix(displayName)}!` : "Welcome back!"
 	const profileHref = profilePath(profile.role)
@@ -355,7 +360,13 @@ export function EnpDashboardHome({
 		? kycHref
 		: commissionBlocked
 			? profileHref
-			: appointmentsHref
+			: pendingCount > 0
+				? appointmentsHref
+				: availableDocumentsCount > 0
+					? ("/available-documents" as Route)
+					: pendingTransactionsCount > 0
+						? ("/transactions" as Route)
+						: appointmentsHref
 	const supportHref = isNotarioPh ? "https://support.notario.ph/" : `mailto:${brand.supportEmail}`
 	const visibleAppointments = shownAppointments(appointments)
 	const sessions = recentSessions(appointments)
@@ -438,7 +449,7 @@ export function EnpDashboardHome({
 					detail={
 						actionCount > 0 ? (
 							<FlatAccentNote>
-								{pendingCount} pending request{pendingCount === 1 ? "" : "s"}.
+								{queuePendingTotal} item{queuePendingTotal === 1 ? "" : "s"} across queues.
 							</FlatAccentNote>
 						) : (
 							<FlatAccentNote dot="ok">You&apos;re all caught up.</FlatAccentNote>
@@ -481,6 +492,41 @@ export function EnpDashboardHome({
 					detail={<FlatAccentNote>{upcomingCount} still ahead</FlatAccentNote>}
 				/>
 			</div>
+
+			{queuePendingTotal > 0 ? (
+				<div
+					aria-label="Needs action queues"
+					className="bg-card flex flex-wrap items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
+				>
+					<span className="text-foreground font-semibold">
+						Needs action ({queuePendingTotal}):
+					</span>
+					{pendingCount > 0 ? (
+						<Link
+							href={appointmentsHref}
+							className="bg-primary/10 text-primary hover:bg-primary/15 inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-medium transition-colors"
+						>
+							Appointments ({pendingCount})
+						</Link>
+					) : null}
+					{availableDocumentsCount > 0 ? (
+						<Link
+							href={"/available-documents" as Route}
+							className="bg-primary/10 text-primary hover:bg-primary/15 inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-medium transition-colors"
+						>
+							Available Documents ({availableDocumentsCount})
+						</Link>
+					) : null}
+					{pendingTransactionsCount > 0 ? (
+						<Link
+							href={"/transactions" as Route}
+							className="bg-primary/10 text-primary hover:bg-primary/15 inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-medium transition-colors"
+						>
+							Transactions ({pendingTransactionsCount})
+						</Link>
+					) : null}
+				</div>
+			) : null}
 
 			<div className="grid gap-4 xl:grid-cols-2">
 				<SectionCard title="Your Appointments" icon={Calendar03Icon} viewAllHref={appointmentsHref}>

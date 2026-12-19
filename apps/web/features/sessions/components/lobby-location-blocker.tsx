@@ -33,6 +33,7 @@ import {
 } from "@/core/hooks/use-webrtc-leak-detection"
 import { cn } from "@/core/lib/utils"
 import {
+	useLobbyLocationStatusQuery,
 	useLocationVerification,
 	useQuickVpnCheck,
 } from "@/features/sessions/api/location-verification.hooks"
@@ -196,6 +197,8 @@ export function LobbyLocationBlocker({
 	const [hasAttemptedVerification, setHasAttemptedVerification] = React.useState(false)
 	const [isRetryingLocation, setIsRetryingLocation] = React.useState(false)
 	const [isRetryingVpn, setIsRetryingVpn] = React.useState(false)
+	const [manualRecheckRequested, setManualRecheckRequested] = React.useState(false)
+	const [reusedFromToday, setReusedFromToday] = React.useState(false)
 	/** Bumped on manual retry so the geolocation effect remounts even when stage resets to 0. */
 	const [geoCycle, setGeoCycle] = React.useState(0)
 	const [overridePosition, setOverridePosition] = React.useState<GeolocationPosition | null>(null)
@@ -206,6 +209,12 @@ export function LobbyLocationBlocker({
 	const handledGeoErrorRef = React.useRef<GeolocationPositionError | null>(null)
 
 	const pipelineActive = pipelineEnabled ?? livenessVerified
+	const lobbyStatusQ = useLobbyLocationStatusQuery(appointmentId, {
+		enabled: pipelineActive && livenessVerified && !manualRecheckRequested,
+	})
+	const serverVerified = !manualRecheckRequested && lobbyStatusQ.data?.verified === true
+	const awaitingServerStatus =
+		pipelineActive && livenessVerified && !manualRecheckRequested && lobbyStatusQ.isPending
 
 	const webrtcLeak = useWebrtcLeakDetection(expectedIp)
 	const isDebug = env.NEXT_PUBLIC_LOCATION_VERIFICATION_DEBUG === "true"
@@ -231,7 +240,10 @@ export function LobbyLocationBlocker({
 		error: geoError,
 		isLoading: isGeoLoading,
 		isTimedOut,
-	} = useGeolocation(geolocationOptions, quickVpnPassed && pipelineActive)
+	} = useGeolocation(
+		geolocationOptions,
+		quickVpnPassed && pipelineActive && !serverVerified && !awaitingServerStatus
+	)
 	const activePosition = position ?? overridePosition
 
 	const acceptBrowserLocation = React.useCallback(
@@ -295,13 +307,28 @@ export function LobbyLocationBlocker({
 		quickVpnCheckedForAppointmentId.current = null
 	}, [livenessVerified, pipelineActive, vpnDetectionEnabled])
 
+	// Reuse an existing server pass (this appointment or today's earlier Philippines check).
+	React.useEffect(() => {
+		if (!pipelineActive || !livenessVerified || !serverVerified) return
+		setLocationStatus("verified")
+		setVerificationResult(
+			lobbyStatusQ.data?.result ?? {
+				allowed: true,
+				reason: "in_philippines",
+				details: { isInPhilippines: true, countryCode: "PH" },
+			}
+		)
+		setReusedFromToday(Boolean(lobbyStatusQ.data?.reusedFromToday))
+		setHasAttemptedVerification(true)
+	}, [livenessVerified, lobbyStatusQ.data, pipelineActive, serverVerified])
+
 	// Step 1: quick VPN pre-check (no geolocation prompt yet). Skipped for consultation.
 	React.useEffect(() => {
-		if (!pipelineActive || !vpnDetectionEnabled) return
+		if (!pipelineActive || !vpnDetectionEnabled || serverVerified || awaitingServerStatus) return
 		if (quickVpnCheckedForAppointmentId.current === appointmentId) return
 		quickVpnCheckedForAppointmentId.current = appointmentId
 		void performVpnCheck()
-	}, [appointmentId, performVpnCheck, pipelineActive, vpnDetectionEnabled])
+	}, [appointmentId, awaitingServerStatus, performVpnCheck, pipelineActive, serverVerified, vpnDetectionEnabled])
 
 	// VPN result handler — block on positive detection, otherwise enable geolocation.
 	React.useEffect(() => {
@@ -585,6 +612,8 @@ export function LobbyLocationBlocker({
 
 	const retryVerification = React.useCallback(() => {
 		if (isRetryingLocation) return
+		setManualRecheckRequested(true)
+		setReusedFromToday(false)
 		setIsRetryingLocation(true)
 		setHasAttemptedVerification(false)
 		setLocationRecoveryFailed(false)
@@ -645,7 +674,9 @@ export function LobbyLocationBlocker({
 		} else if (locationStatus === "verifying") {
 			statusLabel = "Verifying your location…"
 		} else if (locationStatus === "verified") {
-			statusLabel = "Location Verified"
+			statusLabel = reusedFromToday
+				? "Location verified earlier today — reused for this session"
+				: "Location Verified"
 		} else if (locationStatus === "vpn_detected") {
 			statusLabel =
 				verificationResult?.debugInfo?.errorCode === "VPN_CONFIRMED_OUTSIDE_COUNTRY"

@@ -1,4 +1,5 @@
-﻿import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib"
+import { tryCaptureExportedPdf } from "./template-pdf-handoff"
+import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib"
 
 import {
 	defaultSwornStatementAssetsLiabilitiesNetWorth,
@@ -3700,6 +3701,7 @@ export async function exportContractOfServices(data: ContractOfServicesData): Pr
 export async function downloadPdf(pdf: PDFDocument, filename: string): Promise<void> {
 	const bytes = await pdf.save()
 	const blob = new Blob([Uint8Array.from(bytes)], { type: "application/pdf" })
+	if (tryCaptureExportedPdf(blob, filename)) return
 	const url = URL.createObjectURL(blob)
 	const anchor = document.createElement("a")
 	anchor.href = url

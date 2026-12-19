@@ -3,6 +3,8 @@
 import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
+import { toast } from "sonner"
+import { useRouter } from "next/navigation"
 import {
 	ArrowDown01Icon,
 	ArrowRight01Icon,
@@ -51,6 +53,10 @@ import {
 	NOTARIZATION_TYPES,
 } from "@/features/legal-templates/lib/notarial-venue"
 import type { NotarizationType } from "@/features/legal-templates/types"
+import {
+	runWithPdfCapture,
+	setPendingTemplatePdf,
+} from "@/features/legal-templates/lib/template-pdf-handoff"
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
 
 export const CIVIL_STATUS_OPTIONS = [
@@ -782,12 +788,31 @@ export function DeedEditorLayout({
 	description?: string
 	badge?: string
 }) {
+	const router = useRouter()
 	const [exporting, setExporting] = React.useState(false)
+	const [sendingForNotarization, setSendingForNotarization] = React.useState(false)
 	const [zoom, setZoom] = React.useState(0.72)
 	const [reviewed, setReviewed] = React.useState(false)
 	const [basisOpen, setBasisOpen] = React.useState(false)
 	const previewRef = React.useRef<HTMLDivElement>(null)
 	const reviewRef = React.useRef<HTMLInputElement>(null)
+
+	const handleSendForNotarization = async () => {
+		setSendingForNotarization(true)
+		try {
+			const file = await runWithPdfCapture(() => onExport())
+			if (!file) {
+				toast.error("Could not generate the PDF. Please try exporting again.")
+				return
+			}
+			setPendingTemplatePdf(file)
+			router.push("/transactions/create?from=template" as Route)
+		} catch {
+			toast.error("Could not prepare your document for notarization.")
+		} finally {
+			setSendingForNotarization(false)
+		}
+	}
 
 	const handleExport = async () => {
 		setExporting(true)
@@ -995,18 +1020,28 @@ export function DeedEditorLayout({
 							time to meet with an Electronic Notary Public (ENP).
 						</p>
 						<Button
+							type="button"
+							onClick={handleSendForNotarization}
+							disabled={sendingForNotarization || exporting}
+							className="mt-3 h-11 w-full"
+						>
+							<HugeiconsIcon icon={Edit02Icon} className="size-4" />
+							{sendingForNotarization ? "Preparing PDF…" : "Send for notarization"}
+							<HugeiconsIcon icon={ArrowRight01Icon} className="size-4" />
+						</Button>
+						<Button
 							nativeButton={false}
+							variant="outline"
 							render={
 								<Link
 									href={`${bookAppointmentHref("find-notary")}#find-enp` as Route}
-									className="mt-3 h-11 w-full"
+									className="mt-2 h-10 w-full"
 								/>
 							}
-							className="mt-3 h-11 w-full"
+							className="mt-2 h-10 w-full"
 						>
 							<HugeiconsIcon icon={Calendar03Icon} className="size-4" />
-							Schedule Now
-							<HugeiconsIcon icon={ArrowRight01Icon} className="size-4" />
+							Choose a specific notary
 						</Button>
 					</section>
 

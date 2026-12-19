@@ -1248,6 +1248,32 @@ export function AppointmentLobbyContent({
 		slot => slot.role === "witness"
 	)
 
+	const lobbyStepperSteps: Array<{
+		key: "liveness" | "location" | "media" | "attestation"
+		label: string
+		done: boolean
+	}> = [
+		...(!isGuestInvite && !isConsultation && profile?.dailyLivenessRequired === true
+			? [{ key: "liveness" as const, label: "Today's liveness", done: identityOk }]
+			: []),
+		...(!isConsultation
+			? [{ key: "location" as const, label: "Location", done: geoOk }]
+			: []),
+		{ key: "media" as const, label: "Camera & mic", done: mediaOk },
+		...(attestationGateActive && meetingApt
+			? [{ key: "attestation" as const, label: "Acknowledgment", done: attestationAcknowledged }]
+			: []),
+	]
+	const lobbyCompletedSteps = lobbyStepperSteps.filter(step => step.done).length
+	const lobbyActiveStepKey = lobbyStepperSteps.find(step => !step.done)?.key ?? null
+	const lobbyActiveStepIndex = lobbyActiveStepKey
+		? lobbyStepperSteps.findIndex(step => step.key === lobbyActiveStepKey)
+		: lobbyStepperSteps.length - 1
+	const lobbyProgressPct =
+		lobbyStepperSteps.length > 0
+			? Math.round((lobbyCompletedSteps / lobbyStepperSteps.length) * 100)
+			: 100
+
 	return (
 		<div className={cn("mx-auto flex w-full max-w-5xl flex-col", compactLobby ? "gap-3" : "gap-6")}>
 			<header className="space-y-1">
@@ -1395,6 +1421,58 @@ export function AppointmentLobbyContent({
 				  Compact: one "Ready to join" card of one-line rows. The same elements render in
 				  both, so switching layout keeps each check's state (camera stream, GPS run).
 				*/}
+				{lobbyStepperSteps.length > 0 ? (
+					<div
+						data-testid="lobby-stepper-header"
+						className="bg-card text-card-foreground ring-foreground/10 space-y-2.5 rounded-xl p-3.5 ring-1 lg:col-span-12"
+					>
+						<div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+							<span className="text-foreground font-semibold">
+								{lobbyActiveStepKey
+									? `Step ${lobbyActiveStepIndex + 1} of ${lobbyStepperSteps.length}: ${lobbyStepperSteps[lobbyActiveStepIndex]?.label ?? ""}`
+									: `All ${lobbyStepperSteps.length} pre-session checks complete`}
+							</span>
+							<span className="text-muted-foreground font-medium">
+								{lobbyCompletedSteps} / {lobbyStepperSteps.length} done
+							</span>
+						</div>
+						<div
+							role="progressbar"
+							aria-label="Pre-session verification progress"
+							aria-valuemin={0}
+							aria-valuemax={lobbyStepperSteps.length}
+							aria-valuenow={lobbyCompletedSteps}
+							className="bg-muted h-1.5 w-full overflow-hidden rounded-full"
+						>
+							<div
+								className="bg-primary h-full rounded-full transition-all duration-300"
+								style={{ width: `${lobbyProgressPct}%` }}
+							/>
+						</div>
+						<ol className="flex flex-wrap gap-1.5">
+							{lobbyStepperSteps.map((step, index) => {
+								const isActive = step.key === lobbyActiveStepKey
+								return (
+									<li
+										key={step.key}
+										className={cn(
+											"inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium",
+											step.done
+												? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200"
+												: isActive
+													? "border-primary/40 bg-primary/10 text-primary font-semibold"
+													: "border-border bg-muted/40 text-muted-foreground"
+										)}
+									>
+										<span>{step.done ? "✓" : index + 1}</span>
+										<span>{step.label}</span>
+									</li>
+								)
+							})}
+						</ol>
+					</div>
+				) : null}
+
 				<div
 					data-testid="lobby-checks"
 					className={
@@ -1415,8 +1493,12 @@ export function AppointmentLobbyContent({
 
 					{!isGuestInvite && !isConsultation ? (
 						<DailyLivenessSessionGate
-							className="lg:col-span-6"
-							layout={compactLobby ? "row" : "card"}
+							className={
+								!compactLobby && lobbyActiveStepKey === "liveness"
+									? "ring-primary/30 lg:col-span-12 ring-2"
+									: "bg-card ring-foreground/10 rounded-xl ring-1 lg:col-span-12"
+							}
+							layout={compactLobby || lobbyActiveStepKey !== "liveness" ? "row" : "card"}
 							onVerifiedChange={setIdentityOk}
 						/>
 					) : null}
@@ -1424,9 +1506,9 @@ export function AppointmentLobbyContent({
 					{!isConsultation ? (
 						<LobbyLocationBlocker
 							className={
-								!isGuestInvite && profile?.dailyLivenessRequired === true
-									? "lg:col-span-6"
-									: "lg:col-span-12"
+								!compactLobby && lobbyActiveStepKey === "location"
+									? "ring-primary/30 lg:col-span-12 ring-2"
+									: "bg-card ring-foreground/10 rounded-xl ring-1 lg:col-span-12"
 							}
 							appointmentId={appointmentId}
 							role={isGuestInvite ? "guest_signer" : (profile?.role ?? "client")}
@@ -1434,21 +1516,29 @@ export function AppointmentLobbyContent({
 							requiresPriorLiveness={!isGuestInvite && profile?.dailyLivenessRequired === true}
 							skipVpnCheck={isConsultation}
 							onVerifiedChange={setGeoOk}
-							variant={compactLobby ? "row" : "card"}
+							variant={compactLobby || lobbyActiveStepKey !== "location" ? "row" : "card"}
 						/>
 					) : null}
 
 					<LobbyMediaCheck
-						className={attestationGateActive ? "lg:col-span-6" : "lg:col-span-12"}
+						className={
+							!compactLobby && lobbyActiveStepKey === "media"
+								? "ring-primary/30 lg:col-span-12 ring-2"
+								: "bg-card ring-foreground/10 rounded-xl ring-1 lg:col-span-12"
+						}
 						compact={attestationGateActive}
-						layout={compactLobby ? "row" : "card"}
+						layout={compactLobby || lobbyActiveStepKey !== "media" ? "row" : "card"}
 						release={busy}
 						onReadyChange={setMediaOk}
 					/>
 
 					{attestationGateActive && meetingApt ? (
 						<RenSessionAttestationPanel
-							className="lg:col-span-6"
+							className={
+								!compactLobby && lobbyActiveStepKey === "attestation"
+									? "ring-primary/30 lg:col-span-12 ring-2"
+									: "bg-card ring-foreground/10 rounded-xl ring-1 lg:col-span-12"
+							}
 							appointmentId={appointmentId}
 							role={lobbyAttestationRole}
 							notarizationType={meetingApt.notarizationType}
@@ -1471,7 +1561,7 @@ export function AppointmentLobbyContent({
 							editable={isEnpForAppointment}
 							editableText={isEnpForAppointment ? attestationDraft : undefined}
 							onEditableTextChange={isEnpForAppointment ? setAttestationDraft : undefined}
-							layout={compactLobby ? "row" : "card"}
+							layout={compactLobby || lobbyActiveStepKey !== "attestation" ? "row" : "card"}
 						/>
 					) : null}
 
