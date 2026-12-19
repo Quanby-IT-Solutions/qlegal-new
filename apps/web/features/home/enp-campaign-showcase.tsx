@@ -143,8 +143,6 @@ function CampaignServicePanel({ service }: { service: CampaignService }) {
 									>
 										<a
 											href={campaign[`${service}Href`]}
-											target="_blank"
-											rel="noopener noreferrer"
 											draggable={false}
 											data-campaign-position={position}
 											aria-hidden={position === "offstage" ? true : undefined}
@@ -203,8 +201,6 @@ function CampaignServicePanel({ service }: { service: CampaignService }) {
 				{selected && selectedHref ? (
 					<a
 						href={selectedHref}
-						target="_blank"
-						rel="noopener noreferrer"
 						className={cn(
 							buttonVariants({ size: "lg" }),
 							"mt-7 h-auto min-h-12 max-w-full px-6 py-3 text-center whitespace-normal"
