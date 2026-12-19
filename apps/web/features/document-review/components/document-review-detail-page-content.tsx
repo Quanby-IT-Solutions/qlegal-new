@@ -164,6 +164,7 @@ import {
 	uploaderRequesterOnlyScope,
 } from "../lib/uploader-requester-only"
 import { shouldShowSessionRecord } from "../lib/session-record"
+import { CollapsibleDocumentPreview } from "./collapsible-document-preview"
 import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { ContactDetailsCard } from "./contact-details-card"
 import {
@@ -2003,14 +2004,14 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							<CtcPreviewLockedPlaceholder />
 						) : null}
 						{selectedPreview && !mobileClientLayout && !principalCtcLocked ? (
-							<div className="overflow-hidden rounded-lg border">
+							<CollapsibleDocumentPreview displayName={selectedPreview.displayName ?? "Document"}>
 								<DocumentPreviewWithKycPanel
 									fileObjectId={selectedPreview.fileObjectId}
 									displayName={selectedPreview.displayName ?? "Document"}
 									kyc={previewKyc}
 									className="min-h-[32rem]"
 								/>
-							</div>
+							</CollapsibleDocumentPreview>
 						) : null}
 						{isClientForApprovedMeeting &&
 						approvedMeeting?.status === "cancelled" &&
