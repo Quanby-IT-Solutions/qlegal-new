@@ -210,6 +210,47 @@ function ClientNavLink({
 	)
 }
 
+/** External Help & Support link shown under Tools, below Billing statements. */
+function ClientSupportLink({ onNavigate }: { onNavigate?: () => void }) {
+	const { isMobile } = useSidebar()
+	const helpText = "Get help from the Notario.PH support team."
+	const helpId = "client-nav-help-support"
+
+	return (
+		<SidebarMenuItem>
+			<SidebarMenuButton
+				tooltip={{
+					hidden: isMobile,
+					children: (
+						<span className="flex flex-col gap-0.5">
+							<span className="font-medium">Support</span>
+							<span className="opacity-80">{helpText}</span>
+						</span>
+					),
+				}}
+				aria-describedby={helpId}
+				render={
+					<a href={SUPPORT_URL} target="_blank" rel="noopener noreferrer" onClick={onNavigate} />
+				}
+				className={sidebarNavLinkClassName}
+			>
+				<SidebarNavBubble isActive={false} />
+				<HugeiconsIcon
+					icon={HelpCircleFreeIcons}
+					className={sidebarNavIconClassName(false)}
+					strokeWidth={2}
+				/>
+				<span data-nav-label className={sidebarNavLabelClassName}>
+					Support
+				</span>
+			</SidebarMenuButton>
+			<span id={helpId} className="sr-only">
+				{helpText}
+			</span>
+		</SidebarMenuItem>
+	)
+}
+
 function ClientSidebarNav({ unreadMsgCount }: { unreadMsgCount: number }) {
 	const pathname = usePathname()
 	const { setOpenMobile, isMobile } = useSidebar()
@@ -243,6 +284,7 @@ function ClientSidebarNav({ unreadMsgCount }: { unreadMsgCount: number }) {
 											onNavigate={closeMobile}
 										/>
 									))}
+									{group.label === "Tools" ? <ClientSupportLink onNavigate={closeMobile} /> : null}
 								</SidebarMenu>
 							</SidebarGroupContent>
 						</SidebarGroup>

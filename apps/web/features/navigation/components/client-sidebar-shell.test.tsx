@@ -104,4 +104,23 @@ describe("ClientSidebarShell selected nav", () => {
 		expect(hovered.querySelector("[data-sidebar-nav-bubble]")).toBeTruthy()
 		expect(sidebarNavLinkClassName).toContain("hover:bg-[#F3F6FB]")
 	})
+
+	it("shows a Support link under Tools below Billing statements", async () => {
+		render(
+			<ClientSidebarShell user={null}>
+				<p>page</p>
+			</ClientSidebarShell>
+		)
+		const billing = await screen.findByRole(
+			"link",
+			{ name: "Billing statements" },
+			{ timeout: SETTLE_TIMEOUT_MS }
+		)
+		const support = screen.getByRole("link", { name: "Support" })
+		expect(support.getAttribute("href")).toBe("https://support.notario.ph/")
+		expect(support.getAttribute("target")).toBe("_blank")
+		expect(support.getAttribute("rel")).toBe("noopener noreferrer")
+		expect(billing.compareDocumentPosition(support) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+		expect(support.closest("[data-sidebar=group]")?.textContent).toContain("Tools")
+	})
 })
