@@ -353,7 +353,7 @@ export function ClientTransactionsContent({
 	return (
 		<div className="space-y-5">
 			<LandingUploadResumeHandler />
-			<BookNotarizationBookingQuotes />
+			<BookNotarizationBookingQuotes showUploadQuotes={false} />
 
 			<div className="flex w-full flex-col items-stretch gap-4 xl:flex-row xl:items-start xl:justify-between">
 				<div className="flex min-w-0 items-start justify-between gap-3">

@@ -28,7 +28,12 @@ import { useDocumentReviewRequestsQuery } from "@/features/document-review/api/d
  * Quotes awaiting this viewer's review as a client: direct booking appointments, plus uploads
  * they sent to another notary (e.g. an ENP's own notarization sent to a different ENP).
  */
-export function BookNotarizationBookingQuotes() {
+export function BookNotarizationBookingQuotes({
+	showUploadQuotes = true,
+}: {
+	/** Client Portal Transactions hides upload quotes: clients already review them under Uploads > Quoted. */
+	showUploadQuotes?: boolean
+} = {}) {
 	const queryClient = useQueryClient()
 	const router = useRouter()
 	const profileQ = useAuthProfileMeQuery()
@@ -71,13 +76,15 @@ export function BookNotarizationBookingQuotes() {
 	)
 
 	/** Upload quotes this viewer is the client of (the notary sent a quote on their upload). */
-	const uploadQuotes = React.useMemo(
+	const pendingUploadQuotes = React.useMemo(
 		() =>
 			(reviewsQ.data ?? []).filter(
 				r => Boolean(viewerId) && r.clientId === viewerId && r.status === "quote_sent"
 			),
 		[reviewsQ.data, viewerId]
 	)
+
+	const uploadQuotes = showUploadQuotes ? pendingUploadQuotes : []
 
 	const [quoteTarget, setQuoteTarget] = React.useState<Appointment | null>(null)
 	const [openPaymentInitially, setOpenPaymentInitially] = React.useState(false)
