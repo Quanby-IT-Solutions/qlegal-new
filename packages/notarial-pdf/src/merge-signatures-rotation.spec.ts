@@ -272,14 +272,29 @@ describe("signature images are contain-fit inside the field, not stretched", () 
 		}
 	)
 
-	it("0°: a tall image is limited by the field height and centred horizontally", async () => {
-		// 20x40 is 1:2; scale = min(180/20, 48/40) = 1.2 → 24x48.
+	it("0°: a tall signature image is auto-rotated 90° counter-clockwise to lie horizontally", async () => {
+		// 20x40 is 1:2 and vertical, so it is turned into the 48x180 content frame:
+		// scale = min(48/20, 180/40) = 2.4 → 48x96, which lands 96 wide x 48 tall on the page.
 		const painted = await paintedImage(0, solidPngDataUrl(20, 40))
+		const turned = await paintedImage(270, solidPngDataUrl(20, 40))
+		expectClose(painted.bounds, turned.bounds)
 		expectClose(painted.bounds, {
-			...centredX(24),
+			...centredX(96),
 			bottom: EXPECTED.bottom,
 			top: EXPECTED.top,
 		})
+	})
+
+	it("0°: a tall INITIALS image is not auto-rotated and stays limited by the field height", async () => {
+		// 20x40 is 1:2; scale = min(180/20, 48/40) = 1.2 → 24x48.
+		const result = await mergeSignatures(await samplePdf(), [
+			field({ rotation: 0, signatureValue: solidPngDataUrl(20, 40), fieldType: "initials" }),
+		])
+		expect(result.merged).toBe(1)
+		const [ctm] = imageTransforms(await pageContent(result.bytes))
+		const corners = [apply(ctm!, 0, 0), apply(ctm!, 1, 0), apply(ctm!, 0, 1), apply(ctm!, 1, 1)]
+		const xs = corners.map(c => c.x)
+		expectClose({ left: Math.min(...xs), right: Math.max(...xs) }, centredX(24))
 	})
 
 	it("0°: a very wide image is limited by the field width and centred vertically", async () => {

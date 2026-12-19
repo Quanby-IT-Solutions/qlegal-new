@@ -803,6 +803,7 @@ export async function loadCeremonySignatures(
 			height: field.height,
 			pageNumber: field.page,
 			rotation: fieldRotation(field.rotation),
+			fieldType: field.type,
 		})
 	}
 	return signatures
