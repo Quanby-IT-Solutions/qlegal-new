@@ -25,7 +25,6 @@ import { cn } from "@/core/lib/utils"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { landingNavItemsForSubpage } from "@/features/home/lib/landing-nav-items"
 import { NotarioPhLogo } from "@/features/home/notarioph-logo"
-import { QuanbyLegalAttribution } from "@/features/home/quanby-legal-attribution"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 import { env } from "@/env"
 
@@ -271,9 +270,50 @@ export function Footer() {
 				>
 					{/* Brand + offices */}
 					<div className="space-y-4">
-						<div className="flex items-center gap-2 sm:gap-3">
+						<div className="flex flex-wrap items-center gap-x-3 gap-y-4 sm:gap-x-4">
 							<NotarioPhLogo href={"/" as Route} size="default" variant="header" />
-							<QuanbyLegalAttribution className="w-24 sm:w-28" />
+							{/* Co-brand lockup: divider + Quanby Legal mark sized to match the NotarioPH lockup.
+							    The artwork's baked-in "Operated by" line is clipped out of view (not altered) and
+							    re-set as a lighter label so the emblem itself can match NotarioPH's height.
+							    Logo pixels and SCP-approved purple/magenta colors are untouched. */}
+							<div className="flex items-center gap-3 sm:gap-4">
+								<span
+									aria-hidden
+									className="h-9 w-px shrink-0 bg-slate-300/90 sm:h-10 dark:bg-white/20"
+								/>
+								<span
+									className="relative inline-flex shrink-0 items-center"
+									role="img"
+									aria-label="Operated by Quanby Legal, by Quanby Solutions, Inc."
+								>
+									<span
+										aria-hidden
+										className="absolute bottom-full left-1/2 mb-1 -translate-x-1/2 text-[0.6875rem] leading-none font-semibold tracking-[0.06em] whitespace-nowrap text-[var(--brand-navy)]/75 dark:text-white/75"
+									>
+										Operated by
+									</span>
+									<span className="relative block aspect-[2023/569] w-[8.25rem] overflow-hidden sm:w-[9rem] xl:w-[9.75rem]">
+										<Image
+											src="/partners/quanby-legal-operated-wordmark.png"
+											alt=""
+											width={2023}
+											height={777}
+											sizes="160px"
+											className="absolute left-0 h-auto w-full max-w-none dark:hidden"
+											style={{ top: "-36.555%" }}
+										/>
+										<Image
+											src="/partners/quanby-legal-operated-wordmark-white.png"
+											alt=""
+											width={2023}
+											height={777}
+											sizes="160px"
+											className="absolute left-0 hidden h-auto w-full max-w-none dark:block"
+											style={{ top: "-36.555%" }}
+										/>
+									</span>
+								</span>
+							</div>
 						</div>
 						<p className="max-w-sm text-sm leading-relaxed text-[var(--brand-navy)]/75 dark:text-white/70">
 							Digital. Secure. Trusted. Electronic notarization for the Philippines.
