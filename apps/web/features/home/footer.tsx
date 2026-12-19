@@ -370,37 +370,35 @@ export function Footer() {
 
 			{/* Legal bar */}
 			<div className="border-t border-[var(--brand-navy)]/10 dark:border-white/10">
-				<div
-					className={cn(
-						"flex flex-col gap-2 py-3.5 pr-20 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:pr-24 lg:pr-28",
-						CONTAINER
-					)}
-				>
-					<p className="text-muted-foreground text-xs leading-relaxed">
-						&copy; {COPYRIGHT_YEAR} {LANDING_BRAND.name}. All rights reserved.
-					</p>
-					<div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-						{legalLinks.map(link =>
-							link.external ? (
-								<a
-									key={link.title}
-									href={link.href}
-									target="_blank"
-									rel="noopener noreferrer"
-									className="text-muted-foreground hover:text-foreground text-xs font-medium transition-colors"
-								>
-									{link.title}
-								</a>
-							) : (
-								<Link
-									key={link.title}
-									href={link.href as Route}
-									className="text-muted-foreground hover:text-foreground text-xs font-medium transition-colors"
-								>
-									{link.title}
-								</Link>
-							)
-						)}
+				<div className={cn("py-3.5", CONTAINER)}>
+					{/* Right padding sits on this inner wrapper: cn/tailwind-merge drops pr-* placed beside the container's px-* */}
+					<div className="flex flex-col gap-2 pr-16 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:pr-20 lg:pr-24">
+						<p className="text-muted-foreground text-xs leading-relaxed">
+							&copy; {COPYRIGHT_YEAR} {LANDING_BRAND.name}. All rights reserved.
+						</p>
+						<div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+							{legalLinks.map(link =>
+								link.external ? (
+									<a
+										key={link.title}
+										href={link.href}
+										target="_blank"
+										rel="noopener noreferrer"
+										className="text-muted-foreground hover:text-foreground text-xs font-medium transition-colors"
+									>
+										{link.title}
+									</a>
+								) : (
+									<Link
+										key={link.title}
+										href={link.href as Route}
+										className="text-muted-foreground hover:text-foreground text-xs font-medium transition-colors"
+									>
+										{link.title}
+									</Link>
+								)
+							)}
+						</div>
 					</div>
 				</div>
 			</div>
