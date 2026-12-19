@@ -1739,7 +1739,7 @@ export function PrincipalUploadDocumentForm({
 		detailsAttempted && !isConsultation && wizardStep === "details"
 			? collectDocumentDetailErrors()
 			: []
-	// Single card: the documents panel sits inside the card, under the stepper.
+	// Single card: the documents panel sits inside the card.
 	// Mobile details with no document picked yet shows only the instruction and the sheet.
 	const pageFilesInCard =
 		pageLayout && (Boolean(notarySection) || wizardStep === "request" || isConsultation)
@@ -1833,53 +1833,51 @@ export function PrincipalUploadDocumentForm({
 					)}
 				>
 					<UploadGuideOverlay guide={guide} />
-					<nav aria-label="Upload request progress" className={cn(pageLayout && "max-md:hidden")}>
-						{wizardSteps.length > 1 ? (
-							<p className="text-muted-foreground mb-2 text-xs">
-								{activeWizardIndex + 1} of {wizardSteps.length}
-							</p>
-						) : null}
-						<ol className="flex items-center">
-							{wizardSteps.map((step, index) => (
-								<React.Fragment key={step.key}>
-									<li
-										aria-current={index === activeWizardIndex ? "step" : undefined}
-										className={cn(
-											"flex min-w-0 items-center gap-2 text-xs font-medium",
-											index === activeWizardIndex
-												? "text-foreground"
-												: index < activeWizardIndex
-													? "text-primary"
-													: "text-muted-foreground"
-										)}
-									>
-										<span
+					{/* Notarization: the 2-step "Upload Document / Document details" progress bar is intentionally not shown. */}
+					{wizardSteps.length === 1 ? (
+						<nav aria-label="Upload request progress" className={cn(pageLayout && "max-md:hidden")}>
+							<ol className="flex items-center">
+								{wizardSteps.map((step, index) => (
+									<React.Fragment key={step.key}>
+										<li
+											aria-current={index === activeWizardIndex ? "step" : undefined}
 											className={cn(
-												"flex size-7 shrink-0 items-center justify-center rounded-full border text-xs",
+												"flex min-w-0 items-center gap-2 text-xs font-medium",
 												index === activeWizardIndex
-													? "border-primary bg-primary text-primary-foreground"
+													? "text-foreground"
 													: index < activeWizardIndex
-														? "border-primary bg-primary/10"
-														: "border-border bg-muted/40"
+														? "text-primary"
+														: "text-muted-foreground"
 											)}
 										>
-											{index + 1}
-										</span>
-										<span className="truncate">{step.label}</span>
-									</li>
-									{index < wizardSteps.length - 1 ? (
-										<span
-											aria-hidden="true"
-											className={cn(
-												"mx-2 h-px min-w-5 flex-1",
-												index < activeWizardIndex ? "bg-primary/50" : "bg-border"
-											)}
-										/>
-									) : null}
-								</React.Fragment>
-							))}
-						</ol>
-					</nav>
+											<span
+												className={cn(
+													"flex size-7 shrink-0 items-center justify-center rounded-full border text-xs",
+													index === activeWizardIndex
+														? "border-primary bg-primary text-primary-foreground"
+														: index < activeWizardIndex
+															? "border-primary bg-primary/10"
+															: "border-border bg-muted/40"
+												)}
+											>
+												{index + 1}
+											</span>
+											<span className="truncate">{step.label}</span>
+										</li>
+										{index < wizardSteps.length - 1 ? (
+											<span
+												aria-hidden="true"
+												className={cn(
+													"mx-2 h-px min-w-5 flex-1",
+													index < activeWizardIndex ? "bg-primary/50" : "bg-border"
+												)}
+											/>
+										) : null}
+									</React.Fragment>
+								))}
+							</ol>
+						</nav>
+					) : null}
 					{pageFilesInCard && !(mobileDetailsEmpty && notarySection) && (
 						<div data-create-guide="files" className="min-w-0 space-y-6">
 							{notarySection}
