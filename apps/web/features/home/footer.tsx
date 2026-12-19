@@ -266,11 +266,11 @@ export function Footer() {
 					fade
 					slide={{ direction: "up", offset: 16 }}
 					transition={{ duration: 0.45, ease: "easeOut" }}
-					className="grid gap-8 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,0.8fr)_minmax(0,0.7fr)_minmax(0,1fr)] lg:gap-10 xl:gap-14"
+					className="grid gap-8 sm:grid-cols-2 lg:grid-cols-[minmax(23rem,1.9fr)_minmax(0,0.75fr)_minmax(0,0.65fr)_minmax(0,1fr)] lg:gap-8 xl:gap-10"
 				>
 					{/* Brand + offices */}
-					<div className="space-y-4">
-						<div className="flex flex-wrap items-center gap-x-3 gap-y-4 sm:gap-x-4">
+					<div className="space-y-3">
+						<div className="flex flex-wrap items-center gap-x-3 gap-y-4 sm:gap-x-4 lg:flex-nowrap">
 							<NotarioPhLogo href={"/" as Route} size="default" variant="header" />
 							{/* Co-brand lockup: divider + Quanby Legal mark sized to match the NotarioPH lockup.
 							    The artwork's baked-in "Operated by" line is clipped out of view (not altered) and
@@ -414,7 +414,7 @@ export function Footer() {
 
 					{/* Trust & Verification strip: NPC accreditation beside the official QR codes, left-aligned
 					    so the bottom-right corner stays clear of the floating Notie launcher and greeting bubble */}
-					<div className="mt-8 flex flex-col gap-5 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs sm:p-5 lg:flex-row lg:items-center lg:gap-10 dark:border-white/10 dark:bg-white/5">
+					<div className="mt-5 flex flex-col gap-5 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs sm:p-5 lg:flex-row lg:items-center lg:gap-10 dark:border-white/10 dark:bg-white/5">
 						<div className="min-w-0 lg:max-w-xl">
 							<p className={COLUMN_HEADING}>Accreditation</p>
 							<NpcRegistrationCard className="mt-3 border-0 bg-transparent px-0 py-0 shadow-none" />
