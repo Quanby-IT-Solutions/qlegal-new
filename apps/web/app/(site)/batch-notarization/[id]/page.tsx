@@ -17,8 +17,8 @@ export default async function BatchDetailPage({
 }) {
 	const { id } = await params
 	const bootstrap = await loadSessionBootstrap()
-	if (!bootstrap?.user) {
+	if (!bootstrap?.id) {
 		redirect(`/login?next=/batch-notarization/${encodeURIComponent(id)}`)
 	}
-	return <BatchDetailWorkspace requestId={id} userRole={bootstrap.profile?.role ?? "client"} />
+	return <BatchDetailWorkspace requestId={id} userRole={bootstrap.role ?? "client"} />
 }
