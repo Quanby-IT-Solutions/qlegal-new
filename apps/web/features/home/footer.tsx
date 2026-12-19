@@ -261,7 +261,7 @@ export function Footer() {
 				dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
 			/>
 
-			<div className={cn("relative z-10 pt-10 pb-7 lg:pt-12 lg:pb-8", CONTAINER)}>
+			<div className={cn("relative z-10 pt-6 pb-7 lg:pt-8 lg:pb-8", CONTAINER)}>
 				<MotionEffect
 					inView
 					fade
