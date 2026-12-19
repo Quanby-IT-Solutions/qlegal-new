@@ -28,7 +28,7 @@ const trustItems = [
 	{
 		icon: File01Icon,
 		title: "Accessible Online Anywhere & Anytime",
-		subtitle: "Book an ENP anytime & have your documents notarized",
+		subtitle: "Book an ENP or attorney anytime & have your documents notarized",
 	},
 ] as const
 
