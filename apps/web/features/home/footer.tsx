@@ -266,7 +266,7 @@ export function Footer() {
 					fade
 					slide={{ direction: "up", offset: 16 }}
 					transition={{ duration: 0.45, ease: "easeOut" }}
-					className="grid gap-8 sm:grid-cols-2 lg:grid-cols-[minmax(23rem,1.9fr)_minmax(0,0.75fr)_minmax(0,0.65fr)_minmax(0,1fr)] lg:gap-8 xl:gap-10"
+					className="grid gap-8 sm:grid-cols-2 lg:grid-cols-[minmax(23rem,1.8fr)_minmax(0,0.85fr)_minmax(0,0.65fr)_minmax(0,1fr)] lg:gap-6 xl:gap-8"
 				>
 					{/* Brand + offices */}
 					<div className="space-y-3">
