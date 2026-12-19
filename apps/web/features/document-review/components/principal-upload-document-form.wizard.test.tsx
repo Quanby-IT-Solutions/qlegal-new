@@ -385,8 +385,8 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 	it("Step 1 is upload only and needs a file to continue", async () => {
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 
-		expect(screen.getByText("1 of 2")).toBeInTheDocument()
-		expect(screen.getByText("Upload Document")).toBeInTheDocument()
+		expect(screen.queryByRole("navigation", { name: "Upload request progress" })).not.toBeInTheDocument()
+		expect(screen.queryByText("1 of 2")).not.toBeInTheDocument()
 		expect(screen.getByText(/Drag and drop PDF, Word, or image files here/i)).toBeInTheDocument()
 		expect(screen.queryByText("How many parties sign this document?")).not.toBeInTheDocument()
 		expect(screen.queryByRole("group", { name: "Number of signers" })).not.toBeInTheDocument()
@@ -398,7 +398,8 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		expect(screen.getByRole("button", { name: "Next" })).toBeDisabled()
 
 		await reachDocumentDetails(container)
-		expect(screen.getByText("2 of 2")).toBeInTheDocument()
+		expect(screen.queryByRole("navigation", { name: "Upload request progress" })).not.toBeInTheDocument()
+		expect(screen.queryByText("2 of 2")).not.toBeInTheDocument()
 		expect(screen.getByText("Preferred notarization appointment")).toBeInTheDocument()
 		expect(screen.getByRole("group", { name: "Number of signers" })).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Submit request" })).toBeInTheDocument()
@@ -409,8 +410,8 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		const { container } = renderForm(<PrincipalUploadDocumentForm pageLayout />)
 		await uploadFiles(container, ["first.pdf"])
 
-		expect(screen.getByText("1 of 2")).toBeInTheDocument()
-		expect(screen.getByText("Upload Document")).toBeInTheDocument()
+		expect(screen.queryByRole("navigation", { name: "Upload request progress" })).not.toBeInTheDocument()
+		expect(screen.queryByText("1 of 2")).not.toBeInTheDocument()
 		expect(screen.queryByRole("heading", { name: "Document details" })).not.toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Remove first.pdf" })).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Next" })).toBeEnabled()
@@ -418,7 +419,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		await uploadFiles(container, ["second.pdf"])
 		expect(screen.getByRole("button", { name: "Remove first.pdf" })).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Remove second.pdf" })).toBeInTheDocument()
-		expect(screen.getByText("1 of 2")).toBeInTheDocument()
+		expect(screen.queryByText("1 of 2")).not.toBeInTheDocument()
 		expect(screen.queryByRole("heading", { name: "Document details" })).not.toBeInTheDocument()
 
 		fireEvent.click(screen.getByRole("button", { name: "Next" }))
@@ -570,7 +571,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		pick(card("b.pdf"), "Who signs this document?", "Me and others (multiple parties)")
 
 		await user.click(screen.getByRole("button", { name: "Back to documents" }))
-		expect(screen.getByText("1 of 2")).toBeInTheDocument()
+		expect(screen.queryByText("1 of 2")).not.toBeInTheDocument()
 		expect(
 			screen.queryByLabelText("Purpose of notarization or notarial request")
 		).not.toBeInTheDocument()
@@ -625,7 +626,10 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 
 		tour.currentStep = UPLOAD_DETAILS_TOUR_STEP_INDEX
 		rerenderForm(<PrincipalUploadDocumentForm />)
-		await waitFor(() => expect(screen.getByText("2 of 2")).toBeInTheDocument())
+		await waitFor(() =>
+			expect(document.getElementById(tourAnchors.documentDetails)).toBeInTheDocument()
+		)
+		expect(screen.queryByText("2 of 2")).not.toBeInTheDocument()
 		expect(document.getElementById(tourAnchors.documentDetails)).toBeInTheDocument()
 		expect(document.getElementById(tourAnchors.documentUpload)).toBeNull()
 		expect(document.getElementById(tourAnchors.submitUpload)).toBeInTheDocument()
